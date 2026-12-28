@@ -111,4 +111,19 @@ describe('RoomStore', () => {
     expect(store.openForTv()).toBeNull();
     expect(store.openForTv(second.tvToken)!).toBe(second);
   });
+
+  it('keeps a room that had players for 10 minutes after its TV leaves, even once their seats expire', () => {
+    let now = 0;
+    const store = new RoomStore({ now: () => now });
+    const room = store.openForTv()!;
+    const joined = store.join(room.code, { name: 'Ann' });
+    if (!joined.ok) throw new Error(joined.error);
+    store.padLeft(room, joined.seat.id);
+    store.tvLeft(room);
+
+    now = SEAT_GRACE_MS + EMPTY_ROOM_GONE_MS;
+    expect(store.sweep().closed).toEqual([]);
+    expect(store.sweep().closed).toEqual([]);
+    expect(store.openForTv(room.tvToken)).toBe(room);
+  });
 });

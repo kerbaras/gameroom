@@ -46,6 +46,8 @@ export interface Room {
   phase: RoomPhase;
   seats: Seat[];
   hostId: string | null;
+  /** True once any player has joined, even if every seat has expired since. */
+  everJoined: boolean;
   gameId: string | null;
   results: Record<string, number> | null;
   tvConnected: boolean;
@@ -113,6 +115,7 @@ export class RoomStore {
       phase: 'lobby',
       seats: [],
       hostId: null,
+      everJoined: false,
       gameId: null,
       results: null,
       tvConnected: false,
@@ -161,6 +164,7 @@ export class RoomStore {
       disconnectedAt: null,
     };
     room.seats.push(created);
+    room.everJoined = true;
     room.hostId ??= created.id;
     room.lastActiveAt = this.now();
     return { ok: true, seat: created };
@@ -191,7 +195,7 @@ export class RoomStore {
     const closed: Room[] = [];
     for (const room of this.rooms.values()) {
       const tvGoneFor = room.tvDisconnectedAt === null ? 0 : now - room.tvDisconnectedAt;
-      const tvGone = tvGoneFor >= (room.seats.length ? TV_GONE_MS : EMPTY_ROOM_GONE_MS);
+      const tvGone = tvGoneFor >= (room.everJoined ? TV_GONE_MS : EMPTY_ROOM_GONE_MS);
       if (tvGone || now - room.lastActiveAt >= this.roomTtlMs) {
         this.rooms.delete(room.code);
         this.byTvToken.delete(room.tvToken);
