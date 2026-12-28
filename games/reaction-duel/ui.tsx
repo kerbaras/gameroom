@@ -14,11 +14,13 @@ const ORDINALS = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th'];
 /**
  * When this screen turned green, on the `performance.now()` clock; null while it is red.
  * The view carries the moment ahead of time, so a slow link does not delay the light.
+ * A screen that opens after that moment (a reload) counts from when green began, not from now.
  */
 function useGreenAt(round: number, goAt: number, now: () => number): number | null {
   const [green, setGreen] = useState<{ round: number; at: number } | null>(null);
   useEffect(() => {
-    const id = window.setTimeout(() => setGreen({ round, at: performance.now() }), Math.max(0, goAt - now()));
+    const late = Math.max(0, now() - goAt);
+    const id = window.setTimeout(() => setGreen({ round, at: performance.now() - late }), Math.max(0, goAt - now()));
     return () => clearTimeout(id);
   }, [round, goAt, now]);
   return green?.round === round ? green.at : null;
@@ -84,7 +86,7 @@ export const reactionDuelUi: GameUi<Input, TvView, PadView> = {
     const [missed, setMissed] = useState(0);
     useEffect(() => {
       if (greenAt === null) return;
-      const id = window.setTimeout(() => setMissed(view.round), WINDOW_MS);
+      const id = window.setTimeout(() => setMissed(view.round), Math.max(0, greenAt + WINDOW_MS - performance.now()));
       return () => clearTimeout(id);
     }, [greenAt, view.round]);
 
