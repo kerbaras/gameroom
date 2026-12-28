@@ -40,7 +40,8 @@ export const reactionDuelUi: GameUi<Input, TvView, PadView> = {
     };
     const rows = players.filter((p) => p.id in view.totals);
     if (reveal) rows.sort((a, b) => time(a.id) - time(b.id));
-    const winner = reveal && rows[0] && time(rows[0].id) < Infinity ? rows[0] : null;
+    const fastest = Math.min(...rows.map((p) => time(p.id)));
+    const winners = fastest < Infinity ? rows.filter((p) => time(p.id) === fastest).map((p) => p.name) : [];
     const last = view.round >= view.rounds;
     const light = reveal ? 'reveal' : green ? 'go' : 'wait';
     return (
@@ -52,7 +53,8 @@ export const reactionDuelUi: GameUi<Input, TvView, PadView> = {
           <p className="rd__call">
             {light === 'wait' && 'Wait for green…'}
             {light === 'go' && 'TAP!'}
-            {light === 'reveal' && (winner ? `${winner.name} wins!` : 'Nobody wins!')}
+            {light === 'reveal' &&
+              (winners.length === 0 ? 'Nobody wins!' : winners.length === 1 ? `${winners[0]} wins!` : `${winners.join(' & ')} tie!`)}
           </p>
           {reveal && (
             <p className="rd__next">
