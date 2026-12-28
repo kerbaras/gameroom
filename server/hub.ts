@@ -22,6 +22,8 @@ export class Hub {
   private readonly bindings = new Map<Conn, Binding>();
   private readonly links = new Map<string, Links>();
   private readonly games = new Map<string, GameRuntime>();
+  /** A connection is a TV or a phone for its whole life, so it cannot trade one room for another. */
+  private readonly roles = new WeakMap<Conn, Binding['role']>();
 
   constructor(
     readonly store: RoomStore,
@@ -120,14 +122,22 @@ export class Hub {
     return links;
   }
 
+  /** Fixes the connection's role on its first hello; false when it later asks for the other one. */
+  private claimRole(conn: Conn, role: Binding['role']): boolean {
+    const held = this.roles.get(conn) ?? role;
+    this.roles.set(conn, held);
+    if (held !== role) conn.send({ t: 'error', d: { code: 'bad_message' } });
+    return held === role;
+  }
+
   private tvHello(conn: Conn, tvToken?: string): void {
+    if (!this.claimRole(conn, 'tv')) return;
     const bound = this.bindings.get(conn);
     const current = bound?.role === 'tv' ? this.store.get(bound.code) : undefined;
     if (current) {
       conn.send({ t: 'welcome', d: { role: 'tv', code: current.code, token: current.tvToken } });
       return;
     }
-    this.leaveRoom(conn);
     const room = this.store.openForTv(tvToken);
     if (!room) {
       conn.send({ t: 'error', d: { code: 'server_busy' } });
@@ -147,6 +157,7 @@ export class Hub {
     const fail = (code: ErrorCode) => conn.send({ t: 'error', d: { code } });
     const code = RoomCode.safeParse(d.code);
     if (!code.success) return fail('room_not_found');
+    if (!this.claimRole(conn, 'pad')) return;
     const bound = this.bindings.get(conn);
     const seated =
       bound?.role === 'pad' && bound.code === code.data

@@ -63,4 +63,14 @@ describe('Hub', () => {
     expect(late.last('error')!.d.code).toBe('server_busy');
     expect(late.last('welcome')).toBeUndefined();
   });
+
+  it('does not let a connection open more rooms by switching between TV and phone', () => {
+    const { store, hub, tv, code } = setup();
+    for (let i = 0; i < 20; i++) {
+      hub.handle(tv.conn, { t: 'pad.hello', d: { code, name: 'Ann' } });
+      hub.handle(tv.conn, { t: 'tv.hello', d: {} });
+    }
+    expect(store.size).toBe(1);
+    expect(tv.last('room')!.d.players).toEqual([]);
+  });
 });
