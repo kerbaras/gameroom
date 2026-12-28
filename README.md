@@ -50,4 +50,4 @@ One JSON envelope both ways, `{ t, d }`, validated with zod on receipt; invalid 
 
 The client opens a WebSocket at `/ws`. If a WebSocket fails to open twice in a row it falls back to `GET /sse?sid=` (server to client) plus `POST /in?sid=` (client to server). Both sit behind one interface in `client/net.ts`; the TV shows which one is in use in its top-right corner. Add `?transport=sse` or `?transport=ws` to a URL to force one.
 
-TRANSPORT_RESULT
+**Through the Devin App proxy:** not confirmed yet. The App URL is behind Devin sign-in, which the build machine's browser does not have, so this could only be checked locally, where both transports pass the same e2e suite. The server logs the transport of every TV and phone that attaches (`tv attached to room ABCD over ws`), so the first signed-in visit to the App settles it; record the result here.

@@ -12,6 +12,7 @@ export function attachWebSocket(server: Server, hub: Hub, path = '/ws'): WebSock
     wss.handleUpgrade(req, socket, head, (ws) => {
       let alive = true;
       const conn: Conn = {
+      transport: 'ws',
         send: (msg) => ws.readyState === ws.OPEN && ws.send(JSON.stringify(msg)),
         close: () => ws.close(),
       };

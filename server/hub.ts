@@ -3,6 +3,7 @@ import { RoomStore, type Room } from './rooms';
 
 /** One client connection, whatever transport carries it. */
 export interface Conn {
+  readonly transport: 'ws' | 'sse';
   send(msg: ServerMsg): void;
   close(): void;
 }
@@ -56,6 +57,7 @@ export class Hub {
     links.tv = conn;
     this.bindings.set(conn, { role: 'tv', code: room.code });
     conn.send({ t: 'welcome', d: { role: 'tv', code: room.code, token: room.tvToken } });
+    this.log(`tv attached to room ${room.code} over ${conn.transport}`);
     this.broadcast(room);
   }
 
@@ -77,6 +79,7 @@ export class Hub {
       t: 'welcome',
       d: { role: 'pad', code: room.code, playerId: result.seat.id, token: result.seat.token },
     });
+    this.log(`pad seated in room ${room.code} over ${conn.transport}`);
     this.broadcast(room);
   }
 

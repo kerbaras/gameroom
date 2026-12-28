@@ -23,6 +23,7 @@ export function attachSse(app: FastifyInstance, hub: Hub): void {
     res.write(': open\n\n');
 
     const conn: Conn = {
+      transport: 'sse',
       send: (msg) => void (res.writableEnded || res.write(`data: ${JSON.stringify(msg)}\n\n`)),
       close: () => res.end(),
     };
