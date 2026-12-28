@@ -1,0 +1,228 @@
+import { describe, expect, it } from 'vitest';
+import { playGame } from '../../shared/testing';
+import { DONE_MS, MISS_MS, TURN_MS, memoryMatch, pairsFor } from './logic';
+
+type Game = Parameters<Parameters<typeof playGame<unknown, { card: number }, TvView, PadView>>[2]>[0];
+type TvView = ReturnType<typeof memoryMatch.tvView>;
+type PadView = ReturnType<typeof memoryMatch.padView>;
+
+/** Whose turn it is, as a player index. */
+const turn = (g: Game) => g.players.findIndex((p) => p.id === g.tv().turn);
+
+/** Peeks at every face by flipping cards two at a time and letting each miss time out. Returns face by card index. */
+function solve(seed: number, players: number): string[] {
+  const faces: string[] = [];
+  playGame(
+    memoryMatch,
+    players,
+    (g) => {
+      const total = g.tv().cards.length;
+      for (let i = 0; i < total; i += 2) {
+        const p = turn(g);
+        g.input(p, { card: i });
+        g.input(p, { card: i + 1 });
+        const cards = g.tv().cards;
+        faces[i] = cards[i]!.face!;
+        faces[i + 1] = cards[i + 1]!.face!;
+        if (g.tv().phase === 'miss') g.advance(MISS_MS);
+      }
+    },
+    { seed },
+  );
+  return faces;
+}
+
+/** Indexes of two different cards that match / do not match, among cards still face down. */
+function pick(g: Game, faces: string[], match: boolean): [number, number] {
+  const down = g.tv().cards.flatMap((c, i) => (c.owner === null ? [i] : []));
+  for (const a of down) for (const b of down) if (a < b && (faces[a] === faces[b]) === match) return [a, b];
+  throw new Error('no such pair');
+}
+
+describe('Memory Match', () => {
+  it('deals a shuffled deck of pairs sized to the player count, face down', () => {
+    expect([2, 3, 4, 5, 6, 8].map(pairsFor)).toEqual([8, 8, 10, 10, 12, 12]);
+    for (const players of [2, 4, 8]) {
+      playGame(memoryMatch, players, (g) => {
+        expect(g.tv().cards).toHaveLength(pairsFor(players) * 2);
+        expect(g.tv().cards.every((c) => c.face === null && c.owner === null)).toBe(true);
+        expect(g.pad(0).cards.every((c) => c.face === null)).toBe(true);
+      });
+      const faces = solve(1, players);
+      const counts = new Map<string, number>();
+      for (const f of faces) counts.set(f, (counts.get(f) ?? 0) + 1);
+      expect(counts.size).toBe(pairsFor(players));
+      expect([...counts.values()].every((n) => n === 2)).toBe(true);
+    }
+    expect(solve(1, 2)).not.toEqual(solve(2, 2));
+  });
+
+  it('scores a pair, keeps it face up and gives the same player another turn', () => {
+    const faces = solve(7, 2);
+    playGame(
+      memoryMatch,
+      ['Ann', 'Bob'],
+      (g) => {
+        expect(g.tv().turn).toBe('p1');
+        expect(g.pad(0).myTurn).toBe(true);
+        expect(g.pad(1)).toMatchObject({ myTurn: false, turnName: 'Ann' });
+
+        const [a, b] = pick(g, faces, true);
+        g.input(0, { card: a });
+        expect(g.tv().cards[a]).toEqual({ face: faces[a], owner: null });
+        g.input(0, { card: b });
+        expect(g.tv().cards[a]).toEqual({ face: faces[a], owner: 'p1' });
+        expect(g.tv().cards[b]).toEqual({ face: faces[b], owner: 'p1' });
+        expect(g.tv().scores).toEqual({ p1: 1, p2: 0 });
+        expect(g.pad(0).score).toBe(1);
+        expect(g.tv().turn).toBe('p1');
+        expect(g.fx.at(-1)).toMatchObject({ to: 'all', name: 'match' });
+      },
+      { seed: 7 },
+    );
+  });
+
+  it('shows a miss to everyone, then hides it and passes the turn', () => {
+    const faces = solve(7, 3);
+    playGame(
+      memoryMatch,
+      3,
+      (g) => {
+        const [a, b] = pick(g, faces, false);
+        g.input(0, { card: a });
+        g.input(0, { card: b });
+        expect(g.tv().phase).toBe('miss');
+        expect(g.tv().cards[a]!.face).toBe(faces[a]);
+        expect(g.pad(2).cards[b]!.face).toBe(faces[b]);
+
+        // Nobody can flip while the miss is showing.
+        const [c] = pick(g, faces, true);
+        g.input(0, { card: c });
+        g.input(1, { card: c });
+        expect(g.tv().cards.filter((x) => x.face !== null)).toHaveLength(2);
+
+        g.advance(MISS_MS);
+        expect(g.tv().cards.every((x) => x.face === null)).toBe(true);
+        expect(g.tv()).toMatchObject({ phase: 'pick', turn: 'p2', scores: { p1: 0, p2: 0, p3: 0 } });
+        expect(g.tv().deadline).toBe(g.now() + TURN_MS);
+      },
+      { seed: 7 },
+    );
+  });
+
+  it('ignores flips out of turn, repeated taps, matched cards and invalid input', () => {
+    const faces = solve(3, 2);
+    playGame(
+      memoryMatch,
+      2,
+      (g) => {
+        const [a, b] = pick(g, faces, true);
+        g.input(1, { card: a });
+        expect(g.tv().cards[a]!.face).toBeNull();
+
+        g.input(0, { card: a });
+        g.input(0, { card: a }); // a double tap must not count as the second card
+        expect(g.tv().phase).toBe('pick');
+        expect(g.tv().cards.filter((x) => x.face !== null)).toHaveLength(1);
+
+        g.rawInput(0, { card: 99 });
+        g.rawInput(0, { card: -1 });
+        g.rawInput(0, { card: 1.5 });
+        g.rawInput(0, 'b');
+        g.input(0, { card: 23 }); // in the schema, but not on a 16-card board
+        expect(g.tv().cards.filter((x) => x.face !== null)).toHaveLength(1);
+
+        g.input(0, { card: b });
+        g.input(0, { card: a }); // already matched
+        expect(g.tv().scores.p1).toBe(1);
+        expect(g.tv().cards.filter((x) => x.face !== null)).toHaveLength(2);
+      },
+      { seed: 3 },
+    );
+  });
+
+  it('passes the turn when a player runs out of time, hiding a lone flipped card', () => {
+    playGame(memoryMatch, 2, (g) => {
+      g.advance(TURN_MS - 1);
+      expect(g.tv().turn).toBe('p1');
+      g.input(0, { card: 0 }); // the first flip restarts the clock
+      g.advance(TURN_MS - 1);
+      expect(g.tv().turn).toBe('p1');
+      g.advance(1);
+      expect(g.tv().turn).toBe('p2');
+      expect(g.tv().cards[0]!.face).toBeNull();
+      g.advance(TURN_MS);
+      expect(g.tv().turn).toBe('p1');
+    });
+  });
+
+  it('ends once every pair is found, with pairs as scores', () => {
+    const faces = solve(5, 2);
+    const game = playGame(
+      memoryMatch,
+      2,
+      (g) => {
+        // Ann misses once, Bob then clears the board.
+        g.input(0, { card: pick(g, faces, false)[0] });
+        g.input(0, { card: pick(g, faces, false)[1] });
+        g.advance(MISS_MS);
+        for (let i = 0; i < 8; i++) {
+          const [a, b] = pick(g, faces, true);
+          g.input(1, { card: a });
+          g.input(1, { card: b });
+        }
+        expect(g.tv()).toMatchObject({ phase: 'done', turn: null });
+        expect(g.scores).toBeNull();
+        g.advance(DONE_MS);
+      },
+      { seed: 5 },
+    );
+    expect(game.scores).toEqual({ p1: 0, p2: 8 });
+  });
+
+  it('skips a player who leaves, also in the middle of their turn', () => {
+    const faces = solve(9, 5);
+    playGame(
+      memoryMatch,
+      5,
+      (g) => {
+        g.leave(2); // not their turn: order becomes p1, p2, p4, p5
+        expect(g.tv().turn).toBe('p1');
+        expect(g.tv().scores).toEqual({ p1: 0, p2: 0, p4: 0, p5: 0 });
+
+        const [a, b] = pick(g, faces, false);
+        g.input(0, { card: a });
+        g.input(0, { card: b });
+        g.leave(0); // leaves while their miss is showing
+        expect(g.tv()).toMatchObject({ phase: 'pick', turn: 'p2' });
+        expect(g.tv().cards.every((x) => x.face === null)).toBe(true);
+        g.advance(MISS_MS); // the cancelled hide timer must not skip p2
+        expect(g.tv().turn).toBe('p2');
+
+        g.input(1, { card: a });
+        g.leave(1); // leaves with one card up
+        expect(g.tv().turn).toBe('p4');
+        expect(g.tv().cards[a]!.face).toBeNull();
+      },
+      { seed: 9 },
+    );
+  });
+
+  it('ends early when only one player is left', () => {
+    const faces = solve(4, 2);
+    const game = playGame(
+      memoryMatch,
+      2,
+      (g) => {
+        const [a, b] = pick(g, faces, true);
+        g.input(0, { card: a });
+        g.input(0, { card: b });
+        g.leave(1);
+        expect(g.tv().phase).toBe('done');
+        g.advance(DONE_MS);
+      },
+      { seed: 4 },
+    );
+    expect(game.scores).toEqual({ p1: 1 });
+  });
+});
