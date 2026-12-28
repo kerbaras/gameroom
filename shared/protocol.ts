@@ -22,6 +22,17 @@ export const ClientMsg = z.discriminatedUnion('t', [
       playerToken: z.string().max(64).optional(),
     }),
   }),
+  /** Host only: start a game, stop the one running, or leave the results for the lobby. */
+  z.object({
+    t: z.literal('menu'),
+    d: z.discriminatedUnion('action', [
+      z.object({ action: z.literal('start'), gameId: z.string().max(32) }),
+      z.object({ action: z.literal('end') }),
+      z.object({ action: z.literal('lobby') }),
+    ]),
+  }),
+  /** Forwarded to the running game, which validates `d` with its own schema. */
+  z.object({ t: z.literal('input'), d: z.unknown() }),
   z.object({ t: z.literal('ping'), d: z.object({ c: z.number() }) }),
 ]);
 export type ClientMsg = z.infer<typeof ClientMsg>;
@@ -44,6 +55,8 @@ export const RoomState = z.object({
   players: z.array(Player),
   hostId: z.string().nullable(),
   gameId: z.string().nullable(),
+  /** Scores by player id of the game that just ended; set in the `results` phase. */
+  results: z.record(z.string(), z.number()).nullable(),
   maxPlayers: z.number(),
 });
 export type RoomState = z.infer<typeof RoomState>;
@@ -55,6 +68,7 @@ export const ErrorCode = z.enum([
   'need_name',
   'bad_name',
   'bad_message',
+  'cannot_start',
 ]);
 export type ErrorCode = z.infer<typeof ErrorCode>;
 
@@ -69,6 +83,9 @@ export const ServerMsg = z.discriminatedUnion('t', [
     }),
   }),
   z.object({ t: z.literal('room'), d: RoomState }),
+  /** The running game's full view for this recipient. */
+  z.object({ t: z.literal('view'), d: z.object({ v: z.unknown(), rev: z.number() }) }),
+  z.object({ t: z.literal('fx'), d: z.object({ name: z.string(), d: z.unknown() }) }),
   z.object({ t: z.literal('pong'), d: z.object({ c: z.number(), s: z.number() }) }),
   z.object({ t: z.literal('error'), d: z.object({ code: ErrorCode }) }),
 ]);

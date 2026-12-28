@@ -1,4 +1,6 @@
 import { ClientMsg, RoomCode, type ErrorCode, type ServerMsg } from '../shared/protocol';
+import { gameById } from '../games';
+import { GameRuntime } from './runtime';
 import { RoomStore, type Room } from './rooms';
 
 /** One client connection, whatever transport carries it. */
@@ -19,6 +21,7 @@ interface Links {
 export class Hub {
   private readonly bindings = new Map<Conn, Binding>();
   private readonly links = new Map<string, Links>();
+  private readonly games = new Map<string, GameRuntime>();
 
   constructor(
     readonly store: RoomStore,
@@ -40,7 +43,75 @@ export class Hub {
         return this.tvHello(conn, msg.d.tvToken);
       case 'pad.hello':
         return this.padHello(conn, msg.d);
+      case 'menu':
+        return this.menu(conn, msg.d);
+      case 'input': {
+        const binding = this.bindings.get(conn);
+        if (binding?.role === 'pad') this.games.get(binding.code)?.input(binding.seatId, msg.d);
+        return;
+      }
     }
+  }
+
+  private menu(conn: Conn, d: Extract<ClientMsg, { t: 'menu' }>['d']): void {
+    const binding = this.bindings.get(conn);
+    const room = binding && this.store.get(binding.code);
+    if (!room || binding.role !== 'pad' || binding.seatId !== room.hostId) return;
+    if (d.action === 'start') {
+      if (!this.start(room, d.gameId)) conn.send({ t: 'error', d: { code: 'cannot_start' } });
+      return;
+    }
+    if (d.action === 'end' && room.phase !== 'playing') return;
+    if (d.action === 'lobby' && room.phase !== 'results') return;
+    this.toLobby(room);
+  }
+
+  private start(room: Room, gameId: string): boolean {
+    const def = gameById(gameId);
+    const players = this.store.snapshot(room).players.filter((p) => p.connected);
+    if (!def || room.phase === 'playing') return false;
+    if (players.length < def.minPlayers || players.length > def.maxPlayers) return false;
+
+    const code = room.code;
+    room.phase = 'playing';
+    room.gameId = def.id;
+    room.results = null;
+    this.broadcast(room);
+    this.games.set(
+      code,
+      new GameRuntime(def, players, {
+        now: Date.now,
+        setTimeout: (fn, ms) => setTimeout(fn, ms),
+        clearTimeout: (handle) => clearTimeout(handle as NodeJS.Timeout),
+        sendTv: (v, rev) => this.links.get(code)?.tv?.send({ t: 'view', d: { v, rev } }),
+        sendPad: (id, v, rev) => this.links.get(code)?.pads.get(id)?.send({ t: 'view', d: { v, rev } }),
+        fx: (to, name, fx) => {
+          const links = this.links.get(code);
+          if (!links) return;
+          const targets = to === 'tv' ? [links.tv] : to === 'all' ? [links.tv, ...links.pads.values()] : [links.pads.get(to)];
+          for (const target of targets) target?.send({ t: 'fx', d: { name, d: fx } });
+        },
+        ended: (scores) => {
+          this.games.delete(code);
+          room.phase = 'results';
+          room.results = scores;
+          this.log(`${def.id} ended in room ${code}`);
+          this.broadcast(room);
+        },
+        log: this.log,
+      }),
+    );
+    this.log(`${def.id} started in room ${code} with ${players.length} players`);
+    return true;
+  }
+
+  private toLobby(room: Room): void {
+    this.games.get(room.code)?.stop();
+    this.games.delete(room.code);
+    room.phase = 'lobby';
+    room.gameId = null;
+    room.results = null;
+    this.broadcast(room);
   }
 
   private linksFor(code: string): Links {
@@ -59,6 +130,7 @@ export class Hub {
     conn.send({ t: 'welcome', d: { role: 'tv', code: room.code, token: room.tvToken } });
     this.log(`tv attached to room ${room.code} over ${conn.transport}`);
     this.broadcast(room);
+    this.games.get(room.code)?.resendTv();
   }
 
   private padHello(conn: Conn, d: { code: string; name?: string; playerToken?: string }): void {
@@ -81,6 +153,7 @@ export class Hub {
     });
     this.log(`pad seated in room ${room.code} over ${conn.transport}`);
     this.broadcast(room);
+    this.games.get(room.code)?.resendPad(result.seat.id);
   }
 
   /** Call when a transport loses its connection. */
@@ -121,9 +194,12 @@ export class Hub {
   }
 
   sweep(): void {
-    const { changed, closed } = this.store.sweep();
+    const { changed, closed, left } = this.store.sweep();
+    for (const { room, seatId } of left) this.games.get(room.code)?.leave(seatId);
     for (const room of changed) this.broadcast(room);
     for (const room of closed) {
+      this.games.get(room.code)?.stop();
+      this.games.delete(room.code);
       const links = this.links.get(room.code);
       this.links.delete(room.code);
       if (!links) continue;

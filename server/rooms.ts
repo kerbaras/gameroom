@@ -43,6 +43,7 @@ export interface Room {
   seats: Seat[];
   hostId: string | null;
   gameId: string | null;
+  results: Record<string, number> | null;
   tvConnected: boolean;
   tvDisconnectedAt: number | null;
   lastActiveAt: number;
@@ -105,6 +106,7 @@ export class RoomStore {
       seats: [],
       hostId: null,
       gameId: null,
+      results: null,
       tvConnected: false,
       tvDisconnectedAt: null,
       lastActiveAt: this.now(),
@@ -169,9 +171,10 @@ export class RoomStore {
   }
 
   /** Frees expired seats and closes dead rooms. Returns what changed so callers can notify. */
-  sweep(): { changed: Room[]; closed: Room[] } {
+  sweep(): { changed: Room[]; closed: Room[]; left: Array<{ room: Room; seatId: string }> } {
     const now = this.now();
     const changed: Room[] = [];
+    const left: Array<{ room: Room; seatId: string }> = [];
     const closed: Room[] = [];
     for (const room of this.rooms.values()) {
       const tvGone = room.tvDisconnectedAt !== null && now - room.tvDisconnectedAt >= TV_GONE_MS;
@@ -184,10 +187,13 @@ export class RoomStore {
       const expired = room.seats.filter(
         (s) => s.disconnectedAt !== null && now - s.disconnectedAt >= SEAT_GRACE_MS,
       );
-      for (const seat of expired) this.removeSeat(room, seat.id);
+      for (const seat of expired) {
+        this.removeSeat(room, seat.id);
+        left.push({ room, seatId: seat.id });
+      }
       if (expired.length) changed.push(room);
     }
-    return { changed, closed };
+    return { changed, closed, left };
   }
 
   snapshot(room: Room): RoomState {
@@ -197,6 +203,7 @@ export class RoomStore {
       players: room.seats.map(({ id, name, color, glyph, connected }) => ({ id, name, color, glyph, connected })),
       hostId: room.hostId,
       gameId: room.gameId,
+      results: room.results,
       maxPlayers: MAX_PLAYERS,
     };
   }

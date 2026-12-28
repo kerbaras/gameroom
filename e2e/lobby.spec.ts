@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { expectSeats, openPhone, openTv, type Transport } from './harness';
 
 for (const transport of ['ws', 'sse'] satisfies Transport[]) {
@@ -59,4 +59,45 @@ test('typing the code at /j reaches the room', async ({ browser }) => {
 test('an unknown room code sends the phone back to code entry', async ({ page }) => {
   await page.goto('/j/ZZZZ');
   await expect(page.getByText('Room ZZZZ was not found')).toBeVisible();
+});
+
+test('the host starts Count Up with two phones, it is scored, and the room returns to the lobby', async ({ browser }) => {
+  const tv = await (await browser.newContext({ viewport: { width: 1280, height: 720 } })).newPage();
+  test.setTimeout(60_000);
+  await tv.goto('/');
+  await expect(tv.getByTestId('qr')).toBeVisible();
+  const code = (await tv.getByTestId('code').getAttribute('aria-label'))!.replace('Room code ', '');
+
+  const phones = [];
+  for (const name of ['Ann', 'Bob']) {
+    const phone = await (await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true })).newPage();
+    await phone.goto(`/j/${code}`);
+    await phone.getByLabel('Your name').fill(name);
+    await phone.getByRole('button', { name: 'Join' }).click();
+    await expect(phone.getByRole('heading', { name: `You're in, ${name}!` })).toBeVisible();
+    phones.push(phone);
+  }
+  const [ann, bob] = phones as [Page, Page];
+
+  await expect(tv.getByTestId('hint')).toContainText('Ann, press Start on your phone');
+  await expect(bob.getByRole('button', { name: 'Start Count Up' })).toHaveCount(0);
+  await ann.getByRole('button', { name: 'Start Count Up' }).click();
+
+  await expect(tv.getByText('Get ready')).toBeVisible();
+  const tap = (phone: Page) => phone.getByRole('button', { name: /Tap anywhere/ });
+  await expect(tap(ann)).toBeEnabled({ timeout: 6_000 });
+  for (let i = 0; i < 5; i++) await tap(ann).dispatchEvent('pointerdown');
+  for (let i = 0; i < 2; i++) await tap(bob).dispatchEvent('pointerdown');
+  await expect(tv.locator('.cu__count').first()).toHaveText('5');
+
+  await expect(tv.getByTestId('results')).toBeVisible({ timeout: 20_000 });
+  await expect(tv.getByTestId('result').first()).toContainText('Ann');
+  await expect(tv.getByTestId('result').first()).toContainText('5');
+  await expect(tv.getByTestId('result').nth(1)).toContainText('2');
+  await expect(ann.getByRole('heading', { name: 'You won!' })).toBeVisible();
+  await expect(bob.getByRole('heading', { name: 'You came 2nd' })).toBeVisible();
+
+  await ann.getByRole('button', { name: 'Back to lobby' }).click();
+  await expect(tv.getByTestId('qr')).toBeVisible();
+  await expect(tv.getByTestId('seat')).toHaveCount(2);
 });

@@ -1,5 +1,8 @@
 import { useEffect, useState } from 'react';
+import { GAMES, gameById } from '../../games';
 import { NAME_MAX, cleanName } from '../../shared/protocol';
+import { serverNow } from '../clock';
+import { GAME_UI } from '../games';
 import { storage } from '../storage';
 import { useRoom } from '../useRoom';
 import { EnterCode } from './EnterCode';
@@ -9,7 +12,7 @@ const tokenKey = (code: string) => `gameroom.pad.${code}`;
 
 export function Pad({ code }: { code: string }) {
   const [name, setName] = useState(() => storage.get(NAME) ?? '');
-  const { room, welcome, error, status, link } = useRoom((l) =>
+  const { room, welcome, error, status, link, view } = useRoom((l) =>
     l.send({ t: 'pad.hello', d: { code, playerToken: storage.get(tokenKey(code)) } }),
   );
 
@@ -79,16 +82,83 @@ export function Pad({ code }: { code: string }) {
   }
 
   const isHost = room?.hostId === me.id;
+  const style = { '--player': me.color } as React.CSSProperties;
+  const menu = (d: { action: 'start'; gameId: string } | { action: 'end' } | { action: 'lobby' }) =>
+    link?.send({ t: 'menu', d });
+  const ready = room!.players.filter((p) => p.connected).length;
+  const startButtons = GAMES.map((game) => {
+    const short = game.minPlayers - ready;
+    return (
+      <button
+        key={game.id}
+        className="big"
+        disabled={offline || short > 0}
+        onClick={() => menu({ action: 'start', gameId: game.id })}
+      >
+        {short > 0 ? `${game.name}: needs ${short} more` : `Start ${game.name}`}
+      </button>
+    );
+  });
+
+  if (room!.phase === 'playing') {
+    const Game = GAME_UI[room!.gameId ?? '']?.Pad;
+    return (
+      <main className="pad pad--game" style={style}>
+        {Game && view !== null ? (
+          <Game view={view} me={me} send={(d) => link?.send({ t: 'input', d })} now={serverNow} />
+        ) : (
+          <p className="in__sub">A game is running. You are in the next one.</p>
+        )}
+        {isHost && (
+          <button className="quiet" onClick={() => menu({ action: 'end' })}>
+            End game
+          </button>
+        )}
+        {offline && <p className="alert">Reconnecting…</p>}
+      </main>
+    );
+  }
+
+  if (room!.phase === 'results') {
+    const scores = room!.results ?? {};
+    const rank = Object.values(scores).filter((s) => s > (scores[me.id] ?? -Infinity)).length + 1;
+    return (
+      <main className="pad pad--in" style={style}>
+        <p className="room-tag">{gameById(room!.gameId ?? '')?.name ?? 'Game'} results</p>
+        {me.id in scores ? (
+          <>
+            <h1 className="in__title">{rank === 1 ? 'You won!' : `You came ${rank}${['th', 'st', 'nd', 'rd'][rank] ?? 'th'}`}</h1>
+            <p className="in__score">{scores[me.id]}</p>
+          </>
+        ) : (
+          <h1 className="in__title">Game over</h1>
+        )}
+        {isHost ? (
+          <div className="stack">
+            {startButtons}
+            <button className="quiet" onClick={() => menu({ action: 'lobby' })}>
+              Back to lobby
+            </button>
+          </div>
+        ) : (
+          <p className="in__sub">The host picks what is next.</p>
+        )}
+        {offline && <p className="alert">Reconnecting…</p>}
+      </main>
+    );
+  }
+
   return (
-    <main className="pad pad--in" style={{ '--player': me.color } as React.CSSProperties}>
+    <main className="pad pad--in" style={style}>
       <p className="room-tag">Room {code}</p>
       <div className="badge" data-testid="in">
         <span className="badge__glyph">{me.glyph}</span>
       </div>
       <h1 className="in__title">You're in, {me.name}!</h1>
       <p className="in__sub">
-        {isHost ? 'You are the host. Games arrive soon; you will pick them from here.' : 'Look at the TV. The host starts the game.'}
+        {isHost ? 'You are the host. Start when everyone is in.' : 'Look at the TV. The host starts the game.'}
       </p>
+      {isHost && <div className="stack">{startButtons}</div>}
       <p className="in__count">
         {room!.players.length} of {room!.maxPlayers} players
       </p>

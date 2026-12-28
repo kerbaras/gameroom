@@ -1,0 +1,143 @@
+import type { Ctx, GameDef, Player } from '../shared/game-sdk';
+
+/** What a running game needs from its host. Tests swap in a fake clock and collectors. */
+export interface RuntimeHost {
+  now(): number;
+  setTimeout(fn: () => void, ms: number): unknown;
+  clearTimeout(handle: unknown): void;
+  sendTv(view: unknown, rev: number): void;
+  sendPad(playerId: string, view: unknown, rev: number): void;
+  fx(to: 'tv' | 'all' | string, name: string, d: unknown): void;
+  ended(scores: Record<string, number>): void;
+  log?(msg: string): void;
+}
+
+/** mulberry32: small, fast and reproducible from one seed. */
+export function seededRng(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** Runs one game: owns its state and timers, and sends each recipient its own view when it changes. */
+export class GameRuntime<S = unknown, In = unknown> {
+  private readonly state: S;
+  private readonly ctx: Ctx;
+  private readonly timers = new Map<string, unknown>();
+  private readonly sent = new Map<string, string>();
+  private readonly players = new Set<string>();
+  private rev = 0;
+  private over = false;
+
+  constructor(
+    readonly def: GameDef<S, In>,
+    players: Player[],
+    private readonly host: RuntimeHost,
+    seed: number = host.now(),
+  ) {
+    const rng = seededRng(seed);
+    this.ctx = {
+      now: () => host.now(),
+      rng,
+      setTimer: (name, ms) => {
+        this.clearTimer(name);
+        this.timers.set(
+          name,
+          host.setTimeout(() => {
+            this.timers.delete(name);
+            this.step(() => def.onTimer?.(this.state, this.ctx, name));
+          }, ms),
+        );
+        return host.now() + ms;
+      },
+      clearTimer: (name) => this.clearTimer(name),
+      fx: (to, name, d) => {
+        if (!this.over) host.fx(to, name, d);
+      },
+      end: (scores) => this.finish(scores),
+    };
+    for (const p of players) this.players.add(p.id);
+    this.state = def.init(this.ctx, players);
+    this.flush();
+  }
+
+  has(playerId: string): boolean {
+    return this.players.has(playerId);
+  }
+
+  /** Drops input from non-players and input that fails the game's schema. */
+  input(playerId: string, raw: unknown): void {
+    if (this.over || !this.players.has(playerId)) return;
+    const parsed = this.def.input.safeParse(raw);
+    if (!parsed.success) {
+      this.host.log?.(`${this.def.id}: dropped invalid input`);
+      return;
+    }
+    this.step(() => this.def.onInput(this.state, this.ctx, playerId, parsed.data));
+  }
+
+  leave(playerId: string): void {
+    if (this.over || !this.players.delete(playerId)) return;
+    this.sent.delete(playerId);
+    this.step(() => this.def.onLeave?.(this.state, this.ctx, playerId));
+  }
+
+  /** Sends the current view again, for a TV or phone that just (re)connected. */
+  resendTv(): void {
+    if (!this.over) this.host.sendTv(this.def.tvView(this.state), this.rev);
+  }
+
+  resendPad(playerId: string): void {
+    if (!this.over && this.players.has(playerId)) {
+      this.host.sendPad(playerId, this.def.padView(this.state, playerId), this.rev);
+    }
+  }
+
+  /** Stops the game without results. */
+  stop(): void {
+    this.over = true;
+    for (const name of [...this.timers.keys()]) this.clearTimer(name);
+  }
+
+  private clearTimer(name: string): void {
+    const handle = this.timers.get(name);
+    if (handle === undefined) return;
+    this.host.clearTimeout(handle);
+    this.timers.delete(name);
+  }
+
+  private step(fn: () => void): void {
+    if (this.over) return;
+    fn();
+    this.flush();
+  }
+
+  private finish(scores: Record<string, number>): void {
+    if (this.over) return;
+    this.stop();
+    this.host.ended(scores);
+  }
+
+  private flush(): void {
+    if (this.over) return;
+    const views: Array<[string, unknown]> = [['tv', this.def.tvView(this.state)]];
+    for (const id of this.players) views.push([id, this.def.padView(this.state, id)]);
+    const changed = views.filter(([to, view]) => {
+      const json = JSON.stringify(view);
+      if (this.sent.get(to) === json) return false;
+      this.sent.set(to, json);
+      return true;
+    });
+    if (!changed.length) return;
+    this.rev++;
+    for (const [to, view] of changed) {
+      if (to === 'tv') this.host.sendTv(view, this.rev);
+      else this.host.sendPad(to, view, this.rev);
+    }
+  }
+}
