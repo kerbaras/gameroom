@@ -1,0 +1,91 @@
+import { describe, expect, it } from 'vitest';
+import { MAX_PLAYERS, RoomCode } from '../shared/protocol';
+import { RoomStore, SEAT_GRACE_MS, TV_GONE_MS } from './rooms';
+
+function setup() {
+  let t = 1_000;
+  const store = new RoomStore({ now: () => t });
+  return { store, advance: (ms: number) => (t += ms) };
+}
+
+describe('RoomStore', () => {
+  it('creates a room with a readable 4-letter code', () => {
+    const { store } = setup();
+    expect(RoomCode.safeParse(store.openForTv().code).success).toBe(true);
+  });
+
+  it('gives a reloading TV its room back', () => {
+    const { store } = setup();
+    const room = store.openForTv();
+    store.tvLeft(room);
+    expect(store.openForTv(room.tvToken)).toBe(room);
+    expect(store.openForTv('unknown')).not.toBe(room);
+  });
+
+  it('seats 8 players with distinct colors and refuses the 9th', () => {
+    const { store } = setup();
+    const { code } = store.openForTv();
+    for (let i = 0; i < MAX_PLAYERS; i++) expect(store.join(code, { name: `P${i}` }).ok).toBe(true);
+    const room = store.get(code)!;
+    expect(new Set(room.seats.map((s) => s.color)).size).toBe(MAX_PLAYERS);
+    expect(new Set(room.seats.map((s) => s.glyph)).size).toBe(MAX_PLAYERS);
+    expect(store.join(code, { name: 'Ninth' })).toEqual({ ok: false, error: 'room_full' });
+  });
+
+  it('makes the first player host', () => {
+    const { store } = setup();
+    const { code } = store.openForTv();
+    const first = store.join(code, { name: 'Ann' });
+    store.join(code, { name: 'Bob' });
+    expect(first.ok && store.get(code)!.hostId === first.seat.id).toBe(true);
+  });
+
+  it('validates the name and the room', () => {
+    const { store } = setup();
+    const { code } = store.openForTv();
+    expect(store.join('ZZZZ', { name: 'Ann' })).toEqual({ ok: false, error: 'room_not_found' });
+    expect(store.join(code, {})).toEqual({ ok: false, error: 'need_name' });
+    expect(store.join(code, { name: '   ' })).toEqual({ ok: false, error: 'bad_name' });
+    const long = store.join(code, { name: '  A very long player name ' });
+    expect(long.ok && long.seat.name).toBe('A very long');
+  });
+
+  it('restores a seat by token, also when the room is full', () => {
+    const { store } = setup();
+    const { code } = store.openForTv();
+    const ann = store.join(code, { name: 'Ann' });
+    if (!ann.ok) throw new Error('join failed');
+    for (let i = 1; i < MAX_PLAYERS; i++) store.join(code, { name: `P${i}` });
+    store.padLeft(store.get(code)!, ann.seat.id);
+    expect(ann.seat.connected).toBe(false);
+    const back = store.join(code, { playerToken: ann.seat.token });
+    expect(back.ok && back.seat.id).toBe(ann.seat.id);
+    expect(ann.seat.connected).toBe(true);
+  });
+
+  it('frees a seat after the grace period and passes host on', () => {
+    const { store, advance } = setup();
+    const room = store.openForTv();
+    const ann = store.join(room.code, { name: 'Ann' });
+    const bob = store.join(room.code, { name: 'Bob' });
+    if (!ann.ok || !bob.ok) throw new Error('join failed');
+    store.padLeft(room, ann.seat.id);
+    advance(SEAT_GRACE_MS - 1);
+    expect(store.sweep().changed).toEqual([]);
+    advance(1);
+    expect(store.sweep().changed).toEqual([room]);
+    expect(room.seats.map((s) => s.name)).toEqual(['Bob']);
+    expect(room.hostId).toBe(bob.seat.id);
+  });
+
+  it('closes a room 10 minutes after its TV leaves', () => {
+    const { store, advance } = setup();
+    const room = store.openForTv();
+    store.tvLeft(room);
+    advance(TV_GONE_MS - 1);
+    expect(store.sweep().closed).toEqual([]);
+    advance(1);
+    expect(store.sweep().closed).toEqual([room]);
+    expect(store.size).toBe(0);
+  });
+});

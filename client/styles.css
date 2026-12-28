@@ -1,0 +1,214 @@
+:root {
+  --bg: #0b0d1a;
+  --surface: #161a2e;
+  --surface-2: #20253f;
+  --border: #2c3254;
+  --text: #f4f6ff;
+  --text-muted: #9aa3c7;
+  --accent: #ffd93d;
+  --accent-fg: #14162a;
+  --danger: #ff7a7a;
+  --radius: 1.2rem;
+  --font: ui-rounded, 'SF Pro Rounded', 'Nunito', 'Varela Round', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+
+html, body, #root { height: 100%; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font);
+  font-weight: 600;
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
+}
+
+h1, h2, p, ul { margin: 0; padding: 0; }
+
+.brand { font-weight: 900; letter-spacing: -0.02em; }
+.brand span { color: var(--accent); }
+
+/* ---------- TV: sized in vw so it reads from the couch at any resolution ---------- */
+
+.tv {
+  height: 100vh;
+  overflow: hidden;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  gap: 2.2vw;
+  padding: 2.6vw 4vw 3vw;
+}
+
+.tv__bar { display: flex; align-items: baseline; justify-content: space-between; }
+.tv__bar .brand { font-size: 3.4vw; }
+
+.link { font-size: 1.3vw; color: var(--text-muted); display: flex; align-items: center; gap: 0.6vw; }
+.link::before { content: ''; width: 0.9vw; height: 0.9vw; border-radius: 50%; background: var(--danger); }
+.link--open::before { background: #5fe08a; }
+
+.tv__join { display: flex; align-items: center; justify-content: center; gap: 5vw; min-height: 0; }
+
+.qr {
+  height: min(100%, 26vw);
+  aspect-ratio: 1;
+  background: #fff;
+  border-radius: 2vw;
+  padding: 1.2vw;
+  flex: none;
+}
+.qr img { width: 100%; height: 100%; display: block; image-rendering: pixelated; }
+
+.tv__how { display: flex; flex-direction: column; gap: 0.5vw; }
+.tv__step { font-size: 3vw; font-weight: 800; }
+.tv__or { font-size: 2.2vw; color: var(--text-muted); }
+.tv__url { font-size: 2.2vw; word-break: break-all; max-width: 44vw; }
+.tv__url b { color: var(--accent); }
+
+.code { display: flex; gap: 1vw; margin-top: 1vw; }
+.code span {
+  width: 7.4vw;
+  height: 9vw;
+  display: grid;
+  place-items: center;
+  font-size: 6.6vw;
+  font-weight: 900;
+  background: var(--surface);
+  border: 0.25vw solid var(--border);
+  border-radius: 1.4vw;
+  color: var(--accent);
+}
+
+.tv__players h2 { font-size: 2.2vw; color: var(--text-muted); margin-bottom: 1.2vw; font-weight: 700; }
+
+.seats { list-style: none; display: grid; grid-template-columns: repeat(8, 1fr); gap: 1.2vw; }
+
+.seat {
+  position: relative;
+  height: 10.5vw;
+  border-radius: 1.4vw;
+  background: var(--surface);
+  border: 0.3vw solid var(--player);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.2vw;
+  min-width: 0;
+  padding: 0 0.6vw;
+  animation: pop 0.35s cubic-bezier(0.2, 1.6, 0.4, 1);
+}
+.seat--empty { border: 0.25vw dashed var(--border); background: transparent; animation: none; }
+.seat--away { opacity: 0.35; }
+.seat__glyph { font-size: 4vw; line-height: 1; color: var(--player); }
+.seat__name { font-size: 1.5vw; font-weight: 800; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.seat__host {
+  position: absolute;
+  top: -1vw;
+  font-size: 1.1vw;
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  background: var(--accent);
+  color: var(--accent-fg);
+  padding: 0.2vw 0.8vw;
+  border-radius: 1vw;
+}
+
+@keyframes pop {
+  from { transform: scale(0.6); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
+}
+
+/* ---------- Phone ---------- */
+
+.pad {
+  min-height: 100dvh;
+  max-width: 30rem;
+  margin: 0 auto;
+  padding: max(1.5rem, env(safe-area-inset-top)) 1.25rem max(1.5rem, env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1.5rem;
+}
+
+.brand--pad { font-size: 2.4rem; text-align: center; }
+
+.card {
+  background: var(--surface);
+  border: 2px solid var(--border);
+  border-radius: var(--radius);
+  padding: 1.5rem 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+.card label { font-size: 1.4rem; font-weight: 800; }
+.hint { color: var(--text-muted); font-size: 1rem; margin-top: -0.5rem; }
+
+.room-tag {
+  align-self: center;
+  font-size: 0.95rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  background: var(--surface-2);
+  padding: 0.35rem 0.9rem;
+  border-radius: 999px;
+}
+
+.field {
+  width: 100%;
+  min-height: 3.75rem;
+  padding: 0 1rem;
+  font: inherit;
+  font-size: 1.5rem;
+  font-weight: 800;
+  color: var(--text);
+  background: var(--bg);
+  border: 2px solid var(--border);
+  border-radius: 0.9rem;
+  outline: none;
+}
+.field:focus { border-color: var(--accent); }
+.field::placeholder { color: #565e85; font-weight: 600; }
+.field--code { text-align: center; letter-spacing: 0.4em; font-size: 2.2rem; text-transform: uppercase; padding-left: 1.4em; }
+
+.big {
+  min-height: 4rem;
+  font: inherit;
+  font-size: 1.5rem;
+  font-weight: 900;
+  color: var(--accent-fg);
+  background: var(--accent);
+  border: 0;
+  border-radius: 0.9rem;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: transform 0.08s;
+}
+.big:active { transform: scale(0.97); }
+.big:disabled { background: var(--surface-2); color: var(--text-muted); cursor: default; }
+
+.alert { color: var(--danger); font-size: 1.05rem; text-align: center; }
+
+.pad--in { align-items: center; text-align: center; gap: 1.1rem; }
+.badge {
+  width: 11rem;
+  height: 11rem;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--surface);
+  border: 0.5rem solid var(--player);
+  animation: pop 0.4s cubic-bezier(0.2, 1.6, 0.4, 1);
+}
+.badge__glyph { font-size: 5.5rem; line-height: 1; color: var(--player); }
+.in__title { font-size: 2.1rem; font-weight: 900; overflow-wrap: anywhere; }
+.in__sub { font-size: 1.2rem; color: var(--text-muted); max-width: 20rem; }
+.in__count { font-size: 1rem; color: var(--text-muted); }

@@ -1,0 +1,203 @@
+import { randomBytes, randomInt } from 'node:crypto';
+import {
+  CODE_ALPHABET,
+  CODE_LENGTH,
+  MAX_PLAYERS,
+  cleanName,
+  type ErrorCode,
+  type RoomPhase,
+  type RoomState,
+} from '../shared/protocol';
+
+export const PLAYER_COLORS = [
+  '#ff5d5d', '#ffa23f', '#ffd93d', '#5fe08a',
+  '#3fd6ff', '#6c8cff', '#c77dff', '#ff7ac6',
+];
+export const PLAYER_GLYPHS = ['★', '♥', '♦', '♣', '♠', '▲', '●', '■'];
+
+/** How long a disconnected phone keeps its seat. */
+export const SEAT_GRACE_MS = 60_000;
+/** How long a room outlives its TV. */
+export const TV_GONE_MS = 10 * 60_000;
+
+const BLOCKED_CODES = new Set([
+  'ARSE', 'CRAP', 'CUNT', 'DAMN', 'DYKE', 'FAGS', 'FUCK', 'HELL', 'JERK',
+  'KKKK', 'NAZY', 'PEDY', 'PUSS', 'RAPE', 'SHAT', 'SLUT', 'TWAT', 'WANK',
+]);
+
+export interface Seat {
+  id: string;
+  token: string;
+  name: string;
+  color: string;
+  glyph: string;
+  connected: boolean;
+  joinedAt: number;
+  disconnectedAt: number | null;
+}
+
+export interface Room {
+  code: string;
+  tvToken: string;
+  phase: RoomPhase;
+  seats: Seat[];
+  hostId: string | null;
+  gameId: string | null;
+  tvConnected: boolean;
+  tvDisconnectedAt: number | null;
+  lastActiveAt: number;
+}
+
+export type JoinResult = { ok: true; seat: Seat } | { ok: false; error: ErrorCode };
+
+export interface StoreOptions {
+  now?: () => number;
+  roomTtlMs?: number;
+  randomCode?: () => string;
+}
+
+function randomCode(): string {
+  let code = '';
+  for (let i = 0; i < CODE_LENGTH; i++) code += CODE_ALPHABET[randomInt(CODE_ALPHABET.length)];
+  return code;
+}
+
+const newToken = () => randomBytes(18).toString('base64url');
+
+export class RoomStore {
+  private readonly rooms = new Map<string, Room>();
+  private readonly byTvToken = new Map<string, string>();
+  private readonly now: () => number;
+  private readonly roomTtlMs: number;
+  private readonly randomCode: () => string;
+
+  constructor(opts: StoreOptions = {}) {
+    this.now = opts.now ?? Date.now;
+    this.roomTtlMs = opts.roomTtlMs ?? 180 * 60_000;
+    this.randomCode = opts.randomCode ?? randomCode;
+  }
+
+  get size(): number {
+    return this.rooms.size;
+  }
+
+  get(code: string): Room | undefined {
+    return this.rooms.get(code);
+  }
+
+  /** Reattaches a TV that still holds its token, otherwise opens a new room. */
+  openForTv(tvToken?: string): Room {
+    const existing = tvToken ? this.rooms.get(this.byTvToken.get(tvToken) ?? '') : undefined;
+    const room = existing ?? this.create();
+    room.tvConnected = true;
+    room.tvDisconnectedAt = null;
+    room.lastActiveAt = this.now();
+    return room;
+  }
+
+  private create(): Room {
+    let code = this.randomCode();
+    while (this.rooms.has(code) || BLOCKED_CODES.has(code)) code = this.randomCode();
+    const room: Room = {
+      code,
+      tvToken: newToken(),
+      phase: 'lobby',
+      seats: [],
+      hostId: null,
+      gameId: null,
+      tvConnected: false,
+      tvDisconnectedAt: null,
+      lastActiveAt: this.now(),
+    };
+    this.rooms.set(code, room);
+    this.byTvToken.set(room.tvToken, code);
+    return room;
+  }
+
+  tvLeft(room: Room): void {
+    room.tvConnected = false;
+    room.tvDisconnectedAt = this.now();
+  }
+
+  /** Restores a seat by token, or seats a new named player. */
+  join(code: string, opts: { name?: string; playerToken?: string }): JoinResult {
+    const room = this.rooms.get(code);
+    if (!room) return { ok: false, error: 'room_not_found' };
+
+    const seat = opts.playerToken ? room.seats.find((s) => s.token === opts.playerToken) : undefined;
+    if (seat) {
+      seat.connected = true;
+      seat.disconnectedAt = null;
+      room.lastActiveAt = this.now();
+      return { ok: true, seat };
+    }
+
+    if (opts.name === undefined) return { ok: false, error: 'need_name' };
+    const name = cleanName(opts.name);
+    if (!name) return { ok: false, error: 'bad_name' };
+    if (room.seats.length >= MAX_PLAYERS) return { ok: false, error: 'room_full' };
+
+    const taken = (key: 'color' | 'glyph') => new Set(room.seats.map((s) => s[key]));
+    const colors = taken('color');
+    const glyphs = taken('glyph');
+    const created: Seat = {
+      id: randomBytes(6).toString('base64url'),
+      token: newToken(),
+      name,
+      color: PLAYER_COLORS.find((c) => !colors.has(c)) ?? PLAYER_COLORS[0]!,
+      glyph: PLAYER_GLYPHS.find((g) => !glyphs.has(g)) ?? PLAYER_GLYPHS[0]!,
+      connected: true,
+      joinedAt: this.now(),
+      disconnectedAt: null,
+    };
+    room.seats.push(created);
+    room.hostId ??= created.id;
+    room.lastActiveAt = this.now();
+    return { ok: true, seat: created };
+  }
+
+  padLeft(room: Room, seatId: string): void {
+    const seat = room.seats.find((s) => s.id === seatId);
+    if (!seat) return;
+    seat.connected = false;
+    seat.disconnectedAt = this.now();
+  }
+
+  private removeSeat(room: Room, seatId: string): void {
+    room.seats = room.seats.filter((s) => s.id !== seatId);
+    if (room.hostId === seatId) room.hostId = room.seats[0]?.id ?? null;
+  }
+
+  /** Frees expired seats and closes dead rooms. Returns what changed so callers can notify. */
+  sweep(): { changed: Room[]; closed: Room[] } {
+    const now = this.now();
+    const changed: Room[] = [];
+    const closed: Room[] = [];
+    for (const room of this.rooms.values()) {
+      const tvGone = room.tvDisconnectedAt !== null && now - room.tvDisconnectedAt >= TV_GONE_MS;
+      if (tvGone || now - room.lastActiveAt >= this.roomTtlMs) {
+        this.rooms.delete(room.code);
+        this.byTvToken.delete(room.tvToken);
+        closed.push(room);
+        continue;
+      }
+      const expired = room.seats.filter(
+        (s) => s.disconnectedAt !== null && now - s.disconnectedAt >= SEAT_GRACE_MS,
+      );
+      for (const seat of expired) this.removeSeat(room, seat.id);
+      if (expired.length) changed.push(room);
+    }
+    return { changed, closed };
+  }
+
+  snapshot(room: Room): RoomState {
+    return {
+      code: room.code,
+      phase: room.phase,
+      players: room.seats.map(({ id, name, color, glyph, connected }) => ({ id, name, color, glyph, connected })),
+      hostId: room.hostId,
+      gameId: room.gameId,
+      maxPlayers: MAX_PLAYERS,
+    };
+  }
+}

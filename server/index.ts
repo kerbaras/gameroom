@@ -1,0 +1,36 @@
+import { existsSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import Fastify from 'fastify';
+import fastifyStatic from '@fastify/static';
+import { Hub } from './hub';
+import { RoomStore } from './rooms';
+import { attachSse } from './transport/sse';
+import { attachWebSocket } from './transport/ws';
+
+const PORT = Number(process.env.PORT ?? 3000);
+const ROOM_TTL_MIN = Number(process.env.ROOM_TTL_MIN ?? 180);
+
+const app = Fastify({ logger: { level: process.env.LOG_LEVEL ?? 'info' } });
+const store = new RoomStore({ roomTtlMs: ROOM_TTL_MIN * 60_000 });
+const hub = new Hub(store, (msg, extra) => app.log.info({ extra }, msg));
+
+attachSse(app, hub);
+attachWebSocket(app.server, hub);
+
+app.get('/healthz', () => ({ ok: true, rooms: store.size }));
+
+const clientDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../client');
+if (existsSync(clientDir)) {
+  await app.register(fastifyStatic, { root: clientDir });
+  // Client-side routes (/j, /j/CODE) all load the same bundle.
+  app.setNotFoundHandler((req, reply) =>
+    req.method === 'GET' && !req.url.startsWith('/assets/')
+      ? reply.sendFile('index.html')
+      : reply.code(404).send({ error: 'not found' }),
+  );
+}
+
+setInterval(() => hub.sweep(), 5_000).unref();
+
+await app.listen({ port: PORT, host: '0.0.0.0' });
