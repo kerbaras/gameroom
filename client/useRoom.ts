@@ -40,8 +40,13 @@ export function useRoom(hello: (link: Link) => void): RoomLink {
       onStatus: (status, transport) => setState((s) => ({ ...s, status, transport })),
       onMessage: (msg) => {
         if (msg.t === 'welcome') setState((s) => ({ ...s, welcome: msg.d, error: null }));
-        else if (msg.t === 'room') setState((s) => ({ ...s, room: msg.d, view: msg.d.phase === 'playing' ? s.view : null }));
-        else if (msg.t === 'view') setState((s) => ({ ...s, view: msg.d.v }));
+        else if (msg.t === 'room') {
+          // A view belongs to one game: never show the last game's view on the next game's screen.
+          setState((s) => {
+            const sameGame = msg.d.phase === 'playing' && s.room?.gameId === msg.d.gameId;
+            return { ...s, room: msg.d, view: sameGame ? s.view : null };
+          });
+        } else if (msg.t === 'view') setState((s) => ({ ...s, view: msg.d.v }));
         else if (msg.t === 'pong') sampleClock(msg.d.c, msg.d.s);
         else if (msg.t === 'error') setState((s) => ({ ...s, error: msg.d.code, errors: s.errors + 1 }));
       },
