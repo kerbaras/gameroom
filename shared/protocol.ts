@@ -69,6 +69,7 @@ export const ErrorCode = z.enum([
   'bad_name',
   'bad_message',
   'cannot_start',
+  'server_busy',
 ]);
 export type ErrorCode = z.infer<typeof ErrorCode>;
 

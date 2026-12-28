@@ -73,7 +73,7 @@ function Results({ room }: { room: RoomState }) {
 }
 
 export function Tv() {
-  const { room, welcome, status, transport, view } = useRoom((link) =>
+  const { room: lastRoom, welcome, error, status, transport, view } = useRoom((link) =>
     link.send({ t: 'tv.hello', d: { tvToken: storage.get(TV_TOKEN) } }),
   );
 
@@ -81,6 +81,9 @@ export function Tv() {
     if (welcome?.role === 'tv') storage.set(TV_TOKEN, welcome.token);
   }, [welcome]);
 
+  // A refused TV has no room, whatever it showed before: its old code can no longer be joined.
+  const busy = error === 'server_busy';
+  const room = busy ? null : lastRoom;
   const code = room?.code ?? null;
   const joinUrl = code ? `${location.origin}/j/${code}` : null;
   const qr = useQr(joinUrl);
@@ -100,9 +103,14 @@ export function Tv() {
         </p>
       </header>
 
+      {busy && (
+        <p className="tv__hint" role="alert">
+          GameRoom is full right now. Reload this page in a minute.
+        </p>
+      )}
       {Game && <Game view={view} players={players} now={serverNow} />}
       {room?.phase === 'results' && <Results room={room} />}
-      {room?.phase !== 'playing' && room?.phase !== 'results' && (
+      {!busy && room?.phase !== 'playing' && room?.phase !== 'results' && (
         <>
           <section className="tv__join">
             <div className="qr">{qr && <img src={qr} alt={`QR code to join room ${code}`} data-testid="qr" data-url={joinUrl} />}</div>

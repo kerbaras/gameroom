@@ -1,3 +1,4 @@
+import { randomInt } from 'node:crypto';
 import type { Ctx, GameDef, Player } from '../shared/game-sdk';
 
 /** What a running game needs from its host. Tests swap in a fake clock and collectors. */
@@ -38,7 +39,8 @@ export class GameRuntime<S = unknown, In = unknown> {
     readonly def: GameDef<S, In>,
     players: Player[],
     private readonly host: RuntimeHost,
-    seed: number = host.now(),
+    /** Unpredictable by default; tests pass a fixed seed. */
+    seed: number = randomInt(2 ** 32),
   ) {
     const rng = seededRng(seed);
     this.ctx = {

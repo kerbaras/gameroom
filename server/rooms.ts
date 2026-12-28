@@ -19,6 +19,10 @@ export const PLAYER_GLYPHS = ['★', '♥', '♦', '♣', '♠', '▲', '●', '
 export const SEAT_GRACE_MS = 60_000;
 /** How long a room outlives its TV. */
 export const TV_GONE_MS = 10 * 60_000;
+/** How long a room nobody joined outlives its TV. */
+export const EMPTY_ROOM_GONE_MS = 30_000;
+/** Rooms one server holds; far below the number of codes, so a free code is always found fast. */
+export const MAX_ROOMS = 2_000;
 
 const BLOCKED_CODES = new Set([
   'ARSE', 'CRAP', 'CUNT', 'DAMN', 'DYKE', 'FAGS', 'FUCK', 'HELL', 'JERK',
@@ -42,6 +46,8 @@ export interface Room {
   phase: RoomPhase;
   seats: Seat[];
   hostId: string | null;
+  /** True once any player has joined, even if every seat has expired since. */
+  everJoined: boolean;
   gameId: string | null;
   results: Record<string, number> | null;
   tvConnected: boolean;
@@ -55,6 +61,7 @@ export interface StoreOptions {
   now?: () => number;
   roomTtlMs?: number;
   randomCode?: () => string;
+  maxRooms?: number;
 }
 
 function randomCode(): string {
@@ -71,11 +78,13 @@ export class RoomStore {
   private readonly now: () => number;
   private readonly roomTtlMs: number;
   private readonly randomCode: () => string;
+  private readonly maxRooms: number;
 
   constructor(opts: StoreOptions = {}) {
     this.now = opts.now ?? Date.now;
     this.roomTtlMs = opts.roomTtlMs ?? 180 * 60_000;
     this.randomCode = opts.randomCode ?? randomCode;
+    this.maxRooms = opts.maxRooms ?? MAX_ROOMS;
   }
 
   get size(): number {
@@ -86,9 +95,10 @@ export class RoomStore {
     return this.rooms.get(code);
   }
 
-  /** Reattaches a TV that still holds its token, otherwise opens a new room. */
-  openForTv(tvToken?: string): Room {
+  /** Reattaches a TV that still holds its token, otherwise opens a new room; null when the server is full. */
+  openForTv(tvToken?: string): Room | null {
     const existing = tvToken ? this.rooms.get(this.byTvToken.get(tvToken) ?? '') : undefined;
+    if (!existing && this.rooms.size >= this.maxRooms) return null;
     const room = existing ?? this.create();
     room.tvConnected = true;
     room.tvDisconnectedAt = null;
@@ -105,6 +115,7 @@ export class RoomStore {
       phase: 'lobby',
       seats: [],
       hostId: null,
+      everJoined: false,
       gameId: null,
       results: null,
       tvConnected: false,
@@ -153,6 +164,7 @@ export class RoomStore {
       disconnectedAt: null,
     };
     room.seats.push(created);
+    room.everJoined = true;
     room.hostId ??= created.id;
     room.lastActiveAt = this.now();
     return { ok: true, seat: created };
@@ -163,6 +175,11 @@ export class RoomStore {
     if (!seat) return;
     seat.connected = false;
     seat.disconnectedAt = this.now();
+  }
+
+  /** Frees a seat at once, for a phone that moved to another room. */
+  leave(room: Room, seatId: string): void {
+    this.removeSeat(room, seatId);
   }
 
   private removeSeat(room: Room, seatId: string): void {
@@ -177,7 +194,8 @@ export class RoomStore {
     const left: Array<{ room: Room; seatId: string }> = [];
     const closed: Room[] = [];
     for (const room of this.rooms.values()) {
-      const tvGone = room.tvDisconnectedAt !== null && now - room.tvDisconnectedAt >= TV_GONE_MS;
+      const tvGoneFor = room.tvDisconnectedAt === null ? 0 : now - room.tvDisconnectedAt;
+      const tvGone = tvGoneFor >= (room.everJoined ? TV_GONE_MS : EMPTY_ROOM_GONE_MS);
       if (tvGone || now - room.lastActiveAt >= this.roomTtlMs) {
         this.rooms.delete(room.code);
         this.byTvToken.delete(room.tvToken);

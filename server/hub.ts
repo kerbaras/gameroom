@@ -22,6 +22,8 @@ export class Hub {
   private readonly bindings = new Map<Conn, Binding>();
   private readonly links = new Map<string, Links>();
   private readonly games = new Map<string, GameRuntime>();
+  /** A connection is a TV or a phone for its whole life, so it cannot trade one room for another. */
+  private readonly roles = new WeakMap<Conn, Binding['role']>();
 
   constructor(
     readonly store: RoomStore,
@@ -120,9 +122,27 @@ export class Hub {
     return links;
   }
 
+  /** Fixes the connection's role on its first hello; false when it later asks for the other one. */
+  private claimRole(conn: Conn, role: Binding['role']): boolean {
+    const held = this.roles.get(conn) ?? role;
+    this.roles.set(conn, held);
+    if (held !== role) conn.send({ t: 'error', d: { code: 'bad_message' } });
+    return held === role;
+  }
+
   private tvHello(conn: Conn, tvToken?: string): void {
-    this.unbind(conn);
+    if (!this.claimRole(conn, 'tv')) return;
+    const bound = this.bindings.get(conn);
+    const current = bound?.role === 'tv' ? this.store.get(bound.code) : undefined;
+    if (current) {
+      conn.send({ t: 'welcome', d: { role: 'tv', code: current.code, token: current.tvToken } });
+      return;
+    }
     const room = this.store.openForTv(tvToken);
+    if (!room) {
+      conn.send({ t: 'error', d: { code: 'server_busy' } });
+      return;
+    }
     const links = this.linksFor(room.code);
     if (links.tv && links.tv !== conn) this.drop(links.tv);
     links.tv = conn;
@@ -137,7 +157,17 @@ export class Hub {
     const fail = (code: ErrorCode) => conn.send({ t: 'error', d: { code } });
     const code = RoomCode.safeParse(d.code);
     if (!code.success) return fail('room_not_found');
-    this.unbind(conn);
+    if (!this.claimRole(conn, 'pad')) return;
+    const bound = this.bindings.get(conn);
+    const seated =
+      bound?.role === 'pad' && bound.code === code.data
+        ? this.store.get(bound.code)?.seats.find((s) => s.id === bound.seatId)
+        : undefined;
+    if (seated) {
+      conn.send({ t: 'welcome', d: { role: 'pad', code: code.data, playerId: seated.id, token: seated.token } });
+      return;
+    }
+    this.leaveRoom(conn);
     const result = this.store.join(code.data, d);
     if (!result.ok) return fail(result.error);
 
@@ -160,6 +190,18 @@ export class Hub {
   disconnected(conn: Conn): void {
     const room = this.unbind(conn);
     if (room) this.broadcast(room);
+  }
+
+  /** A connection that says hello again gives up what it held: a phone frees its seat at once. */
+  private leaveRoom(conn: Conn): void {
+    const binding = this.bindings.get(conn);
+    const room = this.unbind(conn);
+    if (!room) return;
+    if (binding?.role === 'pad') {
+      this.store.leave(room, binding.seatId);
+      this.games.get(room.code)?.leave(binding.seatId);
+    }
+    this.broadcast(room);
   }
 
   private unbind(conn: Conn): Room | undefined {
