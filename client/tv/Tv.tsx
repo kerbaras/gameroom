@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
-import type { Player } from '../../shared/protocol';
+import { GAMES, gameById } from '../../games';
+import type { Player, RoomState } from '../../shared/protocol';
+import { serverNow } from '../clock';
+import { GAME_UI } from '../games';
 import { storage } from '../storage';
 import { useRoom } from '../useRoom';
 
@@ -36,8 +39,41 @@ function Seat({ player, host }: { player?: Player; host: boolean }) {
   );
 }
 
+/** What the room should do next, in words readable from the couch. */
+function lobbyHint(room: RoomState | null): string {
+  const players = room?.players ?? [];
+  if (players.length === 0) return 'Waiting for players';
+  const host = players.find((p) => p.id === room?.hostId)?.name ?? 'Host';
+  const needed = Math.min(...GAMES.map((g) => g.minPlayers)) - players.filter((p) => p.connected).length;
+  if (needed > 0) return `${needed} more player${needed === 1 ? '' : 's'} needed to start`;
+  return `${host}, press Start on your phone. No need to wait for more players.`;
+}
+
+function Results({ room }: { room: RoomState }) {
+  const scores = room.results ?? {};
+  const ranked = room.players.filter((p) => p.id in scores).sort((a, b) => scores[b.id]! - scores[a.id]!);
+  const host = room.players.find((p) => p.id === room.hostId)?.name ?? 'Host';
+  return (
+    <section className="results" data-testid="results">
+      <h2 className="results__title">{gameById(room.gameId ?? '')?.name ?? 'Game'} results</h2>
+      <ol className="results__list">
+        {ranked.map((p, i) => (
+          <li key={p.id} style={{ '--player': p.color } as React.CSSProperties} data-testid="result">
+            <span className="results__rank">{i + 1}</span>
+            <span className="results__name">
+              {p.glyph} {p.name}
+            </span>
+            <span className="results__score">{scores[p.id]}</span>
+          </li>
+        ))}
+      </ol>
+      <p className="tv__hint">{host}, pick what is next on your phone.</p>
+    </section>
+  );
+}
+
 export function Tv() {
-  const { room, welcome, status, transport } = useRoom((link) =>
+  const { room, welcome, status, transport, view } = useRoom((link) =>
     link.send({ t: 'tv.hello', d: { tvToken: storage.get(TV_TOKEN) } }),
   );
 
@@ -51,6 +87,8 @@ export function Tv() {
   const players = room?.players ?? [];
   const seats = Array.from({ length: room?.maxPlayers ?? 8 }, (_, i) => players[i]);
 
+  const Game = room?.phase === 'playing' && view !== null ? GAME_UI[room.gameId ?? '']?.Tv : undefined;
+
   return (
     <main className="tv">
       <header className="tv__bar">
@@ -62,36 +100,45 @@ export function Tv() {
         </p>
       </header>
 
-      <section className="tv__join">
-        <div className="qr">{qr && <img src={qr} alt={`QR code to join room ${code}`} data-testid="qr" data-url={joinUrl} />}</div>
-        <div className="tv__how">
-          <p className="tv__step">Scan to join with your phone</p>
-          <p className="tv__or">or open</p>
-          <p className="tv__url">
-            {location.host}
-            <b>/j</b>
-          </p>
-          <p className="tv__or">and enter the room code</p>
-          <p className="code" data-testid="code" aria-label={`Room code ${code ?? ''}`}>
-            {(code ?? '····').split('').map((ch, i) => (
-              <span key={i}>{ch}</span>
-            ))}
-          </p>
-        </div>
-      </section>
+      {Game && <Game view={view} players={players} now={serverNow} />}
+      {room?.phase === 'results' && <Results room={room} />}
+      {room?.phase !== 'playing' && room?.phase !== 'results' && (
+        <>
+          <section className="tv__join">
+            <div className="qr">{qr && <img src={qr} alt={`QR code to join room ${code}`} data-testid="qr" data-url={joinUrl} />}</div>
+            <div className="tv__how">
+              <p className="tv__step">Scan to join with your phone</p>
+              <p className="tv__or">or open</p>
+              <p className="tv__url">
+                {location.host}
+                <b>/j</b>
+              </p>
+              <p className="tv__or">and enter the room code</p>
+              <p className="code" data-testid="code" aria-label={`Room code ${code ?? ''}`}>
+                {(code ?? '····').split('').map((ch, i) => (
+                  <span key={i}>{ch}</span>
+                ))}
+              </p>
+            </div>
+          </section>
 
-      <section className="tv__players">
-        <h2>
-          {players.length === 0
-            ? 'Waiting for players'
-            : `${players.length} of ${seats.length} players in`}
-        </h2>
-        <ul className="seats">
-          {seats.map((p, i) => (
-            <Seat key={p?.id ?? `empty-${i}`} player={p} host={p?.id === room?.hostId} />
-          ))}
-        </ul>
-      </section>
+          <section className="tv__players">
+            <h2>
+              {players.length === 0 ? 'Waiting for players' : `${players.length} of ${seats.length} players in`}
+            </h2>
+            {players.length > 0 && (
+              <p className="tv__hint" data-testid="hint">
+                {lobbyHint(room)}
+              </p>
+            )}
+            <ul className="seats">
+              {seats.map((p, i) => (
+                <Seat key={p?.id ?? `empty-${i}`} player={p} host={p?.id === room?.hostId} />
+              ))}
+            </ul>
+          </section>
+        </>
+      )}
     </main>
   );
 }

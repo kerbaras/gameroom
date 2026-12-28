@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ErrorCode, RoomState, ServerMsg } from '../shared/protocol';
+import { sampleClock } from './clock';
 import { connect, type Link, type Status, type TransportKind } from './net';
 
 export interface RoomLink {
@@ -8,6 +9,8 @@ export interface RoomLink {
   room: RoomState | null;
   welcome: Extract<ServerMsg, { t: 'welcome' }>['d'] | null;
   error: ErrorCode | null;
+  /** The running game's view for this screen; null outside the `playing` phase. */
+  view: unknown;
   link: Link | null;
 }
 
@@ -21,16 +24,22 @@ export function useRoom(hello: (link: Link) => void): RoomLink {
     room: null,
     welcome: null,
     error: null,
+    view: null,
     link: null,
   });
 
   useEffect(() => {
     const link = connect({
-      onOpen: (l) => helloRef.current(l),
+      onOpen: (l) => {
+        l.send({ t: 'ping', d: { c: Date.now() } });
+        helloRef.current(l);
+      },
       onStatus: (status, transport) => setState((s) => ({ ...s, status, transport })),
       onMessage: (msg) => {
         if (msg.t === 'welcome') setState((s) => ({ ...s, welcome: msg.d, error: null }));
-        else if (msg.t === 'room') setState((s) => ({ ...s, room: msg.d }));
+        else if (msg.t === 'room') setState((s) => ({ ...s, room: msg.d, view: msg.d.phase === 'playing' ? s.view : null }));
+        else if (msg.t === 'view') setState((s) => ({ ...s, view: msg.d.v }));
+        else if (msg.t === 'pong') sampleClock(msg.d.c, msg.d.s);
         else if (msg.t === 'error') setState((s) => ({ ...s, error: msg.d.code }));
       },
     });
