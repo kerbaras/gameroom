@@ -1,8 +1,15 @@
 import type { GameDef } from '../shared/game-sdk';
 import { countUp } from './count-up/logic';
+import { memoryMatch } from './memory-match/logic';
 import { reactionDuel } from './reaction-duel/logic';
+import { tapDerby } from './tap-derby/logic';
 
-/** Every game the server can run. A new game adds one line here and one in `client/games.ts`. */
-export const GAMES: readonly GameDef[] = [countUp as GameDef, reactionDuel as GameDef];
+/** Every game the server can run, in menu order. A new game adds one line here and one in `client/games.ts`. */
+export const GAMES: readonly GameDef[] = [
+  reactionDuel as GameDef,
+  tapDerby as GameDef,
+  memoryMatch as GameDef,
+  countUp as GameDef,
+];
 
 export const gameById = (id: string): GameDef | undefined => GAMES.find((g) => g.id === id);

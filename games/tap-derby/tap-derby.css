@@ -1,0 +1,41 @@
+.td { flex: 1; display: flex; flex-direction: column; gap: 2.5vh; justify-content: center; }
+.td__headline { font-size: 5vw; font-weight: 900; text-align: center; color: var(--accent); font-variant-numeric: tabular-nums; }
+.td__lanes { list-style: none; display: flex; flex-direction: column; gap: 1.2vh; }
+.td__lane { display: grid; grid-template-columns: 17vw 1fr 7vw; align-items: center; gap: 1.5vw; font-size: 2.6vw; font-weight: 800; }
+.td__name { color: var(--player); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.td__track {
+  --lane: min(13vh, 56vh / var(--lanes));
+  --horse: calc(var(--lane) * 1.1);
+  position: relative; height: var(--lane); border-radius: 1vw; overflow: hidden;
+  background:
+    repeating-conic-gradient(var(--text) 0 25%, var(--bg) 0 50%) right / 1.6vw 1.6vw repeat-y,
+    linear-gradient(var(--surface), var(--surface));
+  border-bottom: 0.5vh solid var(--player);
+}
+.td__horse {
+  position: absolute; top: 0; bottom: 0; width: var(--horse);
+  left: calc(var(--run) * (100% - var(--horse)));
+  display: grid; place-items: center; transition: left 0.2s linear;
+}
+/* The emoji faces left; flip it so it runs toward the finish line. */
+.td__emoji { font-size: calc(var(--lane) * 0.8); line-height: 1; transform: scaleX(-1); }
+.td__horse--running .td__emoji { animation: td-gallop 0.3s ease-in-out infinite alternate; }
+.td__place { color: var(--accent); font-variant-numeric: tabular-nums; }
+@keyframes td-gallop {
+  from { transform: scaleX(-1) translateY(0.4vh) rotate(4deg); }
+  to { transform: scaleX(-1) translateY(-0.6vh) rotate(-6deg); }
+}
+
+.td-pad {
+  flex: 1; width: 100%; min-height: 60vh; border: 0; border-radius: var(--radius);
+  background: var(--player); color: #14162a; font-family: inherit;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.75rem; padding: 1.5rem;
+  touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
+}
+.td-pad:active { filter: brightness(1.15); }
+.td-pad:disabled { background: var(--surface); color: var(--text-muted); }
+.td-pad--home:disabled { background: var(--player); color: #14162a; }
+.td-pad__big { font-size: 6rem; font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; }
+.td-pad__hint { font-size: 1.5rem; font-weight: 800; }
+.td-pad__track { width: 100%; height: 0.9rem; border-radius: 99rem; background: rgb(20 22 42 / 0.25); overflow: hidden; }
+.td-pad__fill { display: block; height: 100%; background: currentColor; border-radius: inherit; transition: width 0.1s linear; }
