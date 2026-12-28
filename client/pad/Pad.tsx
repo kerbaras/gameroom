@@ -12,13 +12,18 @@ const tokenKey = (code: string) => `gameroom.pad.${code}`;
 
 export function Pad({ code }: { code: string }) {
   const [name, setName] = useState(() => storage.get(NAME) ?? '');
-  const { room, welcome, error, status, link, view } = useRoom((l) =>
+  const { room, welcome, error, errors, status, link, view } = useRoom((l) =>
     l.send({ t: 'pad.hello', d: { code, playerToken: storage.get(tokenKey(code)) } }),
   );
+
+  // True from the Join tap until the server answers, so a second tap cannot seat a second player.
+  const [joining, setJoining] = useState(false);
 
   useEffect(() => {
     if (welcome?.role === 'pad') storage.set(tokenKey(code), welcome.token);
   }, [welcome, code]);
+
+  useEffect(() => setJoining(false), [errors, status]);
 
   if (error === 'room_not_found' || error === 'room_closed') {
     return (
@@ -43,7 +48,8 @@ export function Pad({ code }: { code: string }) {
           className="card"
           onSubmit={(e) => {
             e.preventDefault();
-            if (!clean) return;
+            if (!clean || joining) return;
+            setJoining(true);
             storage.set(NAME, clean);
             link?.send({ t: 'pad.hello', d: { code, name: clean } });
           }}
@@ -73,8 +79,8 @@ export function Pad({ code }: { code: string }) {
               Pick a name with at least one letter.
             </p>
           )}
-          <button className="big" disabled={!clean || offline || error === null}>
-            {offline || error === null ? 'Connecting…' : full ? 'Try again' : 'Join'}
+          <button className="big" disabled={!clean || offline || error === null || joining}>
+            {offline || error === null ? 'Connecting…' : joining ? 'Joining…' : full ? 'Try again' : 'Join'}
           </button>
         </form>
       </main>

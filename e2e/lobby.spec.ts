@@ -17,6 +17,22 @@ for (const transport of ['ws', 'sse'] satisfies Transport[]) {
       await expect(tv.getByTestId('seat').getByText('Host')).toBeVisible();
     });
 
+    test('a double tap on Join seats one player, who is the host', async ({ browser }) => {
+      const { tv, joinUrl } = await openTv(browser, transport);
+      const phone = await (await browser.newContext({ hasTouch: true, viewport: { width: 390, height: 844 } })).newPage();
+      await phone.goto(joinUrl + (transport ? `?transport=${transport}` : ''));
+      await phone.getByLabel('Your name').fill('Ann');
+      await phone.getByRole('button', { name: 'Join' }).evaluate((button: HTMLButtonElement) => {
+        button.click();
+        button.click();
+      });
+
+      await expect(phone.getByRole('heading', { name: "You're in, Ann!" })).toBeVisible();
+      await expect(phone.getByText('You are the host')).toBeVisible();
+      await expectSeats(tv, ['Ann']);
+      await expect(tv.getByText('1 of 8 players in')).toBeVisible();
+    });
+
     test('8 phones join and a 9th is refused with a message', async ({ browser }) => {
       const { tv, joinUrl } = await openTv(browser, transport);
       const names = Array.from({ length: 8 }, (_, i) => `Player${i + 1}`);

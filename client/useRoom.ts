@@ -9,6 +9,8 @@ export interface RoomLink {
   room: RoomState | null;
   welcome: Extract<ServerMsg, { t: 'welcome' }>['d'] | null;
   error: ErrorCode | null;
+  /** How many errors the server has sent, so a repeat of the same one is still noticed. */
+  errors: number;
   /** The running game's view for this screen; null outside the `playing` phase. */
   view: unknown;
   link: Link | null;
@@ -24,6 +26,7 @@ export function useRoom(hello: (link: Link) => void): RoomLink {
     room: null,
     welcome: null,
     error: null,
+    errors: 0,
     view: null,
     link: null,
   });
@@ -40,7 +43,7 @@ export function useRoom(hello: (link: Link) => void): RoomLink {
         else if (msg.t === 'room') setState((s) => ({ ...s, room: msg.d, view: msg.d.phase === 'playing' ? s.view : null }));
         else if (msg.t === 'view') setState((s) => ({ ...s, view: msg.d.v }));
         else if (msg.t === 'pong') sampleClock(msg.d.c, msg.d.s);
-        else if (msg.t === 'error') setState((s) => ({ ...s, error: msg.d.code }));
+        else if (msg.t === 'error') setState((s) => ({ ...s, error: msg.d.code, errors: s.errors + 1 }));
       },
     });
     setState((s) => ({ ...s, link }));

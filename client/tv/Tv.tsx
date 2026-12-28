@@ -73,7 +73,7 @@ function Results({ room }: { room: RoomState }) {
 }
 
 export function Tv() {
-  const { room, welcome, status, transport, view } = useRoom((link) =>
+  const { room, welcome, error, status, transport, view } = useRoom((link) =>
     link.send({ t: 'tv.hello', d: { tvToken: storage.get(TV_TOKEN) } }),
   );
 
@@ -100,6 +100,11 @@ export function Tv() {
         </p>
       </header>
 
+      {error === 'server_busy' && !room && (
+        <p className="tv__hint" role="alert">
+          GameRoom is full right now. Reload this page in a minute.
+        </p>
+      )}
       {Game && <Game view={view} players={players} now={serverNow} />}
       {room?.phase === 'results' && <Results room={room} />}
       {room?.phase !== 'playing' && room?.phase !== 'results' && (

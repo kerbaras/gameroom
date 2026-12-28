@@ -1,0 +1,66 @@
+import { describe, expect, it } from 'vitest';
+import type { ServerMsg } from '../shared/protocol';
+import { Hub, type Conn } from './hub';
+import { RoomStore } from './rooms';
+
+function fakeConn() {
+  const sent: ServerMsg[] = [];
+  const conn: Conn = { transport: 'ws', send: (msg) => void sent.push(msg), close: () => {} };
+  const last = <T extends ServerMsg['t']>(t: T) =>
+    sent.filter((m): m is Extract<ServerMsg, { t: T }> => m.t === t).at(-1);
+  return { conn, sent, last };
+}
+
+function setup() {
+  const store = new RoomStore();
+  const hub = new Hub(store);
+  const tv = fakeConn();
+  hub.handle(tv.conn, { t: 'tv.hello', d: {} });
+  return { store, hub, tv, code: tv.last('welcome')!.d.code };
+}
+
+describe('Hub', () => {
+  it('keeps one room for a TV connection that says hello again', () => {
+    const { store, hub, tv, code } = setup();
+    for (let i = 0; i < 50; i++) hub.handle(tv.conn, { t: 'tv.hello', d: {} });
+    expect(store.size).toBe(1);
+    expect(tv.last('welcome')!.d.code).toBe(code);
+  });
+
+  it('seats a phone once when Join is sent twice on one connection', () => {
+    const { hub, tv, code } = setup();
+    const phone = fakeConn();
+    hub.handle(phone.conn, { t: 'pad.hello', d: { code, name: 'Ann' } });
+    const first = phone.last('welcome')!.d;
+    hub.handle(phone.conn, { t: 'pad.hello', d: { code, name: 'Ann' } });
+
+    const room = tv.last('room')!.d;
+    expect(room.players.map((p) => p.name)).toEqual(['Ann']);
+    expect(room.players[0]!.connected).toBe(true);
+    expect(room.hostId).toBe(first.playerId);
+    expect(phone.last('welcome')!.d).toEqual(first);
+  });
+
+  it('does not let one connection fill a room', () => {
+    const { hub, tv, code } = setup();
+    const flood = fakeConn();
+    for (let i = 0; i < 8; i++) hub.handle(flood.conn, { t: 'pad.hello', d: { code, name: `Bot${i}` } });
+    expect(tv.last('room')!.d.players).toHaveLength(1);
+
+    const real = fakeConn();
+    hub.handle(real.conn, { t: 'pad.hello', d: { code, name: 'Real' } });
+    expect(real.last('error')).toBeUndefined();
+    expect(tv.last('room')!.d.players.map((p) => p.name)).toEqual(['Bot0', 'Real']);
+  });
+
+  it('refuses a new TV with a clear error when the server holds its room limit', () => {
+    const store = new RoomStore({ maxRooms: 3 });
+    const hub = new Hub(store);
+    for (let i = 0; i < 3; i++) hub.handle(fakeConn().conn, { t: 'tv.hello', d: {} });
+    const late = fakeConn();
+    hub.handle(late.conn, { t: 'tv.hello', d: {} });
+    expect(store.size).toBe(3);
+    expect(late.last('error')!.d.code).toBe('server_busy');
+    expect(late.last('welcome')).toBeUndefined();
+  });
+});
