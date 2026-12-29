@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties } from 'react';
+import { useEffect, useState, type CSSProperties, type PointerEvent } from 'react';
 import type { GameUi } from '../../shared/game-sdk';
 import type { Action } from '../../shared/avatar';
 import { AvatarSprite } from '../../client/avatar';
@@ -47,6 +47,15 @@ function headline(view: TvView, name: (id: string | null) => string): { title: s
       };
   }
 }
+
+/**
+ * Runs `act` when a finger lifts while still on the button. A browser can swallow the click of a tap that comes
+ * right after a swipe, so the buttons answer the lift as well as the click; sliding off still cancels.
+ */
+const lifted = (act: () => void) => (e: PointerEvent<HTMLButtonElement>) => {
+  const box = e.currentTarget.getBoundingClientRect();
+  if (e.clientX >= box.left && e.clientX <= box.right && e.clientY >= box.top && e.clientY <= box.bottom) act();
+};
 
 export const spyAmongUsUi: GameUi<Input, TvView, PadView> = {
   Tv({ view, players, now }) {
@@ -207,7 +216,7 @@ export const spyAmongUsUi: GameUi<Input, TvView, PadView> = {
             )}
           </GestureSurface>
           {myTurn && (
-            <button className="spy-pad__go" onPointerDown={done} onClick={done}>
+            <button className="spy-pad__go" onPointerUp={lifted(done)} onClick={done}>
               I said my clue
             </button>
           )}
@@ -235,7 +244,6 @@ export const spyAmongUsUi: GameUi<Input, TvView, PadView> = {
       const suspect = voting ? ((locked ? view.suspects.find((p) => p.id === pick) : undefined) ?? view.suspects[at]) : undefined;
       const word = voting ? undefined : (pick ?? view.options[at]);
       const label = suspect?.name ?? word ?? '';
-      // The button answers the finger landing as well as the click: a browser can swallow the click of a tap right after a swipe.
       const lock = () => {
         if (locked) return;
         if (suspect) {
@@ -276,7 +284,7 @@ export const spyAmongUsUi: GameUi<Input, TvView, PadView> = {
             <p className="spy-pick__hint">{locked ? ' ' : '← Swipe to change →'}</p>
           </GestureSurface>
           {!locked && (
-            <button className="spy-pad__go" onPointerDown={lock} onClick={lock}>
+            <button className="spy-pad__go" onPointerUp={lifted(lock)} onClick={lock}>
               {voting ? `Accuse ${label}` : `Guess ${label}`}
             </button>
           )}
