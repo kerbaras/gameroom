@@ -265,6 +265,7 @@ export const boardwalkBowlUi: GameUi<Throw, TvView, PadView> = {
     const canSwing = useMotionAccess() === 'granted';
     const surface = useRef<HTMLDivElement>(null);
     const path = useRef<Touch[] | null>(null);
+    const bowler = useRef(-1);
     const motion = useRef<Motion[]>([]);
     const [weak, setWeak] = useState(false);
     // The ball this phone threw that the server has not shown back yet.
@@ -351,20 +352,30 @@ export const boardwalkBowlUi: GameUi<Throw, TvView, PadView> = {
       <div
         ref={surface}
         className="bwl-pad"
+        // One finger bowls: a second one resting on the pad neither bends the stroke nor holds the throw back.
         onPointerDownCapture={(e) => {
-          if (canBowl && !path.current) path.current = [{ t: e.timeStamp, x: e.clientX, y: e.clientY }];
+          if (!canBowl || path.current) return;
+          path.current = [{ t: e.timeStamp, x: e.clientX, y: e.clientY }];
+          bowler.current = e.pointerId;
         }}
-        onPointerMoveCapture={(e) => path.current?.push({ t: e.timeStamp, x: e.clientX, y: e.clientY })}
-        // The finger can lift somewhere it was never reported moving through.
-        onPointerUpCapture={(e) => path.current?.push({ t: e.timeStamp, x: e.clientX, y: e.clientY })}
-        onPointerCancelCapture={() => (path.current = null)}
+        onPointerMoveCapture={(e) => {
+          if (e.pointerId === bowler.current) path.current?.push({ t: e.timeStamp, x: e.clientX, y: e.clientY });
+        }}
+        onPointerUpCapture={(e) => {
+          if (e.pointerId !== bowler.current) return;
+          // The finger can lift somewhere it was never reported moving through.
+          path.current?.push({ t: e.timeStamp, x: e.clientX, y: e.clientY });
+          letGo();
+        }}
+        onPointerCancelCapture={(e) => {
+          if (e.pointerId === bowler.current) path.current = null;
+        }}
       >
         <GestureSurface
           className={`bwl-pad__surface${canBowl ? ' bwl-pad__surface--open' : ''}`}
           aria-label={canSwing ? 'Hold, swing the phone and let go to bowl, or flick up' : 'Flick up to bowl'}
           disabled={!canBowl}
           data-state={canBowl ? 'open' : 'closed'}
-          onRelease={letGo}
           // A finger's swipe is read as a flick when it lifts; only an arrow key bowls from here.
           onSwipe={(dir) => !path.current && bowl(KEY_THROWS[dir] ?? null)}
         >
