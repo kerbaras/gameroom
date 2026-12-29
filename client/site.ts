@@ -1,6 +1,6 @@
 /** Where this build is served from and which room server it talks to. */
 
-/** The path the client is served under, with a trailing slash: `/`, or `/gameroom/` on GitHub Pages. */
+/** The path the client is served under, with a trailing slash: `/`, or a sub-path such as `/gameroom/` when VITE_BASE sets one. */
 export const BASE: string = import.meta.env.BASE_URL;
 
 /** The room server's origin when the client is hosted somewhere else (a static host); unset means same origin. */
