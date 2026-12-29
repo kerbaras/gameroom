@@ -1,6 +1,6 @@
 {
-  "name": "GameRoom",
-  "short_name": "GameRoom",
+  "name": "TapUp",
+  "short_name": "TapUp",
   "description": "Party games on the TV, phones as controllers.",
   "start_url": "j",
   "display": "standalone",

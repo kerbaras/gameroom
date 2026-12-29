@@ -1,6 +1,6 @@
 # The console and the games
 
-GameRoom is a console: a system that games run inside. The console and its games share one look, called Sunset Club, and one cast: each player builds a character on their phone when they join, and that character is who they are on every screen, in every game.
+TapUp is a console: a system that games run inside. The console and its games share one look, called Sunset Club, and one cast: each player builds a character on their phone when they join, and that character is who they are on every screen, in every game.
 
 The framework owns the look and the cast. A game owns its rules, its stage and its controls, and draws its players with what the framework hands it.
 
@@ -41,7 +41,7 @@ While a game runs, the console draws nothing of its own: the game's `Tv` compone
 
 - Draw the stage in the Sunset Club style: pixel art, saturated dusk colours, ink (`#1b0d3c`) outlines, the console's display font for big words. The console tokens are there to use. Start every selector with the game's prefix.
 - Fill the stage, margins included: the console adds no padding around a game.
-- Do not draw console chrome: no GameRoom wordmark, room code, QR code or connection state. The console draws those when it needs them.
+- Do not draw console chrome: no TapUp wordmark, room code, QR code or connection state. The console draws those when it needs them.
 - The console draws over the stage only for the launch card (about a second and a half when the game starts) and system overlays such as a lost connection. They sit beside the stage, not in it. Do not depend on anything showing through them.
 
 ## Phone: the controller is the console's
