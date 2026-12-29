@@ -234,6 +234,30 @@ describe('heist', () => {
     });
   });
 
+  it('the portal still opens for a waiting thief when the last gem is taken in a guard\'s face', () => {
+    playGame(heist, 4, (g) => {
+      begin(g);
+      // Vault one's first guard walks over the gem at (8, 1).
+      const last = cell(8, 1);
+      g.input(0, { act: 'jam' });
+      for (const gem of g.tv().gems.filter((gem) => gem !== last)) sneak(g, 1, gem);
+      sneak(g, 2, find(g.tv().plan, 'X')[0]!);
+      sneak(g, 1, find(g.tv().plan, 'S')[0]!);
+      g.advance(JAM_MS);
+      const guard = () => lookoutView(g, 0).guards[0]!;
+      for (let i = 0; i < 60 && !(guard().at === last && guard().dir === 'right'); i++) g.advance(g.tv().tickMs);
+      expect(guard()).toMatchObject({ at: last, dir: 'right' });
+      // Coming up behind the guard is unseen until the thief walks into it.
+      sneak(g, 1, cell(7, 1));
+      expect(thief(g, 1).caught).toBe(0);
+      const loot = g.tv().loot;
+      g.input(1, { act: 'right' });
+      expect(thief(g, 1).caught).toBe(1);
+      expect(thief(g, 2).out).toBe(true);
+      expect(g.tv().loot).toBe(loot + GEM_POINTS + ESCAPE_POINTS);
+    });
+  });
+
   it('a seat that leaves does not cost the next player their turn as lookout', () => {
     playGame(heist, 4, (g) => {
       begin(g);

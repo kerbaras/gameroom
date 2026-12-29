@@ -305,13 +305,12 @@ export const heist = defineGame({
     }
     // Walking into a guard is the one thing that needs no second look.
     const guard = s.guards.find((g) => g.route[g.at] === t.at);
+    // The portal opens with the last gem, whatever happens to the thief who took it.
+    escape(s);
     if (guard && !jammed(s, ctx) && !safe(s, t.at)) catchThief(s, ctx, playerId, guard);
-    else {
-      // A warning is for the spot the thief was seen in: out of sight, the next sighting warns again.
-      if (!seen(s, t.at)) t.spotted = false;
-      escape(s);
-      settle(s, ctx);
-    }
+    // A warning is for the spot the thief was seen in: out of sight, the next sighting warns again.
+    else if (!seen(s, t.at)) t.spotted = false;
+    settle(s, ctx);
   },
 
   onTimer(s, ctx, name) {

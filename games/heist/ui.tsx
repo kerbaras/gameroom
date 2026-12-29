@@ -104,7 +104,7 @@ export const heistUi: GameUi<Input, TvView, PadView> = {
             return (
               <span
                 key={p.id}
-                className={`hst__thief${k.spotted ? ' hst__thief--spotted' : ''}${k.out ? ' hst__thief--out' : ''}`}
+                className={`hst__thief${k.spotted ? ' hst__thief--spotted' : ''}${k.out ? ' hst__thief--out' : ''}${xy(k.at)[1] >= ROWS - 3 ? ' hst__thief--low' : ''}`}
                 data-testid="hst-thief"
                 data-x={xy(k.at)[0]}
                 data-y={xy(k.at)[1]}
