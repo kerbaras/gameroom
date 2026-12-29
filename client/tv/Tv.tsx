@@ -1,54 +1,14 @@
-import { useEffect, useState } from 'react';
-import QRCode from 'qrcode';
-import { GAMES, gameById } from '../../games';
-import type { Player, RoomState } from '../../shared/protocol';
+import { useEffect } from 'react';
+import { gameById } from '../../games';
+import type { RoomState } from '../../shared/protocol';
 import { serverNow } from '../clock';
 import { GAME_UI } from '../games';
 import { storage } from '../storage';
 import { useRoom } from '../useRoom';
-import { Home } from './Home';
+import { Lobby } from './Lobby';
+import { useTvScreen } from './useTvScreen';
 
 const TV_TOKEN = 'gameroom.tv';
-
-function useQr(text: string | null): string | null {
-  const [src, setSrc] = useState<string | null>(null);
-  useEffect(() => {
-    if (!text) return setSrc(null);
-    let live = true;
-    void QRCode.toDataURL(text, { margin: 1, width: 720, errorCorrectionLevel: 'M' }).then(
-      (url) => live && setSrc(url),
-    );
-    return () => {
-      live = false;
-    };
-  }, [text]);
-  return src;
-}
-
-function Seat({ player, host }: { player?: Player; host: boolean }) {
-  if (!player) return <li className="seat seat--empty" aria-hidden />;
-  return (
-    <li
-      className={`seat${player.connected ? '' : ' seat--away'}`}
-      style={{ '--player': player.color } as React.CSSProperties}
-      data-testid="seat"
-    >
-      <span className="seat__glyph">{player.glyph}</span>
-      <span className="seat__name">{player.name}</span>
-      {host && <span className="seat__host">Host</span>}
-    </li>
-  );
-}
-
-/** What the room should do next, in words readable from the couch. */
-function lobbyHint(room: RoomState | null): string {
-  const players = room?.players ?? [];
-  if (players.length === 0) return 'Waiting for players';
-  const host = players.find((p) => p.id === room?.hostId)?.name ?? 'Host';
-  const needed = Math.min(...GAMES.map((g) => g.minPlayers)) - players.filter((p) => p.connected).length;
-  if (needed > 0) return `${needed} more player${needed === 1 ? '' : 's'} needed to start`;
-  return `${host}, swipe on your phone to choose a game, tap to start.`;
-}
 
 function Results({ room }: { room: RoomState }) {
   const scores = room.results ?? {};
@@ -85,34 +45,44 @@ export function Tv() {
   // A refused TV has no room, whatever it showed before: its old code can no longer be joined.
   const busy = error === 'server_busy';
   const room = busy ? null : lastRoom;
-  const code = room?.code ?? null;
-  const joinUrl = code ? `${location.origin}/j/${code}` : null;
-  const qr = useQr(joinUrl);
   const players = room?.players ?? [];
-  const seats = Array.from({ length: room?.maxPlayers ?? 8 }, (_, i) => players[i]);
+  // Losing the server before the first room is just loading; after it, the room on screen is stale.
+  const lost = status !== 'open' && lastRoom !== null;
+  const { idle, fullscreen } = useTvScreen();
 
   const Game = room?.phase === 'playing' && view !== null ? GAME_UI[room.gameId ?? '']?.Tv : undefined;
 
   // A running game owns the whole screen: nothing of the console is drawn around it.
   if (Game) {
     return (
-      <main className="stage" data-game={room!.gameId} data-testid="stage">
+      <main className={`stage${idle ? ' tv--idle' : ''}`} data-game={room!.gameId} data-testid="stage">
         <Game view={view} players={players} now={serverNow} />
+        {lost && (
+          <div className="tv__lost" role="alert" data-testid="lost">
+            <p className="tv__lost-title">Connection lost</p>
+            <p className="tv__lost-sub">Trying to reconnect. Keep this page open.</p>
+          </div>
+        )}
       </main>
     );
   }
 
-  const home = !busy && players.length > 0 && room?.phase !== 'playing' && room?.phase !== 'results';
-
   return (
-    <main className={`tv${home ? ' tv--home' : ''}`}>
+    <main className={`tv${idle ? ' tv--idle' : ''}`}>
       <header className="tv__bar">
         <h1 className="brand">
           Game<span>Room</span>
         </h1>
-        <p className={`link link--${status}`} data-testid="link">
-          {status === 'open' ? `Connected · ${transport}` : 'Connecting…'}
-        </p>
+        <div className="tv__tools">
+          {fullscreen.available && !fullscreen.active && (
+            <button className="tv__fullscreen" onClick={fullscreen.toggle} data-testid="fullscreen">
+              Fullscreen <kbd>F</kbd>
+            </button>
+          )}
+          <p className={`link link--${status}`} data-testid="link" data-transport={transport}>
+            {status === 'open' ? 'Connected' : 'Reconnecting…'}
+          </p>
+        </div>
       </header>
 
       {busy && (
@@ -121,44 +91,12 @@ export function Tv() {
         </p>
       )}
       {room?.phase === 'results' && <Results room={room} />}
-      {!busy && room?.phase !== 'playing' && room?.phase !== 'results' && (
-        <>
-          <section className="tv__join">
-            <div className="qr">{qr && <img src={qr} alt={`QR code to join room ${code}`} data-testid="qr" data-url={joinUrl} />}</div>
-            <div className="tv__how">
-              <p className="tv__step">Scan to join with your phone</p>
-              <p className="tv__or">or open</p>
-              <p className="tv__url">
-                {location.host}
-                <b>/j</b>
-              </p>
-              <p className="tv__or">and enter the room code</p>
-              <p className="code" data-testid="code" aria-label={`Room code ${code ?? ''}`}>
-                {(code ?? '····').split('').map((ch, i) => (
-                  <span key={i}>{ch}</span>
-                ))}
-              </p>
-            </div>
-          </section>
-
-          {home && <Home room={room!} />}
-
-          <section className="tv__players">
-            <h2>
-              {players.length === 0 ? 'Waiting for players' : `${players.length} of ${seats.length} players in`}
-            </h2>
-            {players.length > 0 && (
-              <p className="tv__hint" data-testid="hint">
-                {lobbyHint(room)}
-              </p>
-            )}
-            <ul className="seats">
-              {seats.map((p, i) => (
-                <Seat key={p?.id ?? `empty-${i}`} player={p} host={p?.id === room?.hostId} />
-              ))}
-            </ul>
-          </section>
-        </>
+      {!busy && room?.phase !== 'playing' && room?.phase !== 'results' && <Lobby room={room} />}
+      {lost && (
+        <div className="tv__lost" role="alert" data-testid="lost">
+          <p className="tv__lost-title">Connection lost</p>
+          <p className="tv__lost-sub">Trying to reconnect. Keep this page open.</p>
+        </div>
       )}
     </main>
   );
