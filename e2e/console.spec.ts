@@ -98,7 +98,7 @@ test('every game shows its thumbnail, and nothing but the rail moves while the h
   await expect(thumbnails).toHaveCount(GAMES.length);
   for (const [i, game] of GAMES.entries()) {
     const width = () => thumbnails.nth(i).evaluate((img) => (img as HTMLImageElement).naturalWidth);
-    await expect.poll(width, `${game.id} needs a games/${game.id}/thumbnail.webp`).toBeGreaterThan(0);
+    await expect.poll(width, `${game.id} needs a packages/games/${game.id}/thumbnail.webp`).toBeGreaterThan(0);
   }
 
   // Titles stay on one line, so a long one must still fit its tile.
