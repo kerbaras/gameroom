@@ -83,7 +83,7 @@ export function playGame<S, In, TvV, PadV>(
       fx: (to, name, d) => void game.fx.push({ to, name, d }),
       ended: (scores) => void (game.scores = scores),
     },
-    opts.seed ?? 1,
+    BigInt(opts.seed ?? 1),
   );
 
   script(game);

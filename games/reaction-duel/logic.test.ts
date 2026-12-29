@@ -112,7 +112,7 @@ describe('Reaction Duel', () => {
       expect(g.tv().phase).toBe('wait');
       g.leave(1);
       expect(g.tv()).toMatchObject({ phase: 'reveal', points: { p1: 1, p3: 0 } });
-      g.advance(60_000);
+      g.advance(ROUNDS * 15_000);
     });
     expect(game.scores).toEqual({ p1: 1, p3: 0 });
   });

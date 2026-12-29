@@ -1,4 +1,4 @@
-import { randomInt } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import type { Ctx, GameDef, Player } from '../shared/game-sdk';
 
 /** What a running game needs from its host. Tests swap in a fake clock and collectors. */
@@ -13,16 +13,27 @@ export interface RuntimeHost {
   log?(msg: string): void;
 }
 
-/** mulberry32: small, fast and reproducible from one seed. */
-export function seededRng(seed: number): () => number {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+/** A fresh 128-bit seed: too many to try them all against the numbers a game has shown. */
+export const randomSeed = (): bigint => BigInt(`0x${randomBytes(16).toString('hex')}`);
+
+/** sfc32: small, fast and reproducible from one 128-bit seed. */
+export function seededRng(seed: bigint): () => number {
+  const word = (i: number) => Number(BigInt.asUintN(32, seed >> BigInt(32 * i))) | 0;
+  let a = word(0);
+  let b = word(1);
+  let c = word(2);
+  let d = word(3);
+  const next = () => {
+    const t = (((a + b) | 0) + d) | 0;
+    d = (d + 1) | 0;
+    a = b ^ (b >>> 9);
+    b = (c + (c << 3)) | 0;
+    c = (((c << 21) | (c >>> 11)) + t) | 0;
+    return (t >>> 0) / 4294967296;
   };
+  // The first outputs still look like the seed; discard them.
+  for (let i = 0; i < 16; i++) next();
+  return next;
 }
 
 /** Runs one game: owns its state and timers, and sends each recipient its own view when it changes. */
@@ -40,7 +51,7 @@ export class GameRuntime<S = unknown, In = unknown> {
     players: Player[],
     private readonly host: RuntimeHost,
     /** Unpredictable by default; tests pass a fixed seed. */
-    seed: number = randomInt(2 ** 32),
+    seed: bigint = randomSeed(),
   ) {
     const rng = seededRng(seed);
     this.ctx = {
