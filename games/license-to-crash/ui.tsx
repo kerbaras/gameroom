@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import type { GameUi, Player } from '../../shared/game-sdk';
 import { AvatarSprite } from '../../client/avatar';
 import { useTicker } from '../../client/clock';
@@ -270,11 +270,11 @@ const stamp = (e: { timeStamp: number }) => (e.timeStamp > 0 && e.timeStamp <= p
 
 /** The wheel: hold the left or right half of the phone to turn that way, lift to straighten up. */
 function Wheel({ steer, set, disabled }: { steer: number; set: (v: number, at?: number) => void; disabled: boolean }) {
-  // Every finger that is down, newest last: two thumbs can trade sides without a gap.
-  const fingers = useRef<Array<{ id: number; side: number }>>([]);
+  // Every finger or arrow key that is down, newest last: two thumbs can trade sides without a gap.
+  const fingers = useRef<Array<{ id: number | string; side: number }>>([]);
   const settle = (at: number) => set(fingers.current.at(-1)?.side ?? 0, at);
-  const lift = (e: ReactPointerEvent) => {
-    fingers.current = fingers.current.filter((f) => f.id !== e.pointerId);
+  const lift = (id: number | string, e: { timeStamp: number }) => {
+    fingers.current = fingers.current.filter((f) => f.id !== id);
     settle(stamp(e));
   };
   useEffect(() => {
@@ -306,15 +306,16 @@ function Wheel({ steer, set, disabled }: { steer: number; set: (v: number, at?: 
         navigator.vibrate?.(8);
         settle(stamp(e));
       }}
-      onPointerUp={lift}
-      onPointerCancel={lift}
+      onPointerUp={(e) => lift(e.pointerId, e)}
+      onPointerCancel={(e) => lift(e.pointerId, e)}
       onKeyDown={(e) => {
         if (disabled || e.repeat || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
         e.preventDefault();
-        set(e.key === 'ArrowLeft' ? -1 : 1);
+        fingers.current.push({ id: e.key, side: e.key === 'ArrowLeft' ? -1 : 1 });
+        settle(stamp(e));
       }}
       onKeyUp={(e) => {
-        if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') set(0);
+        if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') lift(e.key, e);
       }}
     >
       <span className={`ltc-pad__arrow${steer < 0 ? ' ltc-pad__arrow--on' : ''}`} aria-hidden>‹</span>
