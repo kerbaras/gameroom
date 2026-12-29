@@ -80,7 +80,7 @@ function lobbyHint(room: RoomState): string {
   if (!host.connected) return `Waiting for ${host.name} to reconnect`;
   const needed = Math.min(...GAMES.map((g) => g.minPlayers)) - room.players.filter((p) => p.connected).length;
   if (needed > 0) return `${needed} more player${needed === 1 ? '' : 's'} needed to start`;
-  return `${host.name}, swipe on your phone to choose a game, tap to start`;
+  return `${host.name}, swipe on your phone to pick a game`;
 }
 
 /** The typed-join address, with a break allowed after each dot so a long host never splits inside a label. */

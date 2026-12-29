@@ -332,13 +332,18 @@ h1, h2, p, ul { margin: 0; padding: 0; }
 /* A game's phone surface fills the controller between the console's own lines. */
 .pad__game { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 
-.lobby--home { grid-template-rows: auto 1fr auto; gap: calc(1.6 * var(--u)); }
-.lobby--home .tv__join { justify-content: flex-start; gap: calc(2.5 * var(--u)); }
-.lobby--home .qr { height: calc(11 * var(--u)); border-radius: calc(1 * var(--u)); padding: calc(0.6 * var(--u)); }
-.lobby--home .tv__step { font-size: calc(2.2 * var(--u)); }
-.lobby--home .code { margin-top: calc(0.4 * var(--u)); }
-.lobby--home .code span { width: calc(4.4 * var(--u)); height: calc(5.2 * var(--u)); font-size: calc(3.8 * var(--u)); }
-.lobby--home .seat { height: calc(6.5 * var(--u)); }
+/* With players in, the games take the screen and joining moves to a column beside them. */
+.lobby--home { grid-template: minmax(0, 1fr) auto / auto minmax(0, 1fr); gap: calc(1.6 * var(--u)) calc(3 * var(--u)); }
+.lobby--home .tv__join { flex-direction: column; align-items: flex-start; justify-content: center; gap: calc(1 * var(--u)); max-width: calc(24 * var(--u)); }
+.lobby--home .tv__or + .tv__or { display: none; }
+.lobby--home .qr { height: calc(9 * var(--u)); border-radius: calc(1 * var(--u)); padding: calc(0.6 * var(--u)); }
+.lobby--home .tv__step { font-size: calc(1.8 * var(--u)); }
+.lobby--home .tv__or { font-size: calc(1.6 * var(--u)); }
+.lobby--home .code { margin-top: calc(0.6 * var(--u)); gap: calc(0.6 * var(--u)); }
+.lobby--home .code span { width: calc(4.2 * var(--u)); height: calc(5 * var(--u)); font-size: calc(3.4 * var(--u)); border-radius: calc(0.8 * var(--u)); }
+.lobby--home .tv__players { grid-column: 1 / -1; }
+.lobby--home .seats { row-gap: calc(1.4 * var(--u)); }
+.lobby--home .seat { height: calc(5.6 * var(--u)); }
 
 .home { min-height: 0; display: flex; flex-direction: column; justify-content: center; gap: calc(1.6 * var(--u)); }
 .home__rail { list-style: none; display: flex; gap: calc(1.6 * var(--u)); overflow: hidden; padding: calc(0.6 * var(--u)); }

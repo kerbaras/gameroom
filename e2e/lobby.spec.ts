@@ -96,7 +96,7 @@ test('the host starts Count Up with two phones, it is scored, and the room retur
   }
   const [ann, bob] = phones as [Page, Page];
 
-  await expect(tv.getByTestId('hint')).toContainText('Ann, swipe on your phone to choose a game');
+  await expect(tv.getByTestId('hint')).toContainText('Ann, swipe on your phone to pick a game');
   await expect(bob.getByTestId('gesture')).toHaveCount(0);
   const remote = ann.getByTestId('gesture');
   while ((await ann.getByTestId('remote-game').innerText()) !== 'Count Up') await gesture(remote, 'left');
