@@ -108,7 +108,7 @@ export function Tv() {
 
       {busy && (
         <p className="tv__hint" role="alert">
-          GameRoom is full right now. Reload this page in a minute.
+          TapUp is full right now. Reload this page in a minute.
         </p>
       )}
       {room?.phase === 'results' && <Results room={room} />}

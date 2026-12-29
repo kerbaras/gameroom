@@ -1,4 +1,4 @@
-# GameRoom
+# TapUp
 
 Party games for the couch: the TV browser shows a room, phones scan its QR code and become the controllers.
 

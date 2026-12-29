@@ -1,4 +1,4 @@
-# Writing a GameRoom game
+# Writing a TapUp game
 
 A game is two halves that share nothing but JSON views:
 
@@ -78,7 +78,7 @@ export const countUpUi: GameUi<Input, TvView, PadView> = {
 
 ## The console and your game
 
-GameRoom is a console: it runs many games, and they share its look and its cast. Each player builds a character on their phone when they join, and every game shows them as that character.
+TapUp is a console: it runs many games, and they share its look and its cast. Each player builds a character on their phone when they join, and every game shows them as that character.
 
 **What the console owns.** The TV home screen, the lobby, the results screen, connection notices and everything on the phone around your controls. It alone starts a game (the host swipes to it on the home screen and taps) and ends one (your logic calls `ctx.end`, or the host taps End game). A game never navigates, never draws a "back" control and never reads or writes the room.
 

@@ -1,18 +1,16 @@
 /** The letters of the wordmark on a 12-pixel-tall grid. */
 const GLYPHS: Record<string, string> = {
-  G: 'M2 0H9V1H10V4H7V3H3V9H7V7H5V5H10V11H9V12H2V11H1V10H0V2H1V1H2Z',
+  T: 'M0 0H9V3H6V12H3V3H0Z',
   A: 'M2 0H8V1H9V2H10V12H7V8H3V12H0V2H1V1H2ZM3 3V6H7V3Z',
-  M: 'M0 0H3V1H4V3H5V4H6V3H7V1H8V0H11V12H8V5H7V7H6V8H5V7H4V5H3V12H0Z',
-  E: 'M0 0H9V3H3V5H8V7H3V9H9V12H0Z',
-  R: 'M0 0H9V1H10V6H9V7H8V8H9V9H10V12H7V10H6V9H5V8H3V12H0ZM3 3V5H7V3Z',
-  O: 'M2 0H8V1H9V2H10V10H9V11H8V12H2V11H1V10H0V2H1V1H2ZM3 3V9H7V3Z',
+  P: 'M0 0H9V1H10V7H9V8H3V12H0ZM3 3V5H7V3Z',
+  U: 'M0 0H3V9H7V0H10V10H9V11H8V12H2V11H1V10H0Z',
 };
-const LETTERS = Array.from('GAMEROOM', (letter, i) => ({
+const LETTERS = Array.from('TAPUP', (letter, i) => ({
   d: GLYPHS[letter]!,
-  x: [0, 11.25, 22.5, 34.75, 46, 57.25, 68.5, 79.75][i]!,
-  y: [2.4, 1.4, 0.65, 0, 0, 0.65, 1.4, 2.4][i]!,
-  // "GAME" is painted warm, "ROOM" cool.
-  warm: i < 4,
+  x: [0, 10.25, 21.5, 32.75, 44][i]!,
+  y: [1.4, 0.4, 0, 0.4, 1.4][i]!,
+  // "TAP" is painted warm, "UP" cool.
+  warm: i < 3,
 }));
 const GRADIENTS = [
   ['#fffed0', '#fff36f', '#ffdc3a', '#ffb51d', '#ff911d', '#ff6420'],
@@ -33,7 +31,7 @@ const LAYERS: Array<{ dy: number; stroke?: number; fill?: [warm: string, cool: s
 /** The console's wordmark, drawn as pixel art. */
 export function Logo({ className }: { className?: string }) {
   return (
-    <svg className={className} role="img" aria-label="GameRoom" viewBox="-11 -2 113 22" fillRule="evenodd">
+    <svg className={className} role="img" aria-label="TapUp" viewBox="-11 -2 76 22" fillRule="evenodd">
       <defs>
         {GRADIENTS.map((colors, i) => (
           <linearGradient key={i} id={i === 0 ? 'logo-warm' : 'logo-cool'} x2="0" y2="100%">
@@ -60,7 +58,7 @@ export function Logo({ className }: { className?: string }) {
       {[false, true].map((mirrored) => (
         <path
           key={String(mirrored)}
-          transform={mirrored ? 'translate(90.75 0) scale(-1 1)' : undefined}
+          transform={mirrored ? 'translate(54 0) scale(-1 1)' : undefined}
           d="M-8 3H-6V4H-4V6H-6V5H-8ZM-10 8H-5V10H-10ZM-8 13H-6V12H-4V14H-6V15H-8Z"
           stroke="#231142"
           strokeWidth="1.25"
