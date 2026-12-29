@@ -26,6 +26,8 @@ export const ClientMsg = z.discriminatedUnion('t', [
   z.object({
     t: z.literal('menu'),
     d: z.discriminatedUnion('action', [
+      /** Moves the home screen's selection; the host's phone sends the game it landed on. */
+      z.object({ action: z.literal('focus'), gameId: z.string().max(32) }),
       z.object({ action: z.literal('start'), gameId: z.string().max(32) }),
       z.object({ action: z.literal('end') }),
       z.object({ action: z.literal('lobby') }),
@@ -57,6 +59,8 @@ export const RoomState = z.object({
   /** False while the TV is away, so phones can say why nothing is happening. */
   tvConnected: z.boolean(),
   gameId: z.string().nullable(),
+  /** The game selected on the home screen; null means the first one. */
+  focus: z.string().nullable(),
   /** Scores by player id of the game that just ended; set in the `results` phase. */
   results: z.record(z.string(), z.number()).nullable(),
   maxPlayers: z.number(),

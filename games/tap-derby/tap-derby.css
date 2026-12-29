@@ -90,8 +90,8 @@
   touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
 }
 .td-pad:active { filter: brightness(1.15); }
-.td-pad:disabled { background: var(--surface); color: var(--text-muted); }
-.td-pad--home:disabled { background: var(--player); color: #14162a; }
+.td-pad[aria-disabled] { background: var(--surface); color: var(--text-muted); }
+.td-pad--home[aria-disabled] { background: var(--player); color: #14162a; }
 .td-pad__big { font-size: 6rem; font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; }
 .td-pad__hint { font-size: 1.5rem; font-weight: 800; }
 .td-pad__track { width: 100%; height: 0.9rem; border-radius: 99rem; background: rgb(20 22 42 / 0.25); overflow: hidden; }

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import type { GameUi } from '../../shared/game-sdk';
 import { useTicker } from '../../client/clock';
+import { GestureSurface, type SwipeDir } from '../../client/gestures';
 import type { memoryMatch } from './logic';
 import { sprite } from './art';
 import './memory-match.css';
@@ -11,6 +12,7 @@ type Input = { card: number };
 
 const ROWS = 4;
 const PAD_COLUMNS = 4;
+const STEP: Record<SwipeDir, [column: number, row: number]> = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] };
 
 const secondsLeft = (until: number, now: number) => Math.max(0, Math.ceil((until - now) / 1000));
 
@@ -104,6 +106,21 @@ export const memoryMatchUi: GameUi<Input, TvView, PadView> = {
     useEffect(() => setTapped(null), [view]);
 
     const canFlip = view.myTurn && view.phase === 'pick';
+    // The card a tap would flip. Swipes move it one card at a time and stop at the edges.
+    const [cursor, setCursor] = useState(0);
+    const move = (dir: SwipeDir) => {
+      const column = (cursor % PAD_COLUMNS) + STEP[dir][0];
+      const next = cursor + STEP[dir][0] + STEP[dir][1] * PAD_COLUMNS;
+      if (column < 0 || column >= PAD_COLUMNS || next < 0 || next >= view.cards.length) return;
+      setCursor(next);
+      navigator.vibrate?.(5);
+    };
+    const flip = () => {
+      if (!canFlip || view.cards[cursor]?.face !== null) return;
+      setTapped(cursor);
+      send({ card: cursor });
+      navigator.vibrate?.(8);
+    };
     const status =
       view.phase === 'done'
         ? 'All pairs found!'
@@ -112,7 +129,7 @@ export const memoryMatchUi: GameUi<Input, TvView, PadView> = {
             ? 'No match. Remember them!'
             : `${view.turnName} missed. Remember them!`
           : view.myTurn
-            ? `Your turn: flip a card · ${secondsLeft(view.deadline, now())}`
+            ? `Your turn: swipe to a card, tap to flip · ${secondsLeft(view.deadline, now())}`
             : `${view.turnName}'s turn. Watch the TV.`;
 
     return (
@@ -120,23 +137,23 @@ export const memoryMatchUi: GameUi<Input, TvView, PadView> = {
         <p className={canFlip ? 'mm-pad__status mm-pad__status--go' : 'mm-pad__status'} data-testid="mm-pad-status">
           {status}
         </p>
-        <div className="mm-pad__board" style={{ '--columns': PAD_COLUMNS } as CSSProperties}>
+        <GestureSurface
+          className="mm-pad__board"
+          style={{ '--columns': PAD_COLUMNS } as CSSProperties}
+          aria-label={`Card ${cursor + 1} selected. Swipe to move, tap to flip.`}
+          onSwipe={move}
+          onTap={flip}
+        >
           {view.cards.map((card, i) => (
-            <button
+            <span
               key={i}
-              className={`mm-key${card.face ? ' mm-key--up' : ''}${card.owner ? ' mm-key--won' : ''}${tapped === i ? ' mm-key--tapped' : ''}`}
-              disabled={!canFlip || card.face !== null}
-              aria-label={card.face ? `Card ${i + 1}: ${card.face}` : `Card ${i + 1}`}
-              onClick={() => {
-                setTapped(i);
-                send({ card: i });
-                navigator.vibrate?.(8);
-              }}
+              className={`mm-key${canFlip && card.face === null ? '' : ' mm-key--off'}${card.face ? ' mm-key--up' : ''}${card.owner ? ' mm-key--won' : ''}${tapped === i ? ' mm-key--tapped' : ''}${cursor === i ? ' mm-key--cursor' : ''}`}
+              data-testid="mm-key"
             >
               {card.face ?? i + 1}
-            </button>
+            </span>
           ))}
-        </div>
+        </GestureSurface>
         <p className="mm-pad__score">
           Your pairs: <b>{view.score}</b>
         </p>
