@@ -5,7 +5,8 @@ export type Status = 'connecting' | 'open';
 export type TransportKind = 'ws' | 'sse';
 
 interface Transport {
-  send(msg: ClientMsg): void;
+  /** `replay` marks an input sent again after a reconnect, which must arrive in the order it was made. */
+  send(msg: ClientMsg, replay?: boolean): void;
   close(): void;
 }
 
@@ -59,10 +60,15 @@ function openSse(ev: TransportEvents): Transport {
       .finally(() => void (keepalive && (keptAlive -= body.length)));
   };
   let posted: Promise<unknown> = Promise.resolve();
+  let replaying = 0;
   return {
-    send: (msg) => {
-      // POSTs can overtake each other; a ping waits for those before it, so its pong still means they arrived.
-      const sent = msg.t === 'ping' ? posted.then(() => post(msg)) : post(msg);
+    send: (msg, replay = false) => {
+      // POSTs can overtake each other. A ping waits for those before it, so its pong still means they arrived;
+      // replayed inputs, and whatever is sent while they drain, go one at a time to arrive in the order made.
+      const inOrder = replay || replaying > 0 || msg.t === 'ping';
+      if (replay) replaying++;
+      const sent = inOrder ? posted.then(() => post(msg)) : post(msg);
+      if (replay) void sent.finally(() => replaying--);
       posted = Promise.all([posted, sent]);
     },
     close,
@@ -142,7 +148,7 @@ export function connect(handlers: LinkHandlers): Link {
   function resend() {
     const fresh = Date.now() - RESEND_MS;
     unconfirmed = unconfirmed.filter((input) => input.at >= fresh);
-    for (const input of unconfirmed) transport?.send(input.msg);
+    for (const input of unconfirmed) transport?.send(input.msg, true);
     if (unconfirmed.length > 0) ping();
   }
 
