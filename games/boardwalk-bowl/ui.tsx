@@ -1,0 +1,387 @@
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import type { GameUi, Player } from '../../shared/game-sdk';
+import { AvatarSprite } from '../../client/avatar';
+import { useTicker } from '../../client/clock';
+import { GestureSurface, useMotionAccess, type SwipeDir } from '../../client/gestures';
+import { LANE_H, SKY_H, paintLane, paintScene, paintSky } from './art';
+import { RELEASE_MS, SWEEP_MS, frameDone, scoreOf, type Bowler, type Shot } from './logic';
+import { FRAME_MS, HEAD_PIN_X, LANE_END, PIN_COUNT, PIN_SPOTS, pinsIn, roll, type Body, type Throw } from './physics';
+import { readFlick, readSwing, type Motion, type Touch } from './swing';
+import './boardwalk-bowl.css';
+
+type Phase = 'ready' | 'bowling' | 'pause' | 'over';
+interface TvView {
+  phase: Phase;
+  frame: number;
+  frames: number;
+  until: number;
+  bowlers: Record<string, Bowler>;
+}
+interface PadView {
+  phase: Phase;
+  frame: number;
+  frames: number;
+  until: number;
+  bowler: Bowler | null;
+  score: number;
+  place: number;
+}
+
+const ORDINALS = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th'];
+const secondsLeft = (until: number, now: number) => Math.max(0, Math.ceil((until - now) / 1000));
+
+/** A frame as it is written on a score sheet: X for a strike, / for a spare, - for a miss. */
+export function marks(balls: number[]): string {
+  let standing = PIN_COUNT;
+  let first = true;
+  return balls
+    .map((pins) => {
+      const strike = first && pins === PIN_COUNT;
+      standing -= pins;
+      first = standing === 0;
+      if (standing > 0) return pins === 0 ? '-' : String(pins);
+      standing = PIN_COUNT;
+      return strike ? 'X' : '/';
+    })
+    .join('');
+}
+
+const standingPins = (mask: number): Body[] =>
+  PIN_SPOTS.flatMap((spot, i) => (mask & (1 << i) ? [{ ...spot, gone: false, fallen: false }] : []));
+
+/** What a ball did, in the words shouted over the lane. */
+function callOf(shot: Shot): string {
+  const fell = pinsIn(shot.before) - pinsIn(shot.after);
+  if (shot.after === 0) return shot.before === (1 << PIN_COUNT) - 1 ? 'Strike!' : 'Spare!';
+  return fell === 0 ? 'Miss' : String(fell);
+}
+
+/** One lane's canvas: the pins and the ball, replayed from the bowler's latest throw. */
+function LaneCanvas({ bowler, color, open, now }: { bowler: Bowler; color: string; open: boolean; now: () => number }) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const latest = useRef({ bowler, color, open, now });
+  latest.current = { bowler, color, open, now };
+
+  useEffect(() => {
+    const el = canvas.current!;
+    const g = el.getContext('2d')!;
+    const lane = document.createElement('canvas');
+    let replay: { n: number; frames: Body[][] } | null = null;
+    let raf = 0;
+
+    const resize = () => {
+      const box = el.getBoundingClientRect();
+      const width = box.height > 0 ? Math.max(160, Math.round((LANE_H * box.width) / box.height)) : 0;
+      if (!width || width === lane.width) return;
+      el.width = lane.width = width;
+      el.height = lane.height = LANE_H;
+      paintLane(lane.getContext('2d')!, width);
+    };
+    const watcher = new ResizeObserver(resize);
+    watcher.observe(el);
+    resize();
+
+    const draw = () => {
+      raf = requestAnimationFrame(draw);
+      if (!lane.width) return;
+      const { bowler: b, color: c, open: canBowl, now: clock } = latest.current;
+      const shot = b.shot;
+      const t = shot ? clock() - shot.at - RELEASE_MS : Infinity;
+      g.drawImage(lane, 0, 0);
+      if (!shot || t < 0 || t >= shot.ms + SWEEP_MS) {
+        // Between balls: the pins as they stand, or as they stood while the bowler runs up.
+        paintScene(g, lane.width, {
+          color: c,
+          pins: standingPins(shot && t < 0 ? shot.before : b.standing),
+          ball: null,
+          rolled: 0,
+          sweep: null,
+          waiting: canBowl && t >= 0,
+        });
+        return;
+      }
+      if (replay?.n !== shot.n) replay = { n: shot.n, frames: roll(shot, shot.before, true).frames };
+      const frame = replay.frames[Math.min(replay.frames.length - 1, Math.floor(t / FRAME_MS))]!;
+      // After the roll the sweep comes down the deck and takes the fallen pins with it.
+      const swept = t > shot.ms ? HEAD_PIN_X - 0.4 + ((t - shot.ms) / (SWEEP_MS * 0.7)) * (LANE_END - HEAD_PIN_X + 0.6) : null;
+      const sweep = swept !== null && swept < LANE_END + 0.2 ? swept : null;
+      paintScene(g, lane.width, {
+        color: c,
+        pins: frame.slice(1).filter((pin) => !pin.fallen || swept === null || pin.x > swept),
+        ball: frame[0]!,
+        rolled: frame[0]!.x,
+        sweep,
+        waiting: false,
+      });
+    };
+    raf = requestAnimationFrame(draw);
+    return () => {
+      cancelAnimationFrame(raf);
+      watcher.disconnect();
+    };
+  }, []);
+
+  return <canvas ref={canvas} className="bwl__canvas" />;
+}
+
+function Sky() {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const el = canvas.current!;
+    const paint = () => {
+      const box = el.getBoundingClientRect();
+      if (!box.height) return;
+      el.width = Math.round((SKY_H * box.width) / box.height);
+      el.height = SKY_H;
+      paintSky(el.getContext('2d')!, el.width);
+    };
+    const watcher = new ResizeObserver(paint);
+    watcher.observe(el);
+    paint();
+    return () => watcher.disconnect();
+  }, []);
+  return <canvas ref={canvas} className="bwl__sky-art" />;
+}
+
+function Lane({ player, bowler, view, best, now }: { player: Player; bowler: Bowler; view: TvView; best: number; now: () => number }) {
+  const t = now();
+  const shot = bowler.shot;
+  const score = scoreOf(bowler.frames);
+  const done = frameDone(bowler.frames[view.frame] ?? [], view.frame === view.frames - 1);
+  const settled = t >= bowler.readyAt;
+  const open = view.phase === 'bowling' && !done;
+  const landed = shot !== null && t >= shot.at + RELEASE_MS + shot.ms;
+  const action =
+    shot && t < shot.at + 620
+      ? 'bowl'
+      : shot && landed && !settled
+        ? shot.after === 0
+          ? 'win'
+          : shot.after === shot.before
+            ? 'lose'
+            : 'idle'
+        : view.phase === 'over'
+          ? score === best
+            ? 'win'
+            : 'idle'
+          : open
+            ? 'ready'
+            : 'idle';
+  // The sheet only shows a ball once it has been seen to land.
+  const shown = bowler.frames.map((balls, i) => (i === view.frame && shot && !landed ? balls.slice(0, -1) : balls));
+  return (
+    <li
+      className="bwl__row"
+      style={{ '--player': player.color } as CSSProperties}
+      data-testid="bwl-lane"
+      data-score={scoreOf(shown)}
+      data-standing={pinsIn(bowler.standing)}
+    >
+      <span className="bwl__name">{player.name}</span>
+      <span className="bwl__lane">
+        <LaneCanvas bowler={bowler} color={player.color} open={open} now={now} />
+        <AvatarSprite
+          key={action === 'bowl' ? `bowl${shot!.n}` : action}
+          className="bwl__bowler"
+          avatar={player.avatar}
+          action={action}
+          play
+          label={player.name}
+        />
+        {shot && landed && !settled && (
+          <span key={shot.n} className={`bwl__call${shot.after === 0 ? ' bwl__call--big' : ''}`}>
+            {callOf(shot)}
+          </span>
+        )}
+      </span>
+      <span className="bwl__sheet">
+        {Array.from({ length: view.frames }, (_, i) => (
+          <span key={i} className={`bwl__box${i === view.frame && view.phase !== 'ready' ? ' bwl__box--now' : ''}`}>
+            {marks(shown[i] ?? [])}
+          </span>
+        ))}
+        <span className="bwl__total">{scoreOf(shown)}</span>
+      </span>
+    </li>
+  );
+}
+
+function Pins({ standing }: { standing: number }) {
+  return (
+    <span className="bwl-pad__pins" data-testid="bwl-pins" data-standing={pinsIn(standing)}>
+      {[3, 2, 1, 0].map((row) => (
+        <span key={row} className="bwl-pad__pin-row">
+          {Array.from({ length: row + 1 }, (_, k) => {
+            const spot = (row * (row + 1)) / 2 + k;
+            return <span key={k} className={`bwl-pad__pin${standing & (1 << spot) ? '' : ' bwl-pad__pin--down'}`} />;
+          })}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+/** A keyboard has no speed to read: an arrow key bowls a firm ball, straight or to one side. */
+const KEY_THROWS: Partial<Record<SwipeDir, Throw>> = {
+  up: { power: 0.6, aim: 0 },
+  left: { power: 0.6, aim: -0.3 },
+  right: { power: 0.6, aim: 0.3 },
+};
+
+export const boardwalkBowlUi: GameUi<Throw, TvView, PadView> = {
+  Tv({ view, players, now }) {
+    useTicker();
+    const t = now();
+    const bowling = players.filter((p) => p.id in view.bowlers);
+    const best = Math.max(0, ...Object.values(view.bowlers).map((b) => scoreOf(b.frames)));
+    const headline =
+      view.phase === 'ready'
+        ? `Bowlers ready… ${secondsLeft(view.until, t)}`
+        : view.phase === 'over'
+          ? 'Final scores!'
+          : `Frame ${view.frame + 1} of ${view.frames}`;
+    return (
+      <div className="bwl">
+        <div className="bwl__sky">
+          <Sky />
+          <p className="bwl__headline">{headline}</p>
+          {view.phase === 'bowling' && (
+            <p className={`bwl__clock${view.until - t < 10_000 ? ' bwl__clock--late' : ''}`}>{secondsLeft(view.until, t)}</p>
+          )}
+        </div>
+        <ul className="bwl__alley" style={{ '--lanes': bowling.length } as CSSProperties}>
+          {bowling.map((p) => (
+            <Lane key={p.id} player={p} bowler={view.bowlers[p.id]!} view={view} best={best} now={now} />
+          ))}
+        </ul>
+      </div>
+    );
+  },
+
+  Pad({ view, me, send, now }) {
+    useTicker();
+    const canSwing = useMotionAccess() === 'granted';
+    const surface = useRef<HTMLDivElement>(null);
+    const path = useRef<Touch[] | null>(null);
+    const motion = useRef<Motion[]>([]);
+    const [weak, setWeak] = useState(false);
+    // The ball this phone threw that the server has not shown back yet.
+    const [sentAfter, setSentAfter] = useState<number | null>(null);
+
+    const bowler = view.bowler;
+    const shot = bowler?.shot ?? null;
+    const balls = bowler?.frames[view.frame] ?? [];
+    const t = now();
+    const done = !bowler || frameDone(balls, view.frame === view.frames - 1);
+    const rolling = bowler !== null && t < bowler.readyAt;
+    const pending = sentAfter !== null && (shot?.n ?? 0) === sentAfter;
+    const canBowl = view.phase === 'bowling' && !done && !rolling && !pending;
+    const landed = shot !== null && t >= shot.at + RELEASE_MS + shot.ms;
+
+    useEffect(() => {
+      if (!canSwing || !canBowl) return;
+      const onMotion = (e: DeviceMotionEvent) => {
+        const rate = e.rotationRate;
+        if (!rate || rate.alpha === null || rate.beta === null || rate.gamma === null) return;
+        // Phones report the turn about their x, y and z axes as alpha, beta and gamma.
+        motion.current.push({ t: performance.now(), pitch: rate.alpha, roll: rate.beta, yaw: rate.gamma });
+        if (motion.current.length > 240) motion.current.splice(0, 120);
+      };
+      window.addEventListener('devicemotion', onMotion);
+      return () => {
+        window.removeEventListener('devicemotion', onMotion);
+        motion.current = [];
+      };
+    }, [canSwing, canBowl]);
+
+    // A throw the server never took (it arrived as the frame closed) must not hold the lane shut.
+    useEffect(() => {
+      if (sentAfter === null) return;
+      const id = window.setTimeout(() => setSentAfter(null), 2_000);
+      return () => clearTimeout(id);
+    }, [sentAfter]);
+
+    const bowl = (thrown: Throw | null) => {
+      if (!canBowl) return;
+      setWeak(!thrown);
+      if (!thrown) return;
+      setSentAfter(shot?.n ?? 0);
+      navigator.vibrate?.(30);
+      send(thrown);
+    };
+    /** The finger lifted: a flick up the screen is a throw, and so is letting go at the end of a swing. */
+    const letGo = () => {
+      const stroke = path.current;
+      path.current = null;
+      if (!stroke) return;
+      bowl(readFlick(stroke, surface.current?.clientHeight ?? 0) ?? readSwing(motion.current, performance.now()));
+    };
+
+    const frameNo = Math.min(view.frame + 1, view.frames);
+    const hint = canSwing ? 'Hold, swing, let go!' : 'Flick up to bowl!';
+    const big =
+      view.phase === 'ready'
+        ? String(secondsLeft(view.until, t))
+        : view.phase === 'over'
+          ? ORDINALS[view.place - 1]
+          : shot && landed && (rolling || done)
+            ? callOf(shot)
+            : rolling || pending
+              ? '…'
+              : `${view.score}`;
+    const line =
+      view.phase === 'ready'
+        ? 'Bowlers ready…'
+        : view.phase === 'over'
+          ? `You bowled ${view.score}`
+          : !bowler
+            ? 'Watch the lanes'
+            : canBowl
+              ? weak
+                ? canSwing
+                  ? 'Swing harder, or flick up!'
+                  : 'Flick up, faster!'
+                : hint
+              : rolling || pending
+                ? 'Rolling…'
+                : 'Frame bowled. Watch the lanes!';
+    return (
+      <div
+        ref={surface}
+        className="bwl-pad"
+        onPointerDownCapture={(e) => {
+          if (canBowl && !path.current) path.current = [{ t: e.timeStamp, x: e.clientX, y: e.clientY }];
+        }}
+        onPointerMoveCapture={(e) => path.current?.push({ t: e.timeStamp, x: e.clientX, y: e.clientY })}
+        onPointerCancelCapture={() => (path.current = null)}
+      >
+        <GestureSurface
+          className={`bwl-pad__surface${canBowl ? ' bwl-pad__surface--open' : ''}`}
+          aria-label={canSwing ? 'Hold, swing the phone and let go to bowl, or flick up' : 'Flick up to bowl'}
+          disabled={!canBowl}
+          data-state={canBowl ? 'open' : 'closed'}
+          onRelease={letGo}
+          // A finger's swipe is read as a flick when it lifts; only an arrow key bowls from here.
+          onSwipe={(dir) => !path.current && bowl(KEY_THROWS[dir] ?? null)}
+        >
+          <span className="bwl-pad__frame">
+            Frame {frameNo} of {view.frames}
+          </span>
+          <AvatarSprite
+            key={shot && t < shot.at + 620 ? `bowl${shot.n}` : 'rest'}
+            className="bwl-pad__me"
+            avatar={me.avatar}
+            action={shot && t < shot.at + 620 ? 'bowl' : canBowl ? 'ready' : 'idle'}
+            play
+          />
+          <span className="bwl-pad__big" data-testid="bwl-big">{big}</span>
+          <span className="bwl-pad__hint">{line}</span>
+          {bowler && <Pins standing={landed || !shot ? bowler.standing : shot.before} />}
+          <span className="bwl-pad__score" data-testid="bwl-score">
+            {view.score} pins · {ORDINALS[view.place - 1]}
+          </span>
+        </GestureSurface>
+      </div>
+    );
+  },
+};
