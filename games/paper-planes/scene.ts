@@ -381,11 +381,20 @@ export function createScene(canvas: HTMLCanvasElement) {
       }
 
       // Whoever the leader has flown out of shot keeps a marker on the left edge, at their height.
-      // Markers stack upward, clear of each other and of a plane still in shot beside the edge.
+      // Markers stack clear of each other and of a plane still in shot beside the edge: upward, or downward once
+      // the stack would run off the top of the picture.
       const taken: Array<[top: number, bottom: number]> = beside.map((y) => [y - 28 * m, y + 6 * m]);
+      const gap = h * 0.0225;
+      const free = (from: number, up: boolean) => {
+        let y = from;
+        for (let hit; (hit = taken.find(([top, bottom]) => y > top - gap && y < bottom + gap)); ) {
+          y = up ? hit[0] - gap : hit[1] + gap;
+        }
+        return y;
+      };
       for (const pin of pinned) {
-        const gap = h * 0.0225;
-        for (let hit; (hit = taken.find(([top, bottom]) => pin.y > top - gap && pin.y < bottom + gap)); ) pin.y = hit[0] - gap;
+        const above = free(pin.y, true);
+        pin.y = above > h * 0.14 ? above : free(pin.y, false);
         taken.push([pin.y - gap, pin.y + gap]);
       }
       for (const { text, color, y } of pinned) {
