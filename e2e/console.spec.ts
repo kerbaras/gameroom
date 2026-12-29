@@ -234,3 +234,25 @@ test('on a slow link, quick swipes land on the game the host swiped to', async (
   expect([...seen]).toEqual([target.name]);
   await expect(tv.locator('.home__tile--focus')).toContainText(target.name);
 });
+
+test('a choice the room never hears gives way to what the TV shows', async ({ browser }) => {
+  const { tv, joinUrl } = await openTv(browser);
+  const host = await (await browser.newContext(PHONE)).newPage();
+  // The phone's swipes are lost on the way to the server.
+  await host.routeWebSocket(/./, (socket) => {
+    const server = socket.connectToServer();
+    socket.onMessage((message) => {
+      if (!String(message).includes('"focus"')) server.send(message);
+    });
+  });
+  await host.goto(joinUrl);
+  await host.getByLabel('Your name').fill('Ann');
+  await host.getByRole('button', { name: 'Join' }).tap();
+  const remote = host.getByTestId('gesture');
+  await expect(remote).toBeVisible();
+
+  await gesture(remote, 'left');
+  await expect(host.getByTestId('remote-game')).toHaveText(SECOND.name);
+  await expect(host.getByTestId('remote-game')).toHaveText(FIRST.name);
+  await expect(tv.locator('.home__tile--focus')).toContainText(FIRST.name);
+});

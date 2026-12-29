@@ -10,6 +10,9 @@ export const focusedGame = (room: RoomState) => GAMES.find((g) => g.id === room.
 export const playersShort = (room: RoomState, game: { minPlayers: number }) =>
   Math.max(0, game.minPlayers - room.players.filter((p) => p.connected).length);
 
+/** How long the phone keeps a choice the room has not confirmed before showing the room's instead. */
+const UNCONFIRMED_MS = 2000;
+
 /** The host's phone on the home screen: swipe moves the TV's selection, tap starts the game. */
 export function Remote({
   room,
@@ -24,15 +27,21 @@ export function Remote({
 }) {
   // The selection moves here first, so a slow link never makes a swipe feel lost.
   const [focus, setFocus] = useState(() => focusedGame(room).id);
-  // The last choice sent that the room has not confirmed yet. Until it does, the room's answers are to
-  // earlier swipes and would pull the selection back.
+  // The last choice sent, until the room confirms it: its answers before then are to earlier swipes and
+  // would pull the selection back. A choice the room never confirms gives way to the room's own.
   const sent = useRef<string | null>(null);
+  const confirmed = focusedGame(room).id;
   useEffect(() => {
-    const confirmed = focusedGame(room).id;
-    if (sent.current && sent.current !== confirmed) return;
+    if (sent.current && sent.current !== confirmed) {
+      const giveWay = setTimeout(() => {
+        sent.current = null;
+        setFocus(confirmed);
+      }, UNCONFIRMED_MS);
+      return () => clearTimeout(giveWay);
+    }
     sent.current = null;
     setFocus(confirmed);
-  }, [room.focus]);
+  }, [confirmed, focus]);
 
   const index = Math.max(
     0,
