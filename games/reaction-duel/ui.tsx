@@ -39,40 +39,57 @@ export const reactionDuelUi: GameUi<Input, TvView, PadView> = {
       return r && 'ms' in r ? r.ms : Infinity;
     };
     const rows = players.filter((p) => p.id in view.totals);
-    if (reveal) rows.sort((a, b) => time(a.id) - time(b.id));
     const fastest = Math.min(...rows.map((p) => time(p.id)));
     const winners = fastest < Infinity ? rows.filter((p) => time(p.id) === fastest).map((p) => p.name) : [];
     const last = view.round >= view.rounds;
     const light = reveal ? 'reveal' : green ? 'go' : 'wait';
     return (
-      <div className="rd">
-        <div className="rd__light" data-state={light} data-testid="rd-light">
-          <p className="rd__round">
-            Round {view.round} of {view.rounds}
-          </p>
-          <p className="rd__call">
-            {light === 'wait' && 'Wait for green…'}
-            {light === 'go' && 'TAP!'}
-            {light === 'reveal' &&
-              (winners.length === 0 ? 'Nobody wins!' : winners.length === 1 ? `${winners[0]} wins!` : `${winners.join(' & ')} tie!`)}
-          </p>
-          {reveal && (
-            <p className="rd__next">
-              {last ? 'Final results' : 'Next round'} in {Math.max(0, Math.ceil((view.nextAt - now()) / 1000))}
+      <div className="rd" data-state={light} data-crowded={rows.length > 5 || undefined}>
+        <div className="rd__stand">
+          <div className="rd__tribune" />
+          <div className="rd__sign" data-testid="rd-light" data-state={light}>
+            <div className="rd__lamps">
+              <i />
+              <i />
+              <i />
+              <i />
+            </div>
+            <p className="rd__call">
+              {light === 'wait' && 'Wait for green…'}
+              {light === 'go' && 'TAP!'}
+              {light === 'reveal' &&
+                (winners.length === 0 ? 'Nobody wins!' : winners.length === 1 ? `${winners[0]} wins!` : `${winners.join(' & ')} tie!`)}
             </p>
-          )}
+          </div>
+          <div className="rd__board">
+            <p className="rd__round">
+              Round {view.round} of {view.rounds}
+            </p>
+            <p className="rd__next">
+              {reveal && `${last ? 'Final results' : 'Next round'} in ${Math.max(0, Math.ceil((view.nextAt - now()) / 1000))}`}
+            </p>
+          </div>
         </div>
-        <ul className="rd__rows">
-          {rows.map((p) => (
-            <li key={p.id} style={{ '--player': p.color } as React.CSSProperties}>
-              <span className="rd__name">
-                {p.glyph} {p.name}
-              </span>
-              <span className="rd__time">{status(view.results[p.id], reveal)}</span>
-              <span className="rd__gain">{reveal && view.points[p.id] ? `+${view.points[p.id]}` : ''}</span>
-              <span className="rd__total">{view.totals[p.id]}</span>
-            </li>
-          ))}
+        <ul className="rd__track">
+          {rows.map((p, i) => {
+            const r = view.results[p.id];
+            // On the reveal each car drives as far as it was fast: the quickest reaches the finish line.
+            const drive = reveal && r && 'ms' in r ? fastest / Math.max(r.ms, 1) : 0;
+            const stuck = r ? ('ms' in r ? null : 'early') : reveal ? 'slow' : null;
+            return (
+              <li key={p.id} style={{ '--player': p.color, '--drive': drive } as React.CSSProperties}>
+                <span className="rd__name">
+                  {p.glyph} {p.name}
+                </span>
+                <span className="rd__lane">
+                  <span className="rd__car" data-car={i % 8} data-stuck={stuck} />
+                </span>
+                <span className="rd__time">{status(r, reveal)}</span>
+                <span className="rd__gain">{reveal && view.points[p.id] ? `+${view.points[p.id]}` : ''}</span>
+                <span className="rd__total">{view.totals[p.id]}</span>
+              </li>
+            );
+          })}
         </ul>
       </div>
     );
