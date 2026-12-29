@@ -1,6 +1,8 @@
+import { avatarCanvas } from '../../client/avatar';
+import { CELL, clips, frameAt, type Action, type Avatar } from '../../shared/avatar';
 import type { Player } from '../../shared/protocol';
 import { STEP_MS, stepFlyer, type Flyer, type Mark } from './logic';
-import { dyedSprite, sprite } from './sprites';
+import { sprite } from './sprites';
 
 export interface SceneView {
   startsAt: number;
@@ -18,9 +20,14 @@ const PLANE_X = 0.1;
 const PLANE_HALF = 0.035;
 const TUMBLE_MS = 600;
 const POP_MS = 900;
-/** Ms each wing beat frame of a climbing bird stays up. */
-const FLAP_MS = 110;
-const INK = '#2b1b4a';
+/** Heights per second a flyer must be sinking at before it tucks into a dive. */
+const DIVE_SPEED = 0.3;
+/** Where a flyer's middle sits in the avatar cell, as a share of the cell: the cell's feet are at (36, 60). */
+const MIDDLE_X = 36 / CELL;
+const MIDDLE_Y = 42 / CELL;
+/** The avatar cell's side, in flyer sizes: the character fills about half of the cell. */
+const CELL_SIZE = 3.3;
+const INK = '#1b0d3c';
 const TAU = Math.PI * 2;
 
 interface Pop {
@@ -42,7 +49,7 @@ const noise = (n: number) => {
   return x - Math.floor(x);
 };
 
-/** Draws the sky and its gates on a canvas. Flies the birds on from the last view so they move every frame. */
+/** Draws the sky and its gates on a canvas. Flies the players on from the last view so they move every frame. */
 export function createScene(canvas: HTMLCanvasElement) {
   const g = canvas.getContext('2d')!;
   const shown = new Map<string, Shown>();
@@ -104,13 +111,12 @@ export function createScene(canvas: HTMLCanvasElement) {
     g.restore();
   }
 
-  /** A bird for a flyer `size` tall, beak to the right, centred on the origin. It beats its wings while it climbs. */
-  function bird(colour: string, size: number, climbing: boolean, clock: number) {
-    const frame = dyedSprite(climbing ? (Math.floor(clock / FLAP_MS) % 2 ? 'flyer1' : 'flyer3') : 'flyer2', colour);
-    const glide = sprite('flyer2');
-    if (!frame || !glide) return;
-    const scale = (size * 1.45) / glide.naturalHeight;
-    g.drawImage(frame, (-frame.width * scale) / 2, (-frame.height * scale) / 2, frame.width * scale, frame.height * scale);
+  /** A player's avatar as a flyer `size` tall, centred on the origin, `ms` into `action`. */
+  function flyer(avatar: Avatar, size: number, action: Action, ms: number) {
+    const side = size * CELL_SIZE;
+    g.imageSmoothingEnabled = false;
+    g.drawImage(avatarCanvas(avatar, action, frameAt(clips[action], ms)), -side * MIDDLE_X, -side * MIDDLE_Y, side, side);
+    g.imageSmoothingEnabled = true;
   }
 
   function puff(x: number, y: number, r: number, alpha: number) {
@@ -122,11 +128,11 @@ export function createScene(canvas: HTMLCanvasElement) {
   }
 
   function label(text: string, x: number, y: number, px: number, fill: string) {
-    g.font = `900 ${px}px ui-rounded, "Arial Rounded MT Bold", "Trebuchet MS", system-ui, sans-serif`;
+    g.font = `${px}px Lilita, "Arial Rounded MT Bold", ui-rounded, system-ui, sans-serif`;
     g.textAlign = 'center';
     g.textBaseline = 'middle';
     g.lineJoin = 'round';
-    g.lineWidth = px * 0.3;
+    g.lineWidth = px * 0.36;
     g.strokeStyle = INK;
     g.strokeText(text, x, y);
     g.fillStyle = fill;
@@ -203,14 +209,17 @@ export function createScene(canvas: HTMLCanvasElement) {
             puff(x - size * (1.3 + age * 1.6), y + size * (0.15 + age * 0.5), size * (0.12 + age * 0.2), 0.8 * (1 - age));
           }
         }
-        const tumble = f.bumpedAt >= 0 && t - f.bumpedAt < TUMBLE_MS ? (t - f.bumpedAt) / TUMBLE_MS : 1;
+        const sinceBump = f.bumpedAt >= 0 ? t - f.bumpedAt : TUMBLE_MS;
+        const tumble = Math.min(1, sinceBump / TUMBLE_MS);
+        // Each flyer is its player's own character: it flaps while its phone is held, glides when let go and tucks into a dive.
+        const action: Action = tumble < 1 ? 'hit' : f.hold && t > 0 ? 'flap' : f.v < -DIVE_SPEED ? 'dive' : 'glide';
         g.save();
         g.translate(x, y + (t === 0 ? Math.sin(now / 260 + f.lead) * size * 0.12 : 0));
-        g.rotate(-f.v * 0.7 + (1 - tumble) * TAU);
+        g.rotate(-f.v * 0.5 + (1 - tumble) * TAU);
         if (tumble < 1 && Math.floor(tumble * 8) % 2) g.globalAlpha = 0.45;
-        bird(player.color, size, f.hold && t > 0, now);
+        flyer(player.avatar, size, action, tumble < 1 ? sinceBump : now + f.lead);
         g.restore();
-        label(`${player.glyph} ${player.name}`, x, y - size * 1.05, h * 0.026, player.color);
+        label(player.name, x, y - size * 1.2, h * 0.03, player.color);
       }
       for (const id of shown.keys()) if (!seen.has(id)) shown.delete(id);
 

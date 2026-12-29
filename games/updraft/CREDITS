@@ -1,10 +1,11 @@
 Updraft art
 
-art/background.jpg, art/flyer1.png, art/flyer2.png, art/flyer3.png, art/star.png, art/puff.png
+art/background.jpg, art/star.png, art/puff.png
   Owner supplied: made for GameRoom by Matias Pierobon with an AI image generator
   (the "GameRoom Art Bundle"), and covered by this repository's own licence.
   The background is the bundle's Updraft backdrop; the others are cut out of its
   sprite sheet.
 
+The flyers are the players' own avatars, drawn by the console.
 Everything else on the TV (the rock gates, the finish line, the lettering) is
 drawn in code by scene.ts. No third-party art is used.

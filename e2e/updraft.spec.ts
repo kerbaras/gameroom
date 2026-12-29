@@ -15,23 +15,27 @@ async function startUpdraft(browser: Parameters<typeof openTv>[0], transport?: T
     phones.push(phone);
   }
   await expectSeats(tv, ['Ann', 'Bob']);
+  const looks = await tv.getByTestId('seat').locator('.avatar').evaluateAll((seats) => seats.map((seat) => seat.getAttribute('data-avatar')));
   const [ann, bob] = phones as [Page, Page];
   await chooseGame(ann, 'Updraft');
   await gesture(ann.getByTestId('gesture'));
   await expect(tv.getByTestId('stage')).toHaveAttribute('data-game', 'updraft');
-  return { tv, ann, bob };
+  return { tv, ann, bob, looks };
 }
 
 for (const transport of ['ws', 'sse'] as const) {
   test(`Updraft over ${transport}: holding the phone climbs, letting go sinks, with no buttons to find`, async ({ browser }) => {
     test.setTimeout(90_000);
-    const { tv, ann, bob } = await startUpdraft(browser, transport);
+    const { tv, ann, bob, looks } = await startUpdraft(browser, transport);
 
     // The game owns the screen and draws its own scene.
     await expect(tv.locator('.tv__bar, .lobby, .home')).toHaveCount(0);
     const sky = tv.getByTestId('ud-sky');
     expect(await sky.evaluate((el) => [el.clientWidth, el.clientHeight])).toEqual([1280, 720]);
     await expect(tv.getByTestId('ud-flyer')).toHaveCount(2);
+    // Each player flies as the character they joined with: the score chips show the avatars the lobby seated.
+    expect(looks).toHaveLength(2);
+    for (const look of looks) await expect(tv.locator(`[data-testid="ud-flyer"] .avatar[data-avatar="${look}"]`)).toHaveCount(1);
     expect(await buttonCount(ann)).toBe(1); // End game
     expect(await buttonCount(bob)).toBe(0);
 
