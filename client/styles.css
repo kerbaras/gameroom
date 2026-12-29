@@ -363,8 +363,10 @@ h1, h2, p, ul { margin: 0; padding: 0; }
   .pad--in .in__title { font-size: 1.9rem; }
   .pad--in .in__sub { font-size: 1.05rem; max-width: none; }
   .pad--in .alert { text-align: left; }
-  .pad--in .stack { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; }
-  .pad--in .stack .big { font-size: 1.05rem; text-wrap: balance; }
+  /* Last, so no number of games pushes the text below the fold. */
+  .pad--in .stack { order: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
+  .pad--in .stack > * { min-height: 2.9rem; }
+  .pad--in .stack .big { font-size: 1.05rem; line-height: 1.2; text-wrap: balance; }
 }
 
 /* On its side with the keyboard up: a notice takes the label's place, which stays for screen readers. */
