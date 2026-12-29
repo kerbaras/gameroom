@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import type { GameUi } from '../../shared/game-sdk';
+import { AvatarSprite } from '../../client/avatar';
 import { useTicker } from '../../client/clock';
 import { GestureSurface } from '../../client/gestures';
 import { FALL_MS, LANES, POINTS, type Drop, type Kind } from './logic';
@@ -38,6 +39,17 @@ const secondsLeft = (until: number, now: number) => Math.max(0, Math.ceil((until
 const signed = (points: number) => (points > 0 ? `+${points}` : `−${-points}`);
 const vars = (v: Record<string, string | number>) => v as CSSProperties;
 
+/** The scoop a pilot rides in, on the avatar's pixel grid and painted in the player's colour. */
+const Scoop = () => (
+  <svg className="ss__scoop" viewBox="0 0 40 16" shapeRendering="crispEdges" aria-hidden>
+    <path className="ss__scoop-ink" d="M1 0h38v1h1v4h-1v3h-1v2h-1v2h-2v2h-2v1h-3v1H10v-1H7v-1H5v-2H3v-2H2V8H1V5H0V1h1z" />
+    <path className="ss__scoop-body" d="M2 5h36v2H2zM3 7h34v2H3zM4 9h32v2H4zM6 11h28v2H6zM8 13h24v1H8zM11 14h18v1H11z" />
+    <path className="ss__scoop-shade" d="M4 10h32v1H4zM6 11h28v2H6zM8 13h24v1H8zM11 14h18v1H11zM1 3h38v1H1z" />
+    <path className="ss__scoop-rim" d="M1 1h38v2H1z" />
+    <path className="ss__scoop-shine" d="M4 6h7v1H4zM4 7h2v1H4z" />
+  </svg>
+);
+
 export const starScoopUi: GameUi<Input, TvView, PadView> = {
   Tv({ view, players, now }) {
     useTicker(50);
@@ -67,9 +79,8 @@ export const starScoopUi: GameUi<Input, TvView, PadView> = {
           <ul className="ss__scores">
             {pilots.map((p) => (
               <li key={p.id} style={vars({ '--player': p.color })}>
-                <span className="ss__who">
-                  {p.glyph} {p.name}
-                </span>
+                <AvatarSprite className="ss__face" avatar={p.avatar} label="" />
+                <span className="ss__who">{p.name}</span>
                 <span className="ss__score">{view.ships[p.id]!.score}</span>
               </li>
             ))}
@@ -106,7 +117,7 @@ export const starScoopUi: GameUi<Input, TvView, PadView> = {
                 style={vars({
                   '--player': p.color,
                   '--lane': ship.lane,
-                  // Ships in one lane fan out, and every other one drops its tag a row so they stay readable.
+                  // Ships in one lane fan out, and every other one stands a row back so each pilot stays readable.
                   '--nudge': (sharing.indexOf(p) - (sharing.length - 1) / 2) * Math.min(0.6, 1.6 / (sharing.length - 1)),
                   '--row': sharing.length > 1 ? sharing.indexOf(p) % 2 : 0,
                 })}
@@ -117,9 +128,15 @@ export const starScoopUi: GameUi<Input, TvView, PadView> = {
                   </span>
                 )}
                 <span className="ss__hull">
-                  <img src={SPRITES.ship} alt="" />
+                  <AvatarSprite
+                    className="ss__pilot"
+                    avatar={p.avatar}
+                    action={hit ? (hit.kind === 'rock' ? 'stun' : 'dance') : waiting ? 'wave' : 'idle'}
+                    play
+                    label={p.name}
+                  />
+                  <Scoop />
                 </span>
-                <span className="ss__tag">{p.glyph}</span>
               </div>
             );
           })}

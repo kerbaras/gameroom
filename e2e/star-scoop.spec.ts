@@ -21,12 +21,17 @@ test('Star Scoop: each half of the phone steers its own ship, and scooping stars
   const ann = await openPhone(browser, joinUrl, 'Ann', undefined, true);
   const bob = await openPhone(browser, joinUrl, 'Bob', undefined, true);
   await expectSeats(tv, ['Ann', 'Bob']);
+  const looks = await tv.getByTestId('seat').locator('.avatar').evaluateAll((els) => els.map((el) => el.getAttribute('data-avatar')));
 
   const remote = ann.getByTestId('gesture');
   await chooseGame(ann, 'Star Scoop');
   await gesture(remote);
   await expect(tv.getByTestId('stage')).toHaveAttribute('data-game', 'star-scoop');
   await expect(tv.locator('.ss__ship')).toHaveCount(2);
+  // Each pilot and each score is the character that player built on their phone.
+  for (const spot of ['.ss__ship', '.ss__scores li']) {
+    for (const [i, look] of looks.entries()) await expect(tv.locator(spot).nth(i).locator('.avatar')).toHaveAttribute('data-avatar', look!);
+  }
   for (const phone of [ann, bob]) expect(await buttonCount(phone)).toBeLessThanOrEqual(2);
 
   const [annShip, bobShip] = [tv.locator('.ss__ship').nth(0), tv.locator('.ss__ship').nth(1)];
