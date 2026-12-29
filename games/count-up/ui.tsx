@@ -1,18 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import type { GameUi } from '../../shared/game-sdk';
+import type { Player } from '../../shared/protocol';
+import { AvatarSprite } from '../../client/avatar';
 import { useTicker } from '../../client/clock';
 import { GestureSurface } from '../../client/gestures';
-import chick from './assets/chick.png';
-import dog from './assets/dog.png';
-import frog from './assets/frog.png';
-import monkey from './assets/monkey.png';
-import owl from './assets/owl.png';
-import panda from './assets/panda.png';
-import penguin from './assets/penguin.png';
-import pig from './assets/pig.png';
 import './count-up.css';
-
-const ANIMALS = [dog, panda, frog, pig, monkey, penguin, owl, chick];
 
 interface TvView {
   startsAt: number;
@@ -29,7 +21,32 @@ type Input = { taps: number };
 const SEND_EVERY_MS = 150;
 const MAX_BATCH = 12;
 
+/** How long after their last tap a player's avatar keeps running. */
+const RUN_MS = 400;
+
 const secondsLeft = (until: number, now: number) => Math.max(0, Math.ceil((until - now) / 1000));
+
+/** One player's bar, with their avatar riding its end: it runs while their taps keep coming. */
+function Racer({ player, taps, most, now }: { player: Player; taps: number; most: number; now: () => number }) {
+  const tappedAt = useRef(-Infinity);
+  useEffect(() => {
+    if (taps > 0) tappedAt.current = now();
+  }, [taps, now]);
+  const running = now() - tappedAt.current < RUN_MS;
+  return (
+    <li style={{ '--player': player.color } as React.CSSProperties} data-testid="cu-racer">
+      <span className="cu__name">
+        {player.glyph} {player.name}
+      </span>
+      <span className="cu__track">
+        <span className="cu__fill" style={{ width: `${(taps / most) * 100}%` }}>
+          <AvatarSprite className="cu__avatar" avatar={player.avatar} action={running ? 'runRight' : 'idle'} play label={player.name} />
+        </span>
+      </span>
+      <span className="cu__count">{taps}</span>
+    </li>
+  );
+}
 
 export const countUpUi: GameUi<Input, TvView, PadView> = {
   Tv({ view, players, now }) {
@@ -44,19 +61,8 @@ export const countUpUi: GameUi<Input, TvView, PadView> = {
           {waiting ? `Get ready… ${secondsLeft(view.startsAt, t)}` : `Tap! ${secondsLeft(view.endsAt, t)}`}
         </p>
         <ul className="cu__bars" style={{ '--rows': racers.length } as React.CSSProperties}>
-          {racers.map((p, i) => (
-            <li
-              key={p.id}
-              style={{ '--player': p.color, '--cu-animal': `url(${ANIMALS[i % ANIMALS.length]})` } as React.CSSProperties}
-            >
-              <span className="cu__name">
-                {p.glyph} {p.name}
-              </span>
-              <span className="cu__track">
-                <span className="cu__fill" style={{ width: `${(view.taps[p.id]! / most) * 100}%` }} />
-              </span>
-              <span className="cu__count">{view.taps[p.id]}</span>
-            </li>
+          {racers.map((p) => (
+            <Racer key={p.id} player={p} taps={view.taps[p.id]!} most={most} now={now} />
           ))}
         </ul>
       </div>
