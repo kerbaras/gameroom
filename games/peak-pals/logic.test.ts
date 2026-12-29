@@ -3,16 +3,17 @@ import { playGame, type Played } from '../../shared/testing';
 import { COIN_POINTS, CRATE_PUSHERS, GAME_MS, LEVEL_POINTS, TICK_MS, peakPals } from './logic';
 import { LEVELS, PARSED } from './levels';
 
-type Game = Parameters<Parameters<typeof playGame<unknown, { dir: -1 | 0 | 1; jumps: number }, ReturnType<typeof peakPals.tvView>, ReturnType<typeof peakPals.padView>>>[2]>[0];
+type Game = Parameters<Parameters<typeof playGame<unknown, { dir: -1 | 0 | 1; jumps: number; at: number }, ReturnType<typeof peakPals.tvView>, ReturnType<typeof peakPals.padView>>>[2]>[0];
 
 /** Drives the players the way phones do: a direction held, and a running count of jumps. */
 function pilot(g: Game) {
-  const held = g.players.map(() => ({ dir: 0 as -1 | 0 | 1, jumps: 0 }));
+  const held = g.players.map(() => ({ dir: 0 as -1 | 0 | 1, jumps: 0, at: g.now() }));
   const pal = (i: number) => g.tv().pals[g.players[i]!.id]!;
   const api = {
     pal,
-    hold(i: number, dir: -1 | 0 | 1) {
-      held[i]!.dir = dir;
+    /** `lag` is how long the message took to arrive: the thumb moved that long ago. */
+    hold(i: number, dir: -1 | 0 | 1, lag = 0) {
+      Object.assign(held[i]!, { dir, at: g.now() - lag });
       g.input(i, held[i]!);
     },
     jump(i: number) {
@@ -177,12 +178,12 @@ describe('Peak Pals', () => {
 
   it('moves a player once for a jump that arrives twice or late', () => {
     two((g, p) => {
-      g.input(0, { dir: 0, jumps: 1 });
-      g.input(0, { dir: 0, jumps: 1 });
+      g.input(0, { dir: 0, jumps: 1, at: g.now() });
+      g.input(0, { dir: 0, jumps: 1, at: g.now() });
       p.wait(1_500);
       expect(p.pal(0).y).toBe(11);
       // An older message overtaken on the way must not jump again.
-      g.input(0, { dir: 0, jumps: 0 });
+      g.input(0, { dir: 0, jumps: 0, at: g.now() });
       p.wait(TICK_MS * 2);
       expect(p.pal(0).pose).toBe('idle');
       expect(g.pad(0).jumps).toBe(1);
@@ -197,8 +198,8 @@ describe('Peak Pals', () => {
       p.jump(0);
       p.wait(250);
       expect(p.pal(0).y).toBeLessThan(11);
-      g.rawInput(0, { dir: 2, jumps: 1 });
-      g.rawInput(0, { dir: 1, jumps: -1 });
+      g.rawInput(0, { dir: 2, jumps: 1, at: g.now() });
+      g.rawInput(0, { dir: 1, jumps: -1, at: g.now() });
     });
   });
 
@@ -326,6 +327,116 @@ describe('Peak Pals', () => {
       g.leave(0);
     });
     expect(game.scores).toEqual({ p2: 2 * LEVEL_POINTS + game.tv().pals.p2!.coins * COIN_POINTS });
+  });
+
+  describe('over a slow link', () => {
+    /** Bob walks right for `heldMs` with every message `lag` late, and returns how far he went. */
+    const walked = (heldMs: number, lag: number) => {
+      let far = 0;
+      two((g, p) => {
+        const from = p.pal(1).x;
+        g.advance(lag);
+        p.hold(1, 1, lag);
+        g.advance(heldMs);
+        p.hold(1, 0, lag);
+        g.advance(500);
+        far = p.pal(1).x - from;
+      });
+      return far;
+    };
+
+    it('stops where the TV showed the player when the thumb lifted, not a round trip further on', () => {
+      // The picture was as old as the message is late, so the player let go at one second less a round trip.
+      expect(walked(1_000, 0)).toBeCloseTo(6, 0);
+      expect(walked(1_000, 100)).toBeCloseTo(4.8, 0);
+      expect(walked(1_000, 200)).toBeCloseTo(3.6, 0);
+    });
+
+    it('still moves on a tap shorter than the round trip', () => {
+      expect(walked(150, 200)).toBeGreaterThan(0.3);
+    });
+
+    it('does not pull a player back through what they walked into', () => {
+      two((g, p) => {
+        // Ann walks into Bob and keeps pushing; a late stop leaves her against him.
+        p.hold(0, 1);
+        g.advance(1_500);
+        const against = p.pal(0).x;
+        p.hold(0, 0, 200);
+        g.advance(200);
+        expect(p.pal(0).x).toBeCloseTo(against, 1);
+      });
+    });
+
+    it('takes a friend standing on the player back with them', () => {
+      two((g, p) => {
+        p.walkTo(1, 8.5);
+        p.climbOn(0, 1);
+        p.hold(1, 1);
+        g.advance(500);
+        p.hold(1, 0, 150);
+        g.advance(300);
+        expect(Math.abs(p.pal(0).x - p.pal(1).x)).toBeLessThan(0.2);
+        expect(p.pal(0).y).toBeCloseTo(p.pal(1).y - 0.9, 1);
+      });
+    });
+
+    /** Level one up to Ann standing on the ledge with the key. */
+    const onLedge = (g: Game, p: ReturnType<typeof pilot>) => {
+      p.walkTo(1, 8.5);
+      p.climbOn(0, 1);
+      p.hop(0, 1, 300, 250);
+      p.walkTo(0, 11.5);
+    };
+
+    it('does not pull a player who walked off a ledge back inside it', () => {
+      two((g, p) => {
+        onLedge(g, p);
+        p.hold(0, 1);
+        while (p.pal(0).x < 14.5) g.advance(TICK_MS);
+        g.advance(150);
+        p.hold(0, 0, 300);
+        expect(p.pal(0).x).toBeGreaterThan(14.3);
+        g.advance(1_000);
+        expect(p.pal(0).y).toBe(11);
+      });
+    });
+
+    it('brings a player back out of the door they only reached after letting go', () => {
+      two((g, p) => {
+        onLedge(g, p);
+        p.hold(0, 1);
+        while (p.pal(0).pose !== 'inside') g.advance(TICK_MS);
+        g.advance(100);
+        p.hold(0, 0, 200);
+        expect(p.pal(0).pose).not.toBe('inside');
+        expect(p.pal(0).x).toBeLessThan(21);
+        g.advance(500);
+        expect(p.pal(0).pose).toBe('idle');
+      });
+    });
+
+    it('leaves a player inside the door they were shown walking through', () => {
+      two((g, p) => {
+        onLedge(g, p);
+        p.hold(0, 1);
+        while (p.pal(0).pose !== 'inside') g.advance(TICK_MS);
+        g.advance(400);
+        p.hold(0, 0, 200);
+        expect(p.pal(0).pose).toBe('inside');
+      });
+    });
+
+    it('ignores a walk message older than the one it already acted on', () => {
+      two((g, p) => {
+        const from = p.pal(1).x;
+        g.advance(300);
+        g.input(1, { dir: 0, jumps: 0, at: g.now() - 50 });
+        g.input(1, { dir: 1, jumps: 0, at: g.now() - 250 });
+        g.advance(500);
+        expect(p.pal(1).x).toBe(from);
+      });
+    });
   });
 
   it('ends when the time is up, with what the team has so far', () => {

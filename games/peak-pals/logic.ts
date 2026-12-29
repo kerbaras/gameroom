@@ -8,7 +8,8 @@ import { COLS, LEVELS, PARSED, ROWS, type Parsed } from './levels';
  *
  * The server runs the whole world in fixed steps and the TV draws what it is sent. A phone only
  * says which way its player is walking and how many times it has jumped, so a message that is
- * late, repeated or out of order cannot move anyone twice. Nothing in the world kills or traps:
+ * late, repeated or out of order cannot move anyone twice, and says when the thumb moved, so a stop
+ * that arrives late still lands where the player let go. Nothing in the world kills or traps:
  * water puts you back on the last ground you stood on, a jump pressed a moment early or late still
  * counts, and a player through the door can hop back out to help.
  */
@@ -26,6 +27,10 @@ const MAX_FALL = 18;
 const JUMP_BUFFER_MS = 220;
 /** A jump pressed this long after walking off an edge still happens. */
 const COYOTE_MS = 140;
+/** The most lateness a walk message is forgiven. */
+const MAX_LAG_MS = 300;
+/** How far a walk always gets to keep, in tiles, so a quick tap still goes somewhere. */
+const TAP = 0.5;
 export const PLAYER_W = 0.7;
 export const PLAYER_H = 0.9;
 export const CRATE_PUSHERS = 2;
@@ -48,6 +53,12 @@ interface Body {
 interface Pal extends Body {
   dir: -1 | 0 | 1;
   facing: -1 | 1;
+  /** When the thumb moved to `dir`, by the phone's reading of the server clock. */
+  dirAt: number;
+  /** How far the player has walked under their own steam since then, in tiles. */
+  run: number;
+  /** The last moments of that walk, oldest first: when, and how far. */
+  trail: Array<[at: number, dx: number]>;
   /** How many jumps the phone has asked for so far. */
   jumps: number;
   jumpAt: number;
@@ -147,7 +158,7 @@ function startLevel(s: State, ctx: Ctx, level: number): void {
   s.crate = map.crate ? { x: map.crate[0] + 0.5, y: map.crate[1] + 1, vy: 0 } : null;
   Object.values(s.pals).forEach((p, i) => {
     const at: [number, number] = [map.spawn[0] + 0.5 + i * 0.9, map.spawn[1] + 1];
-    Object.assign(p, { x: at[0], y: at[1], vy: 0, facing: 1, ground: true, on: null, inside: false, safe: at, jumpAt: -Infinity, groundAt: ctx.now() });
+    Object.assign(p, { x: at[0], y: at[1], vy: 0, facing: 1, ground: true, on: null, inside: false, safe: at, run: 0, trail: [], jumpAt: -Infinity, groundAt: ctx.now() });
   });
   s.tickAt = ctx.now();
   ctx.setTimer('tick', TICK_MS);
@@ -224,6 +235,11 @@ function step(s: State, now: number): void {
     const carry = p.on ? (moved[p.on] ?? 0) : 0;
     const dx = sweep(palRect(p, id), p.dir * WALK * DT + carry, 'x', solids()).by;
     p.x += dx;
+    if (dx !== carry) {
+      p.run += dx - carry;
+      p.trail.push([now, dx - carry]);
+      while (p.trail[0]![0] < now - 2 * MAX_LAG_MS) p.trail.shift();
+    }
     moved[id] = dx;
 
     if (now - p.jumpAt <= JUMP_BUFFER_MS && (p.ground || now - p.groundAt <= COYOTE_MS)) {
@@ -246,7 +262,7 @@ function step(s: State, now: number): void {
 
     const me = palRect(p, id);
     if (map.water.some(([x, y]) => overlaps(me, { l: x, t: y + 0.5, r: x + 1, b: y + 1, id: null }))) {
-      Object.assign(p, { x: p.safe[0], y: p.safe[1], vy: 0 });
+      Object.assign(p, { x: p.safe[0], y: p.safe[1], vy: 0, run: 0, trail: [] });
       continue;
     }
     s.coins = s.coins.filter((i) => {
@@ -263,6 +279,34 @@ function step(s: State, now: number): void {
     }
     if (atDoor && s.doorOpen && p.ground) p.inside = true;
   }
+}
+
+/**
+ * Takes back the walking done since the thumb moved. The message was `lag` on its way and the TV
+ * picture the player was steering by was about as old again, so they meant to stop a round trip
+ * ago. A walk always keeps its first `TAP`.
+ */
+function unwalk(s: State, id: string, now: number, lag: number): void {
+  if (s.phase !== 'play') return;
+  const p = s.pals[id]!;
+  const since = now - 2 * Math.min(lag, MAX_LAG_MS);
+  const late = p.trail.reduce((sum, [at, dx]) => (at > since ? sum + dx : sum), 0);
+  const back = Math.sign(late) * Math.min(Math.abs(late), Math.max(0, Math.abs(p.run) - TAP));
+  if (Math.abs(back) <= EPS) return;
+  // Walking on is what took them through the door, so they are back outside it.
+  p.inside = false;
+  shift(s, id, -back);
+}
+
+/** Slides a player sideways as far as there is room, along with anyone standing on them. */
+function shift(s: State, id: string, by: number): void {
+  const p = s.pals[id]!;
+  const r = palRect(p, id);
+  const others = Object.entries(s.pals).filter(([o, pal]) => o !== id && !pal.inside);
+  const solids = [...tilesNear(PARSED[s.level]!, s.gateOpen, { ...r, l: Math.min(r.l, r.l + by), r: Math.max(r.r, r.r + by) }), ...others.map(([o, pal]) => palRect(pal, o)), ...(s.crate ? [crateRect(s.crate)] : [])];
+  const dx = sweep(r, by, 'x', solids).by;
+  p.x += dx;
+  for (const [o, pal] of others) if (pal.on === id) shift(s, o, dx);
 }
 
 const scores = (s: State) =>
@@ -287,8 +331,8 @@ export const peakPals = defineGame({
   blurb: 'Climb together: one key, one door, and nobody gets there alone.',
   minPlayers: 2,
   maxPlayers: 8,
-  /** Which way the player is walking, and how many jumps they have asked for since the game began. */
-  input: z.object({ dir: z.union([z.literal(-1), z.literal(0), z.literal(1)]), jumps: z.number().int().min(0) }),
+  /** Which way the player is walking, since when by the server clock, and how many jumps they have asked for since the game began. */
+  input: z.object({ dir: z.union([z.literal(-1), z.literal(0), z.literal(1)]), jumps: z.number().int().min(0), at: z.number().finite() }),
 
   init(ctx, players): State {
     const s: State = {
@@ -302,7 +346,7 @@ export const peakPals = defineGame({
       pals: Object.fromEntries(
         players.map((p) => [
           p.id,
-          { x: 0, y: 0, vy: 0, dir: 0, facing: 1, jumps: 0, jumpAt: -Infinity, groundAt: 0, ground: true, on: null, inside: false, safe: [0, 0], coins: 0 } satisfies Pal,
+          { x: 0, y: 0, vy: 0, dir: 0, dirAt: 0, run: 0, trail: [], facing: 1, jumps: 0, jumpAt: -Infinity, groundAt: 0, ground: true, on: null, inside: false, safe: [0, 0], coins: 0 } satisfies Pal,
         ]),
       ),
       coins: [],
@@ -319,14 +363,23 @@ export const peakPals = defineGame({
   onInput(s, ctx, playerId, input) {
     const p = s.pals[playerId];
     if (!p) return;
-    p.dir = input.dir;
+    const now = ctx.now();
+    const at = Math.min(input.at, now);
+    // A walk message older than the last one acted on has been overtaken.
+    if (at >= p.dirAt) {
+      p.dirAt = at;
+      if (input.dir !== p.dir) {
+        unwalk(s, playerId, now, now - at);
+        Object.assign(p, { dir: input.dir, run: 0, trail: [] });
+      }
+    }
     if (input.jumps <= p.jumps) return;
     p.jumps = input.jumps;
-    if (!p.inside) p.jumpAt = ctx.now();
+    if (!p.inside) p.jumpAt = now;
     else if (s.phase === 'play') {
       // A jump hops back out of the door, for when a friend still needs a hand.
       const [x, y] = PARSED[s.level]!.door;
-      Object.assign(p, { inside: false, x: x + 0.5, y: y + 1, vy: -JUMP, ground: false, on: null, groundAt: -Infinity });
+      Object.assign(p, { inside: false, x: x + 0.5, y: y + 1, vy: -JUMP, run: 0, trail: [], ground: false, on: null, groundAt: -Infinity });
     }
   },
 

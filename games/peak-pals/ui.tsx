@@ -10,7 +10,7 @@ import './peak-pals.css';
 type TvView = ReturnType<typeof peakPals.tvView>;
 type PadView = ReturnType<typeof peakPals.padView>;
 type Dir = -1 | 0 | 1;
-type Input = { dir: Dir; jumps: number };
+type Input = { dir: Dir; at: number; jumps: number };
 
 const ART = import.meta.glob<string>('./art/*.png', { eager: true, import: 'default' });
 const art = (name: string) => ART[`./art/${name}.png`]!;
@@ -129,21 +129,21 @@ export const peakPalsUi: GameUi<Input, TvView, PadView> = {
     );
   },
 
-  Pad({ view, me, send }) {
+  Pad({ view, me, send, now }) {
     // The phone keeps what its player is doing and repeats it until the server shows it back.
     const [dir, setDir] = useState<Dir>(0);
-    const state = useRef({ dir: 0 as Dir, jumps: view.jumps, sentAt: 0, view, send });
+    const state = useRef({ dir: 0 as Dir, at: now(), jumps: view.jumps, sentAt: 0, view, send });
     Object.assign(state.current, { view, send });
     state.current.jumps = Math.max(state.current.jumps, view.jumps);
 
     const tell = () => {
       const s = state.current;
       s.sentAt = performance.now();
-      s.send({ dir: s.dir, jumps: s.jumps });
+      s.send({ dir: s.dir, at: s.at, jumps: s.jumps });
     };
     const walk = (to: Dir) => {
       if (state.current.dir === to) return;
-      state.current.dir = to;
+      Object.assign(state.current, { dir: to, at: now() });
       setDir(to);
       tell();
     };
