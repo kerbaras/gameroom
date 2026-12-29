@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { buttonCount, expectSeats, gesture, openPhone, openTv } from './harness';
+import { PHONE, buttonCount, expectSeats, gesture, openPhone, openTv } from './harness';
 
 /** Swipes the host's remote until the home screen has `name` selected. */
 async function choose(host: Page, name: string) {
@@ -141,4 +141,60 @@ test('Memory Match is played by swiping to a card and tapping, with no card butt
   await expect(turn.getByTestId('mm-key').nth(5)).toHaveClass(/mm-key--cursor/);
   await gesture(board);
   await expect(tv.locator('.mm-card').nth(5)).toHaveClass(/mm-card--up/);
+});
+
+test('a screen reader activating the surface flips the card under the cursor', async ({ browser }) => {
+  const { tv, ann, bob } = await room(browser);
+  await choose(ann, 'Memory Match');
+  await gesture(ann.getByTestId('gesture'));
+  const turn = (await ann.getByTestId('mm-pad-status').innerText()).startsWith('Your turn') ? ann : bob;
+  // Assistive technology activates with a click that no pointer made.
+  await turn.getByTestId('gesture').evaluate((el) => (el as HTMLElement).click());
+  await expect(tv.locator('.mm-card').first()).toHaveClass(/mm-card--up/);
+});
+
+test('a reloaded phone is asked for motion on its next tap and can shake again', async ({ browser }) => {
+  const { ann } = await room(browser);
+  await ann.reload();
+  await expect(ann.getByTestId('remote-game')).toBeVisible();
+  await choose(ann, 'Tap Derby');
+  await ann.getByTestId('gesture').click();
+  await expect(ann.getByText('Tap or shake to gallop!')).toBeVisible({ timeout: 8_000 });
+});
+
+test('Play again is off, and says why, when too few players are left', async ({ browser }) => {
+  const { tv, ann, bob } = await room(browser);
+  await choose(ann, 'Count Up');
+  await gesture(ann.getByTestId('gesture'));
+  await expect(tv.getByTestId('results')).toBeVisible({ timeout: 25_000 });
+  await bob.context().close();
+  const again = ann.getByTestId('action').first();
+  await expect(again).toHaveText('Needs 1 more player', { timeout: 20_000 });
+  await expect(again).toBeDisabled();
+});
+
+test('built files are served to be kept, and a missing one is a plain 404', async ({ browser }) => {
+  const { tv } = await openTv(browser);
+  const script = await tv.locator('script[src^="/assets/"]').getAttribute('src');
+  const found = await tv.request.get(script!);
+  expect(found.headers()['cache-control']).toContain('immutable');
+  expect((await tv.request.get('/')).headers()['cache-control'] ?? '').not.toContain('immutable');
+  expect((await tv.request.get('/assets/missing.png')).status()).toBe(404);
+});
+
+test('tapping the name field does not ask for motion; Join does', async ({ browser }) => {
+  const { code } = await openTv(browser);
+  const context = await browser.newContext(PHONE);
+  await context.addInitScript(() => {
+    const w = window as unknown as { asked: number };
+    w.asked = 0;
+    Object.assign(DeviceMotionEvent, { requestPermission: () => (w.asked++, Promise.resolve('granted')) });
+  });
+  const phone = await context.newPage();
+  await phone.goto(`/j/${code}`);
+  await phone.getByLabel('Your name').click();
+  expect(await phone.evaluate(() => (window as unknown as { asked: number }).asked)).toBe(0);
+  await phone.getByLabel('Your name').fill('Ann');
+  await phone.getByRole('button', { name: 'Join' }).click();
+  await expect.poll(() => phone.evaluate(() => (window as unknown as { asked: number }).asked)).toBe(1);
 });
