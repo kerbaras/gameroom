@@ -265,7 +265,7 @@ export const boardwalkBowlUi: GameUi<Throw, TvView, PadView> = {
     const canSwing = useMotionAccess() === 'granted';
     const surface = useRef<HTMLDivElement>(null);
     const path = useRef<Touch[] | null>(null);
-    const bowler = useRef(-1);
+    const finger = useRef(-1);
     const motion = useRef<Motion[]>([]);
     const [weak, setWeak] = useState(false);
     // The ball this phone threw that the server has not shown back yet.
@@ -356,19 +356,19 @@ export const boardwalkBowlUi: GameUi<Throw, TvView, PadView> = {
         onPointerDownCapture={(e) => {
           if (!canBowl || path.current) return;
           path.current = [{ t: e.timeStamp, x: e.clientX, y: e.clientY }];
-          bowler.current = e.pointerId;
+          finger.current = e.pointerId;
         }}
         onPointerMoveCapture={(e) => {
-          if (e.pointerId === bowler.current) path.current?.push({ t: e.timeStamp, x: e.clientX, y: e.clientY });
+          if (e.pointerId === finger.current) path.current?.push({ t: e.timeStamp, x: e.clientX, y: e.clientY });
         }}
         onPointerUpCapture={(e) => {
-          if (e.pointerId !== bowler.current) return;
+          if (e.pointerId !== finger.current) return;
           // The finger can lift somewhere it was never reported moving through.
           path.current?.push({ t: e.timeStamp, x: e.clientX, y: e.clientY });
           letGo();
         }}
         onPointerCancelCapture={(e) => {
-          if (e.pointerId === bowler.current) path.current = null;
+          if (e.pointerId === finger.current) path.current = null;
         }}
       >
         <GestureSurface
