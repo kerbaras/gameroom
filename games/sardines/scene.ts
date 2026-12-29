@@ -116,13 +116,15 @@ export function createScene(canvas: HTMLCanvasElement) {
           const slot = seated.get(tile) ?? 0;
           seated.set(tile, slot + 1);
           const glide = Math.min(1, Math.max(0, (t - at.movedAt) / STEP_MS));
-          // Up to four abreast, in rows front to back, so every face shows.
+          // Up to four abreast, in rows front to back, so every face shows. Seekers still walking keep to
+          // their own tile, so each flashlight stays where its seeker's next swipe starts from.
           const crowd = sharing.get(tile)!;
           const abreast = crowd <= 4 ? crowd : Math.ceil(crowd / 2);
           const row = Math.floor(slot / abreast);
           const inRow = Math.min(abreast, crowd - row * abreast);
-          const dx = ((slot % abreast) - (inRow - 1) / 2) * 34;
-          const dy = (row - (Math.ceil(crowd / abreast) - 1) / 2) * 30;
+          const gap = actor.light ? Math.min(34, 40 / Math.max(1, abreast - 1)) : 34;
+          const dx = ((slot % abreast) - (inRow - 1) / 2) * gap;
+          const dy = (row - (Math.ceil(crowd / abreast) - 1) / 2) * (actor.light ? 14 : 30);
           return {
             ...actor,
             moving: glide < 1,
