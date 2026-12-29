@@ -278,9 +278,10 @@ export const hotPotatoQuiz = defineGame({
       // The fuse is out. Only a throw made before that, by a holder who was free to throw, still goes.
       if (input.act === 'throw' && s.shown === DIRS.length && at <= s.blowAt && s.shownAt + SHOUT_MS <= at) toss(s, ctx, at);
     } else if (s.phase === 'shout') {
-      if (now < s.shownAt + SHOUT_MS) {
+      const free = s.shownAt + SHOUT_MS;
+      if (now < free) {
         if (s.shown < DIRS.length || input.act === 'throw') s.queued = input.act;
-      } else act(s, ctx, input.act, at);
+      } else act(s, ctx, input.act, Math.max(at, free)); // An early swipe goes when it would have gone from the queue.
     }
   },
 
