@@ -27,6 +27,14 @@ function Toy({ toy, team }: { toy: number; team: Team }) {
   );
 }
 
+/** A spot in words, for screen readers. */
+function spotName(view: PadView, node: number): string {
+  if (HOME.includes(node)) return 'the other toy box';
+  const top = view.spots[node];
+  if (!top) return 'an empty spot';
+  return `${top.team === view.team ? 'your' : 'their'} ${TOYS[top.toy - 1]!.name}`;
+}
+
 function ending(view: TvView): string {
   if (view.winner === null) return 'A draw!';
   const name = TEAM_NAMES[view.winner];
@@ -219,7 +227,13 @@ export const toyboxTussleUi: GameUi<Input, TvView, PadView> = {
         <GestureSurface
           className="tt-pad__surface"
           data-state={live ? 'turn' : 'wait'}
-          aria-label="Swipe left or right to pick a toy, up or down to pick a spot, tap to drop it."
+          aria-label={
+            view.hand.length === 0
+              ? 'No toys in hand.'
+              : `${TOYS[view.hand[slot]! - 1]!.name}, strength ${view.hand[slot]}, toy ${slot + 1} of ${view.hand.length}. ${
+                  node === null ? 'Nowhere to drop it.' : `Aimed at ${spotName(view, node)}, spot ${options.indexOf(node) + 1} of ${options.length}.`
+                } Swipe left or right to pick a toy, up or down to pick a spot, tap to drop it.`
+          }
           onSwipe={swipe}
           onTap={drop}
         >
