@@ -67,49 +67,46 @@ export const wordBombUi: GameUi<Input, TvView, PadView> = {
     const left = view.phase === 'turn' ? fuseLeft(view, now()) : 0;
 
     const low = view.phase === 'turn' && left < 0.3;
+    // Each seat keeps one of the 8 character skins for the whole game.
+    const skin = (id: string | undefined) => Math.max(0, players.findIndex((p) => p.id === id)) % 8;
+    const name = (p: typeof holder) => (
+      <b>
+        {p?.glyph} {p?.name}
+      </b>
+    );
 
     return (
-      <div className="wb" data-phase={view.phase} data-low={low} style={{ '--player': (winner ?? holder)?.color } as CSSProperties}>
-        <div className="wb__rays" aria-hidden />
+      <div className="wb" data-phase={view.phase} data-low={low}>
+        <div className="wb__clouds" aria-hidden />
+        <div className="wb__hills" aria-hidden />
+        <div className="wb__tint" aria-hidden />
         <p className="wb__title" aria-hidden>
           Word Bomb
         </p>
 
         <div className="wb__stage">
-          <p className="wb__call" data-testid="wb-call">
+          <p className="wb__call" data-testid="wb-call" style={{ '--player': (winner ?? holder)?.color } as CSSProperties}>
             {view.phase === 'done' ? (
               winner ? (
-                <>
-                  <b>
-                    {winner.glyph} {winner.name}
-                  </b>{' '}
-                  is the last one standing!
-                </>
+                <>{name(winner)} is the last one standing!</>
               ) : (
                 'Game over'
               )
             ) : view.phase === 'boom' ? (
               <>
-                <b>
-                  {holder?.glyph} {holder?.name}
-                </b>{' '}
-                {view.boom?.out ? 'is out!' : 'loses a life!'}
+                {name(holder)} {view.boom?.out ? 'is out!' : 'loses a life!'}
               </>
             ) : (
-              <>
-                <b>
-                  {holder?.glyph} {holder?.name}
-                </b>
-                , type a word with
-              </>
+              <>{name(holder)}, type a word with</>
             )}
           </p>
 
           {view.phase === 'turn' ? (
             <div className="wb__bomb" data-testid="wb-bomb" data-low={low}>
-              <div className="wb__rope" data-testid="wb-fuse" data-low={low}>
-                <span style={{ width: `${left * 100}%` }} />
-                <i style={{ left: `${left * 100}%` }} />
+              <div className="wb__rope" data-testid="wb-fuse">
+                <span style={{ height: `${left * 100}%` }}>
+                  <i />
+                </span>
               </div>
               <div className="wb__ball">
                 <span data-testid="wb-prompt" data-long={view.prompt.length > 2}>
@@ -118,7 +115,8 @@ export const wordBombUi: GameUi<Input, TvView, PadView> = {
               </div>
             </div>
           ) : (
-            <div className="wb__burst" data-testid="wb-bomb">
+            <div className="wb__burst" data-testid="wb-bomb" data-skin={skin(winner?.id)}>
+              <i aria-hidden />
               <span>{view.phase === 'boom' ? 'Boom!' : 'Winner!'}</span>
             </div>
           )}
@@ -153,22 +151,30 @@ export const wordBombUi: GameUi<Input, TvView, PadView> = {
           </p>
         </div>
 
+        <div className="wb__ground" aria-hidden />
         <ul className="wb__players">
           {view.players.map((seat) => {
             const p = byId.get(seat.id);
+            const pose =
+              seat.lives === 0
+                ? 'out'
+                : view.phase === 'boom' && seat.id === view.boom?.playerId
+                  ? 'hit'
+                  : seat.id === view.winner
+                    ? 'win'
+                    : seat.id === view.turn
+                      ? 'turn'
+                      : 'idle';
             return (
-              <li
-                key={seat.id}
-                data-turn={seat.id === view.turn}
-                data-out={seat.lives === 0}
-                data-testid="wb-player"
-                style={{ '--player': p?.color } as CSSProperties}
-              >
+              <li key={seat.id} data-pose={pose} data-skin={skin(seat.id)} data-testid="wb-player" style={{ '--player': p?.color } as CSSProperties}>
+                <span className="wb__char" aria-hidden />
                 <span className="wb__name">
                   {p?.glyph} {p?.name}
                 </span>
-                <Hearts lives={seat.lives} max={view.maxLives} />
-                <span className="wb__words">{seat.words}</span>
+                <span className="wb__stats">
+                  <Hearts lives={seat.lives} max={view.maxLives} />
+                  <span className="wb__words">{seat.words}</span>
+                </span>
               </li>
             );
           })}
