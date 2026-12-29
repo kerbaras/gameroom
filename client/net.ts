@@ -15,8 +15,8 @@ interface TransportEvents {
   onClose(): void;
 }
 
-function openWebSocket(ev: TransportEvents): Transport {
-  const ws = new WebSocket(serverUrl('/ws', 'ws'));
+function openWebSocket(ev: TransportEvents, room?: string): Transport {
+  const ws = new WebSocket(serverUrl(room ? `/ws?room=${room}` : '/ws', 'ws'));
   ws.onopen = ev.onOpen;
   ws.onmessage = (e) => ev.onMessage(String(e.data));
   ws.onclose = ev.onClose;
@@ -69,6 +69,11 @@ export interface LinkHandlers {
   onOpen(link: Link): void;
   onMessage(msg: ServerMsg): void;
   onStatus(status: Status, kind: TransportKind): void;
+  /**
+   * The room this screen belongs to, if it knows one, asked on every (re)connect. A server that
+   * keeps each room in its own place (Cloudflare Workers) routes the socket by it.
+   */
+  room?(): string | undefined;
 }
 
 /**
@@ -103,7 +108,7 @@ export function connect(handlers: LinkHandlers): Link {
     handlers.onStatus('connecting', kind);
     let opened = false;
     let done = false;
-    const mine = (kind === 'ws' ? openWebSocket : openSse)({
+    const events: TransportEvents = {
       onOpen() {
         opened = true;
         clearTimeout(openTimer);
@@ -130,11 +135,14 @@ export function connect(handlers: LinkHandlers): Link {
         if (transport === mine) transport = null;
         if (stopped) return;
         if (!opened && kind === 'ws' && forced !== 'ws' && !remoteServer && ++wsFailures >= WS_ATTEMPTS) kind = 'sse';
+        // A server without the fallback (Cloudflare Workers) refuses it outright: go back to the WebSocket.
+        else if (!opened && kind === 'sse' && forced !== 'sse') kind = 'ws';
         handlers.onStatus('connecting', kind);
         retryTimer = window.setTimeout(open, retryMs);
         retryMs = Math.min(retryMs * 2, 5_000);
       },
-    });
+    };
+    const mine = kind === 'ws' ? openWebSocket(events, handlers.room?.()) : openSse(events);
     transport = mine;
     const openTimer = window.setTimeout(() => mine.close(), OPEN_TIMEOUT_MS);
   }

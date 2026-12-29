@@ -68,8 +68,9 @@ function EndGame({ onEnd }: { onEnd: () => void }) {
 export function Pad({ code }: { code: string }) {
   const [name, setName] = useState(() => storage.get(NAME) ?? '');
   const [avatar, setAvatar] = useState(storedAvatar);
-  const { room, welcome, error, errors, status, link, view } = useRoom((l) =>
-    l.send({ t: 'pad.hello', d: { code, playerToken: storage.get(tokenKey(code)) } }),
+  const { room, welcome, error, errors, status, link, view } = useRoom(
+    (l) => l.send({ t: 'pad.hello', d: { code, playerToken: storage.get(tokenKey(code)) } }),
+    () => code,
   );
 
   // True while the name field holds less than was typed or pasted into it.

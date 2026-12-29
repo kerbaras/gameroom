@@ -12,5 +12,11 @@
     "skipLibCheck": true,
     "types": ["node", "vite/client"]
   },
+<<<<<<< HEAD
   "include": ["assets", "packages", "server", "shared", "client", "games", "e2e", "vite.config.ts", "vitest.config.ts", "playwright.config.ts"]
+||||||| 00bd2c6
+  "include": ["server", "shared", "client", "games", "e2e", "vite.config.ts", "vitest.config.ts", "playwright.config.ts"]
+=======
+  "include": ["server", "shared", "client", "games", "e2e", "vite.config.ts", "vitest.config.ts", "playwright.config.ts", "playwright.worker.config.ts"]
+>>>>>>> pr/101
 }
