@@ -186,7 +186,24 @@ describe('Hot Potato Quiz', () => {
       expect(g.tv().reveal).toMatchObject({ how: 'boom', holder: g.players[from]!.id });
       expect(g.tv().scores[g.players[from]!.id]).toBe(0);
       expect(holder(g)).not.toBe(from);
-      expect(BOOM_POINTS).toBeGreaterThan(0);
+    });
+  });
+
+  it('takes points off a holder who has them when it blows up', () => {
+    play(2, (g) => {
+      g.advance(READY);
+      for (let round = 1; round <= 3; round++) {
+        g.advance(READ_MS);
+        shoutAll(g);
+        answer(g, others(g)[0]!, rightDir(g));
+        act(g, 'throw');
+        g.advance(LAG_MS + REVEAL_MS);
+      }
+      const from = g.players[holder(g)]!.id;
+      expect(g.tv().scores[from]).toBe(3);
+      for (let i = 0; i < 500 && g.tv().phase !== 'reveal'; i++) g.advance(100);
+      expect(g.tv().reveal).toMatchObject({ how: 'boom', holder: from, gains: { [from]: -BOOM_POINTS } });
+      expect(g.tv().scores[from]).toBe(3 - BOOM_POINTS);
     });
   });
 
