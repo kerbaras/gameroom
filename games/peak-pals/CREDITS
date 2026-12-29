@@ -1,15 +1,14 @@
-Peak Pals: art credits
+Peak Pals art
+=============
 
-Everything in art/ is from the New Platformer Pack (1.1) by Kenney (www.kenney.nl),
-licensed Creative Commons Zero (CC0),
-http://creativecommons.org/publicdomain/zero/1.0/. The files were taken from Kenney Game Assets All-in-1 3.9.0,
-supplied by the project owner, and are unmodified and keep the pack's names.
+Everything in games/peak-pals/art/ is cut from the Sunset Club sprite kit, TapUp's own art (assets/kit),
+built with `npm run assets -- Terrain Life`:
 
-art/background_*.png
-  From "Sprites/Backgrounds/Default": color_hills, color_desert, color_mushrooms, fade_hills.
+  terrain.png        Terrain/side*.png: the meadow, dunes, moon, frost and lagoon rows of all four variants
+  fixtures.png       Terrain/props.png: plate, gate, portal, box, sign, checkpoint, lantern, lamp, rock, reed,
+                     mushroom, cactus, flower, bush, oak, palm, spruce, snowPine and cloud, eight frames each
+  life.png           Life/*: barricade, iceBlock, crystal, wisp and chick (idle), bluebird and gull (flap), tabby (sit)
+  backdrop_*.png     the kit's morning, sunset, night and winter scenery
 
-art/terrain_*.png and the rest (door, key, coin, switch, red block, planks, water, flag, hud coin)
-  From "Sprites/Tiles/Default".
-
-The players are the console's avatars, drawn by client/avatar. The skies, name tags, banners and the heads-up display are drawn in CSS for this game.
-thumbnail.webp is cropped from a screenshot of the game.
+kit.ts says where each piece is on those sheets. The players, coins, key, effects and phone cues are drawn by the
+shared avatar and sprite code, not from files here.
