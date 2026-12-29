@@ -47,7 +47,7 @@ export interface GestureSurfaceProps {
   onTap?: () => void;
   /** The finger moved far enough in one direction; fires once per touch. A diagonal stroke is no swipe. */
   onSwipe?: (dir: SwipeDir) => void;
-  /** The finger moved far enough to be no tap, in any direction, diagonal included; fires once per touch. */
+  /** The finger travelled a swipe's length in any direction, diagonal included; fires once per touch. */
   onStroke?: () => void;
   /** The finger stayed down without moving. */
   onHoldStart?: () => void;
@@ -65,7 +65,7 @@ export interface GestureSurfaceProps {
 export function GestureSurface(props: GestureSurfaceProps) {
   const latest = useRef(props);
   latest.current = props;
-  const touch = useRef<{ id: number; x: number; y: number; at: number; moved: boolean; done: boolean; hold: number } | null>(null);
+  const touch = useRef<{ id: number; x: number; y: number; at: number; moved: boolean; stroked: boolean; done: boolean; hold: number } | null>(null);
   const [held, setHeld] = useState(false);
 
   const endHold = () => {
@@ -120,21 +120,22 @@ export function GestureSurface(props: GestureSurfaceProps) {
           setHeld(true);
           latest.current.onHoldStart();
         }, HOLD_MS);
-        touch.current = { id: e.pointerId, x: e.clientX, y: e.clientY, at, moved: false, done: false, hold };
+        touch.current = { id: e.pointerId, x: e.clientX, y: e.clientY, at, moved: false, stroked: false, done: false, hold };
       }}
       onPointerMove={(e) => {
         const t = touch.current;
         if (!t || t.id !== e.pointerId || t.done) return;
         const dx = e.clientX - t.x;
         const dy = e.clientY - t.y;
-        // Straight-line distance, so a diagonal stroke counts as travel as soon as a straight one of its length would.
-        if (Math.hypot(dx, dy) < SWIPE_MIN_PX) return;
-        // A finger that has travelled is neither tapping nor holding, whether or not its direction is clear yet.
-        if (!t.moved) {
-          t.moved = true;
-          clearTimeout(t.hold);
+        // A stroke is measured in a straight line, so a diagonal one counts as soon as a straight one of its length would.
+        if (!t.stroked && Math.hypot(dx, dy) >= SWIPE_MIN_PX) {
+          t.stroked = true;
           props.onStroke?.();
         }
+        if (Math.max(Math.abs(dx), Math.abs(dy)) < SWIPE_MIN_PX) return;
+        // A finger that has travelled is neither tapping nor holding, whether or not its direction is clear yet.
+        t.moved = true;
+        clearTimeout(t.hold);
         const dir = swipeDir(dx, dy);
         if (!dir) return;
         t.done = true;
