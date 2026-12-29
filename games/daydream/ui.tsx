@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import type { GameUi, Player } from '../../shared/game-sdk';
+import { AvatarSprite } from '../../client/avatar';
 import { useTicker } from '../../client/clock';
+import type { Action } from '../../shared/avatar';
 import { CardArt, CardBack } from './art';
 import { MAX_CLUE, type daydream } from './logic';
 import './daydream.css';
@@ -140,6 +142,12 @@ function Minis({ cards }: { cards: number[] }) {
   );
 }
 
+/** What a player's avatar does at the foot of the stage: think while the room waits on them, then take the result. */
+function castAction(view: TvView, id: string): Action {
+  if (view.phase === 'reveal') return (view.gained[id] ?? 0) > 0 ? 'cheer' : 'lose';
+  return view.waiting.includes(id) ? 'look' : 'idle';
+}
+
 function tvHeadline(view: TvView, teller: Player | undefined, seconds: number): { title: ReactNode; sub: ReactNode } {
   const name = teller?.name ?? 'The storyteller';
   const waiting = view.waiting.length ? ` Waiting for ${listNames(view.waiting, view.names)}.` : '';
@@ -149,7 +157,8 @@ function tvHeadline(view: TvView, teller: Player | undefined, seconds: number): 
         title: (
           <>
             <b>
-              {teller?.glyph} {name}
+              {teller && <AvatarSprite className="dd__teller" avatar={teller.avatar} action="wave" play label="" />}
+              {name}
             </b>{' '}
             is the storyteller
           </>
@@ -237,36 +246,53 @@ export const daydreamUi: GameUi<Input, TvView, PadView> = {
                   <span className="dd-slot__number">{i + 1}</span>
                   {entry.voters.length > 0 && (
                     <span className="dd-slot__votes">
-                      {entry.voters.map((id) => (
-                        <i key={id} style={{ '--player': byId.get(id)?.color } as CSSProperties}>
-                          {byId.get(id)?.glyph}
-                        </i>
-                      ))}
+                      {entry.voters.map((id) => {
+                        const voter = byId.get(id);
+                        return (
+                          voter && (
+                            <i key={id} data-testid="dd-voter" style={{ '--player': voter.color } as CSSProperties}>
+                              <AvatarSprite avatar={voter.avatar} label={voter.name} />
+                            </i>
+                          )
+                        );
+                      })}
                     </span>
                   )}
                 </div>
                 {view.phase === 'reveal' && (
-                  <p className="dd-slot__owner">{view.names[entry.owner ?? ''] ?? 'Left'}</p>
+                  <p className="dd-slot__owner" data-testid="dd-owner">
+                    {owner && <AvatarSprite avatar={owner.avatar} label="" />}
+                    <span>{view.names[entry.owner ?? ''] ?? 'Left'}</span>
+                  </p>
                 )}
               </li>
             );
           })}
         </ol>
 
-        <ul className={players.length > 5 ? 'dd__scores dd__scores--many' : 'dd__scores'}>
+        <ul className={players.length > 5 ? 'dd__cast dd__cast--many' : 'dd__cast'}>
           {players
             .filter((p) => p.id in view.scores)
-            .map((p) => (
-              <li
-                key={p.id}
-                className={p.id === view.teller ? 'dd__score dd__score--teller' : 'dd__score'}
-                style={{ '--player': p.color } as CSSProperties}
-              >
-                <i className="dd__pawn" />
-                {p.glyph} {p.name} <b>{view.scores[p.id]}</b>
-                {view.phase === 'reveal' && (view.gained[p.id] ?? 0) > 0 && <em>+{view.gained[p.id]}</em>}
-              </li>
-            ))}
+            .map((p) => {
+              const gained = view.phase === 'reveal' ? (view.gained[p.id] ?? 0) : 0;
+              const thinking = view.waiting.includes(p.id);
+              return (
+                <li
+                  key={p.id}
+                  className={p.id === view.teller ? 'dd__player dd__player--teller' : 'dd__player'}
+                  style={{ '--player': p.color } as CSSProperties}
+                  data-testid="dd-player"
+                  data-action={castAction(view, p.id)}
+                >
+                  {gained > 0 && <em className="dd__gain">+{gained}</em>}
+                  {thinking && <i className="dd__thinking" aria-hidden="true" />}
+                  <AvatarSprite className="dd__avatar" avatar={p.avatar} action={castAction(view, p.id)} play label="" />
+                  <p className="dd__plate">
+                    <span>{p.name}</span> <b>{view.scores[p.id]}</b>
+                  </p>
+                </li>
+              );
+            })}
         </ul>
       </div>
     );

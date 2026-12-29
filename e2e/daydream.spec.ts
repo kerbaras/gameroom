@@ -1,0 +1,80 @@
+import { expect, test, type Page } from '@playwright/test';
+import { PHONE, buttonCount, chooseGame, gesture, openTv } from './harness';
+
+const CAST = [
+  { name: 'Ann', avatar: { animal: 0, color: 0, outfit: 1, accessory: 1 } },
+  { name: 'Bob', avatar: { animal: 7, color: 2, outfit: 3, accessory: 2 } },
+  { name: 'Cleo', avatar: { animal: 3, color: 3, outfit: 4, accessory: 5 } },
+  { name: 'Dan', avatar: { animal: 1, color: 1, outfit: 2, accessory: 4 } },
+  { name: 'Eve', avatar: { animal: 4, color: 5, outfit: 5, accessory: 3 } },
+];
+const look = (name: string) => Object.values(CAST.find((p) => p.name === name)!.avatar).join('.');
+
+const status = (phone: Page) => phone.getByTestId('dd-pad-status');
+const press = async (phone: Page, key: string) => {
+  await phone.getByTestId('dd-deck').focus();
+  await phone.keyboard.press(key);
+};
+
+/** Plays the card in front, or the next one along when that card may not be played, until the phone's status moves on. */
+async function play(phone: Page, asking: RegExp) {
+  for (let i = 0; i < 8 && asking.test(await status(phone).innerText()); i++) {
+    await press(phone, 'ArrowUp');
+    await phone.waitForTimeout(200);
+    if (asking.test(await status(phone).innerText())) await press(phone, 'ArrowRight');
+  }
+  await expect(status(phone)).not.toHaveText(asking);
+}
+
+test('each player sits at the table as the avatar they built, through to the results', async ({ browser }) => {
+  test.setTimeout(180_000);
+  const { tv, joinUrl } = await openTv(browser);
+  const phones: Page[] = [];
+  for (const { name, avatar } of CAST) {
+    const context = await browser.newContext(PHONE);
+    await context.addInitScript((built) => localStorage.setItem('gameroom.avatar', JSON.stringify(built)), avatar);
+    const phone = await context.newPage();
+    await phone.goto(joinUrl);
+    await phone.getByLabel('Your name').fill(name);
+    await phone.getByRole('button', { name: 'Join' }).tap();
+    await expect(phone.locator('.me')).toBeVisible();
+    phones.push(phone);
+  }
+  await chooseGame(phones[0]!, 'Daydream');
+  await gesture(phones[0]!.getByTestId('gesture'));
+
+  const sub = tv.getByTestId('dd-sub');
+  const cast = tv.getByTestId('dd-player');
+  // Five players tell one story each.
+  for (const [round, { name: teller }] of CAST.entries()) {
+    await expect(sub).toContainText('Choose a card', { timeout: 20_000 });
+    await expect(cast).toHaveCount(CAST.length);
+    for (const [i, { name }] of CAST.entries()) {
+      await expect(cast.nth(i).locator('.avatar')).toHaveAttribute('data-avatar', look(name));
+      await expect(cast.nth(i)).toHaveAttribute('data-action', name === teller ? 'look' : 'idle');
+    }
+    await expect(tv.locator('.dd__title .avatar')).toHaveAttribute('data-avatar', look(teller));
+
+    const tellerPhone = phones[round]!;
+    const others = phones.filter((phone) => phone !== tellerPhone);
+    await tellerPhone.getByLabel('Your clue').fill(`Clue ${round + 1}`);
+    await play(tellerPhone, /storyteller/);
+    for (const phone of others) await play(phone, /Bluff/);
+    await expect(sub).toContainText('Vote on your phone');
+    for (const phone of others) await play(phone, /Which card/);
+
+    await expect(sub).toContainText('card was number');
+    await expect(tv.locator('[data-testid="dd-player"]:is([data-action="cheer"], [data-action="lose"])')).toHaveCount(CAST.length);
+    const owners = tv.getByTestId('dd-owner');
+    await expect(owners).toHaveCount(CAST.length);
+    for (const owner of await owners.all()) {
+      await expect(owner.locator('.avatar')).toHaveAttribute('data-avatar', look((await owner.innerText()).trim()));
+    }
+    const voters = tv.getByTestId('dd-voter').locator('.avatar');
+    await expect(voters).toHaveCount(others.length);
+    const voted = await voters.evaluateAll((sprites) => sprites.map((sprite) => sprite.getAttribute('data-avatar')).sort());
+    expect(voted).toEqual(CAST.filter((p) => p.name !== teller).map((p) => look(p.name)).sort());
+    for (const phone of phones) expect(await buttonCount(phone)).toBeLessThanOrEqual(2);
+  }
+  await expect(tv.getByTestId('results')).toBeVisible({ timeout: 20_000 });
+});
