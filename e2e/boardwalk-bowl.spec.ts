@@ -107,6 +107,10 @@ test('Boardwalk Bowl: a swing of the phone bowls, a phone without motion flicks,
   }
   await expect(tv.getByText('Final scores!')).toBeVisible({ timeout: 15_000 });
   await expect.poll(() => score(tv, 0)).toBe(150);
+  // The last frame's three marks fit their box.
+  const last = lane(tv, 0).getByTestId('bwl-box').last();
+  await expect(last).toHaveText('XXX');
+  expect(await last.evaluate((box) => box.scrollWidth <= box.clientWidth)).toBe(true);
   expect(await score(tv, 1)).toBe(bobs);
   await expect(ann.getByTestId('bwl-big')).toHaveText('1st');
 

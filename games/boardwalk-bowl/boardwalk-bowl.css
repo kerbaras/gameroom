@@ -61,6 +61,8 @@
 .bwl__box {
   width: 4.1vw; display: grid; place-items: center; border-right: 0.25vw solid var(--bwl-ink); letter-spacing: 0.05em;
 }
+/* The last frame can hold three marks. */
+.bwl__box--last { width: 6.4vw; }
 .bwl__box--now { background: #ffdf4d; }
 .bwl__total { width: 6.4vw; display: grid; place-items: center; background: var(--player); font-size: 1.25em; }
 @keyframes bwl-pop { from { transform: translate(-50%, -50%) scale(0.3); } to { transform: translate(-50%, -50%) scale(1); } }

@@ -197,7 +197,8 @@ function Lane({ player, bowler, view, best, now }: { player: Player; bowler: Bow
       </span>
       <span className="bwl__sheet">
         {Array.from({ length: view.frames }, (_, i) => (
-          <span key={i} className={`bwl__box${i === view.frame && view.phase !== 'ready' ? ' bwl__box--now' : ''}`}>
+          <span key={i} className={`bwl__box${i === view.frames - 1 ? ' bwl__box--last' : ''}${i === view.frame && view.phase !== 'ready' ? ' bwl__box--now' : ''}`}
+            data-testid="bwl-box">
             {marks(shown[i] ?? [])}
           </span>
         ))}
