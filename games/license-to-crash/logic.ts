@@ -147,7 +147,7 @@ function drive(car: Car, at: number, dt: number, crates: number[], raceMs: numbe
     // The wheel only bites while the car rolls, and backwards it swings the other way.
     m.a += m.wheel * TURN * clamp(m.v / 9, -1, 1) * dt;
   }
-  const fromY = m.y;
+  const [fromX, fromY] = [m.x, m.y];
   m.x += Math.cos(m.a) * m.v * dt;
   m.y += Math.sin(m.a) * m.v * dt;
   if (flying) return;
@@ -189,7 +189,9 @@ function drive(car: Car, at: number, dt: number, crates: number[], raceMs: numbe
     m.hitAt = at;
   }
   const [cx, cy] = CHECKPOINTS[m.next]!;
-  if (Math.hypot(m.x - cx, m.y - cy) < CHECKPOINT_R && (m.next !== 0 || m.x >= START_X)) {
+  // A lap only counts over the painted line, on the tarmac.
+  const overLine = fromX < START_X && m.x >= START_X && surfaceAt(m.x, m.y) === Surface.Road;
+  if (m.next === 0 ? overLine && Math.abs(m.y - cy) < CHECKPOINT_R : Math.hypot(m.x - cx, m.y - cy) < CHECKPOINT_R) {
     m.passed++;
     if (m.next === 0) {
       m.lap++;

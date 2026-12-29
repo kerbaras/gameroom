@@ -81,6 +81,21 @@ describe('License to Crash', () => {
     expect(game.scores).toEqual({ p1: 100, p2: 100 });
   });
 
+  it('a lap does not count on the grass beside the line', () => {
+    playGame(licenseToCrash, 2, (g) => {
+      g.advance(4_000);
+      driveUntil(g, 60_000, () => car(g).x > 120, () => chase(g, 0, [0, 1], INSIDE));
+      driveUntil(g, 60_000, () => car(g).x < 40 && car(g).y < 30, () => chase(g, 0, [0, 1], INSIDE));
+      // Round the last bend, then straight along the grass below the top straight.
+      const below: Pt[] = Array.from({ length: 40 }, (_, k): Pt => [20 + k * 2, 22]);
+      driveUntil(g, 20_000, () => car(g).x > 80, () => chase(g, 0, [0, 1], car(g).x < 30 && car(g).y < 22 ? INSIDE : below, 2));
+      expect(car(g).x).toBeGreaterThan(80);
+      expect(Math.abs(car(g).y - 22)).toBeLessThan(2);
+      expect(car(g).lap).toBe(0);
+      expect(seat(g, 0)).toBe('wheel');
+    });
+  });
+
   it('a driver alone has the throttle held for them and can finish too', () => {
     let seatFrom = -1;
     const game = playGame(licenseToCrash, 3, (g) => {
