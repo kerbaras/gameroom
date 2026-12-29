@@ -148,7 +148,7 @@ test.describe('names', () => {
     await phone.goto(joinUrl);
     await phone.getByLabel('Your name').fill('abcdefghijk😀xyz');
     await expect(phone.getByLabel('Your name')).toHaveValue('abcdefghijk😀');
-    await expect(phone.getByText('Names stop at 12 characters.')).toBeVisible();
+    await expect(phone.getByText('That is as long as a name can be.')).toBeVisible();
     await phone.getByRole('button', { name: 'Join' }).tap();
     await expectSeats(tv, ['abcdefghijk😀']);
   });
@@ -197,6 +197,10 @@ test.describe('join links and the code field', () => {
     await field.pressSequentially('o');
     await expect(field).toHaveValue('AB');
     await expect(phone.getByRole('status')).toHaveText('Codes never use the letters I or O.');
+
+    await field.pressSequentially('/');
+    await expect(field).toHaveValue('AB');
+    await expect(phone.getByRole('status')).toHaveText('Codes are letters only.');
   });
 
   test('a pasted join link fills in its code', async ({ browser }) => {

@@ -80,7 +80,7 @@ export function Pad({ code }: { code: string }) {
           />
           {cut ? (
             <p className="hint hint--note" id="name-hint" role="status">
-              Names stop at {NAME_MAX} characters.
+              That is as long as a name can be.
             </p>
           ) : (
             name !== '' &&
