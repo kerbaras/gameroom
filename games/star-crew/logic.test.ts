@@ -117,10 +117,12 @@ describe('Star Crew', () => {
 
   it('counts a hit when a bolt crosses a foe between two steps', () => {
     // 0.7 past the foe now, 0.7 short of it a step ago: neither end is within 0.6, the flight between them is.
-    expect(passedWithin(0.7, 0, 1.4, 0, 0.6)).toBe(true);
-    expect(passedWithin(0.7, 0.7, 1.4, 0, 0.6)).toBe(false);
-    expect(passedWithin(0.5, 0, 0, 0, 0.6)).toBe(true);
-    expect(passedWithin(2, 0, 1, 0, 0.6)).toBe(false);
+    expect(passedWithin(0.7, 0, 1.4, 0, 0.6)).toBeCloseTo(0.93, 2);
+    expect(passedWithin(0.7, 0.7, 1.4, 0, 0.6)).toBe(-1);
+    expect(passedWithin(0.5, 0, 0, 0, 0.6)).toBe(0);
+    expect(passedWithin(2, 0, 1, 0, 0.6)).toBe(-1);
+    // Of two foes on the way, the one reached first is further back, however big the other is.
+    expect(passedWithin(1.2, 0, 1.4, 0, 0.3)).toBeGreaterThan(passedWithin(0.9, 0, 1.4, 0, 0.6));
   });
 
   it('keeps the cannon inside its arc', () => {
