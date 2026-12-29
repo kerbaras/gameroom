@@ -110,7 +110,8 @@ h1, h2, p, ul { margin: 0; padding: 0; }
 .tv__join--full .tv__step { color: var(--accent); font-size: calc(4.4 * var(--u)); font-weight: 900; line-height: 1.1; }
 .tv__or { font-size: calc(2.2 * var(--u)); color: var(--text-muted); }
 .tv__url { color: var(--text); }
-.tv__label { display: inline-block; }
+/* A label wraps only when it alone is wider than the line. */
+.tv__label { display: inline-block; max-width: 100%; overflow-wrap: anywhere; }
 .tv__url b { color: var(--accent); }
 
 .code { display: flex; gap: calc(1 * var(--u)); margin-top: calc(1 * var(--u)); }
@@ -185,6 +186,7 @@ h1, h2, p, ul { margin: 0; padding: 0; }
 .tv__lost {
   position: fixed;
   inset: 0;
+  pointer-events: none;
   display: flex;
   flex-direction: column;
   align-items: center;
