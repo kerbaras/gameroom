@@ -8,7 +8,7 @@ export const MISS_MS = 2_500;
 /** The finished board stays on the TV this long before the results. */
 export const DONE_MS = 2_500;
 
-export const FACES = ['🐶', '🍕', '🚀', '🌈', '🎸', '🦄', '⚽', '🍩', '🐙', '🌵', '🎲', '👑'] as const;
+export const FACES = ['🐶', '🐼', '🐸', '🐷', '🐵', '🐧', '🦉', '🐘', '🦒', '🐮', '🐰', '🐥'] as const;
 
 /** More players, more cards: 16, 20 or 24. */
 export const pairsFor = (players: number): number => (players <= 3 ? 8 : players <= 5 ? 10 : 12);
