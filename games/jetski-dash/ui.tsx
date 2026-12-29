@@ -75,7 +75,7 @@ export const jetskiDashUi: GameUi<Input, SceneView, PadView> = {
             {banner}
           </p>
         )}
-        {t < view.startsAt && <p className="jd__how">Tilt your phone to steer. Dodge everything!</p>}
+        {t < view.startsAt && <p className="jd__how">Steer left and right. Dodge everything!</p>}
       </div>
     );
   },

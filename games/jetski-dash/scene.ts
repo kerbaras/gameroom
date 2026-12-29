@@ -20,6 +20,8 @@ export interface SceneView {
 const ROWS_PX = 360;
 /** The channel the race is steered in is this many tiles wide; the banks take whatever is left of the screen. */
 const CHANNEL = 14 * TILE;
+/** The part of the channel riders use: a tile short of each bank, so a hull at the limit stays on the water. */
+const LANE = CHANNEL - 2 * TILE;
 /** Sprite pixels scrolled per ms of course. */
 const PX_PER_MS = 0.085;
 /** Where the leader rides, as a share of the screen height: the rest of the pack trails below. */
@@ -129,6 +131,7 @@ export function createScene(canvas: HTMLCanvasElement) {
       const ratio = window.devicePixelRatio || 1;
       const w = canvas.clientWidth;
       const h = canvas.clientHeight;
+      if (!w || !h) return;
       if (canvas.width !== Math.round(w * ratio) || canvas.height !== Math.round(h * ratio)) {
         canvas.width = Math.round(w * ratio);
         canvas.height = Math.round(h * ratio);
@@ -172,7 +175,7 @@ export function createScene(canvas: HTMLCanvasElement) {
       const front = Math.round(vh * LEADER);
       const left = Math.round(vw / 2) - CHANNEL / 2;
       const toY = (d: number) => front - (Math.round(d * PX_PER_MS) - scroll);
-      const toX = (x: number) => left + Math.round(x * CHANNEL);
+      const toX = (x: number) => left + TILE + Math.round(x * LANE);
       const inShot = (d: number) => toY(d) > -40 && toY(d) < vh + 100;
 
       // The banks wander: the sand comes right up to the channel or leaves a tile of shallows, full of rocks and reeds.
@@ -291,7 +294,7 @@ export function createScene(canvas: HTMLCanvasElement) {
         if (t > 0 && !spin && !done && now - (puffed.get(id) ?? 0) >= PUFF_MS) {
           puffed.set(id, now);
           const side = Math.floor(now / PUFF_MS) % 2 ? 1 : -1;
-          bursts.push({ name: 'foam', x: across + (side * (jetski.pivot[0] - frame.wake[0]) * 0.4) / CHANNEL, d: d - 30, up: jetski.pivot[1] - frame.wake[1] - 6, at: now });
+          bursts.push({ name: 'foam', x: across + (side * (jetski.pivot[0] - frame.wake[0]) * 0.4) / LANE, d: d - 30, up: jetski.pivot[1] - frame.wake[1] - 6, at: now });
         }
         things.push({
           y,

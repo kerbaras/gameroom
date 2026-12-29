@@ -25,6 +25,9 @@
   from { transform: scale(0.4); opacity: 0; }
   to { transform: scale(1); opacity: 1; }
 }
+/* Five or more riders wrap the board onto a second row, so the lettering under it moves down a row too. */
+.jd__board:has(.jd__rider:nth-child(5)) ~ .jd__banner { top: 20vh; }
+.jd__board:has(.jd__rider:nth-child(5)) ~ .jd__how { top: 37vh; }
 @media (prefers-reduced-motion: reduce) {
   .jd__banner { animation: none; }
 }
