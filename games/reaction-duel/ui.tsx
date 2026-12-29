@@ -43,6 +43,16 @@ export const reactionDuelUi: GameUi<Input, TvView, PadView> = {
     const winners = fastest < Infinity ? rows.filter((p) => time(p.id) === fastest).map((p) => p.name) : [];
     const last = view.round >= view.rounds;
     const light = reveal ? 'reveal' : green ? 'go' : 'wait';
+    const call =
+      light === 'wait'
+        ? 'Wait for green…'
+        : light === 'go'
+          ? 'TAP!'
+          : winners.length === 0
+            ? 'Nobody wins!'
+            : winners.length === 1
+              ? `${winners[0]} wins!`
+              : `${winners.length}-way tie!`;
     return (
       <div className="rd" data-state={light} data-crowded={rows.length > 5 || undefined}>
         <div className="rd__stand">
@@ -54,11 +64,8 @@ export const reactionDuelUi: GameUi<Input, TvView, PadView> = {
               <i />
               <i />
             </div>
-            <p className="rd__call">
-              {light === 'wait' && 'Wait for green…'}
-              {light === 'go' && 'TAP!'}
-              {light === 'reveal' &&
-                (winners.length === 0 ? 'Nobody wins!' : winners.length === 1 ? `${winners[0]} wins!` : `${winners.join(' & ')} tie!`)}
+            <p className="rd__call" data-long={(reveal && call.length > 13) || undefined}>
+              {call}
             </p>
           </div>
           <div className="rd__board">
