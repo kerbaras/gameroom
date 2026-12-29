@@ -273,7 +273,6 @@ function Pad({ view, me, send, now }: { view: PadView; me: Player; send: (input:
 
   const encore = view.phase === 'encore';
   const section = sectionAt(chart, Math.max(0, t));
-  const count = countIn(chart, t);
   const solo = t >= 0 && section.kind === 'solo' && section.solo === view.slot;
   const playing = view.slot >= 0 && !encore;
 
@@ -295,6 +294,7 @@ function Pad({ view, me, send, now }: { view: PadView; me: Player; send: (input:
       send({ stray: true });
       setCall({ n, grade: 'stray' });
       band.current.tick(false);
+      navigator.vibrate?.([30, 40, 30]);
       return;
     }
     const off = Math.round(at - cues[best]!.t);
@@ -303,24 +303,8 @@ function Pad({ view, me, send, now }: { view: PadView; me: Player; send: (input:
     setMine((old) => ({ ...old, [best]: grade }));
     setCall({ n, grade });
     band.current.note(instrument, cues[best]!.n, band.current.at(0));
-    navigator.vibrate?.(grade === 'p' ? 18 : 8);
+    navigator.vibrate?.(grade === 'p' ? 25 : 12);
   };
-
-  const hint = encore
-    ? 'Take a bow!'
-    : view.slot < 0
-      ? 'Watch the band on the TV'
-      : t < 0
-        ? count
-          ? `${count}…`
-          : 'Tap when a note hits the line'
-        : solo
-          ? 'Your solo!'
-          : section.kind === 'solo'
-            ? 'Keep the beat'
-            : view.streak >= 4
-              ? `${view.streak} in a row!`
-              : 'Tap on your cue';
 
   return (
     <GestureSurface
@@ -332,29 +316,10 @@ function Pad({ view, me, send, now }: { view: PadView; me: Player; send: (input:
       aria-label={`Tap to play the ${INSTRUMENT_NAMES[instrument].toLowerCase()}`}
       style={{ color: me.color }}
     >
-      <p className="cnd-pad__role">
-        <InstrumentArt instrument={instrument} className="cnd-pad__instrument" />
-        <span>
-          <small>You play</small>
-          {INSTRUMENT_NAMES[instrument]}
-        </span>
-      </p>
-      <Lane cues={playing ? cues : []} grades={grades} t={t} />
-      <div className="cnd-pad__line">
-        {call && call.grade !== 'stray' && playing && <EffectSprite key={`fx${call.n}`} name={call.grade === 'p' ? 'spark' : 'pop'} className="cnd-pad__hit" />}
-      </div>
-      {call && playing && (
-        <b key={call.n} className="cnd-pad__call" data-grade={call.grade}>
-          {call.grade === 'stray' ? 'Not yet!' : CALLS[call.grade]}
-        </b>
-      )}
+      {/* Eyes stay on the TV: the phone shows its instrument and answers a tap with a buzz and a flash, nothing to read. */}
+      {view.slot >= 0 && <InstrumentArt instrument={instrument} className="cnd-pad__instrument" />}
       {playing && t < 0 && <CueSprite name="tap" className="cnd-pad__cue" />}
-      <p className="cnd-pad__hint" data-testid="conductor-hint">
-        {hint}
-      </p>
-      <p className="cnd-pad__score" data-testid="conductor-score">
-        {Math.round(view.score / 10)}%
-      </p>
+      {call && playing && <i key={call.n} className="cnd-pad__flash" data-grade={call.grade} />}
     </GestureSurface>
   );
 }

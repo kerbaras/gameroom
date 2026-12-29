@@ -118,28 +118,12 @@
 .cnd-pad {
   --cnd-u: 0.62rem;
   flex: 1; min-height: 0; width: 100%; position: relative; overflow: hidden;
-  display: flex; flex-direction: column; align-items: center; gap: 0.5rem; padding: 0.9rem 0.9rem 1rem;
+  display: flex; align-items: center; justify-content: center;
   background: var(--night); border: 0.25rem solid var(--ink); border-radius: calc(1.4 * var(--radius));
   box-shadow: 0 0.35rem 0 var(--ink); font-family: var(--font-display);
 }
 .cnd-pad[data-state='solo'] { background: #6a4bd0; border-color: var(--sun); }
 .cnd-pad.gesture--held { transform: translateY(0.15rem); box-shadow: 0 0.2rem 0 var(--ink); }
-.cnd-pad__role { margin: 0; display: flex; align-items: center; gap: 0.7rem; color: #fff; font-size: 1.9rem; line-height: 1; }
-.cnd-pad__role span { display: grid; }
-.cnd-pad__role small { font-family: var(--font); font-weight: 900; font-size: 0.8rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--lilac); }
-.cnd-pad__instrument { width: 3.6rem; height: 3.6rem; padding: 0.3rem; background: #fff; border: 0.2rem solid var(--ink); border-radius: 0.9rem; box-shadow: 0 0.25rem 0 var(--lilac); }
-.cnd-pad .cnd-lane { width: 46%; margin: 0; align-self: center; }
-.cnd-pad .cnd-lane { transition: none; }
-.cnd-pad .cnd-lane__run { bottom: 3rem; }
-.cnd-pad__call {
-  position: absolute; top: 42%; left: 50%; white-space: nowrap; font-size: 2.6rem; font-weight: 400; color: #fff;
-  -webkit-text-stroke: 0.5rem var(--ink); paint-order: stroke fill; animation: cnd-call 0.6s ease-out both; pointer-events: none;
-}
-.cnd-pad__call[data-grade='p'] { color: var(--sun); }
-.cnd-pad__call[data-grade='g'] { color: var(--mint); }
-.cnd-pad__call[data-grade='stray'] { color: #ff9d92; }
-.cnd-pad__hint { margin: 0; color: #fff; font-size: 1.5rem; line-height: 1.1; text-align: center; }
-.cnd-pad__score { margin: 0; color: var(--lilac); font-family: var(--font); font-weight: 900; font-size: 1rem; font-variant-numeric: tabular-nums; }
 
 @keyframes cnd-slam { from { transform: scale(1.5); opacity: 0; } }
 @keyframes cnd-call {
@@ -158,10 +142,17 @@
 .cnd-seat__hit { bottom: calc(100% + 3.4 * var(--cnd-u)); width: calc(9 * var(--cnd-u)); transform: translate(-50%, 50%); }
 .cnd-seat__spot { bottom: 62%; left: 38%; width: calc(7 * var(--cnd-u)); transform: translateX(-50%); }
 .cnd-seat__confetti { bottom: calc(12 * var(--cnd-u)); width: calc(14 * var(--cnd-u)); transform: translateX(-50%); }
-.cnd-pad__hit, .cnd-pad__cue { position: absolute; left: 50%; pointer-events: none; overflow: visible; }
-/* Anchored to the foot of the phone's lane, whatever the hint under it measures. */
-.cnd-pad__line { position: relative; flex: none; align-self: stretch; height: 0; margin-top: -0.5rem; }
-.cnd-pad__hit { bottom: 3rem; width: 6rem; transform: translate(-50%, 50%); }
-.cnd-pad__cue { top: 42%; width: 9rem; transform: translate(-50%, -50%); }
+.cnd-pad__cue { position: absolute; left: 50%; pointer-events: none; overflow: visible; }
+.cnd-pad__cue { bottom: 8%; width: 8rem; transform: translateX(-50%); }
+.cnd-pad__instrument {
+  width: min(58%, 15rem); height: auto; box-sizing: border-box; padding: 1.4rem; pointer-events: none;
+  background: #fff; border: 0.3rem solid var(--ink); border-radius: 2.2rem; box-shadow: 0 0.5rem 0 var(--lilac);
+}
+/* A hit lights the whole surface for a moment, in the colour of its grade: felt at the edge of vision, nothing to read. */
+.cnd-pad__flash { position: absolute; inset: 0; pointer-events: none; background: #fff; animation: cnd-flash 0.28s ease-out both; }
+.cnd-pad__flash[data-grade='p'] { background: var(--sun); }
+.cnd-pad__flash[data-grade='g'] { background: var(--mint); }
+.cnd-pad__flash[data-grade='stray'] { background: #ff5b4d; animation-duration: 0.18s; }
+@keyframes cnd-flash { from { opacity: 0.6; } to { opacity: 0; } }
 /* The kit's bell sits small in its cell: bring it up to the size of the other instruments. */
 .cnd-seat__instrument[data-sprite='bell'] path, .cnd-pad__instrument[data-sprite='bell'] path { transform: scale(1.7); transform-origin: 50% 60%; }
