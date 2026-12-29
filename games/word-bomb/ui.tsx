@@ -123,7 +123,12 @@ export const wordBombUi: GameUi<Input, TvView, PadView> = {
             </div>
           )}
 
-          <p className="wb__typing" data-testid="wb-typing" data-empty={view.phase !== 'turn'}>
+          <p
+            className="wb__typing"
+            data-testid="wb-typing"
+            data-empty={view.phase !== 'turn'}
+            style={{ '--n': view.typing.length || (view.reject ? view.reject.word.length + WHY[view.reject.reason].length + 2 : 1) } as CSSProperties}
+          >
             {view.phase !== 'turn' ? (
               ' '
             ) : view.typing ? (
@@ -192,8 +197,8 @@ export const wordBombUi: GameUi<Input, TvView, PadView> = {
       return () => clearInterval(id);
     }, [waiting, send]);
 
-    // Shows the TV what is being typed, at most every TYPING_MS.
-    const shared = useRef('');
+    // Shows the TV what is being typed, at most every TYPING_MS. Nothing is shared yet after a reload, so the TV's copy is replaced.
+    const shared = useRef<string | null>(null);
     useEffect(() => {
       if (!view.myTurn || waiting || shared.current === text) return;
       const id = window.setTimeout(() => {
@@ -209,7 +214,8 @@ export const wordBombUi: GameUi<Input, TvView, PadView> = {
       const word = text.trim();
       if (!view.myTurn || waiting || !word) return;
       setSent({ turn: view.turnNo, word, rejects });
-      shared.current = '';
+      // The rejected word stays in the field: do not share it again, so the TV keeps showing why it was rejected.
+      shared.current = text;
       send({ turn: view.turnNo, word });
       navigator.vibrate?.(10);
     };
