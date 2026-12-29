@@ -125,6 +125,12 @@ export function GestureSurface(props: GestureSurfaceProps) {
         if (tapped) props.onTap?.();
       }}
       onPointerCancel={release}
+      onClick={(e) => {
+        // A screen reader activates the surface with a click that no pointer made; a finger's click is already a tap.
+        if (props.disabled || e.detail !== 0) return;
+        props.onPress?.({ at: performance.now(), x: 0.5, y: 0.5 });
+        props.onTap?.();
+      }}
       onKeyDown={(e) => {
         if (props.disabled || e.repeat) return;
         const dir = KEY_DIRS[e.key];
