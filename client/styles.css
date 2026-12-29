@@ -368,6 +368,13 @@ h1, h2, p, ul { margin: 0; padding: 0; }
   .pad--in .stack { order: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
   .pad--in .stack > * { min-height: 2.9rem; }
   .pad--in .stack .big { font-size: 1.05rem; line-height: 1.2; text-wrap: balance; }
+  /* The host's picker takes the badge's place beside the text. */
+  .pad--remote .remote {
+    grid-column: 1; grid-row: 1 / span 6; align-self: stretch;
+    width: 17rem; min-height: 0; padding: 0.8rem; gap: 0.4rem;
+  }
+  .pad--remote .remote__name { font-size: 1.7rem; }
+  .pad--remote .remote__blurb { display: none; }
 }
 
 /* On its side with the keyboard up: a notice takes the label's place, which stays for screen readers. */
