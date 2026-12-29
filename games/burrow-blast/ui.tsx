@@ -340,7 +340,6 @@ export const burrowBlastUi: GameUi<Input, TvView, PadView> = {
 
     /** Lets the TV follow the barrel without sending every pixel of the drag. */
     const show = (aim: Aim) => {
-      keyed.current = aim;
       if (unsent.current) {
         unsent.current.aim = aim;
         return;
@@ -348,6 +347,7 @@ export const burrowBlastUi: GameUi<Input, TvView, PadView> = {
       const timer = window.setTimeout(() => {
         const { aim: latest } = unsent.current!;
         unsent.current = null;
+        keyed.current = latest;
         sendLatest.current({ ...latest, fire: false });
       }, AIM_SEND_MS);
       unsent.current = { aim, timer };
@@ -417,11 +417,12 @@ export const burrowBlastUi: GameUi<Input, TvView, PadView> = {
           if (!canAim || e.repeat) return;
           const step = KEY_AIM[e.key];
           if (step) {
+            const from = unsent.current?.aim ?? keyed.current;
             show({
-              angle: clamp(keyed.current.angle + step[0], 0, 180),
-              power: clamp(keyed.current.power + step[1], MIN_POWER, MAX_POWER),
+              angle: clamp(from.angle + step[0], 0, 180),
+              power: clamp(from.power + step[1], MIN_POWER, MAX_POWER),
             });
-          } else if (e.key === 'Enter' || e.key === ' ') fire(keyed.current);
+          } else if (e.key === 'Enter' || e.key === ' ') fire(unsent.current?.aim ?? keyed.current);
           else return;
           e.preventDefault();
         }}
