@@ -52,6 +52,7 @@ function usePointerIdle(): boolean {
 function useFullscreen() {
   const [active, setActive] = useState(() => Boolean(document.fullscreenElement));
   const toggle = useCallback(() => {
+    if (!document.fullscreenEnabled) return;
     const change = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
     // Refused without a user gesture or by the browser's settings: stay windowed.
     change.catch(() => {});
