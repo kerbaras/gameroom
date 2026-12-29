@@ -90,6 +90,7 @@ h1, h2, p, ul { margin: 0; padding: 0; }
 .tv__fullscreen:focus-visible { outline: calc(0.2 * var(--u)) solid var(--accent); outline-offset: calc(0.3 * var(--u)); }
 .tv__fullscreen kbd { font-family: var(--font-mono); font-size: calc(1.5 * var(--u)); color: var(--text-muted); }
 .tv--idle .tv__fullscreen { opacity: 0.55; cursor: none; }
+.tv--idle .tv__fullscreen kbd { color: inherit; }
 
 /* A console screen arriving: the lobby, the results, the busy notice. */
 .lobby, .results { animation: screen-in 0.35s ease-out; }

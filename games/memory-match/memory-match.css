@@ -29,7 +29,7 @@
 .mm-pad__status--go { color: var(--text); }
 .mm-pad__board { display: grid; grid-template-columns: repeat(var(--columns), 1fr); gap: 0.5rem; }
 .mm-key {
-  min-height: 60px; border: 1px solid var(--text); border-radius: 0.9rem; background: var(--surface-2);
+  min-height: 60px; border: 1px solid var(--text); border-radius: 0.9rem; background: transparent;
   color: var(--text); font: inherit; font-size: 1.4rem; font-weight: 600; line-height: 1;
   display: grid; place-items: center;
   touch-action: manipulation; user-select: none; -webkit-user-select: none;

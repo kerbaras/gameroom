@@ -30,8 +30,8 @@
 .rd-pad[data-state='wait'] { background: var(--accent); color: var(--accent-fg); }
 .rd-pad[data-state='go'] { background: var(--signal); color: var(--signal-fg); }
 .rd-pad[data-state='early'] .rd-pad__big, .rd-pad[data-state='slow'] .rd-pad__big { color: var(--danger); }
-.rd-pad__round { font-size: 1.15rem; font-weight: 550; opacity: 0.85; }
+.rd-pad__round { font-size: 1.15rem; font-weight: 550; }
 .rd-pad__big { font-size: 3.6rem; font-weight: 600; line-height: 1.05; font-variant-numeric: tabular-nums; }
 .rd-pad[data-state='go'] .rd-pad__big { font-size: 6rem; }
 .rd-pad__hint { font-size: 1.4rem; font-weight: 550; min-height: 1.7rem; }
-.rd-pad__total { font-size: 1.15rem; font-weight: 550; opacity: 0.85; }
+.rd-pad__total { font-size: 1.15rem; font-weight: 550; }
