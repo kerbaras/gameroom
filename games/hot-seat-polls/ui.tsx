@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react';
+import { useEffect, useState, type CSSProperties } from 'react';
 import type { GameUi } from '../../shared/game-sdk';
 import { useTicker } from '../../client/clock';
+import { GestureSurface, type SwipeDir } from '../../client/gestures';
 import type { hotSeatPolls } from './logic';
 import { character } from './art';
 import './hot-seat-polls.css';
@@ -14,31 +15,7 @@ const secondsLeft = (until: number, now: number) => Math.max(0, Math.ceil((until
 const list = (names: string[]) =>
   names.length <= 1 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
 
-/** A swipe needs this many px along its main axis; anything shorter is a tap or a slip. */
-const SWIPE_PX = 40;
-
-function swipeOf(dx: number, dy: number): 'left' | 'right' | 'up' | null {
-  if (Math.max(Math.abs(dx), Math.abs(dy)) < SWIPE_PX) return null;
-  if (Math.abs(dx) > Math.abs(dy)) return dx < 0 ? 'left' : 'right';
-  return dy < 0 ? 'up' : null;
-}
-
-/**
- * Ref for the swipe card: keeps the browser from turning a swipe into its own gesture.
- * Chrome otherwise treats a quick swipe as a fling and swallows a tap on the vote button that follows it.
- */
-function ownTouches(card: HTMLDivElement) {
-  const stop = (e: TouchEvent) => e.preventDefault();
-  card.addEventListener('touchstart', stop, { passive: false });
-  return () => card.removeEventListener('touchstart', stop);
-}
-
 const player = (color: string) => ({ '--player': color }) as CSSProperties;
-
-/** A slot for a piece of game art; shows `children` until the sprite is in `assets/`. */
-function Sprite({ src, children }: { src: string | undefined; children: ReactNode }) {
-  return src ? <img className="hs-sprite" src={src} alt="" draggable={false} /> : <>{children}</>;
-}
 
 export const hotSeatPollsUi: GameUi<Input, TvView, PadView> = {
   Tv({ view, players, now }) {
@@ -48,7 +25,20 @@ export const hotSeatPollsUi: GameUi<Input, TvView, PadView> = {
     const left = secondsLeft(view.deadline, now());
 
     return (
-      <div className="hs" data-phase={view.phase}>
+      <div className="hs" data-phase={view.phase} style={{ '--seats': playing.length } as CSSProperties}>
+        <div className="hs__scenery" aria-hidden>
+          <i className="hs__cloud hs__cloud--a" />
+          <i className="hs__cloud hs__cloud--b" />
+          <i className="hs__cloud hs__cloud--c" />
+          <i className="hs__tree hs__tree--oak" />
+          <i className="hs__tree hs__tree--pine" />
+          <i className="hs__hills" />
+          <i className="hs__floor" />
+          <i className="hs__drape hs__drape--left" />
+          <i className="hs__drape hs__drape--right" />
+          <i className="hs__valance" />
+        </div>
+
         <header className="hs__head">
           <p className="hs__round">
             Round {view.round}/{view.rounds}
@@ -57,8 +47,8 @@ export const hotSeatPollsUi: GameUi<Input, TvView, PadView> = {
           <p className="hs__clock" data-testid="hs-clock">
             {tally
               ? view.round === view.rounds
-                ? 'Final scores'
-                : 'Next round'
+                ? 'Scores'
+                : 'Next'
               : `${view.voted.length}/${playing.length} voted`}
             <b>{left}</b>
           </p>
@@ -88,7 +78,6 @@ export const hotSeatPollsUi: GameUi<Input, TvView, PadView> = {
 
         <ol className="hs__stage">
           {playing.map((p, i) => {
-            const votes = tally?.[p.id] ?? 0;
             const hot = view.seat.some((s) => s.id === p.id);
             const voted = view.voted.includes(p.id);
             return (
@@ -99,17 +88,18 @@ export const hotSeatPollsUi: GameUi<Input, TvView, PadView> = {
                 data-testid="hs-row"
               >
                 {tally ? (
-                  <b className="hs-seat__votes">{votes}</b>
+                  <b className="hs-seat__votes">{tally[p.id] ?? 0}</b>
                 ) : (
                   <span className={voted ? 'hs-seat__bubble hs-seat__bubble--in' : 'hs-seat__bubble'}>
                     {voted ? '✓' : '…'}
                   </span>
                 )}
-                <span className="hs-seat__figure">
-                  <Sprite src={character(i, hot ? 'cheer' : tally || voted ? 'idle' : 'think')}>
-                    <span className="hs-seat__stand-in">{p.glyph}</span>
-                  </Sprite>
-                </span>
+                <img
+                  className="hs-seat__figure"
+                  src={character(i, hot ? 'cheer' : tally || voted ? 'idle' : 'think')}
+                  alt=""
+                  draggable={false}
+                />
                 <span className="hs-seat__podium">
                   <span className="hs-seat__name">{p.name}</span>
                   <span className="hs-seat__score" data-testid="hs-score">
@@ -132,9 +122,6 @@ export const hotSeatPollsUi: GameUi<Input, TvView, PadView> = {
     // The vote just cast, shown as locked until the server's view carries it.
     const [cast, setCast] = useState<string | null>(null);
     useEffect(() => setCast(null), [view.round, view.pick]);
-    const drag = useRef<{ x: number; y: number } | null>(null);
-    const [offset, setOffset] = useState({ x: 0, y: 0 });
-
     const pick = view.pick ?? cast;
     const locked = pick !== null;
     const card = (locked ? view.choices.find((c) => c.id === pick) : undefined) ?? view.choices[((shown % count) + count) % count];
@@ -148,15 +135,10 @@ export const hotSeatPollsUi: GameUi<Input, TvView, PadView> = {
       send({ vote: card.id });
       navigator.vibrate?.(12);
     };
-    const release = (e: PointerEvent<HTMLDivElement>) => {
-      const from = drag.current;
-      drag.current = null;
-      setOffset({ x: 0, y: 0 });
-      if (!from || locked) return;
-      const swipe = swipeOf(e.clientX - from.x, e.clientY - from.y);
-      if (swipe === 'up') vote();
-      else if (swipe === 'left') setShown((i) => i + 1);
-      else if (swipe === 'right') setShown((i) => i - 1);
+    const swipe = (dir: SwipeDir) => {
+      if (dir === 'up') vote();
+      else if (dir === 'left') setShown((i) => i + 1);
+      else if (dir === 'right') setShown((i) => i - 1);
     };
 
     return (
@@ -185,46 +167,25 @@ export const hotSeatPollsUi: GameUi<Input, TvView, PadView> = {
         ) : (
           card && (
             <>
-              <div
+              <GestureSurface
                 className={locked ? 'hs-card hs-card--locked' : 'hs-card'}
-                style={{ '--player': card.color, '--dx': `${offset.x}px`, '--dy': `${Math.min(0, offset.y)}px` } as CSSProperties}
-                ref={ownTouches}
                 data-testid="hs-card"
-                data-player={card.id}
-                data-dragging={drag.current !== null}
-                tabIndex={locked ? undefined : 0}
-                onKeyDown={(e) => {
-                  if (locked) return;
-                  if (e.key === 'ArrowRight') setShown((i) => i + 1);
-                  else if (e.key === 'ArrowLeft') setShown((i) => i - 1);
-                  else if (e.key === 'ArrowUp' || e.key === 'Enter') vote();
-                }}
-                onPointerDown={(e) => {
-                  if (locked) return;
-                  e.currentTarget.setPointerCapture(e.pointerId);
-                  drag.current = { x: e.clientX, y: e.clientY };
-                }}
-                onPointerMove={(e) => {
-                  if (drag.current) setOffset({ x: e.clientX - drag.current.x, y: e.clientY - drag.current.y });
-                }}
-                onPointerUp={release}
-                onPointerCancel={() => {
-                  drag.current = null;
-                  setOffset({ x: 0, y: 0 });
-                }}
+                aria-label={`${card.id === me.id ? 'Me' : card.name}. Swipe left or right to change player, swipe up to vote.`}
+                disabled={locked}
+                onSwipe={swipe}
               >
                 <p className="hs-card__hint">{locked ? 'Vote locked in' : '↑ Swipe up to vote'}</p>
                 <p className="hs-card__glyph">{card.glyph}</p>
                 <p className="hs-card__name">{card.id === me.id ? 'Me' : card.name}</p>
                 <p className="hs-card__dots" aria-hidden>
                   {view.choices.map((c) => (
-                    <i key={c.id} className={c.id === card.id ? 'on' : undefined} style={player(c.color)} />
+                    <i key={c.id} className={c.id === card.id ? 'on' : undefined} />
                   ))}
                 </p>
                 <p className="hs-card__hint">{locked ? ' ' : '← Swipe to change player →'}</p>
-              </div>
+              </GestureSurface>
               {!locked && (
-                <button className="hs-pad__vote" style={player(card.color)} onClick={vote}>
+                <button className="hs-pad__vote" onClick={vote}>
                   Vote for {card.id === me.id ? 'me' : card.name}
                 </button>
               )}
