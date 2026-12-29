@@ -103,7 +103,7 @@ describe('thin ice', () => {
   it('still calls it a tie when an empty tile goes just before and the clock moves between the two falls', () => {
     playGame(thinIce, 2, (g) => {
       let now = g.now();
-      const ctx: Ctx = { now: () => now++, rng: () => 0, setTimer: (_, ms) => now + ms, clearTimer() {}, fx() {}, end() {} };
+      const ctx: Ctx = { now: () => now++, rng: () => 0, setTimer: (_, ms) => now + ms, clearTimer() {}, connected: () => true, fx() {}, end() {} };
       const s = thinIce.init(ctx, g.players);
       const [first, second] = Object.values(s.skaters).map((k) => k.y * s.cols + k.x) as [number, number];
       now = s.startsAt + LAG_MS;
