@@ -46,6 +46,11 @@ function EndGame({ onEnd }: { onEnd: () => void }) {
           onEnd();
         }, END_HOLD_MS);
       }}
+      // A touch stays this button's wherever the thumb slides, so leaving it is read from where the thumb is.
+      onPointerMove={(e) => {
+        const box = e.currentTarget.getBoundingClientRect();
+        if (e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom) stop();
+      }}
       onPointerUp={stop}
       onPointerLeave={stop}
       onPointerCancel={stop}

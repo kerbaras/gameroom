@@ -449,6 +449,14 @@ test('a stray tap on End game does nothing: the host holds it to end the game fo
   // It sits above the play surface, out from under the thumbs.
   expect((await end.boundingBox())!.y).toBeLessThan((await ann.getByTestId('gesture').boundingBox())!.y);
 
+  // A thumb that lands on it and slides off onto the play surface is not holding it.
+  const box = (await end.boundingBox())!;
+  const pointer = { pointerId: 5, pointerType: 'touch', bubbles: true };
+  await end.dispatchEvent('pointerdown', { ...pointer, clientX: box.x + 10, clientY: box.y + 10 });
+  await end.dispatchEvent('pointermove', { ...pointer, clientX: box.x + 10, clientY: box.y + box.height + 80 });
+  await ann.waitForTimeout(1_200);
+  await expect(stage).toBeVisible();
+
   await endGame(ann);
   await expect(stage).toHaveCount(0);
   await expect(bob.getByRole('heading', { name: "You're in, Bob!" })).toBeVisible();
