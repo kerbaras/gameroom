@@ -89,7 +89,7 @@ TapUp is a console: it runs many games, and they share its look and its cast. Ea
 
 **Keeping styles apart.** Put your CSS in `games/<id>/<id>.css` and import it from `ui.tsx`. Pick a short prefix that no other game uses (`td` for Tap Derby) and start every selector with a class of that prefix: `.td`, `.td__lane`, `.td-pad .td__count`. Do not style `html`, `body`, `main`, `:root`, bare elements or console classes, and define your own custom properties on your root class, not on `:root`. `games/styles.test.ts` fails the build when a game's rule does not start at one of its own classes or two games share a prefix.
 
-**Game art.** A game's TV screen is drawn with real, colourful pixel art in the console's Sunset Club style (sprites, tiles, backgrounds), not flat panels and text, and its players are the framework's avatars, never characters of the game's own. List every pack or file you ship, with its author, licence and source link, in `games/<id>/CREDITS`.
+**Game art.** A game's TV screen is drawn with real, colourful pixel art in the console's Sunset Club style (sprites, tiles, backgrounds), not flat panels and text, and its players are the framework's avatars, never characters of the game's own. List every pack or file you ship, with its author, licence and source link, in `games/<id>/CREDITS`. Look in the supplied kit first: `npm run assets` builds every sheet of it into `dist/kit` (see [assets/kit](../assets/kit/README.md)).
 
 **Thumbnail.** The home screen shows `games/<id>/thumbnail.webp` on the game's tile, about a fifth of the TV wide: 640 x 360, under 40 KB, cropped from a TV screenshot of the game being played. Crop to a few big things that say what the game is, and replace it when the game's art changes.
 
