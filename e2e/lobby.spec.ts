@@ -110,9 +110,15 @@ test('the host starts Count Up with two phones, it is scored, and the room retur
   for (const [i, look] of looks.entries()) await expect(tv.getByTestId('cu-racer').nth(i).locator('.avatar')).toHaveAttribute('data-avatar', look!);
   const tap = (phone: Page) => phone.getByRole('button', { name: /Tap anywhere/ });
   await expect(tap(ann)).toBeEnabled({ timeout: 6_000 });
+  // The pad shows the gesture with the console's cue.
+  await expect(ann.locator('.cu-pad [data-sprite="tap"]')).toBeVisible();
   for (let i = 0; i < 5; i++) await tap(ann).dispatchEvent('pointerdown');
   for (let i = 0; i < 2; i++) await tap(bob).dispatchEvent('pointerdown');
   await expect(tv.locator('.cu__count').first()).toHaveText('5');
+  // Console sprites on the game's stage: a runner's steps kick up dust, and only the one ahead carries the flag.
+  await expect(tv.getByTestId('cu-racer').first().locator('[data-sprite="dust"]').first()).toBeVisible();
+  await expect(tv.locator('.cu [data-prop="flag"]')).toHaveCount(1);
+  await expect(tv.getByTestId('cu-racer').first().locator('[data-prop="flag"]')).toBeVisible();
 
   await expect(tv.getByTestId('results')).toBeVisible({ timeout: 20_000 });
   await expect(tv.getByTestId('result').first()).toContainText('Ann');

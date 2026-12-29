@@ -1,5 +1,7 @@
-import { memo, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
-import { CELL, animals, awayArt, character, clips, type Action, type Avatar } from '../shared/avatar';
+import { memo, useMemo, useSyncExternalStore } from 'react';
+import { CELL, X, animals, awayArt, character, clips, type Action, type Avatar, type Socket, type Sockets } from '../shared/avatar';
+import { item, itemClip, type Prop } from '../shared/sprites';
+import { cellCanvases, pixelPaths, useClipFrame } from './pixel-art';
 
 /**
  * The square of the sprite cell the element is laid out by: the standing character, feet on its bottom edge. Art that
@@ -8,8 +10,6 @@ import { CELL, animals, awayArt, character, clips, type Action, type Avatar } fr
 const VIEW = 44;
 const LEFT = (CELL - VIEW) / 2;
 const TOP = CELL - VIEW - 9;
-
-const rgb = (packed: number) => `rgb(${packed & 255},${(packed >> 8) & 255},${(packed >> 16) & 255})`;
 
 /** Avatar colours of the players whose phones are away. No two players in a room share a colour. */
 let awayColors: ReadonlySet<number> = new Set();
@@ -30,49 +30,41 @@ export function showAway(avatars: Avatar[]): void {
   for (const watcher of awayWatchers) watcher();
 }
 
-function frameArt(avatar: Avatar, action: Action, frame: number, away: boolean) {
-  const { art } = character(avatar, action, frame);
-  return away ? awayArt(art) : art;
+/** One frame's art and sockets, the art with the away marker when `away`. */
+function frameOf(avatar: Avatar, action: Action, frame: number, away: boolean) {
+  const { art, sockets } = character(avatar, action, frame);
+  return { art: away ? awayArt(art) : art, sockets };
 }
 
-/** One frame as SVG paths in `VIEW` coordinates: a path per colour, a run of pixels per sub-path. */
+/** One frame as SVG paths in `VIEW` coordinates. */
 export function paths(avatar: Avatar, action: Action, frame: number, away = false): Array<{ fill: string; d: string }> {
-  const { pixels } = frameArt(avatar, action, frame, away);
-  const byColor = new Map<number, string>();
-  for (let y = 0; y < CELL; y++) {
-    for (let x = 0; x < CELL; ) {
-      const color = pixels[y * CELL + x]!;
-      let end = x + 1;
-      while (end < CELL && pixels[y * CELL + end] === color) end++;
-      if (color) byColor.set(color, `${byColor.get(color) ?? ''}M${x - LEFT} ${y - TOP}h${end - x}v1H${x - LEFT}Z`);
-      x = end;
-    }
-  }
-  return Array.from(byColor, ([color, d]) => ({ fill: rgb(color), d }));
+  return pixelPaths(frameOf(avatar, action, frame, away).art.pixels, LEFT, TOP);
 }
 
-/** The frame of `action` showing now: it advances on the clip's own timing while `play` is set. */
-function useFrame(action: Action, play: boolean): number {
-  const [frame, setFrame] = useState(0);
-  useEffect(() => {
-    setFrame(0);
-    if (!play || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const { frames, loop } = clips[action];
-    let at = 0;
-    let timer: number;
-    const next = () => {
-      at += 1;
-      if (at === frames.length) {
-        if (!loop) return;
-        at = 0;
-      }
-      setFrame(at);
-      timer = window.setTimeout(next, frames[at]!.ms);
-    };
-    timer = window.setTimeout(next, frames[0]!.ms);
-    return () => window.clearTimeout(timer);
-  }, [action, play]);
-  return frame;
+/** Something a player holds or wears: a prop drawn on one of the avatar's sockets, moving with it. */
+export interface Attachment {
+  prop: Prop;
+  /** Where it goes: `pawB` for one hand, `grip` for both, `chest` for wings, `crown` for above the head. */
+  socket: Socket;
+  /** Drawn behind the character instead of in front, as wings are. */
+  behind?: boolean;
+  /** Mirrored, for a character facing left. */
+  flip?: boolean;
+}
+
+function Attached({ at, attachment }: { at: Sockets; attachment: Attachment }) {
+  const { prop, socket, flip } = attachment;
+  const clip = useMemo(() => itemClip(prop), [prop]);
+  const frame = useClipFrame(clip, true);
+  const art = useMemo(() => pixelPaths(item(prop, frame).pixels, X, X), [prop, frame]);
+  const [x, y] = at[socket];
+  return (
+    <g transform={`translate(${x - LEFT} ${y - TOP})${flip ? ' scale(-1 1)' : ''}`} data-prop={prop}>
+      {art.map(({ fill, d }) => (
+        <path key={fill} fill={fill} d={d} />
+      ))}
+    </g>
+  );
 }
 
 /**
@@ -80,12 +72,18 @@ function useFrame(action: Action, play: boolean): number {
  * `action` is one of the clips in `shared/avatar` ("idle", "wave", "cheer", "runRight"…); with `play` it animates,
  * without it `frame` picks the pose. Its feet stand on the bottom edge, centred; ears, hats and jumps reach above the
  * top edge, so leave them room.
+ *
+ * `attach` puts props on the avatar's sockets. `onEvent` hears the clip's frame events while it plays ("stepL",
+ * "land", "impact", "release"…, listed per clip in `shared/avatar/motion.ts`) with that frame's sockets, in the
+ * coordinates of `socketPosition`: the moment to start an effect.
  */
 export const AvatarSprite = memo(function AvatarSprite({
   avatar,
   action = 'idle',
   play = false,
   frame = 0,
+  attach,
+  onEvent,
   label,
   className,
 }: {
@@ -93,18 +91,30 @@ export const AvatarSprite = memo(function AvatarSprite({
   action?: Action;
   play?: boolean;
   frame?: number;
+  attach?: Attachment[];
+  onEvent?: (event: string, at: Sockets) => void;
   /** Read out instead of the animal's name; pass the player's name. */
   label?: string;
   className?: string;
 }) {
-  const playing = useFrame(action, play);
-  const shown = (play ? playing : frame) % clips[action].frames.length;
   const { animal, color, outfit, accessory } = avatar;
+  const clip: { loop: boolean; frames: { ms: number; event?: string }[] } = clips[action];
+  const playing = useClipFrame(clip, play, (entered) => {
+    const event = clip.frames[entered]!.event;
+    if (event && onEvent) onEvent(event, character(avatar, action, entered).sockets);
+  });
+  const shown = (play ? playing : frame) % clip.frames.length;
   const away = useSyncExternalStore(watchAway, () => awayColors.has(color));
-  const art = useMemo(
-    () => paths({ animal, color, outfit, accessory }, action, shown, away),
-    [animal, color, outfit, accessory, action, shown, away],
-  );
+  const [art, at] = useMemo(() => {
+    const drawn = frameOf({ animal, color, outfit, accessory }, action, shown, away);
+    return [pixelPaths(drawn.art.pixels, LEFT, TOP), drawn.sockets] as const;
+  }, [animal, color, outfit, accessory, action, shown, away]);
+  const attached = (behind: boolean) =>
+    attach?.map((attachment) =>
+      Boolean(attachment.behind) === behind ? (
+        <Attached key={`${attachment.prop}.${attachment.socket}`} at={at} attachment={attachment} />
+      ) : null,
+    );
   return (
     <svg
       className={className ? `avatar ${className}` : 'avatar'}
@@ -115,14 +125,25 @@ export const AvatarSprite = memo(function AvatarSprite({
       data-avatar={`${animal}.${color}.${outfit}.${accessory}`}
       data-away={away || undefined}
     >
+      {attached(true)}
       {art.map(({ fill, d }) => (
         <path key={fill} fill={fill} d={d} />
       ))}
+      {attached(false)}
     </svg>
   );
 });
 
-const canvases = new Map<string, HTMLCanvasElement>();
+/**
+ * Where a socket is inside an `AvatarSprite`, as fractions of its box from the top left corner. Feet are near 1 down;
+ * a raised paw or a crown can be above 0.
+ */
+export const socketPosition = ([x, y]: readonly [number, number]): { x: number; y: number } => ({
+  x: (x - LEFT) / VIEW,
+  y: (y - TOP) / VIEW,
+});
+
+const canvas = cellCanvases();
 
 /**
  * One frame of an avatar as a 72 × 72 canvas, for games that draw on a canvas: pass it to `drawImage` with
@@ -131,13 +152,5 @@ const canvases = new Map<string, HTMLCanvasElement>();
 export function avatarCanvas(avatar: Avatar, action: Action = 'idle', frame = 0): HTMLCanvasElement {
   const away = awayColors.has(avatar.color);
   const key = `${avatar.animal}.${avatar.color}.${avatar.outfit}.${avatar.accessory}.${action}.${frame}${away ? '.away' : ''}`;
-  let canvas = canvases.get(key);
-  if (!canvas) {
-    canvas = document.createElement('canvas');
-    canvas.width = canvas.height = CELL;
-    const art = frameArt(avatar, action, frame, away);
-    canvas.getContext('2d')!.putImageData(new ImageData(art.bytes(), CELL, CELL), 0, 0);
-    canvases.set(key, canvas);
-  }
-  return canvas;
+  return canvas(key, () => frameOf(avatar, action, frame, away).art.bytes());
 }
