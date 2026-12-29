@@ -130,7 +130,8 @@ function Sketchpad({ view, send, now }: { view: PadView; send: Send; now: () => 
   useEffect(() => () => clearTimeout(held.current), []);
 
   const used = pointCount(strokes);
-  const dry = used >= MAX_POINTS || strokes.length >= MAX_STROKES;
+  const inkLeft = 1 - Math.max(used / MAX_POINTS, strokes.length / MAX_STROKES);
+  const dry = inkLeft <= 0;
   const swipe = useSwipe((step) => setColor((c) => wrap(c + step, COLORS.length)));
 
   const pointOf = (e: PointerEvent<HTMLElement>): [number, number] => {
@@ -170,8 +171,8 @@ function Sketchpad({ view, send, now }: { view: PadView; send: Send; now: () => 
       >
         <Drawing strokes={strokes} />
       </div>
-      <div className="sg-meter" role="img" aria-label={`${Math.round((1 - used / MAX_POINTS) * 100)}% ink left`}>
-        <span style={{ width: `${(1 - used / MAX_POINTS) * 100}%`, background: COLORS[color] }} />
+      <div className="sg-meter" role="img" aria-label={`${Math.round(inkLeft * 100)}% ink left`}>
+        <span style={{ width: `${inkLeft * 100}%`, background: COLORS[color] }} />
       </div>
       <div className="sg-tray" {...swipe} data-testid="sg-tray" aria-label="Pen color: swipe to change">
         {COLORS.map((c, i) => (
