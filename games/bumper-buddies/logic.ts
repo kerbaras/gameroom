@@ -87,6 +87,8 @@ interface State {
   scores: Record<string, number>;
   /** Who was last standing this round; several when the last ones fell together. */
   winners: string[];
+  /** How many buddies left the room during this round; they still count as outlasted. */
+  gone: number;
   /** Who knocked whom off this round, newest last. */
   kos: Array<{ at: number; by: string | null; who: string }>;
   bumps: Bump[];
@@ -98,6 +100,7 @@ function startRound(s: State, ctx: Ctx): void {
   s.round++;
   s.startsAt = now + READY_MS;
   s.winners = [];
+  s.gone = 0;
   s.kos = [];
   s.bumps = [];
   // Everyone starts on a ring, in a different seat each round.
@@ -186,7 +189,7 @@ function settle(s: State, ctx: Ctx, fell: string[]): void {
   if (left.length > 1) return;
   const now = ctx.now();
   s.winners = left.length ? left : fell;
-  for (const id of left) s.scores[id]! += s.ids.length - 1;
+  for (const id of left) s.scores[id]! += s.ids.length + s.gone - 1;
   for (const b of Object.values(s.buddies)) b.charge = null;
   s.phase = 'over';
   ctx.clearTimer('tick');
@@ -206,7 +209,7 @@ function tick(s: State, ctx: Ctx): void {
   for (let i = 0; i < ticks * SUBSTEPS; i++) physics(s, now);
 
   const floor = floorAt(now - s.startsAt);
-  const before = s.ids.length - standing(s).length;
+  const before = s.ids.length + s.gone - standing(s).length;
   const fell = standing(s).filter((id) => Math.hypot(s.buddies[id]!.x, s.buddies[id]!.y) > floor);
   for (const id of fell) {
     const b = s.buddies[id]!;
@@ -215,7 +218,7 @@ function tick(s: State, ctx: Ctx): void {
     // A point for everyone you outlasted, and one for whoever sent you off.
     s.scores[id]! += before;
     const by = b.hitBy && now - b.hitAt <= CREDIT_MS ? b.hitBy : null;
-    if (by) s.scores[by]! += 1;
+    if (by !== null && by in s.scores) s.scores[by]! += 1;
     s.kos.push({ at: now, by, who: id });
   }
   s.bumps = s.bumps.filter((bump) => now - bump[0] < 1_000);
@@ -245,6 +248,7 @@ export const bumperBuddies = defineGame({
       buddies: {},
       scores: Object.fromEntries(players.map((p) => [p.id, 0])),
       winners: [],
+      gone: 0,
       kos: [],
       bumps: [],
     };
@@ -285,7 +289,9 @@ export const bumperBuddies = defineGame({
     s.ids = s.ids.filter((id) => id !== playerId);
     delete s.buddies[playerId];
     delete s.scores[playerId];
-    if (s.phase === 'play') settle(s, ctx, []);
+    if (s.phase !== 'play') return;
+    s.gone += 1;
+    settle(s, ctx, []);
   },
 
   tvView: (s) => ({

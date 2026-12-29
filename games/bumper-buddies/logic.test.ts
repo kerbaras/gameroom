@@ -135,6 +135,25 @@ describe('bumper buddies', () => {
     expect(new Set(Object.values(game.scores!)).size).toBe(1);
   });
 
+  it('a knock-out by someone who has left still scores cleanly', () => {
+    const game = playGame(bumperBuddies, 3, (g) => {
+      g.advance(READY_MS);
+      // A full charge takes half a turn of the arrow: start it pointing the other way.
+      const [me, target] = [g.tv().buddies.p1!, g.tv().buddies.p2!];
+      aimFor(g, 0, 2 * me.x - target.x, 2 * me.y - target.y);
+      ram(g, 0, SPIN_MS / 2);
+      for (let n = 0; n < 40 && g.tv().bumps.length === 0; n++) g.advance(50);
+      expect(g.tv().bumps.length).toBeGreaterThan(0);
+      g.leave(0);
+      for (let round = 1; round <= ROUNDS; round++) {
+        for (let n = 0; n < 700 && g.tv().phase !== 'over'; n++) g.advance(100);
+        g.advance(3_000);
+      }
+    });
+    expect(Object.keys(game.scores!)).toEqual(['p2', 'p3']);
+    for (const score of Object.values(game.scores!)) expect(Number.isFinite(score)).toBe(true);
+  });
+
   it('a player leaving does not stall the round', () => {
     const game = playGame(bumperBuddies, 2, (g) => {
       g.advance(READY_MS + 500);
@@ -143,7 +162,7 @@ describe('bumper buddies', () => {
       expect(g.tv().winners).toEqual(['p1']);
       g.advance(3_000);
     });
-    // Nobody was outlasted: a walkover scores nothing.
-    expect(game.scores).toEqual({ p1: 0 });
+    // Whoever leaves mid-round counts as outlasted.
+    expect(game.scores).toEqual({ p1: 1 });
   });
 });
