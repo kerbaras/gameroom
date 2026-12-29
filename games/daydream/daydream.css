@@ -42,6 +42,8 @@
 @keyframes dd-twinkle { from { opacity: 0.45; } to { opacity: 0.9; } }
 @keyframes dd-deal { from { opacity: 0; transform: translateY(6vw) rotate(calc(var(--tilt) * 4)) scale(0.8); } }
 @keyframes dd-float { from { translate: 0 -0.25vw; } to { translate: 0 0.35vw; } }
+@keyframes dd-pop { from { opacity: 0; scale: 0.4; } }
+@keyframes dd-think { from { opacity: 0.75; } to { opacity: 1; margin-top: -0.3vw; } }
 
 .dd__head { text-align: center; }
 .dd__round {
@@ -54,6 +56,8 @@
 }
 .dd__title--long { font-size: 3.8vw; }
 .dd__title b { color: var(--player); font-style: normal; }
+/* The storyteller stands in the headline; the top margin is the room their ears and hat reach into. */
+.dd__title .dd__teller { display: inline-block; height: 1.25em; margin: 0 0.15em -0.12em 0; filter: drop-shadow(0.2vw 0.25vw 0 var(--ink)); }
 .dd__sub { max-width: 74vw; margin-inline: auto; text-wrap: balance; font-size: 2.2vw; color: var(--mist); font-variant-numeric: tabular-nums; margin-top: 0.4vw; }
 
 .dd__table { list-style: none; margin: 0; padding: 0; min-height: 0; display: flex; justify-content: center; align-items: center; gap: 1.5vw; }
@@ -80,32 +84,55 @@
   font-size: 2.2vw; font-weight: 900; line-height: 1; font-family: system-ui, sans-serif;
 }
 .dd-slot__votes { position: absolute; left: 0; right: 0; bottom: 0.5vw; display: flex; flex-wrap: wrap; justify-content: center; gap: 0.3vw; }
+.dd__table--reveal .dd-slot__votes { bottom: 2.4vw; }
+/* A vote is the voter standing in a token of their colour's paper; ears and hats poke out of the top. */
 .dd-slot__votes i {
-  --size: min(3vw, 20cqw); font-style: normal; font-size: calc(var(--size) * 0.66); line-height: 1; color: var(--ink);
-  background: var(--player); width: var(--size); height: var(--size); display: grid; place-items: center; border-radius: 50%; border: 0.22vw solid var(--ink);
-  animation: pop 0.35s cubic-bezier(0.2, 1.6, 0.4, 1) backwards;
+  --size: min(4vw, 24cqw); width: var(--size); height: var(--size); display: grid; place-items: end center; padding-bottom: calc(var(--size) * 0.08);
+  border-radius: 50%; background: var(--paper); border: 0.25vw solid var(--player); outline: 0.2vw solid var(--ink);
+  animation: dd-pop 0.35s cubic-bezier(0.2, 1.6, 0.4, 1) backwards;
 }
+.dd-slot__votes .avatar { height: 74%; }
+/* The owner's tag hangs over the card's bottom edge, so the table needs no extra row at the reveal. */
 .dd-slot__owner {
-  width: fit-content; max-width: 100%; margin: 1vw auto 0; padding: 0.1vw 0.9vw; border-radius: 0.5vw;
-  font-size: 2.2vw; font-weight: 700; color: var(--ink); background: var(--owner, var(--mist)); border: 0.22vw solid var(--ink);
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  position: relative; z-index: 1; display: flex; align-items: flex-end; gap: 0.3vw; width: fit-content; max-width: 100%;
+  margin: -2.1vw auto 0; padding: 0.1vw 0.8vw 0.1vw 0.4vw; border-radius: 0.6vw;
+  font-size: 2.2vw; font-weight: 700; line-height: 1.35; color: var(--ink); background: var(--owner, var(--mist));
+  border: 0.25vw solid var(--ink); box-shadow: 0.25vw 0.35vw 0 var(--ink);
 }
+.dd-slot__owner .avatar { height: 3.6vw; margin-bottom: 0.1vw; }
+.dd-slot__owner span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dd__table--many .dd-slot__owner { font-size: 1.6vw; padding-inline: 0.2vw 0.4vw; }
+.dd__table--many .dd-slot__owner .avatar { height: 2.8vw; }
 
-.dd__table--many .dd-slot__owner { font-size: 1.6vw; padding-inline: 0.4vw; }
-
-.dd__scores { list-style: none; display: flex; flex-wrap: wrap; justify-content: center; gap: 0.9vw 1.1vw; }
-.dd__scores--many .dd__score { font-size: 1.8vw; }
-.dd__score {
-  font-size: 2.2vw; font-weight: 700; white-space: nowrap; color: var(--ink); background: var(--player);
-  padding: 0.2vw 1.2vw; border-radius: 0.7vw; border: 0.25vw solid var(--ink); box-shadow: 0.3vw 0.4vw 0 var(--ink);
+/* The cast: every player stands at the foot of the stage on a plate with their name and score. */
+.dd__cast { list-style: none; display: flex; justify-content: center; align-items: flex-end; gap: 1.6vw; padding-top: 2.2vw; }
+.dd__player { position: relative; flex: 0 1 auto; min-width: 0; display: grid; justify-items: center; transition: scale 0.3s; transform-origin: 50% 100%; }
+.dd__avatar { height: 6.4vw; margin-bottom: -0.35vw; position: relative; z-index: 1; filter: drop-shadow(0.2vw 0.25vw 0 rgb(23 11 51 / 0.55)); }
+.dd__plate {
+  max-width: 100%; display: flex; gap: 0.7vw; align-items: baseline; font-size: 2.2vw; font-weight: 700; line-height: 1.3; white-space: nowrap;
+  color: var(--ink); background: var(--player); padding: 0.15vw 1vw; border-radius: 0.7vw;
+  border: 0.25vw solid var(--ink); box-shadow: 0.3vw 0.4vw 0 var(--ink);
 }
-.dd__pawn { display: inline-block; width: 1.25em; height: 1.25em; margin: -0.2em 0.15em -0.25em -0.35em; background: url('./assets/pawn.png') center / contain no-repeat; filter: drop-shadow(0.1vw 0.12vw 0 var(--ink)); }
-.dd__score b { margin-left: 0.5vw; font-variant-numeric: tabular-nums; }
-.dd__score em {
-  font-style: normal; margin-left: 0.6vw; padding: 0 0.6vw; border-radius: 99vw; background: var(--ink); color: var(--gold);
+.dd__plate span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.dd__plate b { font-variant-numeric: tabular-nums; }
+.dd__player--teller { scale: 1.18; margin-inline: 0.8vw; }
+.dd__player--teller .dd__plate { box-shadow: 0.3vw 0.4vw 0 var(--ink), 0 0 1.6vw 0.3vw rgb(255 201 74 / 0.8); }
+.dd__gain {
+  position: absolute; z-index: 2; top: -1.6vw; left: 50%; translate: 1.6vw; font-style: normal; font-size: 2.2vw; font-weight: 700; line-height: 1.3;
+  padding: 0 0.7vw; border-radius: 99vw; background: var(--ink); color: var(--gold); border: 0.2vw solid var(--gold);
+  animation: dd-pop 0.4s cubic-bezier(0.2, 1.6, 0.4, 1) backwards;
 }
-.dd__score--teller { rotate: -2deg; scale: 1.08; }
-@media (prefers-reduced-motion: reduce) { .dd::before, .dd-slot, .dd__cloud { animation: none; } }
+/* Three dots over whoever the room is waiting for. */
+.dd__thinking {
+  position: absolute; z-index: 2; top: -1.2vw; left: 50%; translate: 1.8vw; width: 3.4vw; height: 1.9vw; border-radius: 99vw;
+  background: radial-gradient(circle, var(--ink) 0 0.24vw, transparent 0.28vw) center / 0.9vw 100% repeat-x content-box var(--paper);
+  padding-inline: 0.35vw; border: 0.22vw solid var(--ink); animation: dd-think 1.2s ease-in-out infinite alternate;
+}
+.dd__cast--many { gap: 0.8vw; }
+.dd__cast--many .dd__plate { font-size: 1.8vw; padding-inline: 0.6vw; gap: 0.5vw; }
+.dd__cast--many .dd__avatar { height: 5.6vw; }
+.dd__cast--many .dd__player--teller { scale: 1.12; margin-inline: 0.4vw; }
+@media (prefers-reduced-motion: reduce) { .dd::before, .dd-slot, .dd__cloud, .dd__thinking { animation: none; } }
 
 .dd-pad { --card: min(64vw, 18rem, 33dvh); flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 0.8rem; text-align: center; }
 .dd-pad__status { font-size: 1.3rem; font-weight: 800; color: var(--text-muted); font-variant-numeric: tabular-nums; }
