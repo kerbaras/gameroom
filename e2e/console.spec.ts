@@ -376,3 +376,27 @@ test('a choice the room never hears gives way to what the TV shows', async ({ br
   await expect(host.getByTestId('remote-game')).toHaveText(FIRST.name);
   await expect(tv.locator('.home__tile--focus')).toContainText(FIRST.name);
 });
+
+test('a diagonal stroke is not read as a swipe, and does not count as a tap either', async ({ browser }) => {
+  const { tv, ann } = await room(browser);
+  const remote = ann.getByTestId('gesture');
+  const first = await ann.getByTestId('remote-game').innerText();
+  const box = (await remote.boundingBox())!;
+  const from = { clientX: box.x + box.width / 2, clientY: box.y + box.height / 2 };
+  const pointer = { pointerId: 1, pointerType: 'touch', isPrimary: true, bubbles: true };
+
+  // 70 px left and 60 px up: no one direction is meant, so the menu must not move and no game may start.
+  await remote.dispatchEvent('pointerdown', { ...pointer, ...from });
+  await remote.dispatchEvent('pointermove', { ...pointer, clientX: from.clientX - 70, clientY: from.clientY - 60 });
+  await remote.dispatchEvent('pointerup', { ...pointer, clientX: from.clientX - 70, clientY: from.clientY - 60 });
+  await ann.waitForTimeout(400);
+  await expect(ann.getByTestId('remote-game')).toHaveText(first);
+  await expect(tv.locator('.launch')).toHaveCount(0);
+
+  // A stroke that straightens out is still a swipe.
+  await remote.dispatchEvent('pointerdown', { ...pointer, ...from });
+  await remote.dispatchEvent('pointermove', { ...pointer, clientX: from.clientX - 30, clientY: from.clientY - 28 });
+  await remote.dispatchEvent('pointermove', { ...pointer, clientX: from.clientX - 110, clientY: from.clientY - 30 });
+  await remote.dispatchEvent('pointerup', { ...pointer, clientX: from.clientX - 110, clientY: from.clientY - 30 });
+  await expect(ann.getByTestId('remote-game')).not.toHaveText(first);
+});
