@@ -172,12 +172,21 @@ function flash(s: State, k: Flash['k'], x: number, y: number, pts = 0): void {
   s.flashes.push({ id: s.nextId++, k, x: round(x), y: round(y), pts, t: s.t });
 }
 
-/** A bolt that has reached a foe is spent, and the foe is hurt. `agoMs` looks that far into the past, for a shot the internet delivered late. */
-function strike(s: State, bolt: Bolt, agoMs = 0): boolean {
-  const ago = agoMs / 1000;
-  const foe = s.foes.find(
-    (f) => f.k !== STAR && f.hp > 0 && Math.hypot(f.x - f.vx * ago - bolt.x, f.y - f.vy * ago - bolt.y) <= RADIUS[f.k]! + 0.2,
-  );
+/**
+ * A bolt that has reached a foe is spent, and the foe is hurt. Both have just flown for `flownMs`, and
+ * the whole of that flight counts, so a fast bolt cannot jump over a foe between two steps.
+ * `agoMs` looks that far into the past, for a shot the internet delivered late.
+ */
+function strike(s: State, bolt: Bolt, flownMs: number, agoMs = 0): boolean {
+  const [ago, flown] = [agoMs / 1000, flownMs / 1000];
+  const foe = s.foes.find((f) => {
+    if (f.k === STAR || f.hp <= 0) return false;
+    // The bolt as the foe sees it: where it is now, and how far it has just come.
+    const [x, y] = [bolt.x - (f.x - f.vx * ago), bolt.y - (f.y - f.vy * ago)];
+    const [dx, dy] = [(bolt.vx - f.vx) * flown, (bolt.vy - f.vy) * flown];
+    const back = clamp((x * dx + y * dy) / (dx * dx + dy * dy || 1), 0, 1);
+    return Math.hypot(x - dx * back, y - dy * back) <= RADIUS[f.k]! + 0.2;
+  });
   if (!foe) return false;
   foe.hp--;
   const ship = s.ships[bolt.s];
@@ -205,11 +214,12 @@ function shoot(s: State, ship: Ship, lateMs = 0): void {
     s: s.ships.indexOf(ship),
   };
   ship.firedAt = s.t;
+  if (strike(s, bolt, 0, lateMs)) return;
   for (let ago = lateMs; ago > 0; ago -= STEP_MS) {
-    if (strike(s, bolt, ago)) return;
     const ms = Math.min(STEP_MS, ago);
     bolt.x += (bolt.vx * ms) / 1000;
     bolt.y += (bolt.vy * ms) / 1000;
+    if (strike(s, bolt, ms, ago - ms)) return;
   }
   s.bolts.push(bolt);
 }
@@ -265,7 +275,7 @@ function step(s: State, ctx: Ctx): void {
     bolt.y += (bolt.vy * STEP_MS) / 1000;
   }
 
-  for (const bolt of s.bolts) if (strike(s, bolt)) bolt.x = Infinity;
+  for (const bolt of s.bolts) if (strike(s, bolt, STEP_MS)) bolt.x = Infinity;
   for (const ship of s.ships) {
     for (const foe of s.foes) {
       const r = RADIUS[foe.k]!;
