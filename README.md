@@ -37,7 +37,7 @@ Config: `PORT` (default 3000), `ROOM_TTL_MIN` (idle room lifetime, default 180),
 
 Deploying: `.github/workflows/worker.yml` checks, builds and runs `wrangler deploy` on every push to `main`, once the repository has the secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`; without them it stops after the build. The token is Cloudflare's **Edit Cloudflare Workers** template, limited to the one account and the `tapup.tv` zone. `npm run deploy:worker` does the same by hand with those two in the environment.
 
-Free plan: the Worker bundle (about 620 KB gzipped of 3 MB) and the static files fit, and static files are not counted. What is counted per day: 100,000 Worker requests (one per socket opened or page route), 100,000 Durable Object requests (one per socket, per alarm, and per 20 messages from a TV or phone), and 13,000 GB-s of Durable Object time, which is about 28 hours of rooms with a game running (a lobby costs none). Past a limit, rooms fail until midnight UTC.
+Free plan: the Worker bundle (about 620 KB gzipped of 3 MB) and the static files fit, and static files are not counted. What is counted per day: 100,000 Worker requests (one per socket opened or page route), 100,000 Durable Object requests (one per socket, per alarm, and per 20 messages from a TV or phone), and 13,000 GB-s of Durable Object time, which is about 28 hours a day of rooms held in memory, summed over all rooms. A room is in memory while a game runs and, in practice, while anyone is connected: every TV and phone pings each 15 s for clock sync, and an object needs about 10 s of quiet to hibernate, so only a room with nobody connected costs nothing. Past a limit, rooms fail until midnight UTC.
 
 ## GitHub Pages
 
