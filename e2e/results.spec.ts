@@ -1,6 +1,9 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { chooseGame, gesture, openPhone, openTv } from './harness';
 
+// A round of Count Up alone runs 19 s; the rest is for seating up to eight phones on a busy machine.
+test.setTimeout(60_000);
+
 /** Plays Count Up with `names`, the first as host; `taps` phones each tap once, in order. */
 async function countUp(browser: Browser, names: string[], taps = 0) {
   const { tv, joinUrl } = await openTv(browser);
