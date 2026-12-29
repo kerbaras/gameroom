@@ -60,6 +60,7 @@ export type JoinResult = { ok: true; seat: Seat } | { ok: false; error: ErrorCod
 export interface StoreOptions {
   now?: () => number;
   roomTtlMs?: number;
+  seatGraceMs?: number;
   randomCode?: () => string;
   maxRooms?: number;
 }
@@ -77,12 +78,14 @@ export class RoomStore {
   private readonly byTvToken = new Map<string, string>();
   private readonly now: () => number;
   private readonly roomTtlMs: number;
+  private readonly seatGraceMs: number;
   private readonly randomCode: () => string;
   private readonly maxRooms: number;
 
   constructor(opts: StoreOptions = {}) {
     this.now = opts.now ?? Date.now;
     this.roomTtlMs = opts.roomTtlMs ?? 180 * 60_000;
+    this.seatGraceMs = opts.seatGraceMs ?? SEAT_GRACE_MS;
     this.randomCode = opts.randomCode ?? randomCode;
     this.maxRooms = opts.maxRooms ?? MAX_ROOMS;
   }
@@ -203,7 +206,7 @@ export class RoomStore {
         continue;
       }
       const expired = room.seats.filter(
-        (s) => s.disconnectedAt !== null && now - s.disconnectedAt >= SEAT_GRACE_MS,
+        (s) => s.disconnectedAt !== null && now - s.disconnectedAt >= this.seatGraceMs,
       );
       for (const seat of expired) {
         this.removeSeat(room, seat.id);
@@ -220,6 +223,7 @@ export class RoomStore {
       phase: room.phase,
       players: room.seats.map(({ id, name, color, glyph, connected }) => ({ id, name, color, glyph, connected })),
       hostId: room.hostId,
+      tvConnected: room.tvConnected,
       gameId: room.gameId,
       results: room.results,
       maxPlayers: MAX_PLAYERS,

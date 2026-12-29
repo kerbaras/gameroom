@@ -1,0 +1,125 @@
+import { spawn, type ChildProcess } from 'node:child_process';
+import net from 'node:net';
+import { expect, test } from '@playwright/test';
+import { PHONE } from './harness';
+
+/** These tests need seats and rooms that expire in seconds, so each starts its own server. */
+const servers: ChildProcess[] = [];
+async function startServer(port: number, env: Record<string, string>): Promise<string> {
+  const server = spawn('node', ['dist/server/index.js'], {
+    env: { ...process.env, PORT: String(port), LOG_LEVEL: 'warn', ...env },
+    stdio: 'ignore',
+  });
+  servers.push(server);
+  const base = `http://localhost:${port}`;
+  await expect.poll(() => fetch(`${base}/healthz`).then((r) => r.ok, () => false)).toBe(true);
+  return base;
+}
+test.afterAll(() => servers.forEach((server) => server.kill()));
+
+/** A TCP relay in front of the server whose link can be cut, the way a phone loses its network. */
+async function startRelay(port: number, target: number) {
+  const sockets = new Set<net.Socket>();
+  let up = true;
+  const relay = net.createServer((client) => {
+    if (!up) return client.destroy();
+    const upstream = net.connect(target, 'localhost');
+    for (const socket of [client, upstream]) {
+      sockets.add(socket);
+      socket.on('error', () => {});
+      socket.on('close', () => sockets.delete(socket));
+    }
+    client.pipe(upstream).pipe(client);
+  });
+  await new Promise<void>((resolve) => relay.listen(port, resolve));
+  return {
+    base: `http://localhost:${port}`,
+    cut: () => {
+      up = false;
+      sockets.forEach((socket) => socket.destroy());
+    },
+    restore: () => (up = true),
+    close: () => relay.close(),
+  };
+}
+
+async function tvAndPhone(browser: import('@playwright/test').Browser, base: string, phoneBase = base) {
+  const tv = await (await browser.newContext({ viewport: { width: 1280, height: 720 } })).newPage();
+  await tv.goto(base);
+  await expect(tv.getByTestId('code')).toHaveText(/^\s*([A-Z]\s*){4}$/);
+  const code = (await tv.getByTestId('code').innerText()).replace(/\s/g, '');
+  const context = await browser.newContext(PHONE);
+  const phone = await context.newPage();
+  await phone.goto(`${phoneBase}/j/${code}`);
+  await phone.getByLabel('Your name').fill('Ana');
+  await phone.getByRole('button', { name: 'Join' }).tap();
+  await expect(phone.getByRole('heading', { name: "You're in, Ana!" })).toBeVisible();
+  return { tv, phone, context, code };
+}
+
+test.setTimeout(60_000);
+
+test('a phone that was away past its seat grace is told so and can join again with its name kept', async ({ browser }) => {
+  const base = await startServer(3192, { SEAT_GRACE_SEC: '1' });
+  const relay = await startRelay(3195, 3192);
+  const { tv, phone } = await tvAndPhone(browser, base, relay.base);
+
+  relay.cut();
+  await expect(tv.getByText('Waiting for players')).toBeVisible({ timeout: 20_000 });
+  relay.restore();
+
+  await expect(phone.getByRole('alert')).toContainText('Your seat was given up', { timeout: 20_000 });
+  await expect(phone.getByRole('heading', { name: "You're in, Ana!" })).toBeHidden();
+  await expect(phone.getByLabel('Your name')).toHaveValue('Ana');
+  await phone.getByRole('button', { name: 'Join' }).tap();
+  await expect(phone.getByRole('heading', { name: "You're in, Ana!" })).toBeVisible();
+  await expect(tv.getByText('1 of 8 players in')).toBeVisible();
+  relay.close();
+});
+
+test('a phone says so while the TV is away', async ({ browser }) => {
+  const base = await startServer(3193, {});
+  const { tv, phone } = await tvAndPhone(browser, base);
+  await expect(phone.getByTestId('tv-away')).toBeHidden();
+  await tv.close();
+  await expect(phone.getByTestId('tv-away')).toContainText('The TV is not connected');
+});
+
+test('a phone whose room expired is told the room has closed', async ({ browser }) => {
+  const base = await startServer(3194, { ROOM_TTL_MIN: '0.15' });
+  const { phone, code } = await tvAndPhone(browser, base);
+  await expect(phone.getByText(`Room ${code} has closed.`)).toBeVisible({ timeout: 20_000 });
+  await phone.waitForTimeout(3000);
+  await expect(phone.getByText(`Room ${code} has closed.`)).toBeVisible();
+});
+
+test('a phone with storage blocked keeps its seat through a reconnect', async ({ browser }) => {
+  const base = await startServer(3196, {});
+  const relay = await startRelay(3197, 3196);
+  const tv = await (await browser.newContext({ viewport: { width: 1280, height: 720 } })).newPage();
+  await tv.goto(base);
+  await expect(tv.getByTestId('code')).toHaveText(/^\s*([A-Z]\s*){4}$/);
+  const code = (await tv.getByTestId('code').innerText()).replace(/\s/g, '');
+  const context = await browser.newContext(PHONE);
+  await context.addInitScript(() => {
+    Object.defineProperty(window, 'localStorage', {
+      get() {
+        throw new Error('blocked');
+      },
+    });
+  });
+  const phone = await context.newPage();
+  await phone.goto(`${relay.base}/j/${code}`);
+  await phone.getByLabel('Your name').fill('Ana');
+  await phone.getByRole('button', { name: 'Join' }).tap();
+  await expect(phone.getByRole('heading', { name: "You're in, Ana!" })).toBeVisible();
+
+  relay.cut();
+  await expect(tv.locator('.seat--away')).toHaveCount(1);
+  relay.restore();
+
+  await expect(tv.locator('.seat--away')).toHaveCount(0, { timeout: 20_000 });
+  await expect(phone.getByRole('heading', { name: "You're in, Ana!" })).toBeVisible();
+  await expect(tv.getByTestId('seat')).toHaveCount(1);
+  relay.close();
+});
