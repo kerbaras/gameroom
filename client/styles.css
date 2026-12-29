@@ -389,13 +389,17 @@ h1, h2, p, ul { margin: 0; padding: 0; }
 .tv__hint--alert { color: var(--danger); }
 .results { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 2.5vh; }
 .results__title { font-size: 4vw; font-weight: 900; text-align: center; }
-.results__list { list-style: none; display: flex; flex-direction: column; gap: 1.4vh; width: 60vw; margin: 0 auto; }
+/* Rows shrink with the number of players, so eight fit a TV as well as two do. */
+.results__list {
+  --row: min(10vh, 52vh / var(--rows, 8));
+  list-style: none; display: flex; flex-direction: column; gap: calc(var(--row) * 0.14); width: 60vw; margin: 0 auto;
+}
 .results__list li {
   display: grid; grid-template-columns: 5vw 1fr auto; align-items: center; gap: 2vw;
-  font-size: 3vw; font-weight: 800; padding: 1.2vh 2.5vw; border-radius: var(--radius);
+  height: var(--row); font-size: min(3vw, var(--row) * 0.5); font-weight: 800; padding: 0 2.5vw; border-radius: var(--radius);
   background: var(--surface); border-left: 0.8vw solid var(--player);
 }
-.results__list li:first-child { font-size: 3.8vw; }
+.results__list .results__row--first { font-size: min(3.8vw, var(--row) * 0.62); }
 .results__rank { color: var(--text-muted); }
 .results__name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .results__score { font-variant-numeric: tabular-nums; color: var(--player); }

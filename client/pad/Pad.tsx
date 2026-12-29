@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { gameById } from '../../games';
 import { NAME_MAX, cleanName, clipName } from '../../shared/protocol';
+import { placeOf } from '../../shared/results';
 import { serverNow } from '../clock';
 import { GAME_UI } from '../games';
 import { requestMotion } from '../gestures';
@@ -195,7 +196,7 @@ export function Pad({ code }: { code: string }) {
   if (room!.phase === 'results') {
     const scores = room!.results ?? {};
     const short = playersShort(room!, focusedGame(room!));
-    const rank = Object.values(scores).filter((s) => s > (scores[me.id] ?? -Infinity)).length + 1;
+    const rank = placeOf(scores, me.id);
     return (
       <main className="pad pad--in" style={style}>
         <p className="room-tag">{gameById(room!.gameId ?? '')?.name ?? 'Game'} results</p>
