@@ -60,7 +60,8 @@ function Racer({ player, taps, most, leads, now }: { player: Player; taps: numbe
               play
               attach={leads ? LEADER_FLAG : undefined}
               onEvent={(event, at) => {
-                if (event === 'stepL' || event === 'stepR') dust.start('dust', socketPosition(event === 'stepL' ? at.footA : at.footB));
+                // A step lands on the far foot: `stepL` plants `footB`, `stepR` plants `footA`.
+                if (event === 'stepL' || event === 'stepR') dust.start('dust', socketPosition(event === 'stepL' ? at.footB : at.footA));
               }}
               label={player.name}
             />
