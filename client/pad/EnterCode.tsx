@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { CODE_LENGTH, RoomCode } from '../../shared/protocol';
+import { joinPath } from '../site';
 
 export function EnterCode({ invalid = false, message }: { invalid?: boolean; message?: string }) {
   const [value, setValue] = useState('');
@@ -14,7 +15,7 @@ export function EnterCode({ invalid = false, message }: { invalid?: boolean; mes
         className="card"
         onSubmit={(e) => {
           e.preventDefault();
-          if (code.success) location.assign(`/j/${code.data}`);
+          if (code.success) location.assign(joinPath(code.data));
         }}
       >
         <label htmlFor="code">Room code</label>

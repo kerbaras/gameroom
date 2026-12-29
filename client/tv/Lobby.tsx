@@ -3,6 +3,7 @@ import QRCode from 'qrcode';
 import { GAMES } from '../../games';
 import type { Player, RoomState } from '../../shared/protocol';
 import { storage } from '../storage';
+import { joinPath } from '../site';
 
 const LAST_CODE = 'gameroom.tv.code';
 
@@ -96,14 +97,14 @@ function JoinAddress() {
           <span className="tv__label">{label}</span>
         </Fragment>
       ))}
-      <b>/j</b>
+      <b>{joinPath()}</b>
     </span>
   );
 }
 
 export function Lobby({ room }: { room: RoomState | null }) {
   const code = room?.code ?? null;
-  const joinUrl = code ? `${location.origin}/j/${code}` : null;
+  const joinUrl = code ? location.origin + joinPath(code) : null;
   const qr = useQr(joinUrl);
   const replaced = useReplacedRoom(code);
   const players = room?.players ?? [];
