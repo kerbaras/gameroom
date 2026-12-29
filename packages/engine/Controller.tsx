@@ -26,10 +26,12 @@ export function Controller({ controls, view, send, now }: Props) {
   const over = t >= view.finishAt;
   return (
     <div className="controller">
-      <p className="controller__big" data-testid="controller-big">
-        {waiting ? Math.ceil((view.startsAt - t) / 1000) : view.big}
-      </p>
-      <p className="controller__note">{over ? 'Finish!' : !waiting && view.note}</p>
+      <div className="controller__status">
+        <p className="controller__big" data-testid="controller-big">
+          {waiting ? Math.ceil((view.startsAt - t) / 1000) : view.big}
+        </p>
+        <p className="controller__note">{over ? 'Finish!' : !waiting && view.note}</p>
+      </div>
       <div className="controller__controls">
         {Object.entries(controls).map(([name, control]) => (
           <Surface

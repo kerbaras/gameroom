@@ -1,6 +1,12 @@
-.controller { flex: 1; width: 100%; min-height: 60vh; display: flex; flex-direction: column; gap: 0.75rem; }
-.controller__big { font-family: var(--font-display); font-size: 6rem; line-height: 1; text-align: center; font-variant-numeric: tabular-nums; }
-.controller__note { min-height: 1.3em; font-size: 1.4rem; font-weight: 800; line-height: 1.3; text-align: center; }
+.controller { position: relative; flex: 1; width: 100%; min-height: 60vh; display: flex; }
+/* Lies over the controls and lets touches through, so a thumb anywhere on the phone lands on a control. */
+.controller__status { position: absolute; z-index: 1; top: 1.25rem; left: 1rem; right: 1rem; pointer-events: none; color: var(--ink); text-align: center; }
+.controller__big {
+  display: inline-block; min-width: 7rem; padding: 0.5rem 1.25rem;
+  background: var(--player); border: var(--block); border-radius: 99rem;
+  font-family: var(--font-display); font-size: 4rem; line-height: 1; font-variant-numeric: tabular-nums;
+}
+.controller__note { padding-top: 0.5rem; font-size: 1.4rem; font-weight: 800; line-height: 1.3; }
 .controller__controls { flex: 1; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 0.75rem; }
 .controller__control {
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1rem; padding: 1rem;
