@@ -28,11 +28,16 @@ test('Butter Churn: the hardest shaker makes the most butter, and a phone withou
   // Cy refused motion access.
   const cy = await openPhone(browser, joinUrl, 'Cy', undefined, true);
   await expectSeats(tv, ['Ann', 'Bob', 'Cy']);
+  const looks = await tv.getByTestId('seat').locator('.avatar').evaluateAll((all) => all.map((el) => el.getAttribute('data-avatar')));
 
   await chooseGame(ann, 'Butter Churn');
   await gesture(ann.getByTestId('gesture'));
   await expect(tv.getByTestId('stage')).toHaveAttribute('data-game', 'butter-churn');
   await expect(tv.getByTestId('bc-seat')).toHaveCount(3);
+  // Each player churns as the character they built, in seat order.
+  for (const [seat, look] of looks.entries()) {
+    await expect(tv.getByTestId('bc-seat').nth(seat).locator('.avatar')).toHaveAttribute('data-avatar', look!);
+  }
 
   await expect(ann.getByText('Shake as hard as you can!')).toBeVisible({ timeout: 8_000 });
   await expect(cy.getByText('Swipe up and down as fast as you can!')).toBeVisible();
