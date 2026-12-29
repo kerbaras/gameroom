@@ -113,9 +113,9 @@ const BADGE_ART = [' ####### ', '#ooooooo#', '#ollllll#', '#olllllb#', '#ollllbb
 const BADGE = raster(9, 9, (x, y) => ({ '#': INK, o: '#fff', l: 'var(--ptp-badge)', b: 'var(--ptp-badge-shade)' })[rows(BADGE_ART, x, y)] ?? null);
 
 /** The small shield beside a name: lit while that player still has this round's deflection. */
-export function Badge({ className }: { className?: string }) {
+export function Badge({ className, ready }: { className?: string; ready: boolean }) {
   return (
-    <svg className={className} viewBox="0 0 9 9" shapeRendering="crispEdges" aria-hidden>
+    <svg className={className} data-ready={ready} viewBox="0 0 9 9" shapeRendering="crispEdges" aria-hidden>
       {paths(BADGE)}
     </svg>
   );

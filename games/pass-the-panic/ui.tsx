@@ -91,7 +91,7 @@ export const passThePanicUi: GameUi<Input, TvView, PadView> = {
                   {pose === 'shield' && <Bubble className="ptp__bubble" />}
                 </span>
                 <span className="ptp__name">
-                  {standing && <Badge className="ptp__badge" data-ready={view.shields[p.id] ?? false} />}
+                  {standing && <Badge className="ptp__badge" ready={view.shields[p.id] ?? false} />}
                   <b>{p.name}</b>
                 </span>
               </div>
