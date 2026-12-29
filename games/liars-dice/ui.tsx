@@ -1,0 +1,315 @@
+import { useEffect, useRef, useState, type CSSProperties, type RefObject } from 'react';
+import type { GameUi } from '../../shared/game-sdk';
+import { useTicker } from '../../client/clock';
+import { FACES, WILD, countFace, lowestRaise, raises, type Bid, type liarsDice } from './logic';
+import './liars-dice.css';
+
+type TvView = ReturnType<typeof liarsDice.tvView>;
+type PadView = ReturnType<typeof liarsDice.padView>;
+type Input = { type: 'bid'; seq: number; qty: number; face: number } | { type: 'liar'; seq: number };
+
+/** Which of the nine cells of a die face hold a pip. */
+const PIPS: Record<number, readonly number[]> = {
+  1: [4],
+  2: [2, 6],
+  3: [2, 4, 6],
+  4: [0, 2, 6, 8],
+  5: [0, 2, 4, 6, 8],
+  6: [0, 2, 3, 5, 6, 8],
+};
+
+const secondsLeft = (until: number, now: number) => Math.max(0, Math.ceil((until - now) / 1000));
+
+/** A die sized by its font size. Without a value it is face down. */
+function Die({ value, hit }: { value?: number; hit?: boolean }) {
+  if (value === undefined) return <span className="ld-die ld-die--down" aria-label="Hidden die" />;
+  return (
+    <span className={hit ? 'ld-die ld-die--hit' : 'ld-die'} role="img" aria-label={`${value}`}>
+      {Array.from({ length: 9 }, (_, cell) => (
+        <i key={cell} className={PIPS[value]!.includes(cell) ? 'ld-pip' : undefined} />
+      ))}
+    </span>
+  );
+}
+
+function BidTag({ bid }: { bid: Bid }) {
+  return (
+    <span className="ld-bid" data-testid="ld-bid" aria-label={`${bid.qty} times ${bid.face}`}>
+      <b>{bid.qty}</b>
+      <span aria-hidden>×</span>
+      <Die value={bid.face} />
+    </span>
+  );
+}
+
+const counts = (die: number, face: number) => die === face || die === WILD;
+
+const DIRS = ['up', 'down', 'left', 'right'] as const;
+type Dir = (typeof DIRS)[number];
+const ARROWS: Record<Dir, string> = { up: '▲', down: '▼', left: '◀', right: '▶' };
+const KEYS: Record<string, Dir> = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' };
+/** Finger travel that makes one step, so a long drag steps several times. */
+const SWIPE_PX = 36;
+
+/**
+ * Reports a step each time a finger on the element travels `SWIPE_PX` along its main axis.
+ * The touch is claimed outright, so the browser neither scrolls nor swallows the tap that follows a quick flick.
+ */
+function useSwipe(onSwipe: (dir: Dir) => void): RefObject<HTMLDivElement | null> {
+  const ref = useRef<HTMLDivElement>(null);
+  const latest = useRef(onSwipe);
+  latest.current = onSwipe;
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    let from: { x: number; y: number } | null = null;
+    const down = (e: PointerEvent) => {
+      el.setPointerCapture(e.pointerId);
+      from = { x: e.clientX, y: e.clientY };
+    };
+    const move = (e: PointerEvent) => {
+      if (!from) return;
+      const dx = e.clientX - from.x;
+      const dy = e.clientY - from.y;
+      if (Math.max(Math.abs(dx), Math.abs(dy)) < SWIPE_PX) return;
+      from = { x: e.clientX, y: e.clientY };
+      latest.current(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : dy > 0 ? 'down' : 'up');
+    };
+    const up = () => void (from = null);
+    const claim = (e: TouchEvent) => e.preventDefault();
+
+    const off = new AbortController();
+    const opts = { signal: off.signal, passive: false };
+    el.addEventListener('pointerdown', down, opts);
+    el.addEventListener('pointermove', move, opts);
+    el.addEventListener('pointerup', up, opts);
+    el.addEventListener('pointercancel', up, opts);
+    el.addEventListener('touchstart', claim, opts);
+    el.addEventListener('touchmove', claim, opts);
+    return () => off.abort();
+  }, []);
+  return ref;
+}
+
+/** The bid being built: swipe it up or down for how many dice, left or right for the face. Arrow keys do the same. */
+function Dial({ pick, to, onSwipe }: { pick: Bid; to: (dir: Dir) => Bid | null; onSwipe: (dir: Dir) => void }) {
+  const ref = useSwipe(onSwipe);
+  return (
+    <div
+      ref={ref}
+      className="ld-dial"
+      role="group"
+      tabIndex={0}
+      aria-label={`Your bid: ${pick.qty} times ${pick.face}. Swipe up or down for how many dice, left or right for the face.`}
+      data-testid="ld-dial"
+      onKeyDown={(e) => {
+        const dir = KEYS[e.key];
+        if (dir) onSwipe(dir);
+      }}
+    >
+      {DIRS.map((dir) => (
+        <span key={dir} className={`ld-dial__hint ld-dial__hint--${dir}`} data-off={to(dir) === null} aria-hidden>
+          {ARROWS[dir]}
+        </span>
+      ))}
+      <BidTag bid={pick} />
+      <span className="ld-dial__help">Swipe ↕ how many · ↔ which face</span>
+    </div>
+  );
+}
+
+export const liarsDiceUi: GameUi<Input, TvView, PadView> = {
+  Tv({ view, players, now }) {
+    useTicker(250);
+    const byId = new Map(players.map((p) => [p.id, p]));
+    const name = (id: string | null) => {
+      const p = id === null ? undefined : byId.get(id);
+      return p ? `${p.glyph} ${p.name}` : 'Someone';
+    };
+    const { reveal, bid } = view;
+    const lead = reveal ? reveal.challenger : (bid?.by ?? view.turn);
+    const total = view.players.reduce((n, p) => n + p.dice, 0);
+
+    return (
+      <div className="ld" style={{ '--player': byId.get(lead ?? '')?.color } as CSSProperties}>
+        <section className="ld__stage" data-phase={view.phase}>
+          <p className="ld__round">
+            Round {view.round} · {total} dice in play
+          </p>
+          {reveal ? (
+            <>
+              <p className="ld__who">
+                <b>{name(reveal.challenger)}</b> calls <em>Liar!</em>
+              </p>
+              <BidTag bid={reveal.bid} />
+              <p className="ld__count" data-testid="ld-count">
+                There {reveal.count === 1 ? 'is' : 'are'} <b>{reveal.count}</b>
+              </p>
+              <p className="ld__verdict" data-testid="ld-verdict" style={{ '--player': byId.get(reveal.loser)?.color } as CSSProperties}>
+                <b>{name(reveal.loser)}</b> {reveal.final ? 'is out of dice!' : 'loses a die'}
+              </p>
+            </>
+          ) : bid ? (
+            <>
+              <p className="ld__who">
+                <b>{name(bid.by)}</b> bids
+              </p>
+              <BidTag bid={bid} />
+            </>
+          ) : (
+            <p className="ld__who ld__who--open">New roll! Peek at your dice.</p>
+          )}
+          {view.turn !== null && (
+            <p className="ld__turn" data-testid="ld-turn" style={{ '--player': byId.get(view.turn)?.color } as CSSProperties}>
+              <b>{name(view.turn)}</b>
+              {bid ? ': raise it or call Liar!' : ' opens the bidding'} · {secondsLeft(view.deadline, now())}
+            </p>
+          )}
+        </section>
+
+        <ul className="ld__rows">
+          {view.players.map((p) => {
+            const shown = reveal?.dice[p.id];
+            return (
+              <li
+                key={p.id}
+                className={p.id === view.turn ? 'ld__row ld__row--turn' : 'ld__row'}
+                style={{ '--player': byId.get(p.id)?.color } as CSSProperties}
+                data-testid="ld-row"
+              >
+                <span className="ld__name">{name(p.id)}</span>
+                <span className="ld__dice">
+                  {shown
+                    ? shown.map((d, i) => <Die key={i} value={d} hit={counts(d, reveal.bid.face)} />)
+                    : Array.from({ length: p.dice }, (_, i) => <Die key={i} />)}
+                </span>
+                {reveal && (
+                  <span className="ld__tally">
+                    {reveal.loser === p.id ? <em>−1 die</em> : shown ? countFace(shown, reveal.bid.face) : ''}
+                  </span>
+                )}
+              </li>
+            );
+          })}
+          <li className="ld__rule">
+            A bid counts everyone's dice · <Die value={WILD} /> is wild
+          </li>
+        </ul>
+      </div>
+    );
+  },
+
+  Pad({ view, me, send, now }) {
+    useTicker(250);
+    const { reveal, bid } = view;
+    const myTurn = view.turn === me.id;
+    const lowest = lowestRaise(bid, view.total);
+    const [pick, setPick] = useState<Bid | null>(lowest);
+    // Set once this turn's choice is on its way, so a second tap cannot follow it.
+    const [sent, setSent] = useState(false);
+    useEffect(() => {
+      setPick(lowestRaise(bid, view.total));
+      setSent(false);
+    }, [view.seq]);
+
+    const who = (id: string) => (id === me.id ? 'You' : (view.names[id] ?? 'Someone'));
+    const act = (input: Input) => {
+      setSent(true);
+      send(input);
+      navigator.vibrate?.(8);
+    };
+    const canBid = (b: Bid) => b.qty >= 1 && b.qty <= view.total && raises(b, bid);
+    /** The bid one swipe away: up and down change how many dice, right and left the face. Null when there is none that way. */
+    const swiped = (dir: Dir): Bid | null => {
+      if (!pick) return null;
+      if (dir === 'left' || dir === 'right') {
+        const next = { qty: pick.qty, face: pick.face + (dir === 'right' ? 1 : -1) };
+        return FACES.includes(next.face as (typeof FACES)[number]) && canBid(next) ? next : null;
+      }
+      const qty = pick.qty + (dir === 'up' ? 1 : -1);
+      // Keep the face when it still makes a raise; otherwise take the lowest face that does.
+      const face = [pick.face, ...FACES].find((f) => canBid({ qty, face: f }));
+      return face === undefined ? null : { qty, face };
+    };
+    const swipe = (dir: Dir) => {
+      const next = sent ? null : swiped(dir);
+      if (!next) return;
+      setPick(next);
+      navigator.vibrate?.(5);
+    };
+
+    const status = reveal
+      ? `${who(reveal.challenger)} called Liar!`
+      : myTurn
+        ? `Your turn · ${secondsLeft(view.deadline, now())}`
+        : `${who(view.turn ?? '')} is thinking. Watch the TV.`;
+
+    return (
+      <div className="ld-pad">
+        <p className={myTurn ? 'ld-pad__status ld-pad__status--go' : 'ld-pad__status'} data-testid="ld-pad-status">
+          {status}
+        </p>
+
+        <section className="ld-pad__cup">
+          <p className="ld-pad__label">Your dice · keep them secret</p>
+          <p className="ld-pad__dice" data-testid="ld-pad-dice">
+            {view.mine.map((d, i) => (
+              <Die key={i} value={d} hit={reveal ? counts(d, reveal.bid.face) : false} />
+            ))}
+          </p>
+          <p className="ld-pad__label">
+            <Die value={WILD} /> is wild · {view.total} dice in play
+          </p>
+        </section>
+
+        {reveal ? (
+          <section className="ld-pad__result" data-testid="ld-pad-result">
+            <p>
+              {who(reveal.bidder)} bid <BidTag bid={reveal.bid} />
+            </p>
+            <p>
+              There {reveal.count === 1 ? 'is' : 'are'} <b>{reveal.count}</b>
+            </p>
+            <p className={reveal.loser === me.id ? 'ld-pad__verdict ld-pad__verdict--me' : 'ld-pad__verdict'}>
+              {who(reveal.loser)} {reveal.final ? (reveal.loser === me.id ? 'are' : 'is') + ' out of dice!' : reveal.loser === me.id ? 'lose a die' : 'loses a die'}
+            </p>
+          </section>
+        ) : (
+          <>
+            <p className="ld-pad__last">
+              {bid ? (
+                <>
+                  {who(bid.by)} bid <BidTag bid={bid} />
+                </>
+              ) : myTurn ? (
+                'You open the bidding'
+              ) : (
+                'No bid yet'
+              )}
+            </p>
+            {myTurn && (
+              <section className="ld-pad__controls">
+                {pick && (
+                  <Dial pick={pick} to={swiped} onSwipe={swipe} />
+                )}
+                <div className="ld-pad__buttons">
+                  {bid && (
+                    <button className="big ld-pad__liar" disabled={sent} onClick={() => act({ type: 'liar', seq: view.seq })}>
+                      Liar!
+                    </button>
+                  )}
+                  {pick && (
+                    <button className="big" disabled={sent} onClick={() => act({ type: 'bid', seq: view.seq, ...pick })} data-testid="ld-pad-bid">
+                      Bid
+                    </button>
+                  )}
+                </div>
+              </section>
+            )}
+          </>
+        )}
+      </div>
+    );
+  },
+};
