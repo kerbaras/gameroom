@@ -148,19 +148,20 @@ export const goGoFreeze = defineGame({
       // Before the race a press is only early.
       else if (now < s.startsAt) return;
       // Made before red and delivered late: running, and judged with everyone else still down.
-      else if (t <= s.redAt) r.since = t;
+      else if (t <= s.redAt) {
+        r.since = t;
+        // The finish timer does not fire on red, so a flag crossed before red is given here.
+        if (reached(s, r, now) >= GOAL) {
+          bank(ctx, playerId, r, s.redAt);
+          return reachFlag(s, ctx, playerId);
+        }
+      }
       // A thumb that lands as the light turns is not punished.
       else if (t <= s.redAt + GRACE_MS) return;
       else return bust(s, ctx, playerId, r);
-    } else if (t >= s.greenAt - EARLY_MS) {
-      r.since = Math.max(t, s.greenAt);
-    } else if (s.greenAt === s.startsAt) {
-      return;
     } else {
-      // Made on red and delivered after green: sent back, but not kept out of a green already running.
-      r.pos = Math.max(0, r.pos - SETBACK);
-      r.busts++;
-      return;
+      // A press from the red just gone that arrives on green is not judged twice: it starts with the green.
+      r.since = Math.max(t, s.greenAt);
     }
     ctx.setTimer(`fin:${playerId}`, Math.max(0, r.since + ((GOAL - r.pos) / SPEED) * 1000 - now));
   },

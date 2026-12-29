@@ -174,11 +174,22 @@ describe('Go Go Freeze', () => {
       lift(g, 0);
       expect(g.pad(0)).toMatchObject({ busts: 0 });
       expect(g.pad(0).pos).toBeCloseTo(ann + (SPEED * (redAt - pressedAt)) / 1000, 1);
-      // Bob pressed on red; it arrives just after green. Sent back, with no ground for the red he held through.
+      // Bob pressed at the end of red; it arrives just after green. He starts with the green, not before it.
       until(g, 'green');
       g.advance(100);
       press(g, 1, g.now() - 500);
-      expect(g.pad(1)).toMatchObject({ pos: bob - SETBACK, busts: 1, since: null, out: false });
+      expect(g.pad(1)).toMatchObject({ pos: bob, busts: 0 });
+      expect(g.pad(1).since).toBeGreaterThan(g.now() - 120);
+    });
+  });
+
+  it('gives the flag to a runner whose late press crossed it before red', () => {
+    playGame(goGoFreeze, 2, (g: Race) => {
+      runTo(g, 0, 2);
+      until(g, 'red');
+      g.advance(100);
+      press(g, 0, g.tv().redAt - 400);
+      expect(g.pad(0)).toMatchObject({ pos: GOAL, place: 1, busts: 0 });
     });
   });
 
