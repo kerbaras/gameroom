@@ -42,27 +42,35 @@ export const tapDerbyUi: GameUi<Input, TvView, PadView> = {
           : `Last call: ${secondsLeft(view.endsAt, t)}`;
     return (
       <div className="td">
-        <p className="td__headline">{headline}</p>
+        <div className="td__sky">
+          <i className="td__prop td__prop--sun" />
+          <i className="td__prop td__prop--cloud1" />
+          <i className="td__prop td__prop--cloud2" />
+          <i className="td__prop td__prop--trees" />
+          <p className="td__headline">{headline}</p>
+        </div>
         <ul className="td__lanes" style={{ '--lanes': racers.length } as React.CSSProperties}>
           {racers.map((p) => {
-              const place = view.finished.indexOf(p.id);
-              const running = !waiting && place < 0 && view.taps[p.id]! > 0;
-              return (
-                <li key={p.id} className="td__lane" style={{ '--player': p.color } as React.CSSProperties}>
-                  <span className="td__name">
-                    {p.glyph} {p.name}
+            const place = view.finished.indexOf(p.id);
+            const running = !waiting && place < 0 && view.taps[p.id]! > 0;
+            return (
+              <li key={p.id} className="td__lane" style={{ '--player': p.color } as React.CSSProperties}>
+                <span className="td__name">
+                  {p.glyph} {p.name}
+                </span>
+                <span className="td__track">
+                  <span
+                    className={`td__horse${running ? ' td__horse--running' : ''}`}
+                    style={{ '--run': view.taps[p.id]! / view.goal } as React.CSSProperties}
+                  >
+                    <span className="td__sprite" />
                   </span>
-                  <span className="td__track">
-                    <span
-                      className={`td__horse${running ? ' td__horse--running' : ''}`}
-                      style={{ '--run': view.taps[p.id]! / view.goal } as React.CSSProperties}
-                    >
-                      <span className="td__emoji">🏇</span>
-                    </span>
-                  </span>
-                  <span className="td__place">{place >= 0 ? ORDINALS[place] : ''}</span>
-                </li>
-              );
+                </span>
+                <span className={`td__place${place >= 0 ? ' td__place--in' : ''}`}>
+                  {place >= 0 ? ORDINALS[place] : ''}
+                </span>
+              </li>
+            );
           })}
         </ul>
       </div>
