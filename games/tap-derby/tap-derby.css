@@ -1,41 +1,79 @@
-.td { flex: 1; display: flex; flex-direction: column; gap: 2.5vh; justify-content: center; }
-.td__headline { font-size: 5vw; font-weight: 900; text-align: center; color: var(--accent); font-variant-numeric: tabular-nums; }
-.td__lanes { list-style: none; display: flex; flex-direction: column; gap: 1.2vh; }
-.td__lane { display: grid; grid-template-columns: 17vw 1fr 7vw; align-items: center; gap: 1.5vw; font-size: 2.6vw; font-weight: 800; }
-.td__name { color: var(--player); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* TV: a racetrack scene. Every sprite is one variable here, so art can be swapped in one place (see CREDITS). */
+.td {
+  --td-horse: url('./assets/horse-run.png');
+  --td-dust: url('./assets/dust.png');
+  --td-stand: url('./assets/grandstand.webp');
+  flex: 1; display: flex; flex-direction: column; overflow: hidden;
+  border-radius: 2vw; border: 0.5vw solid #17324d; background: #1fb866;
+}
+.td__sky {
+  flex: 1; min-height: 14vh; position: relative; display: grid; place-items: center;
+  background: var(--td-stand) center bottom / cover no-repeat, #35b6ff;
+}
+.td__headline {
+  position: relative; font-size: 4.2vw; font-weight: 900; text-align: center; color: #ffd83d;
+  font-variant-numeric: tabular-nums; -webkit-text-stroke: 0.9vw #17324d; paint-order: stroke fill;
+  text-shadow: 0 0.6vh 0 #17324d;
+}
+.td__lanes {
+  --lane: min(14vh, 45vh / var(--lanes));
+  list-style: none; display: flex; flex-direction: column; gap: 0.7vh; padding: 1.5vh 1.5vw 2vh;
+  background: repeating-linear-gradient(90deg, #25c46e 0 6vw, #1fb866 6vw 12vw);
+  border-top: 0.6vh solid #14934f;
+}
+.td__lane { display: grid; grid-template-columns: 16vw 1fr 6.5vw; align-items: center; gap: 1.2vw; height: var(--lane); font-size: min(2.4vw, var(--lane) * 0.5); font-weight: 800; }
+.td__name {
+  background: var(--player); color: #14162a; border: 0.3vw solid #17324d; border-radius: 99vw;
+  box-sizing: border-box; max-height: 100%; line-height: 1.3; padding: 0 1.2vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
 .td__track {
-  --lane: min(13vh, 56vh / var(--lanes));
-  --horse: calc(var(--lane) * 1.1);
-  position: relative; height: var(--lane); border-radius: 1vw; overflow: hidden;
+  --horse: calc(var(--lane) * 1.5);
+  position: relative; box-sizing: border-box; height: var(--lane); border-radius: 1vw; border: 0.3vw solid #7a4a21;
   background:
-    repeating-conic-gradient(var(--text) 0 25%, var(--bg) 0 50%) right / 1.6vw 1.6vw repeat-y,
-    linear-gradient(var(--surface), var(--surface));
-  border-bottom: 0.5vh solid var(--player);
+    repeating-conic-gradient(#fff 0 25%, #14162a 0 50%) right / 1.6vw 1.6vw repeat-y,
+    linear-gradient(#fff, #fff) calc(var(--horse) * 0.9) 0 / 0.4vw 100% no-repeat,
+    repeating-linear-gradient(90deg, #e2a45c 0 3vw, #d99a52 3vw 6vw);
+  box-shadow: inset 0 0.8vh 0 rgb(122 74 33 / 0.35);
 }
 .td__horse {
-  position: absolute; top: 0; bottom: 0; width: var(--horse);
+  position: absolute; z-index: 0; bottom: 4%; width: var(--horse); height: var(--horse);
   left: calc(var(--run) * (100% - var(--horse)));
   display: grid; place-items: center; transition: left 0.2s linear;
 }
-/* The emoji faces left; flip it so it runs toward the finish line. */
-.td__emoji { font-size: calc(var(--lane) * 0.8); line-height: 1; transform: scaleX(-1); }
-.td__horse--running .td__emoji { animation: td-gallop 0.3s ease-in-out infinite alternate; }
-.td__place { color: var(--accent); font-variant-numeric: tabular-nums; }
-@keyframes td-gallop {
-  from { transform: scaleX(-1) translateY(0.4vh) rotate(4deg); }
-  to { transform: scaleX(-1) translateY(-0.6vh) rotate(-6deg); }
+/* Dust kicked up behind a galloping horse. */
+.td__horse::before {
+  content: ''; position: absolute; right: 78%; bottom: 4%; width: 55%; height: 45%;
+  background: var(--td-dust) center / contain no-repeat; opacity: 0;
 }
+.td__horse--running::before { animation: td-dust 0.3s ease-out infinite; }
+/* The player's colour is the patch of turf the horse runs on. */
+.td__horse::after {
+  content: ''; position: absolute; z-index: -1; left: 8%; right: 8%; bottom: 0; height: 26%; border-radius: 50%;
+  background: var(--player); border: 0.25vw solid #17324d; box-sizing: border-box;
+}
+/* horse-run.png is four gallop frames side by side. */
+.td__sprite {
+  width: 100%; height: 100%; margin-bottom: 14%;
+  background: var(--td-horse) 0 center / 400% auto no-repeat;
+  filter: drop-shadow(0 0.4vh 0 rgb(23 50 77 / 0.35));
+}
+.td__horse--running .td__sprite { animation: td-gallop 0.36s steps(4) infinite; }
+.td__place { color: #fff; text-align: center; font-variant-numeric: tabular-nums; }
+.td__place--in { background: #ffd83d; color: #14162a; border: 0.3vw solid #17324d; border-radius: 1vw; animation: td-pop 0.3s ease-out; }
+@keyframes td-gallop { to { background-position-x: 133.333%; } }
+@keyframes td-dust { from { opacity: 0.9; transform: scale(0.5); } to { opacity: 0; transform: translateX(-60%) scale(1.3); } }
+@keyframes td-pop { from { transform: scale(0.3); } to { transform: scale(1); } }
 
 .td-pad {
   flex: 1; width: 100%; min-height: 60vh; border: 0; border-radius: var(--radius);
-  background: var(--player); color: #14162a; font-family: inherit;
+  background: var(--accent); color: var(--accent-fg); font-family: inherit;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.75rem; padding: 1.5rem;
   touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
 }
-.td-pad:active { filter: brightness(1.15); }
-.td-pad:disabled { background: var(--surface); color: var(--text-muted); }
-.td-pad--home:disabled { background: var(--player); color: #14162a; }
-.td-pad__big { font-size: 6rem; font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; }
-.td-pad__hint { font-size: 1.5rem; font-weight: 800; }
-.td-pad__track { width: 100%; height: 0.9rem; border-radius: 99rem; background: rgb(20 22 42 / 0.25); overflow: hidden; }
+.td-pad:active { opacity: 0.85; }
+.td-pad[aria-disabled] { background: var(--surface); color: var(--text-muted); }
+.td-pad--home[aria-disabled] { background: var(--accent); color: var(--accent-fg); }
+.td-pad__big { font-size: 6rem; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
+.td-pad__hint { font-size: 1.5rem; font-weight: 550; }
+.td-pad__track { width: 100%; height: 0.9rem; border-radius: 99rem; background: color-mix(in srgb, currentColor 25%, transparent); overflow: hidden; }
 .td-pad__fill { display: block; height: 100%; background: currentColor; border-radius: inherit; transition: width 0.1s linear; }

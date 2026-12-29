@@ -3,6 +3,8 @@ import QRCode from 'qrcode';
 import { GAMES } from '../../games';
 import type { Player, RoomState } from '../../shared/protocol';
 import { storage } from '../storage';
+import { joinPath } from '../site';
+import { Home } from './Home';
 
 const LAST_CODE = 'gameroom.tv.code';
 
@@ -33,22 +35,41 @@ function useReplacedRoom(code: string | null): string | null {
   return replaced;
 }
 
+/** False until the console's web fonts are in: text measured before that has the fallback font's widths. */
+function useFontsReady(): boolean {
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    void document.fonts.ready.then(() => setReady(true));
+  }, []);
+  return ready;
+}
+
 /** Below this share of its full size a name wraps onto two lines instead of shrinking further. */
 const NAME_MIN_SCALE = 0.75;
 
 /** A name is never cut: one too wide for its seat shrinks to fit, down to a floor, and then wraps. */
 function SeatName({ name }: { name: string }) {
   const ref = useRef<HTMLSpanElement>(null);
-  // Seats are sized in the same unit as their text, so the fit holds at every viewport size.
+  const fonts = useFontsReady();
+  // Refit when the room next to the name changes too: a tag arriving, or its font.
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
-    el.style.removeProperty('--fit');
-    el.classList.remove('seat__name--wrap');
-    const scale = el.clientWidth / el.scrollWidth;
-    el.style.setProperty('--fit', String(Math.max(Math.min(scale, 1), NAME_MIN_SCALE)));
-    el.classList.toggle('seat__name--wrap', scale < NAME_MIN_SCALE);
-  }, [name]);
+    const fit = () => {
+      el.classList.remove('seat__name--wrap');
+      // Glyph widths round to whole pixels, so text does not shrink exactly with its size: measure again.
+      let scale = 1;
+      for (let pass = 0; pass < 3; pass++) {
+        el.style.setProperty('--fit', String(Math.max(scale, NAME_MIN_SCALE)));
+        if (el.scrollWidth <= el.clientWidth || scale < NAME_MIN_SCALE) break;
+        scale *= el.clientWidth / el.scrollWidth;
+      }
+      el.classList.toggle('seat__name--wrap', scale < NAME_MIN_SCALE);
+    };
+    const watcher = new ResizeObserver(fit);
+    watcher.observe(el);
+    return () => watcher.disconnect();
+  }, [name, fonts]);
   return (
     <span className="seat__name" ref={ref}>
       {name}
@@ -79,7 +100,7 @@ function lobbyHint(room: RoomState): string {
   if (!host.connected) return `Waiting for ${host.name} to reconnect`;
   const needed = Math.min(...GAMES.map((g) => g.minPlayers)) - room.players.filter((p) => p.connected).length;
   if (needed > 0) return `${needed} more player${needed === 1 ? '' : 's'} needed to start`;
-  return `${host.name}, press Start on your phone`;
+  return `${host.name}, swipe on your phone to pick a game`;
 }
 
 /** The typed-join address, with a break allowed after each dot so a long host never splits inside a label. */
@@ -96,14 +117,14 @@ function JoinAddress() {
           <span className="tv__label">{label}</span>
         </Fragment>
       ))}
-      <b>/j</b>
+      <b>{joinPath()}</b>
     </span>
   );
 }
 
 export function Lobby({ room }: { room: RoomState | null }) {
   const code = room?.code ?? null;
-  const joinUrl = code ? `${location.origin}/j/${code}` : null;
+  const joinUrl = code ? location.origin + joinPath(code) : null;
   const qr = useQr(joinUrl);
   const replaced = useReplacedRoom(code);
   const players = room?.players ?? [];
@@ -112,8 +133,11 @@ export function Lobby({ room }: { room: RoomState | null }) {
   const away = players.length - present;
   const full = players.length >= seats.length;
 
+  // Once someone is in, the games take the middle of the screen and joining shrinks to a strip.
+  const home = room !== null && players.length > 0;
+
   return (
-    <div className="lobby">
+    <div className={`lobby${home ? ' lobby--home' : ''}`}>
       <section className={`tv__join${full ? ' tv__join--full' : ''}`}>
         <div className="qr">{qr && <img src={qr} alt={`QR code to join room ${code}`} data-testid="qr" data-url={joinUrl} />}</div>
         <div className="tv__how">
@@ -143,6 +167,8 @@ export function Lobby({ room }: { room: RoomState | null }) {
           </p>
         </div>
       </section>
+
+      {home && <Home room={room} />}
 
       <section className="tv__players">
         <header className="tv__status">

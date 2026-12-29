@@ -1,0 +1,19 @@
+Word Bomb art
+
+From Kenney's New Platformer Pack (Vector/), by Kenney (www.kenney.nl),
+Creative Commons Zero (CC0 1.0), https://creativecommons.org/publicdomain/zero/1.0/
+Copied unchanged from the pack, keeping its file names:
+- art/character_*.svg (the players)
+- art/bomb.svg, art/bomb_active.svg
+- art/terrain_grass_block_top.svg, art/terrain_grass_block_center.svg
+- art/star.svg
+
+Drawn for this game, part of this repository under its own licence:
+- art/background_clouds.svg, art/background_color_hills.svg
+- art/hud_heart.svg, art/hud_heart_empty.svg, art/coin_gold.svg
+- art/rope.svg, art/fireball.svg
+
+Other files:
+- bangers.woff2: Bangers by Vernon Adams, Latin subset, SIL Open Font License 1.1
+  https://fonts.google.com/specimen/Bangers
+- words.ts: the ENABLE word list, public domain

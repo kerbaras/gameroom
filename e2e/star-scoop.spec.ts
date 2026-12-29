@@ -1,0 +1,63 @@
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import { buttonCount, chooseGame, expectSeats, gesture, openPhone, openTv } from './harness';
+
+/** Touches the left or right half of a phone's controller. */
+async function press(phone: Page, side: 'left' | 'right') {
+  const surface = phone.getByTestId('gesture');
+  const box = (await surface.boundingBox())!;
+  const at = { clientX: box.x + box.width * (side === 'left' ? 0.2 : 0.8), clientY: box.y + box.height / 2 };
+  const pointer = { pointerId: 1, pointerType: 'touch', isPrimary: true, bubbles: true };
+  await surface.dispatchEvent('pointerdown', { ...pointer, ...at });
+  await surface.dispatchEvent('pointerup', { ...pointer, ...at });
+}
+
+const laneVar = (el: Locator) => el.evaluate((node) => Number((node as HTMLElement).style.getPropertyValue('--lane')));
+const padLane = async (phone: Page) => Number(await phone.getByTestId('ss-lane').getAttribute('data-lane'));
+
+test('Star Scoop: each half of the phone steers its own ship, and scooping stars scores', async ({ browser }) => {
+  test.setTimeout(90_000);
+  const { tv, joinUrl } = await openTv(browser);
+  // Motion access refused: the game is played by touch alone.
+  const ann = await openPhone(browser, joinUrl, 'Ann', undefined, true);
+  const bob = await openPhone(browser, joinUrl, 'Bob', undefined, true);
+  await expectSeats(tv, ['Ann', 'Bob']);
+
+  const remote = ann.getByTestId('gesture');
+  await chooseGame(ann, 'Star Scoop');
+  await gesture(remote);
+  await expect(tv.getByTestId('stage')).toHaveAttribute('data-game', 'star-scoop');
+  await expect(tv.locator('.ss__ship')).toHaveCount(2);
+  for (const phone of [ann, bob]) expect(await buttonCount(phone)).toBeLessThanOrEqual(2);
+
+  const [annShip, bobShip] = [tv.locator('.ss__ship').nth(0), tv.locator('.ss__ship').nth(1)];
+  const annStart = await padLane(ann);
+  const bobStart = await padLane(bob);
+  await press(ann, 'left');
+  await press(bob, 'left');
+  await press(bob, 'left');
+  await expect.poll(() => laneVar(annShip)).toBe(annStart - 1);
+  await expect.poll(() => laneVar(bobShip)).toBe(bobStart - 2);
+  expect(await padLane(ann)).toBe(annStart - 1);
+
+  // The arrow keys steer too.
+  await ann.getByTestId('gesture').focus();
+  await ann.keyboard.press('ArrowRight');
+  await expect.poll(() => laneVar(annShip)).toBe(annStart);
+
+  // Ann chases the lowest star on the TV; Bob stays parked.
+  await expect(ann.getByTestId('gesture')).toHaveAttribute('data-state', 'playing', { timeout: 10_000 });
+  await expect(async () => {
+    const target = await tv.locator('.ss__drop:not(.ss__drop--rock):not(.ss__drop--caught)').first().evaluate(
+      (node) => Number((node as HTMLElement).style.getPropertyValue('--lane')),
+      undefined,
+      { timeout: 500 },
+    );
+    const lane = await padLane(ann);
+    if (target !== lane) await press(ann, target < lane ? 'left' : 'right');
+    const score = Number(await ann.getByTestId('ss-score').innerText());
+    expect(score).toBeGreaterThanOrEqual(3);
+  }).toPass({ timeout: 45_000, intervals: [60] });
+  await expect(tv.locator('.ss__scores li').first()).toContainText('Ann');
+
+  await expect(tv.getByTestId('results')).toBeVisible({ timeout: 60_000 });
+});

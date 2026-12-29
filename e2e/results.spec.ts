@@ -1,0 +1,35 @@
+import { expect, test, type Browser, type Page } from '@playwright/test';
+import { chooseGame, gesture, openPhone, openTv } from './harness';
+
+/** Plays Count Up with `names`, the first as host; `taps` phones each tap once, in order. */
+async function countUp(browser: Browser, names: string[], taps = 0) {
+  const { tv, joinUrl } = await openTv(browser);
+  const phones: Page[] = [];
+  for (const name of names) phones.push(await openPhone(browser, joinUrl, name));
+  const host = phones[0]!;
+  const remote = host.getByTestId('gesture');
+  await chooseGame(host, 'Count Up');
+  await gesture(remote);
+  await expect(host.getByText('Tap anywhere, fast!')).toBeVisible({ timeout: 10_000 });
+  for (const phone of phones.slice(0, taps)) await gesture(phone.getByTestId('gesture'));
+  await expect(tv.getByTestId('results')).toBeVisible({ timeout: 25_000 });
+  return { tv, phones };
+}
+
+test('tied players share a place on the TV, the same one their phones tell them', async ({ browser }) => {
+  // Ann taps once; Bob and Cy do not, so they tie behind her.
+  const { tv, phones } = await countUp(browser, ['Ann', 'Bob', 'Cy'], 1);
+  await expect(tv.locator('.results__rank')).toHaveText(['1', '2', '2']);
+  await expect(phones[0]!.locator('.in__title')).toHaveText('You won!');
+  await expect(phones[1]!.locator('.in__title')).toHaveText('You came 2nd');
+  await expect(phones[2]!.locator('.in__title')).toHaveText('You came 2nd');
+});
+
+test('eight players all fit on the results screen of a 720p TV', async ({ browser }) => {
+  const { tv } = await countUp(browser, ['Ann', 'Bob', 'Cy', 'Dee', 'Eli', 'Fay', 'Gus', 'Hal']);
+  await expect(tv.getByTestId('result')).toHaveCount(8);
+  for (const part of [tv.getByTestId('result').last(), tv.locator('.results .tv__hint')]) {
+    expect(await part.evaluate((el) => el.getBoundingClientRect().bottom)).toBeLessThanOrEqual(720);
+  }
+  expect(await tv.locator('.results__title').evaluate((el) => el.getBoundingClientRect().top)).toBeGreaterThanOrEqual(0);
+});

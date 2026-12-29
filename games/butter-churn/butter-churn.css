@@ -1,0 +1,97 @@
+@font-face {
+  font-family: 'bc-lilita';
+  src: url('./lilita-one.woff2') format('woff2');
+  font-display: swap;
+}
+
+/* TV: a picnic table in front of the farm. The backdrop is one variable, so it can be swapped here (see CREDITS). */
+.bc {
+  --bc-farm: url('./art/farm.svg');
+  --bc-ink: #3b1d2e;
+  position: fixed; inset: 0; overflow: hidden;
+  font-family: 'bc-lilita', system-ui, sans-serif; color: #fff;
+  background: var(--bc-farm) center bottom / cover no-repeat, #52b4ff;
+}
+.bc__logo {
+  /* Rotating about the top left lifts the right end, so the top margin leaves room for it and the outline. */
+  position: absolute; left: 3vw; top: 7vh; margin: 0; display: flex; flex-direction: column;
+  font-size: 6.6vw; font-weight: 400; line-height: 0.86; letter-spacing: 0.02em; text-transform: uppercase;
+  color: #ffd23f; -webkit-text-stroke: 1.5vw var(--bc-ink); paint-order: stroke fill;
+  text-shadow: 0 0.9vw 0 var(--bc-ink); transform: rotate(-4deg); transform-origin: left top;
+}
+.bc__logo span:last-child { color: #fff8e7; margin-left: 2.4vw; }
+.bc__clock {
+  position: absolute; right: 3vw; top: 4vh; margin: 0; width: 11vw; height: 11vw; display: grid; place-items: center;
+  font-size: 6vw; line-height: 1; font-variant-numeric: tabular-nums; color: var(--bc-ink);
+  background: #fff8e7; border: 0.8vw solid var(--bc-ink); border-radius: 50%; box-shadow: 0 0.8vw 0 var(--bc-ink);
+}
+.bc[data-state='churning'] .bc__clock { background: #ffd23f; }
+.bc__headline {
+  /* Centred in the sky between the logo and the clock. */
+  position: absolute; left: 34vw; right: 17vw; top: 7vh; margin: 0; text-align: center;
+  font-size: 3.6vw; letter-spacing: 0.03em; color: #fff;
+  -webkit-text-stroke: 0.9vw var(--bc-ink); paint-order: stroke fill; text-shadow: 0 0.5vw 0 var(--bc-ink);
+}
+.bc[data-state='churning'] .bc__headline { animation: bc-pulse 0.5s ease-in-out infinite alternate; }
+
+/* The table: a checked cloth along the bottom, the jars standing on its top edge. */
+.bc__table {
+  --jar: min(13vw, 88vw / var(--jars));
+  position: absolute; left: 0; right: 0; bottom: 0; height: 17vh; margin: 0; padding: 0 4vw; list-style: none;
+  display: flex; justify-content: space-evenly; align-items: flex-start;
+  border-top: 0.8vw solid var(--bc-ink);
+  background: repeating-conic-gradient(#ff4d4d 0 25%, #fff8e7 0 50%) 0 0 / 5vw 5vw;
+  box-shadow: inset 0 1.6vh 0 rgb(59 29 46 / 0.22);
+}
+.bc__seat {
+  width: var(--jar); display: flex; flex-direction: column; align-items: center;
+  /* Stands the jar on the edge of the table; the name plate stays on the cloth. */
+  margin-top: calc(var(--jar) * -1.22 - 0.5vw);
+}
+.bc__score {
+  position: absolute; left: 50%; bottom: 100%; transform: translateX(-50%);
+  display: flex; flex-direction: column; align-items: center;
+}
+.bc__grams {
+  font-size: min(3vw, var(--jar) * 0.3); line-height: 1.2; font-variant-numeric: tabular-nums; white-space: nowrap;
+  color: #ffd23f; -webkit-text-stroke: 0.7vw var(--bc-ink); paint-order: stroke fill;
+}
+.bc__jar {
+  position: relative; width: calc(var(--jar) * 0.86); height: calc(var(--jar) * 1.22); transform-origin: 50% 100%;
+}
+.bc__jar-art { display: block; width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 0.5vw 0 rgb(59 29 46 / 0.35)); }
+.bc__butter { transition: d 0.25s ease-out; }
+.bc__seat--churning .bc__jar { animation: bc-shake 0.22s ease-in-out infinite alternate; }
+.bc__seat--wild .bc__jar { animation: bc-wild 0.11s ease-in-out infinite alternate; }
+.bc__seat--proud .bc__jar { animation: bc-hop 0.45s ease-out infinite alternate; }
+.bc__crown {
+  /* One size at any table, readable from the couch. Hiding waits a beat, so a lead that flips back and forth does not blink. */
+  width: 5.4vw; aspect-ratio: 80 / 54; margin-bottom: -0.4vw; overflow: visible;
+  transform: rotate(-8deg) scale(0); transition: transform 0.2s ease-out 0.3s;
+}
+.bc__crown[data-on='true'] { transform: rotate(-8deg) scale(1); transition-delay: 0s; }
+.bc__name {
+  box-sizing: border-box; max-width: 100%; margin-top: 2.6vh; padding: 0.2vh min(1.1vw, var(--jar) * 0.06);
+  /* Shrinks with a full table so an ordinary name still fits its seat. */
+  font-size: min(2.4vw, var(--jar) * 0.15); line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  color: #14162a; background: var(--player); border: 0.4vw solid var(--bc-ink); border-radius: 99vw;
+  box-shadow: 0 0.4vw 0 var(--bc-ink);
+}
+@keyframes bc-pulse { to { transform: scale(1.06); } }
+@keyframes bc-shake { from { transform: rotate(-5deg); } to { transform: rotate(5deg); } }
+@keyframes bc-wild { from { transform: translateY(-6%) rotate(-11deg); } to { transform: translateY(0) rotate(11deg); } }
+@keyframes bc-hop { to { transform: translateY(-14%) scale(1.06, 0.96); } }
+
+/* Phone: the console's controller, one surface and no buttons. */
+.bc-pad {
+  flex: 1; width: 100%; min-height: 60vh; border: 0; border-radius: var(--radius);
+  background: var(--accent); color: var(--accent-fg); font-family: inherit;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.75rem; padding: 1.5rem;
+  touch-action: none; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
+}
+.bc-pad[aria-disabled] { background: var(--surface); color: var(--text-muted); }
+.bc-pad__big { font-size: 5.5rem; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
+.bc-pad__hint { font-size: 1.5rem; font-weight: 550; text-align: center; }
+.bc-pad__alt { font-size: 1rem; opacity: 0.8; text-align: center; }
+.bc-pad__track { width: 100%; height: 0.9rem; border-radius: 99rem; background: color-mix(in srgb, currentColor 25%, transparent); overflow: hidden; }
+.bc-pad__fill { display: block; height: 100%; background: currentColor; border-radius: inherit; transition: width 0.1s linear; }

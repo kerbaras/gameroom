@@ -1,4 +1,4 @@
-import { randomInt } from 'node:crypto';
+import { createCipheriv, randomBytes } from 'node:crypto';
 import type { Ctx, GameDef, Player } from '../shared/game-sdk';
 
 /** What a running game needs from its host. Tests swap in a fake clock and collectors. */
@@ -13,16 +13,15 @@ export interface RuntimeHost {
   log?(msg: string): void;
 }
 
-/** mulberry32: small, fast and reproducible from one seed. */
-export function seededRng(seed: number): () => number {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
+/** A fresh 128-bit seed: too many to try them all against the numbers a game has shown. */
+export const randomSeed = (): bigint => BigInt(`0x${randomBytes(16).toString('hex')}`);
+
+/** AES-CTR keystream: reproducible from one 128-bit seed, and seeing numbers does not give away the next ones. */
+export function seededRng(seed: bigint): () => number {
+  const key = Buffer.from(BigInt.asUintN(128, seed).toString(16).padStart(32, '0'), 'hex');
+  const stream = createCipheriv('aes-128-ctr', key, Buffer.alloc(16));
+  const zeros = Buffer.alloc(4);
+  return () => stream.update(zeros).readUInt32BE() / 4294967296;
 }
 
 /** Runs one game: owns its state and timers, and sends each recipient its own view when it changes. */
@@ -40,7 +39,7 @@ export class GameRuntime<S = unknown, In = unknown> {
     players: Player[],
     private readonly host: RuntimeHost,
     /** Unpredictable by default; tests pass a fixed seed. */
-    seed: number = randomInt(2 ** 32),
+    seed: bigint = randomSeed(),
   ) {
     const rng = seededRng(seed);
     this.ctx = {
