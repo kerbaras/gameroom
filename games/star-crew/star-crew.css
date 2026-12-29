@@ -87,3 +87,5 @@
 @media (prefers-reduced-motion: reduce) {
   .sc__banner, .sc-pad__zone--shot { animation: none; }
 }
+/* The pilot's side arrows sit level with the words, so the words stay between them. */
+.sc-pad--steer .sc-pad__hint { max-width: 10rem; }

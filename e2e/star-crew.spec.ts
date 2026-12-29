@@ -90,6 +90,12 @@ for (const transport of ['ws', 'sse'] as const) {
     const stopped = (await fins(tv));
     expect(Math.abs(stopped.x - start.x)).toBeLessThan(0.02);
 
+    // A screen reader's activation is a press and a release at once: it nudges the ship and lets go.
+    await lifter.evaluate((pad: HTMLElement) => pad.click());
+    await expect(lifter).toHaveAttribute('data-state', 'idle');
+    await tv.waitForTimeout(700);
+    expect(Math.abs((await fins(tv)).y - stopped.y)).toBeLessThan(0.04);
+
     // Bob's only moves it left and right.
     const strafer = bob.getByTestId('gesture');
     await touchDown(strafer, 0.9, 0.5);

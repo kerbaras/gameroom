@@ -125,13 +125,19 @@ export const starCrewUi: GameUi<Input, TvView, PadView> = {
     const live = phase === 'play';
     /** The direction the first finger is holding, if any. */
     const [held, setHeld] = useState<{ c: Control; v: number } | null>(null);
+    /** The same, for a release in the same tick as its press: a screen reader's activation is both at once. */
+    const holding = useRef<{ c: Control; v: number; at: number } | null>(null);
+    const hold = (touch: { c: Control; v: number; at: number } | null) => {
+      holding.current = touch;
+      setHeld(touch);
+    };
     const [shots, setShots] = useState(0);
     const finger = useRef(false);
     const latest = useRef({ send, now });
     latest.current = { send, now };
 
     // A new seat starts with nothing held; the server lets go of the old one itself.
-    useEffect(() => setHeld(null), [station, live]);
+    useEffect(() => hold(null), [station, live]);
     useEffect(() => {
       if (!held) return;
       const again = window.setInterval(() => latest.current.send({ ...held, at: Math.round(latest.current.now()) }), CONFIRM_MS);
@@ -148,15 +154,17 @@ export const starCrewUi: GameUi<Input, TvView, PadView> = {
         navigator.vibrate?.(10);
       } else if (!finger.current) {
         send({ ...touch, at });
-        setHeld(touch);
+        hold({ ...touch, at });
       }
       finger.current = true;
     };
     const release = () => {
       finger.current = false;
-      if (!held) return;
-      send({ c: held.c, v: 0, at: Math.round(now()) });
-      setHeld(null);
+      const was = holding.current;
+      if (!was) return;
+      // The server takes the later of the two, so a release is never stamped with its own press's time.
+      send({ c: was.c, v: 0, at: Math.max(was.at + 1, Math.round(now())) });
+      hold(null);
     };
 
     const next = view.seats[Math.min(wave + 1, view.seats.length - 1)]!;
