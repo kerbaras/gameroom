@@ -1,0 +1,16 @@
+Spy Among Us art
+
+The players are the console's own avatars (shared/avatar).
+
+Everything else on the TV and the gesture cues on the phone are owner supplied:
+the Sunset Club sprite kit the repository owner provided for this project.
+
+art/dusk.webp        The kit's backdrop, cropped to the dusk sky, lake and grass
+                     (the same file Go Go Freeze and Pass the Panic use).
+art/deck-*.png       Two "deck" tiles of the kit's side-view terrain (Worlds/Terrain/side).
+art/lamp.png         The "lamp" fixture, eight frames (Worlds/Terrain/props).
+art/fx-*.png         The "alert", "confetti" and "smoke" clips (Effects/Clips).
+art/cue-*.png        The "hold" and "swipeUp" clips (Controls/Clips).
+
+The word list in words.ts was written for this game. No third-party pack is
+used. The type is the console's display font.
