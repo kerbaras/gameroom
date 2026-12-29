@@ -79,7 +79,7 @@
 .wb[data-phase='done'] .wb__burst span { color: var(--blue); font-size: calc(var(--size) * 0.32); }
 
 .wb__typing {
-  flex: none; min-width: 30vw; max-width: 94vw; height: 12vh; padding: 0 3vw; display: grid; place-items: center; box-sizing: border-box;
+  flex: none; min-width: 30vw; max-width: 94vw; height: 12vh; padding: 0 3vw; display: flex; align-items: center; justify-content: center; box-sizing: border-box;
   /* Shrinks to fit: a Bangers capital is at most about 0.72em wide. */
   font-size: min(9vh, calc(86vw / (var(--n, 1) * 0.72))); line-height: 1; text-transform: uppercase; white-space: pre;
   background: var(--paper); border: var(--line) solid var(--ink); border-radius: 6vh; box-shadow: var(--drop);
