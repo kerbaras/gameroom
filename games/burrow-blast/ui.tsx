@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
 import type { GameUi, Player } from '../../shared/game-sdk';
 import { useTicker } from '../../client/clock';
-import { HEIGHT, MAX_POWER, MIN_POWER, SAMPLE_MS, STEP, WIDTH, type burrowBlast } from './logic';
+import { HEIGHT, MAX_HP, MAX_POWER, MIN_POWER, SAMPLE_MS, STEP, WIDTH, type burrowBlast } from './logic';
 import './burrow-blast.css';
 
 type TvView = ReturnType<typeof burrowBlast.tvView>;
@@ -42,8 +42,8 @@ function MoleArt({ color, aim, facing }: { color: string; aim: number; facing: 1
       <line className="bb-mole__barrel" x1={0} y1={-4.5} x2={Math.cos(rad(aim)) * 8} y2={-4.5 - Math.sin(rad(aim)) * 8} />
       <ellipse className="bb-mole__body" cx={0} cy={-4} rx={4.6} ry={4.6} />
       <ellipse className="bb-mole__belly" cx={facing * 0.8} cy={-2.6} rx={2.8} ry={2.6} />
-      <path d="M-4.9 -5.4 A4.9 4.9 0 0 1 4.9 -5.4 Z" fill={color} />
-      <rect x={-5.6} y={-6.1} width={11.2} height={1.3} rx={0.65} fill={color} />
+      <path className="bb-mole__hat" d="M-4.9 -5.4 A4.9 4.9 0 0 1 4.9 -5.4 Z" fill={color} />
+      <rect className="bb-mole__hat" x={-5.6} y={-6.1} width={11.2} height={1.3} rx={0.65} fill={color} />
       <circle className="bb-mole__eye" cx={facing * 1.7} cy={-4} r={0.6} />
       <circle className="bb-mole__eye" cx={facing * 3.5} cy={-4} r={0.6} />
       <ellipse className="bb-mole__nose" cx={facing * 4.4} cy={-2.6} rx={1.3} ry={1} />
@@ -53,88 +53,154 @@ function MoleArt({ color, aim, facing }: { color: string; aim: number; facing: 1
   );
 }
 
+/** A comic starburst with `spikes` points around (0, 0). */
+function burst(spikes: number, outer: number, inner: number): string {
+  return Array.from({ length: spikes * 2 }, (_, i) => {
+    const r = i % 2 ? inner : outer;
+    const a = (i * Math.PI) / spikes;
+    return `${(Math.cos(a) * r).toFixed(1)},${(Math.sin(a) * r).toFixed(1)}`;
+  }).join(' ');
+}
+
+const BURST = { outer: burst(12, 24, 14), inner: burst(10, 15, 8) };
+const STARS = [
+  [22, 14], [58, 30], [96, 10], [131, 24], [170, 8], [204, 20], [286, 12], [304, 34], [44, 50], [150, 44],
+] as const;
+const WAVES = Array.from({ length: WIDTH / 8 + 3 }, (_, i) => `Q${i * 8 - 12} -1.6 ${i * 8 - 8} 0 T${i * 8} 0`).join(' ');
+
+/** The backdrop never changes, so it is drawn once: dusk sky, setting sun, far hills. */
+function Backdrop() {
+  return (
+    <g>
+      <rect width={WIDTH} height={HEIGHT} fill="url(#bb-sky)" />
+      {STARS.map(([x, y], i) => (
+        <path key={i} className="bb__star" style={{ animationDelay: `${i * -0.37}s` }} d={`M${x} ${y - 2} L${x + 0.6} ${y - 0.6} L${x + 2} ${y} L${x + 0.6} ${y + 0.6} L${x} ${y + 2} L${x - 0.6} ${y + 0.6} L${x - 2} ${y} L${x - 0.6} ${y - 0.6} Z`} />
+      ))}
+      <circle cx={236} cy={112} r={52} fill="#ffd166" opacity={0.18} />
+      <circle cx={236} cy={112} r={40} fill="#ffd166" opacity={0.28} />
+      <circle className="bb__sun" cx={236} cy={112} r={29} />
+      <g className="bb__cloud">
+        <path d="M30 62 h46 a7 7 0 0 0 0 -14 h-6 a10 10 0 0 0 -19 -4 a8 8 0 0 0 -14 4 h-7 a7 7 0 0 0 0 14 Z" />
+        <path d="M176 40 h34 a5 5 0 0 0 0 -10 h-5 a8 8 0 0 0 -15 -3 a6 6 0 0 0 -10 3 h-4 a5 5 0 0 0 0 10 Z" />
+      </g>
+      <path className="bb__far" d="M0 128 C30 96 62 104 92 122 C120 138 150 92 190 106 C226 118 250 132 282 108 C298 98 312 104 320 110 V180 H0 Z" />
+      <path className="bb__near" d="M0 142 C24 130 50 150 84 136 C116 122 140 148 176 140 C210 132 236 150 268 138 C292 130 308 138 320 134 V180 H0 Z" />
+    </g>
+  );
+}
+
 function Scene({ view, players, now }: { view: TvView; players: Map<string, Player>; now: number }) {
   const ground = view.terrain.map((h, i) => `${i * STEP},${HEIGHT - h}`).join(' ');
-  const flying = view.shot && now >= view.shot.t0 ? turnipAt(view.shot, now - view.shot.t0) : null;
+  const flown = view.shot ? now - view.shot.t0 : -1;
+  const flying = view.shot && flown >= 0 ? turnipAt(view.shot, flown) : null;
   const hits = new Map(view.blast?.hits.map((h) => [h.id, h.damage]));
+  const shake = view.blast?.kind === 'boom' ? 'bb__world bb__world--shake' : 'bb__world';
   return (
-    <svg className="bb__scene" viewBox={`0 0 ${WIDTH} ${HEIGHT}`} preserveAspectRatio="xMidYMid slice" data-testid="bb-scene">
+    <svg className="bb__scene" viewBox={`0 0 ${WIDTH} ${HEIGHT}`} data-testid="bb-scene">
       <defs>
         <linearGradient id="bb-sky" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#141a44" />
-          <stop offset="1" stopColor="#4a3a7a" />
+          <stop offset="0" stopColor="#24105a" />
+          <stop offset="0.38" stopColor="#7b2a8f" />
+          <stop offset="0.62" stopColor="#ff5d6c" />
+          <stop offset="0.8" stopColor="#ffb347" />
         </linearGradient>
-        <linearGradient id="bb-dirt" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#7a4f33" />
-          <stop offset="1" stopColor="#3b2416" />
+        <linearGradient id="bb-deep" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0.35" stopColor="#1a0b2e" stopOpacity="0" />
+          <stop offset="1" stopColor="#1a0b2e" stopOpacity="0.6" />
         </linearGradient>
+        <pattern id="bb-dirt" width="26" height="18" patternUnits="userSpaceOnUse">
+          <rect width="26" height="18" fill="#8a4a25" />
+          <path d="M0 6 Q6.5 3 13 6 T26 6 V11 Q19.5 8 13 11 T0 11 Z" fill="#74391c" />
+          <ellipse cx="6" cy="14.5" rx="2.6" ry="1.5" fill="#5a2a14" />
+          <ellipse cx="19" cy="2.2" rx="2" ry="1.2" fill="#a86434" />
+          <circle cx="21" cy="14" r="0.9" fill="#a86434" />
+        </pattern>
       </defs>
-      <rect width={WIDTH} height={HEIGHT} fill="url(#bb-sky)" />
-      <circle cx={262} cy={30} r={13} fill="#fff3c4" opacity={0.9} />
-      <circle cx={257} cy={26} r={11} fill="#1b2150" />
-      <polygon points={`0,${HEIGHT} ${ground} ${WIDTH},${HEIGHT}`} fill="url(#bb-dirt)" />
-      <polyline className="bb__grass" points={ground} />
+      <Backdrop />
 
-      {view.moles.map((m) => {
-        const player = players.get(m.id);
-        const color = player?.color ?? '#fff';
-        const facing = m.x < WIDTH / 2 ? 1 : -1;
-        const aiming = view.aim !== null && view.turn === m.id;
-        const aim = aiming ? view.aim!.angle : facing === 1 ? 45 : 135;
-        const top = HEIGHT - m.y;
-        const damage = hits.get(m.id);
-        if (m.out !== null) {
-          return (
-            <text key={m.id} className="bb__grave" x={m.x} y={Math.min(top, HEIGHT - view.water) - 1} fill={color}>
-              {m.out === 'drowned' ? '💧' : '🪦'}
-            </text>
-          );
-        }
-        return (
-          <g key={m.id} transform={`translate(${m.x} ${top})`} data-testid="bb-mole">
-            {aiming && (
-              <line
-                className="bb__aim"
-                stroke={color}
-                x1={Math.cos(rad(aim)) * 10}
-                y1={-4.5 - Math.sin(rad(aim)) * 10}
-                x2={Math.cos(rad(aim)) * (10 + view.aim!.power * 0.28)}
-                y2={-4.5 - Math.sin(rad(aim)) * (10 + view.aim!.power * 0.28)}
+      <g key={`world-${view.blast?.n}`} className={shake}>
+        <polygon points={`0,${HEIGHT} ${ground} ${WIDTH},${HEIGHT}`} fill="url(#bb-dirt)" />
+        <polygon points={`0,${HEIGHT} ${ground} ${WIDTH},${HEIGHT}`} fill="url(#bb-deep)" />
+        <polyline className="bb__turf bb__turf--ink" points={ground} />
+        <polyline className="bb__turf" points={ground} />
+        <polyline className="bb__turf bb__turf--shine" points={ground} transform="translate(0 -1)" />
+
+        {view.moles.map((m) => {
+          const player = players.get(m.id);
+          const color = player?.color ?? '#fff';
+          const facing = m.x < WIDTH / 2 ? 1 : -1;
+          const aiming = view.aim !== null && view.turn === m.id;
+          const aim = aiming ? view.aim!.angle : facing === 1 ? 45 : 135;
+          const top = HEIGHT - m.y;
+          const damage = hits.get(m.id);
+          if (m.out !== null) {
+            return (
+              <path
+                key={m.id}
+                className="bb__grave"
+                transform={`translate(${m.x} ${Math.min(top, HEIGHT - view.water)})`}
+                // A headstone for a knocked-out mole, a droplet for a drowned one.
+                d={m.out === 'drowned' ? 'M0 -9 C4 -4 3.4 0 0 0 C-3.4 0 -4 -4 0 -9 Z' : 'M-3.5 0 V-5.5 A3.5 3.5 0 0 1 3.5 -5.5 V0 Z'}
+                fill={color}
               />
-            )}
-            <MoleArt color={color} aim={aim} facing={facing} />
-            <text className="bb__hp" y={-12} fill={color}>
-              {player?.glyph} {m.hp}
-            </text>
-            {view.turn === m.id && view.phase === 'aim' && (
-              <path className="bb__pointer" d="M-4 -27 L4 -27 L0 -21 Z" fill={color} />
-            )}
-            {damage !== undefined && (
-              <text key={view.blast!.n} className="bb__damage" y={-20}>
-                -{damage}
+            );
+          }
+          return (
+            <g key={m.id} transform={`translate(${m.x} ${top})`} data-testid="bb-mole">
+              {aiming &&
+                [0.25, 0.5, 0.75, 1].map((f) => {
+                  const reach = 11 + view.aim!.power * 0.3 * f;
+                  return (
+                    <circle key={f} className="bb__aim" fill={color} r={0.9 + f * 0.9} cx={Math.cos(rad(aim)) * reach} cy={-4.5 - Math.sin(rad(aim)) * reach} />
+                  );
+                })}
+              <MoleArt color={color} aim={aim} facing={facing} />
+              <text className="bb__hp" y={-15.5} fill={color}>
+                {player?.glyph} {m.hp}
               </text>
-            )}
-          </g>
-        );
-      })}
+              <rect className="bb__bar" x={-8} y={-14} width={16} height={3} rx={1.5} />
+              <rect x={-7.3} y={-13.3} width={(14.6 * m.hp) / MAX_HP} height={1.6} rx={0.8} fill={color} />
+              {view.turn === m.id && view.phase === 'aim' && <path className="bb__pointer" d="M-4.5 -31 L4.5 -31 L0 -24.5 Z" fill={color} />}
+              {damage !== undefined && (
+                <text key={view.blast!.n} className="bb__damage" y={-24}>
+                  -{damage}
+                </text>
+              )}
+            </g>
+          );
+        })}
 
+        <g className="bb__water" style={{ transform: `translateY(${HEIGHT - view.water}px)` }}>
+          <rect y={0} width={WIDTH} height={HEIGHT} />
+          <path className="bb__foam" d={`M-16 0 ${WAVES}`} />
+        </g>
+      </g>
+
+      {flying &&
+        [3, 2, 1].map((back) => {
+          const at = turnipAt(view.shot!, Math.max(0, flown - back * 45));
+          return <circle key={back} className="bb__trail" cx={at.x} cy={HEIGHT - at.y} r={2.2 - back * 0.5} />;
+        })}
       {flying && (
-        <g transform={`translate(${flying.x} ${HEIGHT - flying.y})`} data-testid="bb-turnip">
-          <path d="M0 -2.2 L-1.6 -4.6 M0 -2.2 L0 -5 M0 -2.2 L1.6 -4.6" className="bb__leaf" />
-          <circle r={2.4} className="bb__turnip" />
+        <g transform={`translate(${flying.x} ${HEIGHT - flying.y}) rotate(${flown * 0.5})`} data-testid="bb-turnip">
+          <path d="M0 -2.6 L-2 -5.6 M0 -2.6 L0 -6.2 M0 -2.6 L2 -5.6" className="bb__leaf" />
+          <path d="M-3 -1 A3 3 0 0 1 3 -1 C3 1.6 1 2.4 0 4 C-1 2.4 -3 1.6 -3 -1 Z" className="bb__turnip" />
         </g>
       )}
-      {view.blast && view.blast.kind !== 'gone' && (
-        <circle
-          key={view.blast.n}
-          className={`bb__blast bb__blast--${view.blast.kind}`}
-          cx={view.blast.x}
-          cy={HEIGHT - view.blast.y}
-          r={view.blast.kind === 'boom' ? 20 : 9}
-          data-testid="bb-blast"
-        />
+      {view.blast?.kind === 'boom' && (
+        <g key={view.blast.n} transform={`translate(${view.blast.x} ${HEIGHT - view.blast.y})`} data-testid="bb-blast">
+          <g className="bb__blast">
+            <polygon className="bb__burst" points={BURST.outer} />
+            <polygon className="bb__burst bb__burst--hot" points={BURST.inner} />
+            <circle r={4.5} fill="#fff" />
+          </g>
+        </g>
       )}
-      <rect className="bb__water" y={HEIGHT - view.water} width={WIDTH} height={view.water} />
+      {view.blast?.kind === 'splash' && (
+        <g key={view.blast.n} transform={`translate(${view.blast.x} ${HEIGHT - view.blast.y})`} data-testid="bb-blast">
+          <path className="bb__blast bb__splash" d="M-9 0 Q-8 -9 -3 -11 M0 0 V-14 M9 0 Q8 -9 3 -11" />
+        </g>
+      )}
     </svg>
   );
 }
@@ -151,7 +217,7 @@ function tvStatus(view: TvView, players: Map<string, Player>, now: number) {
     const winner = name(view.winner);
     return winner ? (
       <>
-        <b style={{ color: winner.color }}>
+        <b>
           {winner.glyph} {winner.name}
         </b>{' '}
         is the last mole standing!
@@ -175,31 +241,33 @@ export const burrowBlastUi: GameUi<Input, TvView, PadView> = {
     const byId = new Map(players.map((p) => [p.id, p]));
     const t = now();
     return (
-      <div className="bb" style={{ '--player': byId.get(view.turn ?? '')?.color } as CSSProperties}>
-        <div className="bb__top">
-          <p className="bb__status" data-testid="bb-status">
-            {tvStatus(view, byId, t)}
-          </p>
-          <p className={view.flood ? 'bb__wind bb__wind--flood' : 'bb__wind'} data-testid="bb-wind">
-            {view.flood ? 'Flood rising! · ' : ''}
-            {windLabel(view.wind)}
-          </p>
+      <div className="bb" style={{ '--player': byId.get(view.winner ?? view.turn ?? '')?.color } as CSSProperties}>
+        <div className="bb__stage">
+          <Scene view={view} players={byId} now={t} />
+          <div className="bb__hud">
+            <p className="bb__status" data-testid="bb-status">
+              {tvStatus(view, byId, t)}
+            </p>
+            <p className={view.flood ? 'bb__wind bb__wind--flood' : 'bb__wind'} data-testid="bb-wind">
+              {view.flood ? 'Flood rising! · ' : ''}
+              {windLabel(view.wind)}
+            </p>
+            <ul className="bb__moles">
+              {view.moles.map((m) => {
+                const p = byId.get(m.id);
+                return (
+                  <li
+                    key={m.id}
+                    className={`bb__chip${m.out ? ' bb__chip--out' : ''}${m.id === view.turn ? ' bb__chip--turn' : ''}`}
+                    style={{ '--player': p?.color } as CSSProperties}
+                  >
+                    {p?.glyph} {p?.name} <b>{m.out ? 'out' : m.hp}</b>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
         </div>
-        <Scene view={view} players={byId} now={t} />
-        <ul className="bb__moles">
-          {view.moles.map((m) => {
-            const p = byId.get(m.id);
-            return (
-              <li
-                key={m.id}
-                className={`bb__chip${m.out ? ' bb__chip--out' : ''}${m.id === view.turn ? ' bb__chip--turn' : ''}`}
-                style={{ '--player': p?.color } as CSSProperties}
-              >
-                {p?.glyph} {p?.name} <b>{m.out ? 'out' : m.hp}</b>
-              </li>
-            );
-          })}
-        </ul>
       </div>
     );
   },
@@ -274,6 +342,13 @@ export const burrowBlastUi: GameUi<Input, TvView, PadView> = {
           aria-label="Aim: drag to set angle and power"
           aria-valuetext={`Angle ${aim.angle} degrees, power ${aim.power}`}
           data-testid="bb-dial"
+          tabIndex={alive ? 0 : -1}
+          onKeyDown={(e) => {
+            const step = { ArrowLeft: [1, 0], ArrowRight: [-1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key];
+            if (!alive || !step) return;
+            e.preventDefault();
+            setAim({ angle: clamp(aim.angle + step[0]!, 0, 180), power: clamp(aim.power + step[1]!, MIN_POWER, MAX_POWER) });
+          }}
           onPointerDown={(e) => {
             e.currentTarget.setPointerCapture(e.pointerId);
             drag(e);

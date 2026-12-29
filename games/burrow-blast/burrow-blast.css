@@ -1,24 +1,3 @@
-.bb { min-height: 0; display: grid; grid-template-rows: auto 1fr auto; gap: 1.2vw; }
-.bb__top { display: flex; align-items: baseline; justify-content: space-between; gap: 2vw; }
-.bb__status { font-size: 3.2vw; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.bb__status b { color: var(--player); font-weight: 900; }
-.bb__wind { font-size: 2.4vw; font-weight: 800; color: var(--text-muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
-.bb__wind--flood { color: #3fd6ff; }
-
-.bb__scene { min-height: 0; width: 100%; height: 100%; border-radius: 1.4vw; border: 0.3vw solid var(--border); }
-.bb__grass { fill: none; stroke: #5fe08a; stroke-width: 2; stroke-linejoin: round; }
-.bb__water { fill: #3fd6ff; opacity: 0.6; transition: y 0.8s, height 0.8s; }
-.bb__hp, .bb__damage, .bb__grave { text-anchor: middle; font-weight: 900; }
-.bb__hp { font-size: 7.4px; font-variant-numeric: tabular-nums; paint-order: stroke; stroke: #0b0d1a; stroke-width: 1.6px; stroke-linejoin: round; }
-.bb__grave { font-size: 9px; }
-.bb__damage { font-size: 9px; fill: #fff; paint-order: stroke; stroke: #d7263d; stroke-width: 2px; stroke-linejoin: round; animation: bb-rise 2s ease-out both; }
-.bb__pointer { animation: bb-bob 0.6s ease-in-out infinite alternate; }
-.bb__aim { stroke-width: 1.4; stroke-dasharray: 2 2.4; stroke-linecap: round; }
-.bb__turnip { fill: #f4f6ff; stroke: #c77dff; stroke-width: 0.9; }
-.bb__leaf { fill: none; stroke: #5fe08a; stroke-width: 1; stroke-linecap: round; }
-.bb__blast { transform-box: fill-box; transform-origin: center; animation: bb-boom 0.9s ease-out both; }
-.bb__blast--boom { fill: #ffd93d; stroke: #ff5d5d; stroke-width: 3; }
-.bb__blast--splash { fill: none; stroke: #f4f6ff; stroke-width: 2; }
 .bb-mole__barrel { stroke: #20253f; stroke-width: 2.6; stroke-linecap: round; }
 .bb-mole__body { fill: #a8846a; }
 .bb-mole__belly { fill: #e3c7ad; }
@@ -26,19 +5,67 @@
 .bb-mole__nose { fill: #ff7ac6; }
 .bb-mole__paw { fill: #6d5241; }
 
-.bb__moles { list-style: none; display: flex; flex-wrap: wrap; justify-content: center; gap: 1vw; }
-.bb__chip {
-  font-size: 2.2vw; font-weight: 800; white-space: nowrap; color: var(--player);
-  padding: 0.4vw 1.3vw; border-radius: 99vw; border: 0.25vw solid transparent; background: var(--surface);
+/* TV: the game takes the whole screen with its own look, a comic-book dusk in thick ink outlines. */
+.bb {
+  --ink: #1a0b2e;
+  position: fixed; inset: 0; z-index: 1; container-type: size; display: grid; place-items: center; background: var(--ink);
+  font-family: 'Arial Black', 'Avenir Next Heavy', Impact, var(--font); font-weight: 900;
 }
-.bb__chip b { color: var(--text); margin-left: 0.5vw; font-variant-numeric: tabular-nums; }
+/* The stage is the largest 16:9 box that fits, so the whole map always shows. */
+.bb__stage { position: relative; container-type: inline-size; width: min(100cqw, 100cqh * 16 / 9); aspect-ratio: 16 / 9; overflow: hidden; }
+.bb__scene { display: block; width: 100%; height: 100%; }
+
+.bb__star { fill: #fff3c4; animation: bb-twinkle 2.6s ease-in-out infinite alternate; }
+.bb__sun { fill: #ffe27a; stroke: #fff3c4; stroke-width: 1.5; }
+.bb__cloud { fill: #ff8fa3; opacity: 0.55; animation: bb-drift 60s linear infinite alternate; }
+.bb__far { fill: #8e2f8f; }
+.bb__near { fill: #54196b; }
+.bb__turf { fill: none; stroke: #7be03a; stroke-width: 4; stroke-linejoin: round; stroke-linecap: round; }
+.bb__turf--ink { stroke: var(--ink); stroke-width: 6.4; }
+.bb__turf--shine { stroke: #d6ff7a; stroke-width: 1; }
+.bb__water { transition: transform 0.8s; }
+.bb__water rect { fill: #17c3e8; opacity: 0.82; }
+.bb__foam { fill: none; stroke: #eaffff; stroke-width: 1.4; stroke-linecap: round; animation: bb-waves 1.6s linear infinite; }
+
+.bb .bb-mole__body, .bb .bb-mole__hat { stroke: var(--ink); stroke-width: 0.9; stroke-linejoin: round; }
+.bb .bb-mole__barrel { stroke: var(--ink); stroke-width: 3; }
+.bb__hp, .bb__damage { text-anchor: middle; paint-order: stroke; stroke: var(--ink); stroke-linejoin: round; }
+.bb__hp { font-size: 6.4px; font-variant-numeric: tabular-nums; stroke-width: 2px; }
+.bb__bar { fill: var(--ink); }
+.bb__damage { font-size: 12px; font-style: italic; fill: #ffe27a; stroke-width: 2.6px; animation: bb-rise 2s ease-out both; }
+.bb__grave { stroke: var(--ink); stroke-width: 1; stroke-linejoin: round; }
+.bb__pointer { stroke: var(--ink); stroke-width: 1; stroke-linejoin: round; animation: bb-bob 0.45s ease-in-out infinite alternate; }
+.bb__aim { stroke: var(--ink); stroke-width: 0.7; }
+.bb__turnip { fill: #fff; stroke: var(--ink); stroke-width: 0.9; stroke-linejoin: round; }
+.bb__leaf { fill: none; stroke: #7be03a; stroke-width: 1.4; stroke-linecap: round; }
+.bb__trail { fill: #fff; opacity: 0.55; }
+.bb__blast { animation: bb-boom 0.9s cubic-bezier(0.2, 1.6, 0.4, 1) both; }
+.bb__burst { fill: #ff7a1a; stroke: var(--ink); stroke-width: 1.6; stroke-linejoin: round; }
+.bb__burst--hot { fill: #ffe27a; stroke-width: 1; }
+.bb__splash { fill: none; stroke: #eaffff; stroke-width: 2.4; stroke-linecap: round; }
+.bb__world--shake { animation: bb-shake 0.45s linear both; }
+
+/* The heads-up display sits on the sky and scales with the stage (cqw), not the window. */
+.bb__hud { position: absolute; inset: 0 0 auto; padding: 2cqw 2.4cqw; display: grid; grid-template-columns: 1fr auto; align-items: start; gap: 1.4cqw 2cqw; color: var(--ink); }
+.bb__status, .bb__wind { border: 0.4cqw solid var(--ink); border-radius: 1cqw; box-shadow: 0.5cqw 0.5cqw 0 var(--ink); text-transform: uppercase; font-style: italic; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.bb__status { justify-self: start; max-width: 100%; overflow: hidden; text-overflow: ellipsis; padding: 0.5cqw 1.8cqw; font-size: 3cqw; background: var(--player, #ffe27a); transform: rotate(-1.2deg); }
+.bb__wind { padding: 0.5cqw 1.4cqw; font-size: 2cqw; background: #fff3c4; transform: rotate(1.2deg); }
+.bb__wind--flood { background: #17c3e8; }
+.bb__moles { grid-column: 1 / -1; list-style: none; display: flex; flex-wrap: wrap; gap: 0.8cqw; }
+.bb__chip { padding: 0.25cqw 1.1cqw; border-radius: 99cqw; border: 0.3cqw solid var(--ink); background: var(--ink); color: var(--player); font-size: 1.6cqw; white-space: nowrap; }
+.bb__chip b { color: #fff; margin-left: 0.4cqw; font-variant-numeric: tabular-nums; }
 .bb__chip--turn { border-color: var(--player); }
-.bb__chip--out { opacity: 0.45; }
+.bb__chip--out { opacity: 0.6; text-decoration: line-through; }
 
-@keyframes bb-boom { from { transform: scale(0.15); opacity: 1; } to { transform: scale(1.25); opacity: 0; } }
-@keyframes bb-rise { from { transform: translateY(0); opacity: 1; } to { transform: translateY(-14px); opacity: 0; } }
+@keyframes bb-boom { 0% { transform: scale(0.1) rotate(-20deg); opacity: 1; } 35% { transform: scale(1.15) rotate(6deg); opacity: 1; } 70% { transform: scale(1) rotate(0); opacity: 1; } 100% { transform: scale(1.3); opacity: 0; } }
+@keyframes bb-shake { 0%, 100% { transform: translate(0, 0); } 15% { transform: translate(-2.4px, 1.6px); } 35% { transform: translate(2px, -1.8px); } 55% { transform: translate(-1.4px, -1px); } 75% { transform: translate(1px, 0.8px); } }
+@keyframes bb-rise { from { transform: translateY(0) scale(0.6); opacity: 1; } 15% { transform: translateY(-3px) scale(1.2); } to { transform: translateY(-16px) scale(1); opacity: 0; } }
 @keyframes bb-bob { from { transform: translateY(0); } to { transform: translateY(-3px); } }
+@keyframes bb-twinkle { from { opacity: 0.25; } to { opacity: 1; } }
+@keyframes bb-drift { from { transform: translateX(-10px); } to { transform: translateX(40px); } }
+@keyframes bb-waves { from { transform: translateX(0); } to { transform: translateX(-16px); } }
 
+/* Phone: the controller keeps the console's own look. */
 .bb-pad { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 0.8rem; }
 .bb-pad__status { font-size: 1.35rem; font-weight: 800; text-align: center; color: var(--text-muted); min-height: 2.6em; font-variant-numeric: tabular-nums; }
 .bb-pad__status--go { color: var(--player); }
