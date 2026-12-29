@@ -123,51 +123,60 @@ function JoinAddress() {
   );
 }
 
-export function Lobby({ room }: { room: RoomState | null }) {
+/** How to get into the room: the QR code, the typed address and the room code. */
+export function Join({ room }: { room: RoomState | null }) {
   const code = room?.code ?? null;
   const joinUrl = code ? location.origin + joinPath(code) : null;
   const qr = useQr(joinUrl);
+  const seats = room?.maxPlayers ?? 8;
+  const full = (room?.players.length ?? 0) >= seats;
+  return (
+    <section className={`tv__join${full ? ' tv__join--full' : ''}`}>
+      <div className="qr">{qr && <img src={qr} alt={`QR code to join room ${code}`} data-testid="qr" data-url={joinUrl} />}</div>
+      <div className="tv__how">
+        {full ? (
+          <>
+            <p className="tv__step" data-testid="join-step">
+              Room full
+            </p>
+            <p className="tv__or">All {seats} seats are taken.</p>
+            <p className="tv__or">Lost your seat? Scan again to get it back.</p>
+          </>
+        ) : (
+          <>
+            <p className="tv__step" data-testid="join-step">
+              Scan to join with your phone
+            </p>
+            <p className="tv__or">
+              or open <JoinAddress />
+            </p>
+            <p className="tv__or">and enter the room code</p>
+          </>
+        )}
+        <p className="code" data-testid="code" aria-label={`Room code ${code ?? ''}`}>
+          {(code ?? '····').split('').map((ch, i) => (
+            <span key={i}>{ch}</span>
+          ))}
+        </p>
+      </div>
+    </section>
+  );
+}
+
+export function Lobby({ room }: { room: RoomState | null }) {
+  const code = room?.code ?? null;
   const replaced = useReplacedRoom(code);
   const players = room?.players ?? [];
   const seats = Array.from({ length: room?.maxPlayers ?? 8 }, (_, i) => players[i]);
   const present = players.filter((p) => p.connected).length;
   const away = players.length - present;
-  const full = players.length >= seats.length;
 
   // Once someone is in, the games take the middle of the screen and joining shrinks to a strip.
   const home = room !== null && players.length > 0;
 
   return (
     <div className={`lobby${home ? ' lobby--home' : ''}`}>
-      <section className={`tv__join${full ? ' tv__join--full' : ''}`}>
-        <div className="qr">{qr && <img src={qr} alt={`QR code to join room ${code}`} data-testid="qr" data-url={joinUrl} />}</div>
-        <div className="tv__how">
-          {full ? (
-            <>
-              <p className="tv__step" data-testid="join-step">
-                Room full
-              </p>
-              <p className="tv__or">All {seats.length} seats are taken.</p>
-              <p className="tv__or">Lost your seat? Scan again to get it back.</p>
-            </>
-          ) : (
-            <>
-              <p className="tv__step" data-testid="join-step">
-                Scan to join with your phone
-              </p>
-              <p className="tv__or">
-                or open <JoinAddress />
-              </p>
-              <p className="tv__or">and enter the room code</p>
-            </>
-          )}
-          <p className="code" data-testid="code" aria-label={`Room code ${code ?? ''}`}>
-            {(code ?? '····').split('').map((ch, i) => (
-              <span key={i}>{ch}</span>
-            ))}
-          </p>
-        </div>
-      </section>
+      <Join room={room} />
 
       {home && <Home room={room} />}
 

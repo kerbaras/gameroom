@@ -275,9 +275,15 @@ export class Hub {
     if (!room) return;
     if (binding?.role === 'pad') {
       this.store.leave(room, binding.seatId);
-      this.games.get(room.code)?.leave(binding.seatId);
+      if (room.seats.length) this.games.get(room.code)?.leave(binding.seatId);
     }
-    this.broadcast(room);
+    this.seatsChanged(room);
+  }
+
+  /** Tells a room its seats changed. With nobody seated there is no one to play or to pick what is next, so it waits in the lobby. */
+  private seatsChanged(room: Room): void {
+    if (!room.seats.length && room.phase !== 'lobby') this.toLobby(room);
+    else this.broadcast(room);
   }
 
   private unbind(conn: Conn): Room | undefined {
@@ -313,8 +319,8 @@ export class Hub {
 
   sweep(): void {
     const { changed, closed, left } = this.store.sweep();
-    for (const { room, seatId } of left) this.games.get(room.code)?.leave(seatId);
-    for (const room of changed) this.broadcast(room);
+    for (const { room, seatId } of left) if (room.seats.length) this.games.get(room.code)?.leave(seatId);
+    for (const room of changed) this.seatsChanged(room);
     for (const room of closed) {
       this.stopGame(room.code);
       const links = this.links.get(room.code);
