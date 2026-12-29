@@ -59,10 +59,12 @@ const ARROWS: Record<Dir, string> = { up: '▲', down: '▼', left: '◀', right
 const KEYS: Record<string, Dir> = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' };
 /** Finger travel that makes one step, so a long drag steps several times. */
 const SWIPE_PX = 36;
+/** Finger travel past which a touch is no longer a tap, so a swipe too short to step the dial does not bid. */
+const TAP_PX = 10;
 
 /**
  * Reports a step each time a finger on the element travels `SWIPE_PX` along its main axis, and a tap when it lifts
- * without having stepped. The touch is claimed outright, so the browser neither scrolls nor swallows the tap that
+ * without having travelled. The touch is claimed outright, so the browser neither scrolls nor swallows the tap that
  * follows a quick flick.
  */
 function useSwipe(onSwipe: (dir: Dir) => void, onTap: () => void): RefObject<HTMLDivElement | null> {
@@ -74,24 +76,23 @@ function useSwipe(onSwipe: (dir: Dir) => void, onTap: () => void): RefObject<HTM
     const el = ref.current;
     if (!el) return;
     let from: { x: number; y: number } | null = null;
-    let stepped = false;
+    let tap: { x: number; y: number } | null = null;
     const down = (e: PointerEvent) => {
       el.setPointerCapture(e.pointerId);
-      from = { x: e.clientX, y: e.clientY };
-      stepped = false;
+      from = tap = { x: e.clientX, y: e.clientY };
     };
     const move = (e: PointerEvent) => {
       if (!from) return;
+      if (tap && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) >= TAP_PX) tap = null;
       const dx = e.clientX - from.x;
       const dy = e.clientY - from.y;
       if (Math.max(Math.abs(dx), Math.abs(dy)) < SWIPE_PX) return;
       from = { x: e.clientX, y: e.clientY };
-      stepped = true;
       latest.current.onSwipe(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : dy > 0 ? 'down' : 'up');
     };
     const cancel = () => void (from = null);
     const up = () => {
-      if (from && !stepped) latest.current.onTap();
+      if (from && tap) latest.current.onTap();
       from = null;
     };
     const claim = (e: TouchEvent) => e.preventDefault();
@@ -123,6 +124,10 @@ function Dial({ pick, to, onSwipe, onBid }: { pick: Bid; to: (dir: Dir) => Bid |
       tabIndex={0}
       aria-label={`Your bid: ${pick.qty} times ${pick.face}. Swipe up or down for how many dice, left or right for the face. Tap to bid.`}
       data-testid="ld-dial"
+      onClick={(e) => {
+        // A screen reader activates the dial with a click that no pointer made; a finger's click is already a tap.
+        if (e.detail === 0) onBid();
+      }}
       onKeyDown={(e) => {
         const dir = KEYS[e.key];
         if (dir) onSwipe(dir);

@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { buttonCount, chooseGame, expectSeats, gesture, openPhone, openTv } from './harness';
 
-test("Liar's Dice: the bid is made on the dial, so no phone shows more than two buttons, the host's included", async ({
+test("Liar's Dice: the bid is made on the dial, so no phone shows more than two buttons", async ({
   browser,
 }) => {
   const { tv, joinUrl } = await openTv(browser);
@@ -30,6 +30,22 @@ test("Liar's Dice: the bid is made on the dial, so no phone shows more than two 
     await gesture(phone.getByTestId('ld-dial'));
     await expect(status(phone)).not.toContainText('Your turn');
   }
+
+  // A swipe too short to change the bid is not a tap: the turn stays.
+  const short = await onTurn();
+  const dial = short.getByTestId('ld-dial');
+  const box = (await dial.boundingBox())!;
+  const at = { clientX: box.x + box.width / 2, clientY: box.y + box.height / 2 };
+  const pointer = { pointerId: 1, pointerType: 'touch', isPrimary: true, bubbles: true };
+  await dial.dispatchEvent('pointerdown', { ...pointer, ...at });
+  await dial.dispatchEvent('pointermove', { ...pointer, ...at, clientY: at.clientY - 30 });
+  await dial.dispatchEvent('pointerup', { ...pointer, ...at, clientY: at.clientY - 30 });
+  await short.waitForTimeout(300);
+  await expect(status(short)).toContainText('Your turn');
+
+  // Assistive technology activates the dial with a click that no pointer made.
+  await dial.evaluate((el) => (el as HTMLElement).click());
+  await expect(status(short)).not.toContainText('Your turn');
 
   const caller = await onTurn();
   await caller.getByRole('button', { name: 'Liar!' }).tap();
