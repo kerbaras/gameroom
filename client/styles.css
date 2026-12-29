@@ -322,6 +322,8 @@ h1, h2, p, ul { margin: 0; padding: 0; }
 .lobby--home .code { margin-top: calc(0.4 * var(--u)); gap: calc(0.4 * var(--u)); }
 .lobby--home .code span { width: calc(4 * var(--u)); height: calc(4.8 * var(--u)); font-size: calc(3.4 * var(--u)); border-width: calc(0.3 * var(--u)); border-radius: calc(0.9 * var(--u)); box-shadow: 0 calc(0.3 * var(--u)) 0 var(--ink); }
 .lobby--home .tv__players { grid-column: 1 / -1; }
+/* The results take the games' place beside the join panel, with no row of seats under them. */
+.lobby--results { grid-template-rows: minmax(0, 1fr); }
 
 .home { min-width: 0; min-height: 0; display: flex; align-items: center; animation: screen-in 0.35s ease-out; }
 /* The padding leaves room for the tiles' shadow. */

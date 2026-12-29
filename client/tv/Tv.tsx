@@ -8,7 +8,7 @@ import { GAME_UI } from '../games';
 import { Logo } from '../Logo';
 import { storage } from '../storage';
 import { useRoom } from '../useRoom';
-import { Lobby } from './Lobby';
+import { Join, Lobby } from './Lobby';
 import { useTvScreen } from './useTvScreen';
 
 const TV_TOKEN = 'gameroom.tv';
@@ -124,7 +124,13 @@ export function Tv() {
           TapUp is full right now. Reload this page in a minute.
         </p>
       )}
-      {room?.phase === 'results' && <Results room={room} />}
+      {room?.phase === 'results' && (
+        // Joining stays on screen beside the results, as on the home screen: a player who dropped can scan back in.
+        <div className="lobby lobby--home lobby--results">
+          <Join room={room} />
+          <Results room={room} />
+        </div>
+      )}
       {!busy && room?.phase !== 'playing' && room?.phase !== 'results' && <Lobby room={room} />}
       {lost && (
         <div className="tv__lost" role="alert" data-testid="lost">
