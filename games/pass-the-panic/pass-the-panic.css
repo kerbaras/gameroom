@@ -29,8 +29,8 @@
   background: var(--ptp-sun); border: 0.35vw solid var(--ptp-ink); border-radius: 1.2vw; box-shadow: 0 0.5vw 0 var(--ptp-ink);
 }
 .ptp__call {
-  position: absolute; top: 15vh; left: 50%; translate: -50% 0; max-width: 88vw; padding: 0.5vw 2.4vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-  font-size: 4vw; line-height: 1.2; color: var(--ptp-ink); background: #fff; border: 0.45vw solid var(--ptp-ink); border-radius: 1.6vw; box-shadow: 0 0.7vw 0 var(--ptp-ink);
+  position: absolute; top: 3vh; left: 50%; translate: -50% 0; max-width: 50vw; padding: 0.5vw 2.4vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  font-size: 3.2vw; line-height: 1.2; color: var(--ptp-ink); background: #fff; border: 0.45vw solid var(--ptp-ink); border-radius: 1.6vw; box-shadow: 0 0.7vw 0 var(--ptp-ink);
 }
 .ptp[data-heat='2'] .ptp__call, .ptp[data-swell='true'] .ptp__call { background: var(--ptp-sun); }
 .ptp[data-phase='boom'] .ptp__call { background: #ff5468; color: #fff; }
@@ -60,7 +60,7 @@
   position: absolute; width: var(--ptp-w); left: calc(var(--ptp-x) * 100% - var(--ptp-w) / 2);
   bottom: calc(var(--ptp-floor) + var(--ptp-size) * 1.02 + var(--ptp-lift) * var(--ptp-size) * 0.3);
 }
-.ptp__bomb[data-far='true'] { bottom: calc(var(--ptp-floor) + var(--ptp-size) * 1.02 + var(--ptp-lift) * (62vh - var(--ptp-size))); }
+.ptp__bomb[data-far='true'] { bottom: calc(var(--ptp-floor) + var(--ptp-size) * 1.02 + var(--ptp-lift) * max(var(--ptp-size) * 0.3, 82vh - 7vw - var(--ptp-size) * 1.85)); }
 .ptp__bomb svg { display: block; width: 100%; overflow: visible; animation: ptp-tick 0.8s steps(2) infinite; }
 .ptp[data-heat='1'] .ptp__bomb svg { animation-duration: 0.4s; }
 .ptp[data-heat='2'] .ptp__bomb svg { animation: ptp-rattle 0.1s steps(2) infinite; }
