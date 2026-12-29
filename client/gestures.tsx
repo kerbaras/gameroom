@@ -192,11 +192,14 @@ export function useMotionAccess(): MotionAccess {
   return value;
 }
 
-const SHAKE_MIN = 9; // m/s² of change between two readings
+export const SHAKE_MIN = 9; // m/s² of change between two readings
 const SHAKE_GAP_MS = 90;
 
-/** Calls `onShake` for each jolt of the phone, a few times per second at most. */
-export function useShake(onShake: () => void, enabled = true): void {
+/**
+ * Calls `onShake` for each jolt of the phone, a few times per second at most. `force` is how hard
+ * the jolt was, in m/s² of change between two readings: `SHAKE_MIN` for the gentlest one counted.
+ */
+export function useShake(onShake: (force: number) => void, enabled = true): void {
   const cb = useRef(onShake);
   cb.current = onShake;
   const granted = useMotionAccess() === 'granted';
@@ -212,7 +215,7 @@ export function useShake(onShake: () => void, enabled = true): void {
       last = now;
       if (jolt < SHAKE_MIN || e.timeStamp - lastAt < SHAKE_GAP_MS) return;
       lastAt = e.timeStamp;
-      cb.current();
+      cb.current(jolt);
     };
     window.addEventListener('devicemotion', onMotion);
     return () => window.removeEventListener('devicemotion', onMotion);

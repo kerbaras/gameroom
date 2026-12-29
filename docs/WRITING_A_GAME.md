@@ -121,7 +121,7 @@ import { GestureSurface, useShake, useTilt, useMotionAccess } from '../../client
 **Shake and tilt** are extras, never the only way to play:
 
 ```ts
-useShake(() => gallop(), racing);            // one call per jolt
+useShake((force) => gallop(), racing);       // one call per jolt; force is how hard, from SHAKE_MIN (m/s²) up
 useTilt(({ x, y }) => steer(x), steering);   // each about -1..1, x is left/right
 const canShake = useMotionAccess() === 'granted';
 ```
