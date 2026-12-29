@@ -31,6 +31,7 @@ export const SMASH_SPEED = 19;
 export const JUMP_SPEED = 21;
 const CRATE_BACK_MS = 9_000;
 const SPLASH_MS = 1_600;
+const HIT_MS = 600;
 const PLACE_POINTS = [100, 70, 50, 40];
 const CHECKPOINT_POINTS = 4;
 const STUNT_POINTS = 10;
@@ -120,6 +121,11 @@ function bump(m: Motion, x: number, y: number, reach: number): boolean {
   return true;
 }
 
+/** Marks a crash for the TV; a car held against something crashes once, not every tick. */
+function hit(m: Motion, at: number): void {
+  if (at - m.hitAt >= HIT_MS) m.hitAt = at;
+}
+
 /** Moves one car through `dt` seconds ending at `at`. */
 function drive(car: Car, at: number, dt: number, crates: number[], raceMs: number): void {
   const m = car.m;
@@ -178,7 +184,7 @@ function drive(car: Car, at: number, dt: number, crates: number[], raceMs: numbe
       bump(m, x, y, CAR_R + CRATE_R);
       m.v *= -0.3;
     }
-    m.hitAt = at;
+    hit(m, at);
   });
   for (let i = 0; i < TRAFFIC_COUNT; i++) {
     const t = trafficAt(i, raceMs);
@@ -186,7 +192,7 @@ function drive(car: Car, at: number, dt: number, crates: number[], raceMs: numbe
     // A truck does not give way: the car loses its speed against it and is knocked askew.
     m.v *= 0.3;
     m.a += Math.sin(m.a - t.a) >= 0 ? 0.45 : -0.45;
-    m.hitAt = at;
+    hit(m, at);
   }
   const [cx, cy] = CHECKPOINTS[m.next]!;
   // A lap only counts over the painted line, on the tarmac.
@@ -222,7 +228,8 @@ function tick(s: State): void {
       const shared = (a.v + b.v) / 2;
       a.v = shared * 0.8;
       b.v = shared * 0.8;
-      a.hitAt = b.hitAt = s.simAt;
+      hit(a, s.simAt);
+      hit(b, s.simAt);
     }
   }
 }
