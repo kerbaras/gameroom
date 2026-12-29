@@ -121,6 +121,8 @@
 /* This round's shield sits at the foot of the phone like something carried: lit until it is spent. */
 .ptp-pad__shield { position: absolute; bottom: 1.25rem; left: 50%; width: 3.4rem; translate: -50% 0; image-rendering: pixelated; }
 .ptp-pad__shield svg { display: block; width: 100%; }
+/* A phone on its side has no room under the words, so the shield moves to the corner. */
+@container phone (max-height: 31rem) { .ptp-pad__shield { left: 1.25rem; translate: none; } }
 .ptp-pad[data-state='incoming'] .ptp-pad__shield[data-ready='true'] { animation: ptp-pad-ping 0.3s steps(2) infinite; }
 @keyframes ptp-pad-shake { 0% { transform: translateX(-2px); } 100% { transform: translateX(2px); } }
 @keyframes ptp-pad-ping { 50% { scale: 1.25; } }
