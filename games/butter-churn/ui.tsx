@@ -140,7 +140,7 @@ export const butterChurnUi: GameUi<Input, TvView, PadView> = {
         data-state={waiting ? 'ready' : over ? 'over' : 'churning'}
         disabled={!churning}
         onPress={() => churn(1)}
-        onSwipe={() => churn(1)}
+        onStroke={() => churn(1)}
       >
         <span className="bc-pad__big" data-testid="bc-grams">
           {waiting ? secondsLeft(view.startsAt, t) : `${local} g`}

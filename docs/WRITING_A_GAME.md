@@ -109,6 +109,7 @@ import { GestureSurface, useShake, useTilt, useMotionAccess } from '../../client
   onRelease={() => ...}       // that finger lifted; with onPress, a hold that starts at once (Updraft climbs while held)
   onTap={() => ...}           // a short touch that did not move
   onSwipe={(dir) => ...}      // 'left' | 'right' | 'up' | 'down', once per touch; a diagonal stroke is no swipe
+  onStroke={() => ...}        // the finger travelled, in any direction, once per touch; for games that count strokes (Butter Churn)
   onHoldStart={() => ...}     // finger stayed down without moving
   onHoldEnd={() => ...}
   disabled={!myTurn}

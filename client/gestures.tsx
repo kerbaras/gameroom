@@ -47,6 +47,8 @@ export interface GestureSurfaceProps {
   onTap?: () => void;
   /** The finger moved far enough in one direction; fires once per touch. A diagonal stroke is no swipe. */
   onSwipe?: (dir: SwipeDir) => void;
+  /** The finger moved far enough to be no tap, in any direction, diagonal included; fires once per touch. */
+  onStroke?: () => void;
   /** The finger stayed down without moving. */
   onHoldStart?: () => void;
   onHoldEnd?: () => void;
@@ -127,8 +129,11 @@ export function GestureSurface(props: GestureSurfaceProps) {
         const dy = e.clientY - t.y;
         if (Math.max(Math.abs(dx), Math.abs(dy)) < SWIPE_MIN_PX) return;
         // A finger that has travelled is neither tapping nor holding, whether or not its direction is clear yet.
-        t.moved = true;
-        clearTimeout(t.hold);
+        if (!t.moved) {
+          t.moved = true;
+          clearTimeout(t.hold);
+          props.onStroke?.();
+        }
         const dir = swipeDir(dx, dy);
         if (!dir) return;
         t.done = true;
@@ -152,8 +157,10 @@ export function GestureSurface(props: GestureSurfaceProps) {
       onKeyDown={(e) => {
         if (props.disabled || e.repeat) return;
         const dir = KEY_DIRS[e.key];
-        if (dir) props.onSwipe?.(dir);
-        else if (e.key === 'Enter' || e.key === ' ') {
+        if (dir) {
+          props.onStroke?.();
+          props.onSwipe?.(dir);
+        } else if (e.key === 'Enter' || e.key === ' ') {
           props.onPress?.({ at: performance.now(), x: 0.5, y: 0.5 });
           props.onTap?.();
         } else return;

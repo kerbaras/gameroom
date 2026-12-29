@@ -54,6 +54,10 @@ test('Butter Churn: the hardest shaker makes the most butter, and a phone withou
   await gesture(pad);
   await expect.poll(() => grams(tv, 2)).toBe(5);
   await expect(cy.getByTestId('bc-grams')).toHaveText('5 g');
+  // A stroke churns the same whichever way it goes.
+  await gesture(pad, 'diagonal');
+  await expect.poll(() => grams(tv, 2)).toBe(7);
+  await expect(cy.getByTestId('bc-grams')).toHaveText('7 g');
 
   await expect(tv.getByTestId('results')).toBeVisible({ timeout: 30_000 });
   await expect(tv.getByTestId('results')).toContainText('Ann');

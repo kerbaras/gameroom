@@ -41,7 +41,8 @@ export async function expectSeats(tv: Page, names: string[]) {
   await expect(tv.getByTestId('seat').locator('.seat__name')).toHaveText(names);
 }
 
-const STEPS = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] } as const;
+/** `diagonal` is a stroke at 45 degrees, which reads as no direction. */
+const STEPS = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1], diagonal: [1, 1] } as const;
 
 /** Drags one finger across a gesture surface, or with no direction touches and lifts it. */
 export async function gesture(surface: Locator, dir?: keyof typeof STEPS) {
