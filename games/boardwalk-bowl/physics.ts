@@ -104,17 +104,29 @@ function collide(a: Moving, b: Moving): void {
   }
 }
 
-/** Rolls one ball at the pins of `before` (a bit per spot). */
+/** The spot across the lane's centre line from this one. */
+const MIRROR: readonly number[] = [0, 1, 2, 3].flatMap((row) =>
+  Array.from({ length: row + 1 }, (_, k) => (row * (row + 1)) / 2 + row - k),
+);
+
+/**
+ * Rolls one ball at the pins of `before` (a bit per spot). A ball to the left is rolled as its mirror
+ * image to the right and turned back over, so the two sides of the lane play exactly alike.
+ */
 export function roll(shot: Throw, before: number, record = false): Roll {
+  const flip = shot.aim < 0;
+  const side = flip ? -1 : 1;
+  const spotOf = (spot: number) => (flip ? MIRROR[spot]! : spot);
+  const snapshot = () => bodies.map(({ x, y, gone, fallen }) => ({ x, y: side * y, gone, fallen }));
   const power = Math.max(0, Math.min(1, shot.power));
-  const angle = Math.max(-1, Math.min(1, shot.aim)) * WIDEST_ANGLE;
+  const angle = Math.min(1, Math.abs(shot.aim)) * WIDEST_ANGLE;
   const speed = SLOWEST + power * (FASTEST - SLOWEST);
   const ball: Moving = {
     x: 0, y: 0, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed,
     r: BALL_RADIUS, m: BALL_MASS, spot: -1, gone: false, fallen: false,
   };
   const pins: Moving[] = PIN_SPOTS.flatMap((spot, i) =>
-    before & (1 << i) ? [{ ...spot, vx: 0, vy: 0, r: PIN_RADIUS, m: 1, spot: i, gone: false, fallen: false }] : [],
+    before & (1 << spotOf(i)) ? [{ ...spot, vx: 0, vy: 0, r: PIN_RADIUS, m: 1, spot: i, gone: false, fallen: false }] : [],
   );
   const bodies = [ball, ...pins];
   const frames: Body[][] = [];
@@ -122,9 +134,7 @@ export function roll(shot: Throw, before: number, record = false): Roll {
   let steps = 0;
 
   for (; steps < LONGEST_S / STEP; steps++) {
-    if (record && steps % KEEP_EVERY === 0) {
-      frames.push(bodies.map(({ x, y, gone, fallen }) => ({ x, y, gone, fallen })));
-    }
+    if (record && steps % KEEP_EVERY === 0) frames.push(snapshot());
     let moving = !ball.gone;
     for (const body of bodies) {
       if (body.gone) continue;
@@ -161,11 +171,11 @@ export function roll(shot: Throw, before: number, record = false): Roll {
       }
     }
   }
-  if (record) frames.push(bodies.map(({ x, y, gone, fallen }) => ({ x, y, gone, fallen })));
+  if (record) frames.push(snapshot());
 
   let standing = 0;
-  for (const pin of pins) if (!pin.fallen && !pin.gone) standing |= 1 << pin.spot;
-  return { standing, ms: Math.round(steps * STEP * 1000), frames, pins: pins.map((pin) => pin.spot) };
+  for (const pin of pins) if (!pin.fallen && !pin.gone) standing |= 1 << spotOf(pin.spot);
+  return { standing, ms: Math.round(steps * STEP * 1000), frames, pins: pins.map((pin) => spotOf(pin.spot)) };
 }
 
 export const pinsIn = (mask: number): number => {
