@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { playGame, type Played } from '../../shared/testing';
-import { BEAT_MS, COUNT_IN, ROUND_MS, beatAt, judge, tugOfWar } from './logic';
+import { BEAT_MS, COUNT_IN, ROUND_MS, SETTLE_MS, beatAt, judge, tugOfWar } from './logic';
 
 type Tug = Played<{ beat: number; off: number }, ReturnType<typeof tugOfWar.tvView>, ReturnType<typeof tugOfWar.padView>>;
 
@@ -32,11 +32,27 @@ describe('Tug of War', () => {
     });
   });
 
-  it('ignores taps during the count-in', () => {
+  it('ignores taps during the count-in, but takes one a touch early for the opening beat', () => {
     playGame(tugOfWar, 2, (g) => {
       g.input(0, { beat: 0, off: 0 });
+      g.advance(COUNT_IN * BEAT_MS[0] - 200);
+      g.input(0, { beat: 0, off: -200 });
       expect(g.tv().rope).toBe(0);
-      expect(g.tv().phase).toBe('ready');
+      g.advance(100);
+      g.input(1, { beat: 0, off: -100 });
+      expect(g.tv()).toMatchObject({ phase: 'ready', rope: 0.06 });
+    });
+  });
+
+  it('still counts a tap made before time ran out that arrives just after', () => {
+    playGame(tugOfWar, 2, (g) => {
+      countIn(g);
+      g.advance(ROUND_MS + 200);
+      expect(g.tv().phase).toBe('pull');
+      g.input(0, { beat: Math.floor(ROUND_MS / BEAT_MS[0]), off: 0 });
+      g.input(1, { beat: Math.ceil(ROUND_MS / BEAT_MS[0]), off: 0 });
+      g.advance(SETTLE_MS);
+      expect(g.tv()).toMatchObject({ phase: 'won', roundWinner: 0 });
     });
   });
 
@@ -119,15 +135,15 @@ describe('Tug of War', () => {
       countIn(g);
       g.advance(BEAT_MS[0]);
       g.input(0, { beat: 1, off: 0 });
-      g.advance(ROUND_MS);
+      g.advance(ROUND_MS + SETTLE_MS);
       expect(g.tv()).toMatchObject({ phase: 'won', roundWinner: 0, wins: [1, 0] });
       g.advance(3_500);
       countIn(g);
-      g.advance(ROUND_MS);
+      g.advance(ROUND_MS + SETTLE_MS);
       expect(g.tv()).toMatchObject({ phase: 'won', roundWinner: null, wins: [1, 0] });
       g.advance(3_500);
       countIn(g);
-      g.advance(ROUND_MS + 3_500);
+      g.advance(ROUND_MS + SETTLE_MS + 3_500);
     });
     expect(g.scores).toEqual({ p1: 1, p2: 0 });
   });
@@ -136,9 +152,9 @@ describe('Tug of War', () => {
     playGame(tugOfWar, 5, (g) => {
       countIn(g);
       g.advance(BEAT_MS[0]);
-      for (const p of [0, 2, 4, 1, 3]) g.input(p, { beat: 1, off: 100 });
+      for (const p of [1, 3, 0, 2, 4]) g.input(p, { beat: 1, off: 100 });
       expect(g.tv().rope).toBe(0);
-      g.advance(ROUND_MS);
+      g.advance(ROUND_MS + SETTLE_MS);
       expect(g.tv()).toMatchObject({ phase: 'won', roundWinner: null, wins: [0, 0] });
     });
   });

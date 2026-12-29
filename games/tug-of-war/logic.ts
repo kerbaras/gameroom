@@ -9,6 +9,8 @@ export const BEAT_MS = [720, 620, 540] as const;
 export const COUNT_IN = 4;
 /** A round nobody has won by now goes to whoever holds more rope. */
 export const ROUND_MS = 30_000;
+/** How long after time is up the round waits for taps still on their way from the phones. */
+export const SETTLE_MS = 400;
 /** How long the TV shows who took the round. */
 const SHOW_MS = 3_500;
 /** A tap this close to a beat is a perfect pull, this close a good one; anything else slips. */
@@ -110,7 +112,9 @@ export const tugOfWar = defineGame({
 
   onInput(s, ctx, playerId, input) {
     const team = s.teams[playerId];
-    if (s.phase !== 'pull' || team === undefined) return;
+    if (s.phase === 'won' || team === undefined) return;
+    // The count-in takes only a clean pull on the opening beat, tapped a touch early.
+    if (s.phase === 'ready' && (input.beat !== 0 || judge(input.off) === 'slip')) return;
     const tappedAt = s.startsAt + input.beat * s.beatMs + input.off;
     if (tappedAt > ctx.now() + SKEW_MS || tappedAt < ctx.now() - LAG_MS || tappedAt >= s.endsAt) return;
     const before = s.last[playerId]?.beat ?? -1;
@@ -128,7 +132,7 @@ export const tugOfWar = defineGame({
   onTimer(s, ctx, name) {
     if (name === 'go') {
       s.phase = 'pull';
-      ctx.setTimer('time', ROUND_MS);
+      ctx.setTimer('time', ROUND_MS + SETTLE_MS);
     } else if (name === 'time') {
       endRound(s, ctx);
     } else if (name === 'next') {

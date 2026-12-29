@@ -4,7 +4,7 @@ import type { Action } from '../../shared/avatar';
 import { AvatarSprite } from '../../client/avatar';
 import { useTicker } from '../../client/clock';
 import { GestureSurface } from '../../client/gestures';
-import { COUNT_IN, beatAt, judge, type Pull, type Team } from './logic';
+import { COUNT_IN, GOOD_MS, beatAt, judge, type Pull, type Team } from './logic';
 import './tug-of-war.css';
 
 type Phase = 'ready' | 'pull' | 'won';
@@ -197,7 +197,8 @@ export const tugOfWarUi: GameUi<Input, TvView, PadView> = {
     useTicker(33);
     const t = now();
     const { beat, into } = pulse(view, t);
-    const pulling = view.phase === 'pull' && t < view.endsAt;
+    // Open a touch before the opening beat, so a tap on it is not lost waiting for the server to say go.
+    const pulling = view.phase !== 'won' && t >= view.startsAt - GOOD_MS && t < view.endsAt;
     // Judged here the moment the thumb lands, so a slow link never changes what the player feels.
     const [mine, setMine] = useState<{ round: number; beat: number; pull: Pull; at: number } | null>(null);
     // A tick in the hand on every beat: the phone can stay face up in the palm, eyes on the TV.
