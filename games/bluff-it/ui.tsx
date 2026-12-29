@@ -1,6 +1,7 @@
 import { useEffect, useState, type CSSProperties } from 'react';
 import type { GameUi, Player } from '../../shared/game-sdk';
 import { useTicker } from '../../client/clock';
+import { character, cssUrl, sprite } from './art';
 import { FOOL_POINTS, LIE_MAX, REVEAL_STEP_MS, TRUTH_POINTS, type bluffIt } from './logic';
 import './bluff-it.css';
 
@@ -11,6 +12,8 @@ type Input = { lie: string } | { vote: number };
 const secondsLeft = (until: number, now: number) => Math.max(0, Math.ceil((until - now) / 1000));
 /** How far a finger must travel sideways to count as a swipe. */
 const SWIPE_PX = 40;
+/** Both reveal stamps were supplied as sprites, so the text tags give way to them. */
+const STAMPED = Boolean(sprite('stamp-lie') && sprite('stamp-true'));
 const list = (names: string[]) => names.join(', ').replace(/, ([^,]*)$/, ' and $1');
 
 function Clock({ deadline, now }: { deadline: number; now: () => number }) {
@@ -87,7 +90,16 @@ export const bluffItUi: GameUi<Input, TvView, PadView> = {
     const allOut = revealing && uncovered >= order.length;
 
     return (
-      <div className={`bi bi--${view.phase}${view.options.length > 6 ? ' bi--dense' : ''}`}>
+      <div
+        className={`bi bi--${view.phase}${view.options.length > 6 ? ' bi--dense' : ''}${STAMPED ? ' bi--stamped' : ''}`}
+        style={
+          {
+            '--backdrop': cssUrl(sprite('backdrop')),
+            '--stamp-lie': cssUrl(sprite('stamp-lie')),
+            '--stamp-true': cssUrl(sprite('stamp-true')),
+          } as CSSProperties
+        }
+      >
         <p className="bi__meta">
           <span className="bi__logo">Bluff It</span>
           <span className="bi__round">
@@ -134,21 +146,36 @@ export const bluffItUi: GameUi<Input, TvView, PadView> = {
         )}
         {view.phase === 'vote' && <p className="bi__hint">Which one is true? Vote on your phone.</p>}
 
-        <ul className="bi__players">
-          {playing.map((p) => {
+        <ul className="bi__stage">
+          {playing.map((p, seat) => {
             const gain = allOut ? (view.gains[p.id] ?? 0) : 0;
             const done = !revealing && !view.waitingOn.includes(p.id);
+            const body = character(seat);
+            const emote = sprite(done ? 'emote-done' : 'emote-thinking');
             return (
               <li
                 key={p.id}
-                className={done ? 'bi-player bi-player--done' : 'bi-player'}
+                className={done ? 'bi-seat bi-seat--done' : 'bi-seat'}
                 style={{ '--player': p.color } as CSSProperties}
               >
-                <span className="bi-player__name">
-                  {p.glyph} {p.name}
+                {gain > 0 && <em className="bi-seat__gain">+{gain}</em>}
+                {!revealing &&
+                  (emote ? (
+                    <img className="bi-seat__emote" src={emote} alt="" />
+                  ) : (
+                    <span className="bi-seat__emote bi-seat__emote--drawn">{done ? '✓' : '…'}</span>
+                  ))}
+                {body ? (
+                  <img className="bi-seat__body" src={body} alt="" />
+                ) : (
+                  <span className="bi-seat__body bi-seat__body--drawn" />
+                )}
+                <span className="bi-seat__podium">
+                  <span className="bi-seat__name">
+                    {p.glyph} {p.name}
+                  </span>
+                  {revealing && <b>{(view.scores[p.id] ?? 0) - (allOut ? 0 : (view.gains[p.id] ?? 0))}</b>}
                 </span>
-                <b>{revealing ? (view.scores[p.id] ?? 0) - (allOut ? 0 : (view.gains[p.id] ?? 0)) : done ? '✓' : '…'}</b>
-                {gain > 0 && <em>+{gain}</em>}
               </li>
             );
           })}

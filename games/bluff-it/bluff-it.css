@@ -18,6 +18,7 @@
   color: var(--ink);
   font-family: 'Bluff Anton', Impact, 'Arial Narrow Bold', sans-serif; font-weight: 400; letter-spacing: 0.02em; text-transform: uppercase;
   background:
+    var(--backdrop, none) center / cover no-repeat,
     radial-gradient(circle at 50% 46%, transparent 0 30%, rgb(22 10 44 / 0.55) 100%),
     radial-gradient(rgb(255 255 255 / 0.09) 0.22vw, transparent 0.24vw) 0 0 / 1.6vw 1.6vw,
     repeating-conic-gradient(from 0deg at 50% 46%, #5b21d6 0 7.5deg, #4a17b8 7.5deg 15deg);
@@ -75,21 +76,47 @@
 }
 .bi-option--lie::after { content: 'Lie!'; }
 .bi-option--truth::after { content: 'True!'; color: var(--true); }
+/* With stamp sprites in ./art, the sprite replaces the text tag. */
+.bi--stamped .bi-option--lie::after, .bi--stamped .bi-option--truth::after {
+  content: ''; width: 6vw; height: 6vw; padding: 0; background: var(--stamp-lie) center / contain no-repeat;
+}
+.bi--stamped .bi-option--truth::after { background-image: var(--stamp-true); }
 .bi-chip {
   font-size: 1.7vw; line-height: 1; color: var(--ink); background: var(--player);
   border: 0.2vw solid var(--ink); padding: 0.4vw 0.9vw 0.3vw; border-radius: 99rem; white-space: nowrap;
 }
 
-.bi__players { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 1vw; }
-.bi-player {
-  display: flex; align-items: center; gap: 0.8vw; font-size: 2vw; line-height: 1; padding: 0.7vw 1.3vw 0.55vw;
-  border-radius: 99rem; color: var(--paper); background: var(--ink); border: 0.3vw solid var(--ink);
-  transition: background 0.2s, color 0.2s, transform 0.2s;
+/* The contestants: a sprite from ./art per seat, or the drawn stand-in, on a podium in the player's colour. */
+.bi__stage { list-style: none; margin: 0; padding: 0; display: flex; justify-content: center; align-items: flex-end; gap: 1.6vw; }
+.bi-seat { position: relative; display: flex; flex-direction: column; align-items: center; min-width: 8vw; }
+.bi-seat__body { width: 5.4vw; height: 5.4vw; object-fit: contain; margin-bottom: -0.5vw; transition: translate 0.2s; }
+.bi-seat__body--drawn {
+  border-radius: 46% 46% 38% 38%; background:
+    radial-gradient(circle at 34% 40%, var(--ink) 0 0.34vw, transparent 0.36vw),
+    radial-gradient(circle at 66% 40%, var(--ink) 0 0.34vw, transparent 0.36vw),
+    radial-gradient(circle at 34% 40%, var(--paper) 0 0.8vw, transparent 0.82vw),
+    radial-gradient(circle at 66% 40%, var(--paper) 0 0.8vw, transparent 0.82vw),
+    var(--player);
+  border: var(--edge) solid var(--ink);
 }
-.bi-player--done, .bi--reveal .bi-player { color: var(--ink); background: var(--player); box-shadow: 0.35vw 0.35vw 0 var(--ink); transform: translateY(-0.3vw); }
-.bi-player__name { white-space: nowrap; }
-.bi-player b { font-weight: 400; font-variant-numeric: tabular-nums; }
-.bi-player em { font-style: normal; color: var(--paper); background: var(--ink); padding: 0.25vw 0.7vw 0.15vw; border-radius: 99rem; }
+.bi-seat--done .bi-seat__body { animation: bi-hop 0.45s cubic-bezier(0.3, 1.6, 0.5, 1); }
+.bi-seat__emote { position: absolute; top: -1.6vw; right: 0.2vw; width: 2.8vw; height: 2.8vw; object-fit: contain; z-index: 1; }
+.bi-seat__emote--drawn {
+  display: grid; place-items: center; font-size: 1.6vw; line-height: 1; border-radius: 50% 50% 50% 12%;
+  color: var(--ink); background: var(--paper); border: 0.22vw solid var(--ink);
+}
+.bi-seat--done .bi-seat__emote--drawn { background: var(--true); }
+.bi-seat__podium {
+  position: relative; display: flex; align-items: center; gap: 0.7vw; font-size: 1.7vw; line-height: 1; white-space: nowrap;
+  padding: 0.6vw 1.2vw 0.45vw; border-radius: 0.8vw 0.8vw 0.3vw 0.3vw;
+  color: var(--ink); background: var(--player); border: 0.3vw solid var(--ink); box-shadow: 0.35vw 0.35vw 0 var(--ink);
+}
+.bi-seat__podium b { font-weight: 400; font-variant-numeric: tabular-nums; }
+.bi-seat__gain {
+  position: absolute; top: -2.2vw; z-index: 2; font-style: normal; font-size: 1.7vw; line-height: 1; white-space: nowrap;
+  color: var(--ink); background: var(--true); border: 0.22vw solid var(--ink); padding: 0.3vw 0.8vw 0.2vw; border-radius: 99rem;
+  animation: bi-pop 0.5s cubic-bezier(0.2, 1.6, 0.4, 1);
+}
 
 /* Seven or more answers (6+ players): tighten everything so three rows fit. */
 .bi--dense { gap: 1.1vw; padding-top: 1.6vw; padding-bottom: 1.6vw; }
@@ -103,15 +130,19 @@
 .bi--dense .bi-option__who i { display: none; }
 .bi--dense .bi-chip { font-size: 1.2vw; border-width: 0.15vw; padding: 0.3vw 0.6vw 0.2vw; }
 .bi--dense .bi-option--lie::after, .bi--dense .bi-option--truth::after { top: -0.9vw; right: -0.7vw; font-size: 1.4vw; padding: 0.35vw 0.8vw 0.25vw; }
-.bi--dense .bi__players { gap: 0.7vw; }
-.bi--dense .bi-player { font-size: 1.6vw; padding: 0.5vw 1vw 0.4vw; }
+.bi--dense .bi__stage { gap: 0.9vw; }
+.bi--dense .bi-seat { min-width: 6vw; }
+.bi--dense .bi-seat__body { width: 3.8vw; height: 3.8vw; }
+.bi--dense .bi-seat__body--drawn { border-width: 0.25vw; }
+.bi--dense .bi-seat__podium { font-size: 1.4vw; padding: 0.45vw 0.9vw 0.35vw; }
 
 @keyframes bi-deal { from { opacity: 0; transform: translateY(3vw) rotate(-6deg); } }
 @keyframes bi-shake { 25% { translate: -0.6vw 0; } 75% { translate: 0.6vw 0; } }
 @keyframes bi-pop { from { scale: 0.85; } 60% { scale: 1.08; } }
+@keyframes bi-hop { 40% { translate: 0 -1.4vw; } }
 @keyframes bi-tick { 50% { scale: 1.12; } }
 @media (prefers-reduced-motion: reduce) {
-  .bi-option, .bi-option--lie, .bi-option--truth, .bi .bi-clock--low { animation: none; }
+  .bi-option, .bi-option--lie, .bi-option--truth, .bi .bi-clock--low, .bi-seat--done .bi-seat__body, .bi-seat__gain { animation: none; }
 }
 
 /* ---------- Phone: stays in the console's look ---------- */
