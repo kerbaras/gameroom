@@ -225,16 +225,21 @@ export class Hub {
   disconnected(conn: Conn): void {
     const room = this.unbind(conn);
     if (!room) return;
+    const wait = this.store.hostGraceLeft(room);
+    if (wait > 0) this.passHostLater(room.code, wait);
+    else this.store.settleHost(room);
     this.broadcast(room);
-    if (room.seats.some((s) => s.id === room.hostId && !s.connected)) this.passHostLater(room.code);
   }
 
-  /** A host who stays away past the host grace hands the room to a player who is here. */
-  private passHostLater(code: string): void {
+  /** A host who stays away past the host grace hands the room to a player who is connected. */
+  private passHostLater(code: string, delayMs: number): void {
     setTimeout(() => {
       const room = this.store.get(code);
-      if (room && this.store.settleHost(room)) this.broadcast(room);
-    }, this.store.hostGraceMs).unref();
+      if (!room) return;
+      const wait = this.store.hostGraceLeft(room);
+      if (wait > 0) this.passHostLater(code, wait);
+      else if (this.store.settleHost(room)) this.broadcast(room);
+    }, delayMs).unref();
   }
 
   /** A connection that says hello again gives up what it held: a phone frees its seat at once. */

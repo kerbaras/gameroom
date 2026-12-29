@@ -168,6 +168,24 @@ describe('RoomStore', () => {
       expect(room.hostId).toBe(cleo.id);
     });
 
+    it('does not hand the room to a guest who dropped after the host', () => {
+      const { store, advance, room, ann, bob, cleo } = room3();
+      store.padLeft(room, ann.id);
+      advance(HOST_GRACE_MS - 1);
+      store.padLeft(room, bob.id);
+      advance(1);
+      store.settleHost(room);
+      expect(room.hostId).toBe(cleo.id);
+    });
+
+    it('makes a newcomer the host of a room whose players are all away', () => {
+      const { store, advance, room, ann, bob, cleo } = room3();
+      for (const seat of [ann, bob, cleo]) store.padLeft(room, seat.id);
+      advance(HOST_GRACE_MS);
+      const dan = store.join(room.code, { name: 'Dan' });
+      expect(dan.ok && room.hostId === dan.seat.id).toBe(true);
+    });
+
     it('gives the room back to the first host when they return', () => {
       const { store, advance, room, ann, bob } = room3();
       store.padLeft(room, ann.id);

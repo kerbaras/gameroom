@@ -138,6 +138,27 @@ describe('Hub', () => {
       expect(tv.last('room')!.d.phase).toBe('lobby');
     });
 
+    it('still hands the room on when the timer fires before the grace is over', () => {
+      vi.useFakeTimers();
+      let lag = 1;
+      const store = new RoomStore({ now: () => Date.now() - lag });
+      const hub = new Hub(store);
+      const tv = fakeConn();
+      hub.handle(tv.conn, { t: 'tv.hello', d: {} });
+      const code = tv.last('welcome')!.d.code;
+      const host = fakeConn();
+      const guest = fakeConn();
+      hub.handle(host.conn, { t: 'pad.hello', d: { code, name: 'Ann' } });
+      hub.handle(guest.conn, { t: 'pad.hello', d: { code, name: 'Bob' } });
+      lag = 0;
+      hub.disconnected(host.conn);
+      lag = 1;
+      vi.advanceTimersByTime(HOST_GRACE_MS);
+      expect(tv.last('room')!.d.hostId).toBe(host.last('welcome')!.d.playerId);
+      vi.advanceTimersByTime(1);
+      expect(tv.last('room')!.d.hostId).toBe(guest.last('welcome')!.d.playerId);
+    });
+
     it('keeps the host who reconnects in time, and returns the room to one who comes back later', () => {
       const { hub, tv, code, host, ids, token } = room2();
       hub.disconnected(host.conn);

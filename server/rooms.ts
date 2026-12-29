@@ -193,7 +193,7 @@ export class RoomStore {
     };
     room.seats.push(created);
     room.everJoined = true;
-    room.hostId ??= created.id;
+    this.settleHost(room);
     room.lastActiveAt = this.now();
     return { ok: true, seat: created };
   }
@@ -226,13 +226,20 @@ export class RoomStore {
     this.settleHost(room);
   }
 
+  /** How much of the host grace a disconnected host has left; 0 for a host who is connected or past it. */
+  hostGraceLeft(room: Room): number {
+    const host = room.seats.find((s) => s.id === room.hostId);
+    if (!host || host.disconnectedAt === null) return 0;
+    return Math.max(0, host.disconnectedAt + this.hostGraceMs - this.now());
+  }
+
   /**
-   * Makes the longest-seated player who is here the host, where a host who dropped still counts as here for the
-   * host grace. With nobody here the host stays. Returns whether the host changed.
+   * Makes the longest-seated connected player the host, unless a host who dropped is seated before them and still
+   * within the host grace. With nobody connected the host stays. Returns whether the host changed.
    */
   settleHost(room: Room): boolean {
-    const now = this.now();
-    const here = room.seats.find((s) => s.disconnectedAt === null || now - s.disconnectedAt < this.hostGraceMs);
+    const keepHost = this.hostGraceLeft(room) > 0;
+    const here = room.seats.find((s) => s.connected || (keepHost && s.id === room.hostId));
     const current = room.seats.find((s) => s.id === room.hostId);
     const hostId = (here ?? current ?? room.seats[0])?.id ?? null;
     if (hostId === room.hostId) return false;
