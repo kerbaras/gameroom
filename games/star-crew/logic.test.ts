@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { playGame } from '../../shared/testing';
-import { AIM_MAX, BOUNDS, PLAY_MS, SHIP_SPEED, SWAP_MS, WAVE_MS, crewSizes, starCrew, stationOf, timeline, type Flash, type Station } from './logic';
+import { AIM_MAX, BOUNDS, PLAY_MS, SHIP_SPEED, SWAP_MS, WAVE_MS, crewSizes, passedWithin, starCrew, stationOf, timeline, type Flash, type Station } from './logic';
 
 interface TvShip { x: number; y: number; a: number; dx: number; dy: number; rot: number; score: number; hitAt: number; crew: string[] }
 interface TvView { t: number; ships: TvShip[]; foes: number[][]; bolts: number[][]; flashes: Flash[] }
@@ -98,6 +98,29 @@ describe('Star Crew', () => {
       expect(g.tv().ships[0]!.dy).toBe(0);
       expect(g.tv().ships[0]!.y).toBeLessThanOrEqual(BOUNDS.y1);
     });
+  });
+
+  it('fires every tap the cannon has cooled for, wherever the taps fall between two steps of the sky', () => {
+    for (const offset of [0, 10, 20, 30, 40]) {
+      play(4, (g) => {
+        g.advance(READY + 500 + offset);
+        send(g, 'fire', 'fire', 1);
+        g.advance(170);
+        send(g, 'fire', 'fire', 1);
+        expect(g.tv().bolts).toHaveLength(2);
+        g.advance(100);
+        send(g, 'fire', 'fire', 1);
+        expect(g.tv().bolts).toHaveLength(2);
+      });
+    }
+  });
+
+  it('counts a hit when a bolt crosses a foe between two steps', () => {
+    // 0.7 past the foe now, 0.7 short of it a step ago: neither end is within 0.6, the flight between them is.
+    expect(passedWithin(0.7, 0, 1.4, 0, 0.6)).toBe(true);
+    expect(passedWithin(0.7, 0.7, 1.4, 0, 0.6)).toBe(false);
+    expect(passedWithin(0.5, 0, 0, 0, 0.6)).toBe(true);
+    expect(passedWithin(2, 0, 1, 0, 0.6)).toBe(false);
   });
 
   it('keeps the cannon inside its arc', () => {

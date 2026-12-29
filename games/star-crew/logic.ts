@@ -172,6 +172,12 @@ function flash(s: State, k: Flash['k'], x: number, y: number, pts = 0): void {
   s.flashes.push({ id: s.nextId++, k, x: round(x), y: round(y), pts, t: s.t });
 }
 
+/** Whether something now at (x, y), having just come (dx, dy), passed within `r` of the origin on the way. */
+export function passedWithin(x: number, y: number, dx: number, dy: number, r: number): boolean {
+  const back = clamp((x * dx + y * dy) / (dx * dx + dy * dy || 1), 0, 1);
+  return Math.hypot(x - dx * back, y - dy * back) <= r;
+}
+
 /**
  * A bolt that has reached a foe is spent, and the foe is hurt. Both have just flown for `flownMs`, and
  * the whole of that flight counts, so a fast bolt cannot jump over a foe between two steps.
@@ -179,14 +185,13 @@ function flash(s: State, k: Flash['k'], x: number, y: number, pts = 0): void {
  */
 function strike(s: State, bolt: Bolt, flownMs: number, agoMs = 0): boolean {
   const [ago, flown] = [agoMs / 1000, flownMs / 1000];
-  const foe = s.foes.find((f) => {
-    if (f.k === STAR || f.hp <= 0) return false;
-    // The bolt as the foe sees it: where it is now, and how far it has just come.
-    const [x, y] = [bolt.x - (f.x - f.vx * ago), bolt.y - (f.y - f.vy * ago)];
-    const [dx, dy] = [(bolt.vx - f.vx) * flown, (bolt.vy - f.vy) * flown];
-    const back = clamp((x * dx + y * dy) / (dx * dx + dy * dy || 1), 0, 1);
-    return Math.hypot(x - dx * back, y - dy * back) <= RADIUS[f.k]! + 0.2;
-  });
+  const foe = s.foes.find(
+    (f) =>
+      f.k !== STAR &&
+      f.hp > 0 &&
+      // The bolt as the foe sees it: where it is now, and how far it has just come.
+      passedWithin(bolt.x - (f.x - f.vx * ago), bolt.y - (f.y - f.vy * ago), (bolt.vx - f.vx) * flown, (bolt.vy - f.vy) * flown, RADIUS[f.k]! + 0.2),
+  );
   if (!foe) return false;
   foe.hp--;
   const ship = s.ships[bolt.s];
@@ -375,9 +380,9 @@ export const starCrew = defineGame({
     // The sky is simulated in whole steps, so only the part of the delay it has already flown needs making up.
     const late = Math.max(0, s.startsAt + s.t - at);
     if (input.c === 'fire') {
-      // Taps can overtake each other; each one still counts, as long as the cannon has cooled.
-      if (ended || input.v !== 1 || s.t - ship.firedAt < FIRE_GAP_MS || input.at === ship.triggerAt) return;
-      ship.triggerAt = input.at;
+      // Taps can overtake each other; each one still counts, as long as the cannon had cooled between the two thumbs.
+      if (ended || input.v !== 1 || (ship.triggerAt >= 0 && Math.abs(at - ship.triggerAt) < FIRE_GAP_MS)) return;
+      ship.triggerAt = at;
       shoot(s, ship, late);
       return;
     }
