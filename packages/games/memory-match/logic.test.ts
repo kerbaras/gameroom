@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { playGame } from '../../engine/testing';
-import { DONE_MS, MISS_MS, TURN_MS, memoryMatch, pairsFor } from './logic';
+import { DONE_MS, MISS_MS, TURN_MS, memoryMatch, pairsFor, step } from './logic';
 
 type Game = Parameters<Parameters<typeof playGame<unknown, { card: number } | { cursor: number }, TvView, PadView>>[2]>[0];
 type TvView = ReturnType<typeof memoryMatch.tvView>;
@@ -46,7 +46,7 @@ describe('Memory Match', () => {
       playGame(memoryMatch, players, (g) => {
         expect(g.tv().cards).toHaveLength(pairsFor(players) * 2);
         expect(g.tv().cards.every((c) => c.face === null && c.owner === null)).toBe(true);
-        expect(g.pad(0).cards.every((c) => c.face === null)).toBe(true);
+        expect(g.pad(0).open.every(Boolean)).toBe(true);
       });
       const faces = solve(1, players);
       const counts = new Map<string, number>();
@@ -74,7 +74,7 @@ describe('Memory Match', () => {
         expect(g.tv().cards[a]).toEqual({ face: faces[a], owner: 'p1' });
         expect(g.tv().cards[b]).toEqual({ face: faces[b], owner: 'p1' });
         expect(g.tv().scores).toEqual({ p1: 1, p2: 0 });
-        expect(g.pad(0).score).toBe(1);
+        expect(g.pad(1).open.map((open, i) => (open ? [] : [i])).flat()).toEqual([a, b].sort((x, y) => x - y));
         expect(g.tv().turn).toBe('p1');
         expect(g.fx.at(-1)).toMatchObject({ to: 'all', name: 'match' });
       },
@@ -93,7 +93,7 @@ describe('Memory Match', () => {
         g.input(0, { card: b });
         expect(g.tv().phase).toBe('miss');
         expect(g.tv().cards[a]!.face).toBe(faces[a]);
-        expect(g.pad(2).cards[b]!.face).toBe(faces[b]);
+        expect(g.pad(2).open[b]).toBe(false);
 
         // Nobody can flip while the miss is showing.
         const [c] = pick(g, faces, true);
@@ -266,5 +266,85 @@ describe('Memory Match', () => {
       },
       { seed: 7 },
     );
+  });
+
+  describe('a swipe', () => {
+    /** A 4 by 4 table from four rows of text: `o` is a card still face down, `.` one already turned. */
+    const table = (...rows: string[]) => [...rows.join('')].map((c) => c === 'o');
+
+    it('moves one card over on a full table, running on into the next row at a side edge', () => {
+      const open = table('oooo', 'oooo', 'oooo', 'oooo');
+      expect(step(open, 5, 'right')).toBe(6);
+      expect(step(open, 5, 'left')).toBe(4);
+      expect(step(open, 5, 'up')).toBe(1);
+      expect(step(open, 5, 'down')).toBe(9);
+      expect(step(open, 3, 'right')).toBe(4);
+      expect(step(open, 4, 'left')).toBe(3);
+      expect(step(open, 15, 'right')).toBe(15);
+      expect(step(open, 0, 'left')).toBe(0);
+      expect(step(open, 2, 'up')).toBe(2);
+      expect(step(open, 14, 'down')).toBe(14);
+    });
+
+    it('steps over cards that are already turned', () => {
+      const open = table('o..o', 'oooo', '.ooo', 'oooo');
+      expect(step(open, 0, 'right')).toBe(3);
+      expect(step(open, 3, 'left')).toBe(0);
+      expect(step(open, 4, 'down')).toBe(12);
+      expect(step(open, 12, 'up')).toBe(4);
+    });
+
+    it('leaves the row or column when nothing in it is left that way, taking the nearest card', () => {
+      const open = table('o...', '..o.', '...o', '....');
+      expect(step(open, 0, 'right')).toBe(6);
+      expect(step(open, 0, 'down')).toBe(6);
+      expect(step(open, 6, 'right')).toBe(11);
+      expect(step(open, 11, 'up')).toBe(6);
+      expect(step(open, 11, 'left')).toBe(6);
+      expect(step(open, 11, 'down')).toBe(11);
+      // From a card that is itself turned, as after a flip.
+      expect(step(open, 15, 'up')).toBe(11);
+    });
+
+    it('reaches a card boxed in by the four corners', () => {
+      const open = table('o..o', '.o..', '....', 'o..o');
+      expect(step(open, 0, 'right')).toBe(3);
+      expect(step(open, 3, 'right')).toBe(5);
+      expect(step(open, 12, 'left')).toBe(5);
+    });
+
+    it('walks every card still face down with sideways swipes alone, on every table of 16 there can be', () => {
+      for (let left = 1; left < 1 << 16; left++) {
+        const open = Array.from({ length: 16 }, (_, i) => Boolean((left >> i) & 1));
+        const cards = open.flatMap((isOpen, i) => (isOpen ? [i] : []));
+        const walk = (from: number, dir: 'left' | 'right') => {
+          const seen: number[] = [];
+          for (let at = from, to = step(open, at, dir); to !== at; at = to, to = step(open, at, dir)) seen.push(to);
+          return seen;
+        };
+        // Starting on a turned card at either end, as after a flip.
+        const start = open[0] ? [0] : [];
+        const end = open[15] ? [15] : [];
+        if (`${[...start, ...walk(0, 'right')]}` !== `${cards}`) throw new Error(`right skips a card on ${left.toString(2)}`);
+        if (`${[...walk(15, 'left').reverse(), ...end]}` !== `${cards}`) throw new Error(`left skips a card on ${left.toString(2)}`);
+      }
+    });
+
+    it('can reach every card still face down from anywhere, whatever is left', () => {
+      const dirs = ['left', 'right', 'up', 'down'] as const;
+      let seed = 7;
+      const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+      for (const size of [16, 20, 24]) {
+        for (let round = 0; round < 300; round++) {
+          const share = random();
+          const open = Array.from({ length: size }, () => random() < share);
+          for (let start = 0; start < size; start++) {
+            const reached = new Set([start]);
+            for (const from of reached) for (const dir of dirs) reached.add(step(open, from, dir));
+            expect(open.every((isOpen, i) => !isOpen || reached.has(i))).toBe(true);
+          }
+        }
+      }
+    });
   });
 });
