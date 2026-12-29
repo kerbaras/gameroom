@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { GAMES } from '../../games';
 import type { RoomState } from '../../shared/protocol';
 import { GestureSurface } from '../gestures';
@@ -24,7 +24,15 @@ export function Remote({
 }) {
   // The selection moves here first, so a slow link never makes a swipe feel lost.
   const [focus, setFocus] = useState(() => focusedGame(room).id);
-  useEffect(() => setFocus(focusedGame(room).id), [room.focus]);
+  // The last choice sent that the room has not confirmed yet. Until it does, the room's answers are to
+  // earlier swipes and would pull the selection back.
+  const sent = useRef<string | null>(null);
+  useEffect(() => {
+    const confirmed = focusedGame(room).id;
+    if (sent.current && sent.current !== confirmed) return;
+    sent.current = null;
+    setFocus(confirmed);
+  }, [room.focus]);
 
   const index = Math.max(
     0,
@@ -36,6 +44,7 @@ export function Remote({
     const next = GAMES[index + by];
     if (!next) return;
     setFocus(next.id);
+    sent.current = next.id;
     onFocus(next.id);
     navigator.vibrate?.(8);
   };

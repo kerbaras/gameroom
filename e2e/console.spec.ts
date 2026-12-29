@@ -204,3 +204,33 @@ test('tapping the name field does not ask for motion; Join does', async ({ brows
   await phone.getByRole('button', { name: 'Join' }).click();
   await expect.poll(() => phone.evaluate(() => (window as unknown as { asked: number }).asked)).toBe(1);
 });
+
+test('on a slow link, quick swipes land on the game the host swiped to', async ({ browser }) => {
+  const { tv, joinUrl } = await openTv(browser);
+  const context = await browser.newContext(PHONE);
+  const host = await context.newPage();
+  // Everything the server says reaches this phone 300 ms late.
+  await host.routeWebSocket(/./, (socket) => {
+    const server = socket.connectToServer();
+    server.onMessage((message) => setTimeout(() => socket.send(message), 300));
+  });
+  await host.goto(joinUrl);
+  await host.getByLabel('Your name').fill('Ann');
+  await host.getByRole('button', { name: 'Join' }).tap();
+  const remote = host.getByTestId('gesture');
+  await expect(remote).toBeVisible();
+
+  const target = GAMES[3]!;
+  for (let swipe = 0; swipe < 3; swipe++) {
+    await gesture(remote, 'left');
+    await host.waitForTimeout(120);
+  }
+  // The server's answers to the earlier swipes arrive after the last one, and must not pull the selection back.
+  const seen = new Set<string>();
+  for (let i = 0; i < 12; i++) {
+    seen.add(await host.getByTestId('remote-game').innerText());
+    await host.waitForTimeout(60);
+  }
+  expect([...seen]).toEqual([target.name]);
+  await expect(tv.locator('.home__tile--focus')).toContainText(target.name);
+});
