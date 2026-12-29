@@ -86,11 +86,13 @@ export const peakPalsUi: GameUi<Input, TvView, PadView> = {
             const pal = view.pals[p.id]!;
             if (pal.pose === 'inside') return null;
             const suit = SUITS[players.indexOf(p) % SUITS.length];
+            // With a friend overhead the name tag drops to the chest, where it does not hide them.
+            const under = Object.values(view.pals).some((o) => o.pose !== 'inside' && Math.abs(o.x - pal.x) < 0.7 && pal.y - o.y > 0.5 && pal.y - o.y < 1.4);
             return (
-              <div key={p.id} className="pp__body pp__pal" data-testid="pp-pal" data-pose={pal.pose} style={{ ...at(pal.x, pal.y), ...vars({ '--player': p.color }) }}>
+              <div key={p.id} className="pp__body pp__pal" data-testid="pp-pal" data-pose={pal.pose} data-under={under || undefined} style={{ ...at(pal.x, pal.y), ...vars({ '--player': p.color }) }}>
                 {view.holder === p.id && <img className="pp__held" src={art('key_yellow')} alt="" />}
-                <span className="pp__tag">{p.glyph}</span>
                 <img className="pp__sprite" style={vars({ '--facing': pal.facing })} src={art(`character_${suit}_${pal.pose === 'walk' ? stride : pal.pose}`)} alt="" />
+                <span className="pp__tag">{p.glyph}</span>
               </div>
             );
           })}
@@ -160,10 +162,10 @@ export const peakPalsUi: GameUi<Input, TvView, PadView> = {
       return () => clearInterval(id);
     }, []);
 
-    const status = view.inside
-      ? 'You made it! Jump to hop back out if a friend needs you.'
-      : view.phase === 'clear'
-        ? 'Everyone made it!'
+    const status = view.phase === 'clear'
+      ? 'Everyone made it!'
+      : view.inside
+        ? 'You made it! Jump to hop back out if a friend needs you.'
         : view.hasKey
           ? 'You have the key. Open the door!'
           : view.doorOpen

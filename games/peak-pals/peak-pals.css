@@ -49,6 +49,7 @@
   padding: 0 calc(var(--u) * 0.1); text-align: center; font-size: calc(var(--u) * 0.36); line-height: 1.35;
   border-radius: calc(var(--u) * 0.14); background: var(--player); color: #fff; border: calc(var(--u) * 0.05) solid var(--ink);
 }
+.pp__pal[data-under] .pp__tag { bottom: calc(var(--u) * 0.06); scale: 0.8; transform-origin: bottom; }
 .pp__held {
   position: absolute; left: calc(var(--u) * -0.35); bottom: calc(var(--u) * 1.5); width: calc(var(--u) * 0.7); height: calc(var(--u) * 0.7);
   animation: pp-bob 0.5s ease-in-out infinite alternate; filter: drop-shadow(0 0 calc(var(--u) * 0.2) #fff38a);
