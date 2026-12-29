@@ -96,29 +96,29 @@
 @media (prefers-reduced-motion: reduce) { .ld__who em, .ld .ld-die--hit { animation: none; } }
 
 .ld-pad { flex: 1; width: 100%; display: flex; flex-direction: column; justify-content: center; gap: 0.9rem; }
-.ld-pad__status { font-size: 1.35rem; font-weight: 800; text-align: center; color: var(--text-muted); font-variant-numeric: tabular-nums; }
-.ld-pad__status--go { color: var(--player); }
+.ld-pad__status { font-size: 1.35rem; font-weight: 550; text-align: center; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.ld-pad__status--go { color: var(--text); }
 .ld-pad__cup {
   display: flex; flex-direction: column; align-items: center; gap: 0.6rem; padding: 0.9rem 0.75rem;
-  background: var(--surface); border: 2px solid var(--player); border-radius: var(--radius);
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
 }
 .ld-pad__label { font-size: 0.95rem; color: var(--text-muted); }
 .ld-pad__dice { display: flex; justify-content: center; gap: 0.5rem; font-size: 3.3rem; min-height: 1em; }
-.ld-pad__last, .ld-pad__result { font-size: 1.3rem; font-weight: 800; text-align: center; }
+.ld-pad__last, .ld-pad__result { font-size: 1.3rem; font-weight: 550; text-align: center; }
 .ld-pad__last .ld-bid, .ld-pad__result .ld-bid { font-size: 1.7rem; margin-left: 0.3rem; }
 .ld-pad__result { display: flex; flex-direction: column; gap: 0.5rem; }
 .ld-pad__result b { color: var(--accent); font-size: 1.8rem; }
-.ld-pad__verdict { font-size: 1.6rem; font-weight: 900; }
+.ld-pad__verdict { font-size: 1.6rem; font-weight: 600; }
 .ld-pad__verdict--me { color: var(--danger); }
 
 .ld-pad__controls { display: flex; flex-direction: column; gap: 0.6rem; }
 .ld-dial {
   position: relative; min-height: 13rem; display: grid; place-items: center; border-radius: var(--radius);
-  background: var(--surface-2); border: 2px solid var(--player); outline: none;
+  background: var(--surface-2); border: 1px solid var(--border); outline: none;
   touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
 }
 .ld-dial .ld-bid { font-size: 5rem; }
-.ld-dial__hint { position: absolute; font-size: 1.3rem; line-height: 1; color: var(--player); }
+.ld-dial__hint { position: absolute; font-size: 1.3rem; line-height: 1; color: var(--text); }
 .ld-dial__hint[data-off='true'] { opacity: 0.15; }
 .ld-dial__hint--up { top: 0.7rem; left: 50%; transform: translateX(-50%); }
 .ld-dial__hint--down { bottom: 2.1rem; left: 50%; transform: translateX(-50%); }
@@ -127,4 +127,4 @@
 .ld-dial__help { position: absolute; bottom: 0.5rem; left: 0; right: 0; text-align: center; font-size: 0.9rem; color: var(--text-muted); }
 .ld-pad__buttons { display: flex; gap: 0.6rem; }
 .ld-pad__buttons .big { flex: 1; }
-.ld-pad__buttons .ld-pad__liar { background: var(--danger); }
+.ld-pad__buttons .ld-pad__liar { color: var(--text); background: none; border: 1px solid var(--border); }

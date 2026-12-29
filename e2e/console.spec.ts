@@ -56,6 +56,8 @@ test('the host swipes through the home screen, a game takes the whole TV, and Ho
   await expect(stage).toHaveAttribute('data-game', 'count-up');
   await expect(tv.locator('.tv__bar, .lobby, .home')).toHaveCount(0);
   expect(await stage.evaluate((el) => [el.clientWidth, el.clientHeight])).toEqual([1280, 720]);
+  // The console names the game over the stage, at TV size.
+  expect(await tv.locator('.launch__title').evaluate((el) => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThan(80);
   expect(await buttonCount(ann)).toBe(1); // End game
   expect(await buttonCount(bob)).toBe(0);
 

@@ -21,9 +21,8 @@ function Results({ room }: { room: RoomState }) {
         {ranked.map((p, i) => (
           <li key={p.id} style={{ '--player': p.color } as React.CSSProperties} data-testid="result">
             <span className="results__rank">{i + 1}</span>
-            <span className="results__name">
-              {p.glyph} {p.name}
-            </span>
+            <span className="seat__glyph">{p.glyph}</span>
+            <span className="results__name">{p.name}</span>
             <span className="results__score">{scores[p.id]}</span>
           </li>
         ))}
@@ -55,15 +54,22 @@ export function Tv() {
   // A running game owns the whole screen: nothing of the console is drawn around it.
   if (Game) {
     return (
-      <main className={`stage${idle ? ' tv--idle' : ''}`} data-game={room!.gameId} data-testid="stage">
-        <Game view={view} players={players} now={serverNow} />
+      <>
+        <main className={`stage${idle ? ' tv--idle' : ''}`} data-game={room!.gameId} data-testid="stage">
+          <Game view={view} players={players} now={serverNow} />
+        </main>
+        {/* The system layer sits beside the stage, not in it, so it keeps the console's look. */}
+        <div className="launch" key={room!.gameId} aria-hidden>
+          <p className="label launch__label">Starting</p>
+          <p className="launch__title">{gameById(room!.gameId ?? '')?.name}</p>
+        </div>
         {lost && (
           <div className="tv__lost" role="alert" data-testid="lost">
             <p className="tv__lost-title">Connection lost</p>
             <p className="tv__lost-sub">Trying to reconnect. Keep this page open.</p>
           </div>
         )}
-      </main>
+      </>
     );
   }
 
@@ -71,7 +77,7 @@ export function Tv() {
     <main className={`tv${idle ? ' tv--idle' : ''}`}>
       <header className="tv__bar">
         <h1 className="brand">
-          Game<span>Room</span>
+          GameRoom
         </h1>
         <div className="tv__tools">
           {fullscreen.available && !fullscreen.active && (
