@@ -61,8 +61,8 @@
   background: var(--player); color: #1b0d3c; border: 0.25vh solid #1b0d3c; font-size: 2.2vh; line-height: 1.3;
   max-width: calc(var(--c) * 2.6); overflow: hidden; text-overflow: ellipsis;
 }
-/* Near the bottom edge the names stack up over the heads instead of down off the screen. */
-.hst__thief--low .hst__tag { top: auto; bottom: 165%; translate: calc(-50% - var(--lane) * var(--c) * 0.22) calc(var(--rank) * -105%); }
+/* A stack of names too tall for the room under its tile goes up over the heads instead of down off the screen. */
+.hst__thief--up .hst__tag { top: auto; bottom: 165%; translate: calc(-50% - var(--lane) * var(--c) * 0.22) calc(var(--rank) * -105%); }
 .hst__thief--spotted .hst__body { animation: hst-shake 0.1s linear infinite alternate; filter: drop-shadow(0 0 1vh #ff4d6d); }
 .hst__thief--out { opacity: 0; transition: opacity 0.5s, left 0.16s, top 0.16s; }
 .hst__dark { position: absolute; inset: -4vh -50vw; pointer-events: none; z-index: 2; background: radial-gradient(ellipse at 50% 55%, transparent 45%, rgb(12 6 32 / 0.6) 100%); }

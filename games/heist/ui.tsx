@@ -101,10 +101,12 @@ export const heistUi: GameUi<Input, TvView, PadView> = {
             // Thieves on one tile fan out, and their names stack so each one can be read.
             const here = crew.filter((q) => !view.thieves[q.id]!.out && view.thieves[q.id]!.at === k.at);
             const rank = Math.max(0, here.indexOf(p));
+            // About two names fit under each row left below a tile; a taller stack goes up over the heads.
+            const up = here.length > (ROWS - 1 - xy(k.at)[1]) * 2;
             return (
               <span
                 key={p.id}
-                className={`hst__thief${k.spotted ? ' hst__thief--spotted' : ''}${k.out ? ' hst__thief--out' : ''}${xy(k.at)[1] >= ROWS - 3 ? ' hst__thief--low' : ''}`}
+                className={`hst__thief${k.spotted ? ' hst__thief--spotted' : ''}${k.out ? ' hst__thief--out' : ''}${up ? ' hst__thief--up' : ''}`}
                 data-testid="hst-thief"
                 data-x={xy(k.at)[0]}
                 data-y={xy(k.at)[1]}
