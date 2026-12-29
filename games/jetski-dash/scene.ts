@@ -1,8 +1,10 @@
 import { avatarCanvas } from '../../client/avatar';
-import { CELL, clips, frameAt, type Action, type Avatar } from '../../shared/avatar';
+import { effectCanvas } from '../../client/sprites';
+import { clips, frameAt, type Action, type Avatar } from '../../shared/avatar';
+import { effectClips, type Effect } from '../../shared/sprites';
 import type { Player } from '../../shared/protocol';
 import { buildCourse, KINDS, MAX_BEHIND_MS, RIGHT_BANK, SPIN_MS, STEP_MS, stepRace, type Mark, type Rider } from './logic';
-import { sprite } from './sprites';
+import { fixtures, jetski, life, sheet, tile, TILE, TILE_SHEETS, type Fixture, type Material, type View } from './sprites';
 
 export interface SceneView {
   startsAt: number;
@@ -14,34 +16,35 @@ export interface SceneView {
   final: Record<string, number> | null;
 }
 
-/** Where the painted backdrop's horizon is, as a share of its height. */
-const ART_HORIZON = 0.449;
-/** Where the horizon sits on the screen, as a share of its height. */
-const HORIZON = 0.36;
-/** Where something `NEAR_MS` ahead of the camera touches the water, as a share of the screen height. */
-const FRONT = 0.9;
-/** The camera rides this far behind the leader, in course ms, so the whole pack is in shot. */
-const LEAD_MS = MAX_BEHIND_MS + 420;
-const NEAR_MS = 400;
-/** How quickly things shrink with distance: larger is flatter. */
-const DEPTH_MS = 1_700;
-const FAR_MS = 11_000;
-/** The bay's width where `NEAR_MS` ahead of the camera, in screen widths. */
-const BAY = 1.1;
-/** A jetski's drawn width, in bay widths. */
-const SKI = 0.1;
-/** Obstacles are drawn this much wider than they collide, foam included. */
-const DRAWN = 1.25;
-/** The least two riders side by side are drawn apart, in bay widths. */
-const APART = SKI * 0.6;
-const POP_MS = 900;
+/** The scene is drawn in the kit's own pixels and scaled up whole, so a screen this tall shows them 1:1. */
+const ROWS_PX = 360;
+/** The channel the race is steered in is this many tiles wide; the banks take whatever is left of the screen. */
+const CHANNEL = 14 * TILE;
+/** Sprite pixels scrolled per ms of course. */
+const PX_PER_MS = 0.085;
+/** Where the leader rides, as a share of the screen height: the rest of the pack trails below. */
+const LEADER = 0.64;
+/** The least two riders side by side are drawn apart, in channel widths. */
+const APART = 0.085;
+/** A puff of foam is left in the wake this often. */
+const PUFF_MS = 70;
 const INK = '#1b0d3c';
-const TAU = Math.PI * 2;
+/** The four views a hit jetski turns through, ending the way it rides. */
+const SPIN: View[] = ['right', 'front', 'left', 'back'];
+/** What stands on the sand, and how much of it. */
+const SHORE: Array<[Fixture, number]> = [['palm', 0.2], ['bush', 0.32], ['rock', 0.4], ['flower', 0.54]];
+/** How far below where it floats a sprite's feet are, so the middle of it is where it is hit. */
+const SUNK = 11;
 
-interface Pop {
-  text: string;
+/** A one-shot effect left on the water where something happened. */
+interface Burst {
+  name: Effect;
+  /** Across the channel, 0 to 1. */
   x: number;
-  y: number;
+  /** Course ms. */
+  d: number;
+  /** Sprite pixels above the water. */
+  up: number;
   at: number;
 }
 
@@ -51,64 +54,68 @@ const noise = (n: number) => {
   return x - Math.floor(x);
 };
 
-/** Draws the bay from behind the pack. Rides the players on from the last view so they move every frame. */
+const mix = (from: string, to: string, share: number) =>
+  `#${[1, 3, 5].map((i) => Math.round(parseInt(from.slice(i, i + 2), 16) * (1 - share) + parseInt(to.slice(i, i + 2), 16) * share).toString(16).padStart(2, '0')).join('')}`;
+const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+
+/** Draws the channel from above, scrolling with the pack. Rides the players on from the last view so they move every frame. */
 export function createScene(canvas: HTMLCanvasElement) {
   const g = canvas.getContext('2d')!;
+  const stage = document.createElement('canvas');
+  const p = stage.getContext('2d')!;
   const hits = new Map<string, number>();
-  const hulls = new Map<string, HTMLCanvasElement>();
-  let pops: Pop[] = [];
+  const home = new Set<string>();
+  const puffed = new Map<string, number>();
+  const painted = new Map<string, HTMLCanvasElement>();
+  let bursts: Burst[] = [];
   let course: Mark[] = [];
   let seed = -1;
   let camera = -1;
 
-  /** The painted bay, scaled to cover the screen with its horizon on ours. */
-  function backdrop(w: number, h: number) {
-    const art = sprite('bay');
-    g.fillStyle = '#5b3f93';
-    g.fillRect(0, 0, w, h);
-    if (!art) return;
-    const scale = Math.max(
-      w / art.naturalWidth,
-      (h * HORIZON) / (art.naturalHeight * ART_HORIZON),
-      (h * (1 - HORIZON)) / (art.naturalHeight * (1 - ART_HORIZON)),
-    );
-    const width = art.naturalWidth * scale;
-    g.drawImage(art, (w - width) / 2, h * HORIZON - art.naturalHeight * ART_HORIZON * scale, width, art.naturalHeight * scale);
-  }
-
-  /** The jetski sprite with its white hull dyed the player's colour. */
-  function hull(colour: string): HTMLCanvasElement | undefined {
-    const art = sprite('jetski');
+  /** A jetski sheet with the kit's paint swapped for the player's colour. */
+  function paint(layer: 'jetski-rear' | 'jetski-front', colour: string): HTMLCanvasElement | undefined {
+    const art = sheet(layer);
     if (!art) return undefined;
-    let dyed = hulls.get(colour);
-    if (!dyed) {
-      dyed = document.createElement('canvas');
-      dyed.width = art.naturalWidth;
-      dyed.height = art.naturalHeight;
-      const c = dyed.getContext('2d')!;
+    const key = layer + colour;
+    let mine = painted.get(key);
+    if (!mine) {
+      mine = document.createElement('canvas');
+      mine.width = art.naturalWidth;
+      mine.height = art.naturalHeight;
+      const c = mine.getContext('2d')!;
       c.drawImage(art, 0, 0);
-      c.globalCompositeOperation = 'multiply';
-      c.fillStyle = colour;
-      c.fillRect(0, 0, dyed.width, dyed.height);
-      c.globalCompositeOperation = 'destination-in';
-      c.drawImage(art, 0, 0);
-      hulls.set(colour, dyed);
+      const pixels = c.getImageData(0, 0, mine.width, mine.height);
+      const swaps = [colour, mix(colour, INK, 0.38), mix(colour, '#ffffff', 0.45)].map((to, i) => [rgb(jetski.paint[i]!), rgb(to)] as const);
+      for (let i = 0; i < pixels.data.length; i += 4) {
+        const to = swaps.find(([from]) => from[0] === pixels.data[i] && from[1] === pixels.data[i + 1] && from[2] === pixels.data[i + 2])?.[1];
+        if (to) pixels.data.set(to, i);
+      }
+      c.putImageData(pixels, 0, 0);
+      painted.set(key, mine);
     }
-    return dyed;
+    return mine;
   }
 
-  /** A sprite `width` wide standing on the water at (x, y). */
-  function stand(name: string, x: number, y: number, width: number, sunk = 0.08) {
-    const art = sprite(name);
+  /** One cell of a sheet with its pivot at (x, y), mirrored if `flip`. */
+  function cell(art: CanvasImageSource | undefined, [sx, sy, sw, sh]: readonly number[], [px, py]: readonly number[], x: number, y: number, flip = false) {
     if (!art) return;
-    const height = (width * art.naturalHeight) / art.naturalWidth;
-    g.drawImage(art, x - width / 2, y - height * (1 - sunk), width, height);
+    if (flip) {
+      p.save();
+      p.translate(x, 0);
+      p.scale(-1, 1);
+      p.drawImage(art, sx!, sy!, sw!, sh!, px! - sw!, y - py!, sw!, sh!);
+      p.restore();
+    } else p.drawImage(art, sx!, sy!, sw!, sh!, x - px!, y - py!, sw!, sh!);
+  }
+
+  /** One of the console's effects, `ms` into it, centred on (x, y). Nothing once a one-shot is over. */
+  function effect(name: Effect, ms: number, x: number, y: number) {
+    const clip = effectClips[name];
+    if (!clip.loop && ms >= clip.frames.reduce((sum, frame) => sum + frame.ms, 0)) return;
+    p.drawImage(effectCanvas(name, frameAt(clip, ms)), x - 36, y - 36);
   }
 
   function label(text: string, x: number, y: number, px: number, fill: string) {
-    g.font = `${px}px Lilita, "Arial Rounded MT Bold", ui-rounded, system-ui, sans-serif`;
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
     g.lineJoin = 'round';
     g.lineWidth = px * 0.36;
     g.strokeStyle = INK;
@@ -126,11 +133,19 @@ export function createScene(canvas: HTMLCanvasElement) {
         canvas.width = Math.round(w * ratio);
         canvas.height = Math.round(h * ratio);
       }
-      g.setTransform(ratio, 0, 0, ratio, 0, 0);
+      const zoom = Math.max(1, Math.round(h / ROWS_PX));
+      const vw = Math.ceil(w / zoom);
+      const vh = Math.ceil(h / zoom);
+      if (stage.width !== vw || stage.height !== vh) {
+        stage.width = vw;
+        stage.height = vh;
+      }
       if (view.seed !== seed) {
         seed = view.seed;
         course = buildCourse(seed);
         camera = -1;
+        bursts = [];
+        home.clear();
       }
 
       // The server rides in steps; carry on from its last one up to this frame.
@@ -152,87 +167,96 @@ export function createScene(canvas: HTMLCanvasElement) {
       const lead = Math.max(0, ...riders.map(([, f]) => along(f)));
       // Ease the camera so the leader spinning out slows the water instead of stopping it dead.
       camera = camera < 0 || Math.abs(lead - camera) > 600 ? lead : camera + (lead - camera) * 0.2;
-      const horizon = h * HORIZON;
-      const size = (d: number) => DEPTH_MS / (d - camera + LEAD_MS + DEPTH_MS - NEAR_MS);
-      const toY = (k: number) => horizon + (h * FRONT - horizon) * k;
-      const toX = (x: number, k: number) => w / 2 + (x - 0.5) * w * BAY * k;
-      const inShot = (d: number) => d - camera + LEAD_MS > 120 && d - camera + LEAD_MS < FAR_MS;
-      /** Things fade in out of the haze at the horizon. */
-      const haze = (d: number) => Math.min(1, (FAR_MS - (d - camera + LEAD_MS)) / 2_500);
+      const scroll = Math.round(camera * PX_PER_MS);
+      const front = Math.round(vh * LEADER);
+      const left = Math.round(vw / 2) - CHANNEL / 2;
+      const toY = (d: number) => front - (Math.round(d * PX_PER_MS) - scroll);
+      const toX = (x: number) => left + Math.round(x * CHANNEL);
+      const inShot = (d: number) => toY(d) > -40 && toY(d) < vh + 100;
 
-      backdrop(w, h);
+      // The banks wander: the sand comes right up to the channel or leaves a tile of shallows, full of rocks and reeds.
+      const shallows = (row: number, side: number) => Math.round(0.5 + 0.5 * Math.sin(row * 0.45 + (seed % 97) + side * 2.3) + 0.2 * Math.sin(row * 1.3 + side));
+      const columns = CHANNEL / TILE;
+      const ground = (col: number, row: number): Material =>
+        col < -shallows(row, 0) || col >= columns + shallows(row, 1) ? 'dunes' : 'lagoon';
+      const chance = (col: number, row: number) => noise(col * 31.7 + row * 17.3 + (seed % 89));
+      // Far things first, so whatever is nearer the bottom of the screen is drawn over them.
+      const things: Array<{ y: number; draw: () => void }> = [];
 
-      // Foam streaks rushing past: the only thing that says how fast everyone is going.
-      const GAP = 140;
-      for (let d = Math.ceil((camera - LEAD_MS + 150) / GAP) * GAP; d < camera - LEAD_MS + FAR_MS; d += GAP) {
-        const k = size(d);
-        const k2 = size(d - 90 - 160 * k);
-        const x = -0.25 + noise(d) * 1.5;
-        g.globalAlpha = 0.5 * haze(d) * Math.min(1, k * 1.6);
-        g.strokeStyle = noise(d + 0.5) < 0.7 ? '#ffffff' : '#ffe9a8';
-        g.lineCap = 'round';
-        g.lineWidth = Math.max(1, h * 0.007 * k);
-        g.beginPath();
-        g.moveTo(toX(x, k), toY(k));
-        g.lineTo(toX(x, k2), toY(k2));
-        g.stroke();
-      }
-      g.globalAlpha = 1;
+      p.imageSmoothingEnabled = false;
+      p.fillStyle = '#2aa5e8';
+      p.fillRect(0, 0, vw, vh);
+      const lastRow = Math.floor((scroll + front) / TILE);
+      for (let row = Math.floor((scroll + front - vh) / TILE) - 2; row <= lastRow; row++) {
+        const y = front - ((row + 1) * TILE - scroll);
+        for (let col = Math.floor(-left / TILE); col * TILE + left < vw; col++) {
+          const x = left + col * TILE;
+          const here = ground(col, row);
+          const same = (c: number, r: number) => (ground(c, r) === here ? 1 : 0);
+          const mask = same(col, row + 1) | (same(col + 1, row) << 1) | (same(col, row - 1) << 2) | (same(col - 1, row) << 3);
+          const variant = Math.floor(chance(col, row) * 4) + (here === 'lagoon' ? Math.floor(now / 214) : 0);
+          const art = sheet(TILE_SHEETS[variant % 4]!);
+          const [sx, sy] = tile(here, mask);
+          if (art) p.drawImage(art, sx, sy, TILE, TILE, x, y, TILE, TILE);
 
-      // The edges of the bay: a line of floats down each side.
-      for (let d = Math.ceil((camera - LEAD_MS + 150) / 260) * 260; d < camera - LEAD_MS + FAR_MS; d += 260) {
-        const k = size(d);
-        g.globalAlpha = haze(d);
-        for (const side of [0.005, 0.995]) {
-          g.beginPath();
-          g.arc(toX(side, k), toY(k), h * 0.016 * k, 0, TAU);
-          g.fillStyle = Math.round(d / 260) % 2 ? '#ffffff' : '#ff5a7a';
-          g.fill();
-          g.lineWidth = h * 0.005 * k;
-          g.strokeStyle = INK;
-          g.stroke();
+          const inChannel = col >= 0 && col < columns;
+          if (inChannel) continue;
+          const roll = chance(col + 0.5, row);
+          const stands = here === 'lagoon' ? (roll < 0.3 ? 'rock' : roll < 0.5 ? 'reed' : roll < 0.62 ? 'coral' : undefined) : SHORE.find(([, share]) => roll < share)?.[0];
+          // Palms are wider than a tile, so they only take every other one.
+          if (!stands || (stands === 'palm' && (col + row) % 2 !== 0)) continue;
+          const at = { x: x + TILE / 2 + Math.round((chance(col, row + 0.5) - 0.5) * 8), y: y + 24 };
+          things.push({ y: at.y, draw: () => cell(sheet('terrain-props'), fixtures.cell(stands, now + roll * 1000), fixtures.pivot, at.x, at.y) });
         }
       }
-      g.globalAlpha = 1;
 
+      // The line is the kit's chequered tile laid bank to bank, with a flag on each bank.
       if (inShot(view.runMs)) {
-        const far = size(view.runMs + 160);
-        const near = size(view.runMs);
-        const COLS = 20;
-        for (let row = 0; row < 2; row++) {
-          const a = row ? size(view.runMs + 80) : far;
-          const b = row ? near : size(view.runMs + 80);
-          for (let col = 0; col < COLS; col++) {
-            g.fillStyle = (row + col) % 2 ? '#ffffff' : INK;
-            g.beginPath();
-            g.moveTo(toX(col / COLS, a), toY(a));
-            g.lineTo(toX((col + 1) / COLS, a), toY(a));
-            g.lineTo(toX((col + 1) / COLS, b), toY(b));
-            g.lineTo(toX(col / COLS, b), toY(b));
-            g.fill();
-          }
+        const y = toY(view.runMs);
+        const row = Math.floor((view.runMs * PX_PER_MS) / TILE);
+        const [sx, sy] = fixtures.cell('finish', 0);
+        const from = -shallows(row, 0);
+        const to = columns + shallows(row, 1);
+        const art = sheet('terrain-props');
+        // The tile itself is the 32 × 32 standing on the cell's pivot.
+        for (let col = from; art && col < to; col++) p.drawImage(art, sx + fixtures.pivot[0] - TILE / 2, sy + fixtures.pivot[1] - TILE, TILE, TILE, left + col * TILE, y - TILE / 2, TILE, TILE);
+        for (const x of [left + from * TILE - TILE / 2, left + to * TILE + TILE / 2]) {
+          things.push({ y: y + TILE / 2, draw: () => cell(art, fixtures.cell('checkpoint', now), fixtures.pivot, x, y + TILE / 2) });
         }
       }
 
-      // Far things first, so whatever is nearer the camera is drawn over them.
-      const things: Array<{ d: number; draw: () => void }> = [];
+      // Koi drift across under the surface: something alive in the water that is not in the way.
+      const SHOAL_MS = 1_300;
+      for (let d = Math.floor((camera - 1_500) / SHOAL_MS) * SHOAL_MS; d < camera + 8_000; d += SHOAL_MS) {
+        if (noise(d + seed) > 0.45 || !inShot(d)) continue;
+        const east = noise(d + 1) < 0.5;
+        const span = CHANNEL - 72;
+        const swum = (noise(d + 2) * span + now * 0.012) % span;
+        p.globalAlpha = 0.4;
+        cell(sheet('koi'), life.cell('swim', now + d), life.pivot, left + 36 + (east ? swum : span - swum), toY(d + 400) + SUNK, !east);
+        p.globalAlpha = 1;
+      }
+
       for (const [i, mark] of course.entries()) {
         if (!inShot(mark.at)) continue;
+        const kind = KINDS[mark.kind]!;
+        const x = toX(mark.x);
+        const y = toY(mark.at);
         things.push({
-          d: mark.at,
+          y: y + SUNK,
           draw() {
-            const k = size(mark.at);
-            g.globalAlpha = haze(mark.at);
-            const bob = Math.sin(now / 320 + i) * h * 0.004 * k;
-            stand(KINDS[mark.kind]!, toX(mark.x, k), toY(k) + bob, mark.r * 2 * DRAWN * w * BAY * k);
-            g.globalAlpha = 1;
+            // Each sits in a ring of ripples, which is what says it is in the water and not on it.
+            effect('ripple', (now + i * 131) % 528, x, y + SUNK - 2);
+            if (kind === 'buoy') cell(sheet('terrain-props'), fixtures.cell('buoy', now + i * 60), fixtures.pivot, x, y + SUNK + 2);
+            else cell(sheet(kind), life.cell(kind === 'puffer' || kind === 'reefShark' ? 'swim' : 'idle', now + i * 190), life.pivot, x, y + SUNK, i % 2 === 1);
           },
         });
       }
+
       // Riders pass through each other, so those side by side are nudged apart on screen to keep everyone in view.
       const shown = new Map<Rider, number>();
       const abreast = [...riders].map(([, f]) => f).sort((a, b) => a.x - b.x);
-      const beside = (a: Rider, b: Rider) => Math.abs(along(a) - along(b)) < 300;
+      const beside = (a: Rider, b: Rider) => Math.abs(along(a) - along(b)) < 500;
       for (const f of abreast) shown.set(f, f.x + (f.v * Math.min(rest, STEP_MS)) / 1000);
       for (let i = 1; i < abreast.length; i++) {
         const [a, b] = [abreast[i - 1]!, abreast[i]!];
@@ -242,82 +266,80 @@ export function createScene(canvas: HTMLCanvasElement) {
         const [a, b] = [abreast[i]!, abreast[i + 1]];
         shown.set(a, Math.min(shown.get(a)!, b && beside(a, b) ? shown.get(b)! - APART : RIGHT_BANK));
       }
+      const names: Array<{ text: string; x: number; y: number; fill: string }> = [];
       const seen = new Set<string>();
       for (const [id, f] of riders) {
-        const player = players.find((p) => p.id === id);
+        const player = players.find((one) => one.id === id);
         if (!player) continue;
         seen.add(id);
         const d = along(f);
+        const across = shown.get(f)!;
+        const x = toX(across);
+        const y = toY(d);
+        const spin = raced < f.spinUntil;
+        const done = view.final !== null && f.d >= view.runMs;
+        if (f.hits > (hits.get(id) ?? 0)) bursts.push({ name: 'splash', x: across, d, up: 6, at: now }, { name: 'impact', x: across, d, up: 22, at: now });
+        hits.set(id, f.hits);
+        if (done && !home.has(id)) {
+          home.add(id);
+          bursts.push({ name: 'confetti', x: across, d, up: 44, at: now });
+        }
+        const turn = spin ? SPIN[Math.min(3, Math.floor((1 - (f.spinUntil - raced) / SPIN_MS) * 4))]! : done ? 'front' : 'back';
+        const frame = jetski.frame(turn, now + f.x * 800);
+        // Foam is left on the water where the hull was, a puff from each side in turn, so the wake follows every swerve.
+        if (t > 0 && !spin && !done && now - (puffed.get(id) ?? 0) >= PUFF_MS) {
+          puffed.set(id, now);
+          const side = Math.floor(now / PUFF_MS) % 2 ? 1 : -1;
+          bursts.push({ name: 'foam', x: across + (side * (jetski.pivot[0] - frame.wake[0]) * 0.4) / CHANNEL, d: d - 30, up: jetski.pivot[1] - frame.wake[1] - 6, at: now });
+        }
         things.push({
-          d,
+          y,
           draw() {
-            const k = size(d);
-            const x = toX(shown.get(f)!, k);
-            const y = toY(k) + (t === 0 ? 0 : Math.sin(now / 70 + f.x * 40) * h * 0.004 * k);
-            const width = SKI * w * BAY * k;
-            const spin = raced < f.spinUntil;
-            const was = hits.get(id) ?? 0;
-            if (f.hits > was) pops.push({ text: 'Splash!', x, y: y - width * 1.9, at: now });
-            hits.set(id, f.hits);
-
-            // The wake trails toward the camera, swept to the side the jetski is leaving.
-            if (t > 0 && !spin) {
-              const tail = y + width * 1.9;
-              const sweep = -f.v * width * 2.4;
-              const foam = g.createLinearGradient(0, y, 0, tail);
-              foam.addColorStop(0, 'rgb(255 255 255 / 0.85)');
-              foam.addColorStop(1, 'rgb(255 255 255 / 0)');
-              g.fillStyle = foam;
-              g.beginPath();
-              g.moveTo(x - width * 0.28, y);
-              g.quadraticCurveTo(x - width * 0.4 + sweep * 0.3, y + width * 0.8, x - width * 0.75 + sweep, tail);
-              g.lineTo(x + width * 0.75 + sweep, tail);
-              g.quadraticCurveTo(x + width * 0.4 + sweep * 0.3, y + width * 0.8, x + width * 0.28, y);
-              g.fill();
-              // Spray kicked up either side of the hull.
-              g.fillStyle = '#ffffff';
-              for (let i = 0; i < 6; i++) {
-                const age = (((now / 260 + i / 6 + noise(i)) % 1) + 1) % 1;
-                const out = (i % 2 ? 1 : -1) * width * (0.42 + age * 0.5);
-                g.globalAlpha = 0.9 * (1 - age);
-                g.beginPath();
-                g.arc(x + out + sweep * age * 0.4, y - width * 0.12 + age * width * 0.9 - Math.sin(age * Math.PI) * width * 0.35, width * (0.11 - age * 0.05), 0, TAU);
-                g.fill();
-              }
-              g.globalAlpha = 1;
-            }
-            g.save();
-            // Banks into the turn from the waterline; a hit spins it right round its middle, so it stays in shot.
-            const pivot = spin ? width * 0.6 : 0;
-            g.translate(x, y - pivot);
-            g.rotate(spin ? (1 - (f.spinUntil - raced) / SPIN_MS) * TAU : f.v * 0.45);
-            g.translate(0, pivot);
-            const ski = hull(player.color);
-            if (ski) {
-              const height = (width * ski.height) / ski.width;
-              g.drawImage(ski, -width / 2, -height * 0.86, width, height);
-            }
-            // Each rider is its player's own character, seen from behind at the handlebars.
-            const action: Action = view.final && f.d >= view.runMs ? 'win' : spin ? 'hit' : 'runBack';
-            const side = width * 1.3;
-            g.imageSmoothingEnabled = false;
-            g.drawImage(avatarCanvas(player.avatar as Avatar, action, action === 'runBack' ? 0 : frameAt(clips[action], now)), -side / 2, -width * 0.34 - side * (60 / CELL), side, side);
-            g.imageSmoothingEnabled = true;
-            g.restore();
-            if (spin) stand('splash', x, y + width * 0.35, width * 1.9, 0);
-            label(player.name, x, y - width * 1.2 - h * 0.02, Math.max(h * 0.028, h * 0.038 * k), player.color);
+            const corner = [x - jetski.pivot[0], y - jetski.pivot[1]] as const;
+            const hull = (layer: 'jetski-rear' | 'jetski-front') => {
+              const art = paint(layer, player.color);
+              if (art) p.drawImage(art, ...frame.rect, ...corner, frame.rect[2], frame.rect[3]);
+            };
+            hull('jetski-rear');
+            // Each rider is its player's own character on the kit's seat: seen from behind, turned to the screen once over the line.
+            const action: Action = done ? 'win' : spin ? 'hit' : 'walkBack';
+            const pose = action === 'walkBack' ? Math.floor(now / 212) % 2 : frameAt(clips[action], now);
+            p.drawImage(avatarCanvas(player.avatar as Avatar, action, pose), corner[0] + frame.seat[0] - 36 + Math.round(f.v * 4), corner[1] + frame.seat[1] - 60);
+            hull('jetski-front');
+            if (spin) effect('stun', now, x, y - 62);
           },
         });
+        names.push({ text: player.name.length > 10 ? `${player.name.slice(0, 9)}…` : player.name, x: x * zoom, y: (y - 76) * zoom, fill: player.color });
       }
-      for (const id of hits.keys()) if (!seen.has(id)) hits.delete(id);
-      things.sort((a, b) => b.d - a.d).forEach((thing) => thing.draw());
+      for (const id of hits.keys()) {
+        if (seen.has(id)) continue;
+        hits.delete(id);
+        puffed.delete(id);
+      }
 
-      pops = pops.filter((pop) => now - pop.at < POP_MS);
-      for (const pop of pops) {
-        const age = (now - pop.at) / POP_MS;
-        g.globalAlpha = 1 - age * age;
-        label(pop.text, pop.x, pop.y - age * h * 0.06, h * 0.05, '#ffffff');
-        g.globalAlpha = 1;
+      // Foam lies on the water under everything that floats; the rest of the effects go over it all.
+      bursts = bursts.filter((burst) => now - burst.at < 600);
+      for (const burst of bursts) if (burst.name === 'foam') effect('foam', now - burst.at, toX(burst.x), toY(burst.d) - burst.up);
+      things.sort((a, b) => a.y - b.y).forEach((thing) => thing.draw());
+      for (const burst of bursts) if (burst.name !== 'foam') effect(burst.name, now - burst.at, toX(burst.x), toY(burst.d) - burst.up);
+
+      g.setTransform(ratio, 0, 0, ratio, 0, 0);
+      g.imageSmoothingEnabled = false;
+      g.drawImage(stage, 0, 0, vw * zoom, vh * zoom);
+
+      // Names are lettering, not sprites: drawn at the screen's own sharpness, and stacked where two would run into each other.
+      const px = Math.max(14, h * 0.032);
+      g.font = `${px}px Lilita, "Arial Rounded MT Bold", ui-rounded, system-ui, sans-serif`;
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      const placed: Array<{ x: number; y: number; half: number }> = [];
+      for (const name of names.sort((a, b) => b.y - a.y || a.x - b.x)) {
+        const half = g.measureText(name.text).width / 2 + px * 0.3;
+        const x = Math.min(w - half, Math.max(half, name.x));
+        let y = name.y;
+        while (placed.some((other) => Math.abs(other.x - x) < other.half + half && Math.abs(other.y - y) < px * 1.05)) y -= px * 1.05;
+        placed.push({ x, y, half });
+        label(name.text, x, y, px, name.fill);
       }
     },
   };

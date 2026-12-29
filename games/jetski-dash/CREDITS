@@ -1,14 +1,17 @@
 Jetski Dash art
 
-art/bay.jpg, art/rock.png, art/buoy.png, art/log.png, art/crate.png,
-art/jetski.png, art/splash.png
-  Made for GameRoom with an AI image generator (Google Gemini image model),
-  from prompts written for this game, and covered by this repository's own
-  licence. The sprites are cut out of one generated sheet.
+art/jetski-rear.png, art/jetski-front.png      Garage/jetski (rear and front layers)
+art/boulder.png, art/barrel.png, art/stump.png Life/obstacle
+art/koi.png, art/puffer.png, art/reefShark.png Life/fish
+art/terrain-top.png, -1, -2, -3                Terrain/top (lagoon and dunes tiles, four variants)
+art/terrain-props.png                          Terrain/props (palm, bush, rock, flower, coral, reed, buoy,
+                                               finish, checkpoint)
+  Sheets of TapUp's own Sunset Club sprite kit, built by `npm run assets` from assets/kit and copied here
+  unchanged from dist/kit, under the path on the right. Original to this repository and covered by its licence.
+  kit.ts holds the part of the kit's notes beside those sheets that the game reads.
 
 thumbnail.webp
   A screenshot of the game running.
 
-The riders are the players' own avatars, drawn by the console.
-Everything else on the TV (the foam, the wakes, the lane floats, the finish
-line, the lettering) is drawn in code by scene.ts. No third-party art is used.
+The riders are the players' own avatars, and the foam, ripples, splashes, stars and confetti are the console's
+effects (client/sprites). The lettering is drawn by scene.ts. No third-party art is used.

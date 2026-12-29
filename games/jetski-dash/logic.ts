@@ -4,7 +4,7 @@ import { defineGame } from '../../shared/game-sdk';
 
 /**
  * Jetski Dash: everyone rides the same bay at the same fixed speed and only steers, by tilting the
- * phone. Hitting a rock, buoy or log spins the jetski out for a moment, which is the only way to
+ * phone. Hitting a rock, a buoy, driftwood or a fish spins the jetski out for a moment, which is the only way to
  * fall behind, and only so far: the pack tows a straggler along. The first one over the line ends the race; the score is how far each rider got.
  *
  * Across the bay is 0 (left bank) to 1 (right bank). Along it is measured in ms of riding at full
@@ -53,8 +53,9 @@ export const MAX_BEHIND_MS = 1_080;
 /** Steering nobody has confirmed for this long straightens out: the phone dropped off or fell asleep. */
 export const STALE_MS = 1_500;
 
-export const KINDS = ['rock', 'buoy', 'log', 'crate'] as const;
-const RADIUS = [0.036, 0.026, 0.04, 0.03] as const;
+/** What floats in the way, by the name of its sprite in the kit. */
+export const KINDS = ['boulder', 'buoy', 'stump', 'barrel', 'puffer', 'reefShark'] as const;
+const RADIUS = [0.036, 0.026, 0.036, 0.03, 0.03, 0.038] as const;
 
 /** Something to steer around: reached `at` ms down the course, `x` across, `r` wide each side. */
 export interface Mark {
