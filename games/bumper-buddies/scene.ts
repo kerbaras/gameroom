@@ -6,9 +6,9 @@ import { BUDDY_R, TICK_MS, aimAt, floorAt, powerOf, type Bump } from './logic';
 export const W = 480;
 export const H = 270;
 const CX = 240;
-const CY = 156;
+const CY = 140;
 /** Canvas pixels per arena radius, and how much the floor is squashed by looking at it from the side. */
-const S = 150;
+const S = 140;
 const Q = 0.6;
 const HORIZON = 118;
 const WALL = 14;
@@ -298,6 +298,8 @@ export function createScene(canvas: HTMLCanvasElement): Scene {
         })
         .sort((a, z) => a.y - z.y);
 
+      // Arrows go on last, so no head or hat ever hides where a buddy is aiming.
+      const arrows: Array<() => void> = [];
       const body = ({ p, b, x, y }: (typeof cast)[number]) => {
         const look = colors[p.avatar.color]!;
         let sx = Math.round(CX + x * S);
@@ -311,9 +313,9 @@ export function createScene(canvas: HTMLCanvasElement): Scene {
           sx += Math.round((b.x / far) * age * 0.05);
           sy += Math.round((b.y / far) * age * 0.05 * Q);
           const drop = 0.00028 * age * age;
-          const water = WALL + 22;
+          const water = WALL + 10;
           if (drop >= water) {
-            splash(sx, sy + water, age - Math.sqrt(water / 0.00028));
+            splash(sx, Math.min(sy + water, H - 11), age - Math.sqrt(water / 0.00028));
             return;
           }
           sy += Math.round(drop);
@@ -335,11 +337,10 @@ export function createScene(canvas: HTMLCanvasElement): Scene {
         const pointer = full && Math.floor(t / 90) % 2 ? '#ffffff' : power > 0 ? '#ffdf4d' : look[3];
         const aiming = b.out === null && view.phase !== 'over';
         if (b.out === null) disc(g, sx, sy + 5, TUBE + 5, (TUBE + 5) * Q, 'rgba(27, 13, 60, 0.3)');
-        if (aiming && Math.sin(aim) < 0) arrow(sx, sy, aim, power, pointer);
         tube(sx, sy, power * 3, look, false);
         g.drawImage(avatarCanvas(p.avatar, action, frameAt(clips[action], since)), sx - 36, sy + 7 - 60 + Math.round(power * 2));
         tube(sx, sy, power * 3, look, true);
-        if (aiming && Math.sin(aim) >= 0) arrow(sx, sy, aim, power, pointer);
+        if (aiming) arrows.push(() => arrow(sx, sy, aim, power, pointer));
       };
 
       // Whoever falls off the far side drops behind the float.
@@ -347,6 +348,7 @@ export function createScene(canvas: HTMLCanvasElement): Scene {
       floor(radius, shrinking, t);
       for (const one of cast) if (one.b.out === null) body(one);
       for (const one of cast) if (one.b.out !== null && one.y >= 0) body(one);
+      for (const paint of arrows) paint();
 
       for (const [at, x, y, speed] of view.bumps) {
         const k = (t - at) / 320;

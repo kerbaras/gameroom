@@ -84,7 +84,7 @@ export const bumperBuddiesUi: GameUi<Input, TvView, PadView> = {
           </p>
         )}
         {view.phase === 'ready' && <p className="bump__how">Hold to charge. Let go to ram where your arrow points.</p>}
-        {ko && view.phase === 'play' && (
+        {ko && view.phase !== 'ready' && (
           <p key={ko.at} className="bump__ko">
             {ko.by ? `${nameOf(ko.by)} dunked ${nameOf(ko.who)}!` : `${nameOf(ko.who)} fell in!`}
           </p>
@@ -115,9 +115,7 @@ export const bumperBuddiesUi: GameUi<Input, TvView, PadView> = {
     const power = charging !== null && t >= charging ? powerOf(t - charging) : 0;
     const waiting = t < view.startsAt;
     const hint = view.out
-      ? view.phase === 'over'
-        ? 'Round over'
-        : 'Splash! You are out'
+      ? 'Splash! You are out'
       : view.phase === 'over'
         ? view.won
           ? 'You won the round!'
