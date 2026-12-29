@@ -1,5 +1,6 @@
 import { useEffect, useState, type CSSProperties } from 'react';
 import type { GameUi } from '../../shared/game-sdk';
+import { AvatarSprite } from '../../client/avatar';
 import { useTicker } from '../../client/clock';
 import { GestureSurface, type SwipeDir } from '../../client/gestures';
 import { HOME, NODES, PATCHES, PATHS, STARS_TO_WIN, TOYS, type Team, type toyboxTussle } from './logic';
@@ -65,6 +66,11 @@ export const toyboxTussleUi: GameUi<Input, TvView, PadView> = {
             ? `${mover?.name ?? 'Someone'}'s ${toyName(view.last.toy)} squashed ${aToy(view.last.covered)}`
             : `${mover?.name ?? 'Someone'} placed ${aToy(view.last.toy)}`;
 
+    // The player choosing a spot stands behind it; whoever storms a toy box ends the game standing on it.
+    const stormed = view.phase === 'done' && view.ending === 'box' && view.last?.node !== undefined;
+    const walker = byId.get(stormed ? view.last!.by : (view.turn ?? ''));
+    const walkerNode = stormed ? view.last!.node! : (view.cursor ?? HOME[view.turnTeam]);
+
     return (
       <div className={`tt tt--turn${view.turnTeam}`} data-phase={view.phase}>
         <header className="tt__top">
@@ -81,7 +87,7 @@ export const toyboxTussleUi: GameUi<Input, TvView, PadView> = {
             )}
           </div>
         </header>
-          {([0, 1] as const).map((team) => (
+        {([0, 1] as const).map((team) => (
           <section key={team} className={`tt__team tt__team--${team}${view.phase === 'play' && view.turnTeam === team ? ' tt__team--turn' : ''}`}>
             <h2 className="tt__team-name">{TEAM_NAMES[team]}</h2>
             <p className="tt__stars" data-testid={`tt-stars-${team}`}>
@@ -90,16 +96,23 @@ export const toyboxTussleUi: GameUi<Input, TvView, PadView> = {
               <small>/ {STARS_TO_WIN}</small>
             </p>
             <ul className="tt__crew">
-              {view.teams[team].map((id) => (
-                <li
-                  key={id}
-                  className={id === view.turn ? 'tt__mate tt__mate--turn' : 'tt__mate'}
-                  style={{ '--player': byId.get(id)?.color } as CSSProperties}
-                >
-                  {byId.get(id)?.glyph} {byId.get(id)?.name}
-                  <i>{view.hands[id] ?? 0}</i>
-                </li>
-              ))}
+              {view.teams[team].map((id) => {
+                const player = byId.get(id);
+                const action = view.phase === 'done' ? (view.winner === null ? 'idle' : view.winner === team ? 'win' : 'lose') : id === view.turn ? 'ready' : 'idle';
+                return (
+                  <li
+                    key={id}
+                    className={id === view.turn ? 'tt__mate tt__mate--turn' : 'tt__mate'}
+                    style={{ '--player': player?.color } as CSSProperties}
+                    data-testid="tt-mate"
+                    data-action={action}
+                  >
+                    {player && <AvatarSprite className="tt__mate-avatar" avatar={player.avatar} label={player.name} action={action} play={action !== 'idle'} />}
+                    <span className="tt__mate-name">{player?.name}</span>
+                    <i>{view.hands[id] ?? 0}</i>
+                  </li>
+                );
+              })}
             </ul>
           </section>
         ))}
@@ -146,6 +159,17 @@ export const toyboxTussleUi: GameUi<Input, TvView, PadView> = {
               </div>
             );
           })}
+          {walker && (
+            <div
+              key={walker.id}
+              className={`tt__walker${HOME.includes(walkerNode) ? ' tt__walker--box' : view.spots[walkerNode] ? ' tt__walker--toy' : ''}`}
+              style={at(walkerNode)}
+              data-testid="tt-walker"
+              data-node={walkerNode}
+            >
+              <AvatarSprite avatar={walker.avatar} label={walker.name} action={view.phase === 'done' ? 'win' : 'idle'} play />
+            </div>
+          )}
         </div>
 
         <footer className="tt__legend">
