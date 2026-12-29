@@ -1,4 +1,5 @@
 import type { GameDef } from '../shared/game-sdk';
+import { bluffIt } from './bluff-it/logic';
 import { countUp } from './count-up/logic';
 import { memoryMatch } from './memory-match/logic';
 import { reactionDuel } from './reaction-duel/logic';
@@ -9,6 +10,7 @@ export const GAMES: readonly GameDef[] = [
   reactionDuel as GameDef,
   tapDerby as GameDef,
   memoryMatch as GameDef,
+  bluffIt as GameDef,
   countUp as GameDef,
 ];
 
