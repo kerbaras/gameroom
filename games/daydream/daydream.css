@@ -131,6 +131,7 @@
 .dd__cast--many { gap: 0.8vw; }
 .dd__cast--many .dd__plate { font-size: 1.8vw; padding-inline: 0.6vw; gap: 0.5vw; }
 .dd__cast--many .dd__avatar { height: 5.6vw; }
+.dd__cast--many .dd__gain { font-size: 1.7vw; translate: 1.2vw; }
 .dd__cast--many .dd__player--teller { scale: 1.12; margin-inline: 0.4vw; }
 @media (prefers-reduced-motion: reduce) { .dd::before, .dd-slot, .dd__cloud, .dd__thinking { animation: none; } }
 
