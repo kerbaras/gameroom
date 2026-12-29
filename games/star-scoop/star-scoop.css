@@ -46,7 +46,9 @@
   transition: left 0.12s ease-out;
 }
 /* The pilot is the player's avatar, sitting in a scoop of their colour: the scoop hides the legs. */
-.ss__hull { position: relative; display: block; width: 100%; aspect-ratio: 1; }
+/* Pilots sharing a lane stand in two rows, the back row raised so every face shows over the front one. */
+.ss__ship { z-index: calc(3 - var(--row)); }
+.ss__hull { position: relative; display: block; width: 100%; aspect-ratio: 1; translate: 0 calc(var(--row) * var(--sprite) * -0.6); }
 .ss__pilot { position: absolute; left: -15%; bottom: 30%; width: 130%; }
 .ss__scoop { position: absolute; left: -9.1%; top: 43.4%; width: 118.2%; }
 .ss__scoop-ink { fill: var(--ink); }
@@ -63,7 +65,7 @@
 .ss__ship--catch .ss__hull { animation: ss-catch 0.35s ease-out; }
 .ss__ship--crash .ss__hull { animation: ss-crash 0.5s linear; }
 .ss__points {
-  position: absolute; bottom: calc(100% + var(--sprite) * 0.55 + var(--row) * 3.6vw); font-size: 3.4vw; color: #ffd21f; white-space: nowrap;
+  position: absolute; bottom: calc(100% + var(--sprite) * (0.55 + var(--row) * 0.6) + var(--row) * 3.6vw); font-size: 3.4vw; color: #ffd21f; white-space: nowrap;
   -webkit-text-stroke: 0.35vw var(--ink); paint-order: stroke fill; animation: ss-points 1s ease-out both;
 }
 .ss__ship--crash .ss__points { color: #ff4d6d; }

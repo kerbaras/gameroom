@@ -117,7 +117,7 @@ export const starScoopUi: GameUi<Input, TvView, PadView> = {
                 style={vars({
                   '--player': p.color,
                   '--lane': ship.lane,
-                  // Ships in one lane fan out, and every other one lifts its points a row so they stay readable.
+                  // Ships in one lane fan out, and every other one stands a row back so each pilot stays readable.
                   '--nudge': (sharing.indexOf(p) - (sharing.length - 1) / 2) * Math.min(0.6, 1.6 / (sharing.length - 1)),
                   '--row': sharing.length > 1 ? sharing.indexOf(p) % 2 : 0,
                 })}
