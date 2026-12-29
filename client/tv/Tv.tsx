@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { gameById } from '../../games';
 import type { RoomState } from '../../shared/protocol';
+import { placeOf } from '../../shared/results';
 import { serverNow } from '../clock';
 import { GAME_UI } from '../games';
 import { storage } from '../storage';
@@ -18,9 +19,12 @@ function Results({ room }: { room: RoomState }) {
     <section className="results" data-testid="results">
       <h2 className="results__title">{gameById(room.gameId ?? '')?.name ?? 'Game'} results</h2>
       <ol className="results__list">
-        {ranked.map((p, i) => (
-          <li key={p.id} style={{ '--player': p.color } as React.CSSProperties} data-testid="result">
-            <span className="results__rank">{i + 1}</span>
+        {ranked.map((p) => (
+          <li
+            key={p.id}
+            className={placeOf(scores, p.id) === 1 ? 'results__row--first' : undefined}
+            style={{ '--player': p.color } as React.CSSProperties} data-testid="result">
+            <span className="results__rank">{placeOf(scores, p.id)}</span>
             <span className="seat__glyph">{p.glyph}</span>
             <span className="results__name">{p.name}</span>
             <span className="results__score">{scores[p.id]}</span>

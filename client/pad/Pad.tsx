@@ -6,6 +6,7 @@ import { GAME_UI } from '../games';
 import { requestMotion } from '../gestures';
 import { storage } from '../storage';
 import { useRoom } from '../useRoom';
+import { placeOf } from '../../shared/results';
 import { useZoomLock } from '../viewport';
 import { EnterCode } from './EnterCode';
 import { Remote, focusedGame, playersShort } from './Remote';
@@ -195,7 +196,7 @@ export function Pad({ code }: { code: string }) {
   if (room!.phase === 'results') {
     const scores = room!.results ?? {};
     const short = playersShort(room!, focusedGame(room!));
-    const rank = Object.values(scores).filter((s) => s > (scores[me.id] ?? -Infinity)).length + 1;
+    const rank = placeOf(scores, me.id);
     return (
       <main className="pad pad--in" style={style}>
         <p className="room-tag">{gameById(room!.gameId ?? '')?.name ?? 'Game'} results</p>
