@@ -1,7 +1,7 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import net from 'node:net';
 import { expect, test } from '@playwright/test';
-import { PHONE } from './harness';
+import { PHONE, chooseGame, expectSeats, gesture, openPhone } from './harness';
 
 /** These tests need seats and rooms that expire in seconds, so each starts its own server. */
 const servers: ChildProcess[] = [];
@@ -121,5 +121,25 @@ test('a phone with storage blocked keeps its seat through a reconnect', async ({
   await expect(tv.locator('.seat--away')).toHaveCount(0, { timeout: 20_000 });
   await expect(phone.getByRole('heading', { name: "You're in, Ana!" })).toBeVisible();
   await expect(tv.getByTestId('seat')).toHaveCount(1);
+  relay.close();
+});
+
+test('a seated player whose phone is offline when the host starts is in the game and gets the controller once back', async ({ browser }) => {
+  const base = await startServer(3198, {});
+  const relay = await startRelay(3199, 3198);
+  const { tv, phone: ana, code } = await tvAndPhone(browser, base);
+  await openPhone(browser, `${base}/j/${code}`, 'Bob');
+  const cat = await openPhone(browser, `${relay.base}/j/${code}`, 'Cat');
+  await expectSeats(tv, ['Ana', 'Bob', 'Cat']);
+
+  relay.cut();
+  await expect(tv.locator('.seat--away')).toHaveCount(1);
+  await chooseGame(ana, 'Star Scoop');
+  await gesture(ana.getByTestId('gesture'));
+  await expect(tv.locator('.ss__ship')).toHaveCount(3);
+  relay.restore();
+
+  await expect(cat.getByTestId('ss-lane')).toBeVisible({ timeout: 20_000 });
+  await expect(cat.getByText('Starting Star Scoop…')).toBeHidden();
   relay.close();
 });

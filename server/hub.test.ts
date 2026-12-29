@@ -148,5 +148,40 @@ describe('Hub', () => {
       expect(tv.last('room')!.d.phase).toBe('lobby');
       expect(tv.last('view')).toBeUndefined();
     });
+
+    it('deals in a seated player whose phone is offline, and catches the phone up when it is back', () => {
+      vi.useFakeTimers();
+      const { hub, tv, code } = setup();
+      const host = fakeConn();
+      const guest = fakeConn();
+      const away = fakeConn();
+      for (const [phone, name] of [[host, 'Ann'], [guest, 'Bob'], [away, 'Cat']] as const) {
+        hub.handle(phone.conn, { t: 'pad.hello', d: { code, name } });
+      }
+      const { playerId, token } = away.last('welcome')!.d as { playerId: string; token: string };
+      hub.disconnected(away.conn);
+      expect(tv.last('room')!.d.players.map((p) => p.connected)).toEqual([true, true, false]);
+
+      hub.handle(host.conn, { t: 'menu', d: { action: 'start', gameId: 'count-up' } });
+      vi.advanceTimersByTime(LAUNCH_MS);
+      expect(tv.last('view')!.d.v).toMatchObject({ taps: { [playerId]: 0 } });
+
+      const back = fakeConn();
+      hub.handle(back.conn, { t: 'pad.hello', d: { code, playerToken: token } });
+      expect(back.last('welcome')!.d).toMatchObject({ playerId });
+      expect(back.last('view')).toBeDefined();
+    });
+
+    it('does not start a game for fewer present players than it needs, whoever else holds a seat', () => {
+      const { hub, tv, code } = setup();
+      const host = fakeConn();
+      const away = fakeConn();
+      hub.handle(host.conn, { t: 'pad.hello', d: { code, name: 'Ann' } });
+      hub.handle(away.conn, { t: 'pad.hello', d: { code, name: 'Bob' } });
+      hub.disconnected(away.conn);
+      hub.handle(host.conn, { t: 'menu', d: { action: 'start', gameId: 'tap-derby' } });
+      expect(host.last('error')!.d.code).toBe('cannot_start');
+      expect(tv.last('room')!.d.phase).toBe('lobby');
+    });
   });
 });
