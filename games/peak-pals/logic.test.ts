@@ -309,6 +309,25 @@ describe('Peak Pals', () => {
     expect(game.scores).toEqual({ p2: LEVEL_POINTS + game.tv().pals.p2!.coins * COIN_POINTS });
   });
 
+  it('counts the level for a player already through the door when the last friend leaves', () => {
+    const game = two((g, p) => {
+      solve[0]!(g, p);
+      p.wait(3_000);
+      for (const i of [1, 0]) {
+        p.walkTo(i, 8.4);
+        p.hop(i, 1, 600);
+        p.walkTo(i, i ? 13.4 : 11.5);
+      }
+      p.walkTo(1, 18.4);
+      p.hop(1, 1, 600);
+      p.walkTo(1, 22.5);
+      p.wait(300);
+      expect(p.pal(1).pose).toBe('inside');
+      g.leave(0);
+    });
+    expect(game.scores).toEqual({ p2: 2 * LEVEL_POINTS + game.tv().pals.p2!.coins * COIN_POINTS });
+  });
+
   it('ends when the time is up, with what the team has so far', () => {
     const game = two((g, p) => {
       solve[0]!(g, p);

@@ -351,8 +351,8 @@ export const peakPals = defineGame({
     if (s.holder === playerId) s.holder = null;
     for (const p of Object.values(s.pals)) if (p.on === playerId) p.on = null;
     // Every level takes two, so one player left on their own is the end of the climb.
+    checkCleared(s, ctx);
     if (Object.keys(s.pals).length < 2) ctx.end(scores(s));
-    else checkCleared(s, ctx);
   },
 
   tvView: (s) => ({
