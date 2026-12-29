@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import type { GameUi } from '../../shared/game-sdk';
 import type { Player } from '../../shared/protocol';
-import { AvatarSprite } from '../../client/avatar';
+import { AvatarSprite, socketPosition, type Attachment } from '../../client/avatar';
 import { useTicker } from '../../client/clock';
 import { GestureSurface } from '../../client/gestures';
+import { CueSprite, EffectSprite, useEffects } from '../../client/sprites';
 import './count-up.css';
 
 interface TvView {
@@ -26,13 +27,19 @@ const RUN_MS = 400;
 
 const secondsLeft = (until: number, now: number) => Math.max(0, Math.ceil((until - now) / 1000));
 
-/** One player's bar, with their avatar riding its end: it runs while their taps keep coming. */
-function Racer({ player, taps, most, now }: { player: Player; taps: number; most: number; now: () => number }) {
+const LEADER_FLAG: Attachment[] = [{ prop: 'flag', socket: 'pawB' }];
+
+/**
+ * One player's bar, with their avatar riding its end: it runs while their taps keep coming, kicking up dust at each
+ * step, and whoever is ahead carries the flag.
+ */
+function Racer({ player, taps, most, leads, now }: { player: Player; taps: number; most: number; leads: boolean; now: () => number }) {
   const tappedAt = useRef(-Infinity);
   useEffect(() => {
     if (taps > 0) tappedAt.current = now();
   }, [taps, now]);
   const running = now() - tappedAt.current < RUN_MS;
+  const dust = useEffects<{ x: number; y: number }>();
   return (
     <li style={{ '--player': player.color } as React.CSSProperties} data-testid="cu-racer">
       <span className="cu__name">
@@ -40,7 +47,24 @@ function Racer({ player, taps, most, now }: { player: Player; taps: number; most
       </span>
       <span className="cu__track">
         <span className="cu__fill" style={{ width: `${(taps / most) * 100}%` }}>
-          <AvatarSprite className="cu__avatar" avatar={player.avatar} action={running ? 'runRight' : 'idle'} play label={player.name} />
+          <span className="cu__runner">
+            {dust.live.map(({ id, name, at }) => (
+              <span key={id} className="cu__dust" style={{ left: `${at.x * 100}%`, top: `${at.y * 100}%` }}>
+                <EffectSprite name={name} onDone={() => dust.end(id)} />
+              </span>
+            ))}
+            <AvatarSprite
+              className="cu__avatar"
+              avatar={player.avatar}
+              action={running ? 'runRight' : 'idle'}
+              play
+              attach={leads ? LEADER_FLAG : undefined}
+              onEvent={(event, at) => {
+                if (event === 'stepL' || event === 'stepR') dust.start('dust', socketPosition(event === 'stepL' ? at.footA : at.footB));
+              }}
+              label={player.name}
+            />
+          </span>
         </span>
       </span>
       <span className="cu__count">{taps}</span>
@@ -55,6 +79,8 @@ export const countUpUi: GameUi<Input, TvView, PadView> = {
     const waiting = t < view.startsAt;
     const racers = players.filter((p) => p.id in view.taps);
     const most = Math.max(1, ...Object.values(view.taps));
+    const ahead = racers.filter((p) => view.taps[p.id] === most);
+    const leads = ahead.length === 1 ? ahead[0]!.id : null;
     return (
       <div className="cu">
         <p className="cu__clock">
@@ -62,7 +88,7 @@ export const countUpUi: GameUi<Input, TvView, PadView> = {
         </p>
         <ul className="cu__bars" style={{ '--rows': racers.length } as React.CSSProperties}>
           {racers.map((p) => (
-            <Racer key={p.id} player={p} taps={view.taps[p.id]!} most={most} now={now} />
+            <Racer key={p.id} player={p} taps={view.taps[p.id]!} most={most} leads={leads === p.id} now={now} />
           ))}
         </ul>
       </div>
@@ -102,6 +128,7 @@ export const countUpUi: GameUi<Input, TvView, PadView> = {
         }}
       >
         <span className="cu-pad__count">{waiting ? secondsLeft(view.startsAt, t) : local}</span>
+        {!waiting && !over && <CueSprite name="tap" className="cu-pad__cue" />}
         <span className="cu-pad__hint">{waiting ? 'Get ready…' : over ? 'Time!' : 'Tap anywhere, fast!'}</span>
       </GestureSurface>
     );
