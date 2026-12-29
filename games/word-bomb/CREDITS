@@ -1,0 +1,13 @@
+Word Bomb art
+
+The SVG images in art/ were drawn for this game and are part of this
+repository, under the repository's own licence. No third-party art is used.
+
+Other files:
+- bangers.woff2: Bangers by Vernon Adams, Latin subset, SIL Open Font License 1.1
+  https://fonts.google.com/specimen/Bangers
+- words.ts: the ENABLE word list, public domain
+
+To swap in pack sprites (e.g. Kenney, CC0): each file in art/ has the name of
+its sprite in Kenney's New Platformer Pack (Vector/), so copy the pack's files
+over them and list the pack with its source URL and licence here.

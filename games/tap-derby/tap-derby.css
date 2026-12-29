@@ -1,30 +1,87 @@
-.td { flex: 1; display: flex; flex-direction: column; gap: 2.5vh; justify-content: center; }
-.td__headline { font-size: 5vw; font-weight: 900; text-align: center; color: var(--accent); font-variant-numeric: tabular-nums; }
-.td__lanes { list-style: none; display: flex; flex-direction: column; gap: 1.2vh; }
-.td__lane { display: grid; grid-template-columns: 17vw 1fr 7vw; align-items: center; gap: 1.5vw; font-size: 2.6vw; font-weight: 800; }
-.td__name { color: var(--player); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.td__track {
-  --lane: min(13vh, 56vh / var(--lanes));
-  --horse: calc(var(--lane) * 1.1);
-  position: relative; height: var(--lane); border-radius: 1vw; overflow: hidden;
+/* TV: a racetrack scene. Every sprite is one variable here, so art can be swapped in one place (see CREDITS). */
+.td {
+  --td-horse: url('./assets/horse.svg');
+  --td-sun: url('./assets/sun.svg');
+  --td-cloud: url('./assets/cloud.svg');
+  --td-tree: url('./assets/tree.svg');
+  --td-pine: url('./assets/pine.svg');
+  --td-bush: url('./assets/bush.svg');
+  flex: 1; display: flex; flex-direction: column; overflow: hidden;
+  border-radius: 2vw; border: 0.5vw solid #17324d; background: #1fb866;
+}
+.td__sky {
+  flex: 1; min-height: 14vh; position: relative; display: grid; place-items: center;
+  background: linear-gradient(#35b6ff, #b8ecff);
+}
+.td__prop { position: absolute; background: center bottom / contain no-repeat; }
+.td__prop--sun { right: 4vw; top: 1.5vh; width: 10vh; height: 10vh; background-image: var(--td-sun); animation: td-spin 40s linear infinite; }
+.td__prop--cloud1 { left: 5vw; top: 2vh; width: 16vh; height: 9vh; background-image: var(--td-cloud); animation: td-drift 9s ease-in-out infinite alternate; }
+.td__prop--cloud2 { right: 20vw; top: 4vh; width: 11vh; height: 8vh; background-image: var(--td-cloud); animation: td-drift 13s ease-in-out infinite alternate-reverse; }
+.td__prop--trees {
+  left: 0; right: 0; bottom: 0; height: 11vh;
   background:
-    repeating-conic-gradient(var(--text) 0 25%, var(--bg) 0 50%) right / 1.6vw 1.6vw repeat-y,
-    linear-gradient(var(--surface), var(--surface));
-  border-bottom: 0.5vh solid var(--player);
+    var(--td-bush) 12% bottom / auto 4.5vh no-repeat,
+    var(--td-bush) 71% bottom / auto 5.5vh no-repeat,
+    var(--td-pine) 3% bottom / auto 10vh no-repeat,
+    var(--td-tree) 20% bottom / auto 8vh no-repeat,
+    var(--td-tree) 80% bottom / auto 10vh no-repeat,
+    var(--td-pine) 88% bottom / auto 8vh no-repeat,
+    var(--td-pine) 97% bottom / auto 11vh no-repeat;
+}
+.td__headline {
+  position: relative; font-size: 4.2vw; font-weight: 900; text-align: center; color: #ffd83d;
+  font-variant-numeric: tabular-nums; -webkit-text-stroke: 0.9vw #17324d; paint-order: stroke fill;
+  text-shadow: 0 0.6vh 0 #17324d;
+}
+.td__lanes {
+  --lane: min(14vh, 45vh / var(--lanes));
+  list-style: none; display: flex; flex-direction: column; gap: 0.7vh; padding: 1.5vh 1.5vw 2vh;
+  background: repeating-linear-gradient(90deg, #25c46e 0 6vw, #1fb866 6vw 12vw);
+  border-top: 0.6vh solid #14934f;
+}
+.td__lane { display: grid; grid-template-columns: 16vw 1fr 6.5vw; align-items: center; gap: 1.2vw; height: var(--lane); font-size: min(2.4vw, var(--lane) * 0.5); font-weight: 800; }
+.td__name {
+  background: var(--player); color: #14162a; border: 0.3vw solid #17324d; border-radius: 99vw;
+  box-sizing: border-box; max-height: 100%; line-height: 1.3; padding: 0 1.2vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.td__track {
+  --horse: calc(var(--lane) * 1.1);
+  position: relative; box-sizing: border-box; height: var(--lane); border-radius: 1vw; border: 0.3vw solid #7a4a21;
+  background:
+    repeating-conic-gradient(#fff 0 25%, #14162a 0 50%) right / 1.6vw 1.6vw repeat-y,
+    linear-gradient(#fff, #fff) calc(var(--horse) * 0.9) 0 / 0.4vw 100% no-repeat,
+    repeating-linear-gradient(90deg, #e2a45c 0 3vw, #d99a52 3vw 6vw);
+  box-shadow: inset 0 0.8vh 0 rgb(122 74 33 / 0.35);
 }
 .td__horse {
-  position: absolute; top: 0; bottom: 0; width: var(--horse);
+  position: absolute; top: 50%; width: var(--horse); height: var(--horse); margin-top: calc(var(--horse) / -2);
   left: calc(var(--run) * (100% - var(--horse)));
   display: grid; place-items: center; transition: left 0.2s linear;
 }
-/* The emoji faces left; flip it so it runs toward the finish line. */
-.td__emoji { font-size: calc(var(--lane) * 0.8); line-height: 1; transform: scaleX(-1); }
-.td__horse--running .td__emoji { animation: td-gallop 0.3s ease-in-out infinite alternate; }
-.td__place { color: var(--accent); font-variant-numeric: tabular-nums; }
-@keyframes td-gallop {
-  from { transform: scaleX(-1) translateY(0.4vh) rotate(4deg); }
-  to { transform: scaleX(-1) translateY(-0.6vh) rotate(-6deg); }
+/* Dust kicked up behind a galloping horse. */
+.td__horse::before {
+  content: ''; position: absolute; right: 85%; bottom: 12%; width: 45%; height: 30%; border-radius: 50%;
+  background: radial-gradient(closest-side, rgb(255 244 220 / 0.9), transparent); opacity: 0;
 }
+.td__horse--running::before { animation: td-dust 0.3s ease-out infinite; }
+.td__sprite {
+  width: 100%; height: 100%;
+  background:
+    var(--td-horse) center / 92% no-repeat,
+    radial-gradient(closest-side, var(--player) 92%, #17324d 93% 99%, transparent 100%) center / 100% 100% no-repeat;
+  filter: drop-shadow(0 0.5vh 0 rgb(23 50 77 / 0.35));
+}
+.td__horse--running .td__sprite { animation: td-gallop 0.3s ease-in-out infinite alternate; }
+.td__place { color: #fff; text-align: center; font-variant-numeric: tabular-nums; }
+.td__place--in { background: #ffd83d; color: #14162a; border: 0.3vw solid #17324d; border-radius: 1vw; animation: td-pop 0.3s ease-out; }
+@keyframes td-gallop {
+  from { transform: translateY(8%) rotate(8deg); }
+  to { transform: translateY(-10%) rotate(-6deg); }
+}
+@keyframes td-dust { from { opacity: 0.9; transform: scale(0.5); } to { opacity: 0; transform: translateX(-60%) scale(1.3); } }
+@keyframes td-drift { from { transform: translateX(-2vw); } to { transform: translateX(3vw); } }
+@keyframes td-spin { to { transform: rotate(360deg); } }
+@keyframes td-pop { from { transform: scale(0.3); } to { transform: scale(1); } }
 
 .td-pad {
   flex: 1; width: 100%; min-height: 60vh; border: 0; border-radius: var(--radius);
@@ -33,8 +90,8 @@
   touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
 }
 .td-pad:active { filter: brightness(1.15); }
-.td-pad:disabled { background: var(--surface); color: var(--text-muted); }
-.td-pad--home:disabled { background: var(--player); color: #14162a; }
+.td-pad[aria-disabled] { background: var(--surface); color: var(--text-muted); }
+.td-pad--home[aria-disabled] { background: var(--player); color: #14162a; }
 .td-pad__big { font-size: 6rem; font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; }
 .td-pad__hint { font-size: 1.5rem; font-weight: 800; }
 .td-pad__track { width: 100%; height: 0.9rem; border-radius: 99rem; background: rgb(20 22 42 / 0.25); overflow: hidden; }

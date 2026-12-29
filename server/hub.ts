@@ -59,6 +59,12 @@ export class Hub {
     const binding = this.bindings.get(conn);
     const room = binding && this.store.get(binding.code);
     if (!room || binding.role !== 'pad' || binding.seatId !== room.hostId) return;
+    if (d.action === 'focus') {
+      if (room.phase === 'playing' || !gameById(d.gameId) || room.focus === d.gameId) return;
+      room.focus = d.gameId;
+      this.broadcast(room);
+      return;
+    }
     if (d.action === 'start') {
       if (!this.start(room, d.gameId)) conn.send({ t: 'error', d: { code: 'cannot_start' } });
       return;
@@ -77,6 +83,7 @@ export class Hub {
     const code = room.code;
     room.phase = 'playing';
     room.gameId = def.id;
+    room.focus = def.id;
     room.results = null;
     this.broadcast(room);
     this.games.set(
