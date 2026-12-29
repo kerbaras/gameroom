@@ -41,11 +41,11 @@
 }
 .pp__need--trying { opacity: 1; background: #ffd21f; color: var(--ink); animation: pp-nudge 0.3s ease-in-out infinite alternate; }
 .pp__sprite {
-  position: absolute; left: calc(var(--u) * -0.6); bottom: 0; width: calc(var(--u) * 1.2); height: calc(var(--u) * 1.2);
-  scale: var(--facing) 1; filter: drop-shadow(0 calc(var(--u) * 0.04) 0 rgb(0 0 0 / 0.25));
+  position: absolute; left: calc(var(--u) * -0.62); bottom: 0; width: calc(var(--u) * 1.24);
+  filter: drop-shadow(0 calc(var(--u) * 0.04) 0 rgb(0 0 0 / 0.25));
 }
 .pp__tag {
-  position: absolute; left: 0; bottom: calc(var(--u) * 1.02); translate: -50% 0; min-width: calc(var(--u) * 0.5);
+  position: absolute; left: 0; bottom: calc(var(--u) * 1.2); translate: -50% 0; min-width: calc(var(--u) * 0.5);
   padding: 0 calc(var(--u) * 0.1); text-align: center; font-size: calc(var(--u) * 0.36); line-height: 1.35;
   border-radius: calc(var(--u) * 0.14); background: var(--player); color: #fff; border: calc(var(--u) * 0.05) solid var(--ink);
 }

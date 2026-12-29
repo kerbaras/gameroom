@@ -37,11 +37,15 @@ test('Peak Pals: one player stands on the other to reach the key, and both go th
   const bob = await openPhone(browser, joinUrl, 'Bob', undefined, true);
   await expectSeats(tv, ['Ann', 'Bob']);
   const shot = (name: string) => tv.screenshot({ path: testInfo.outputPath(`${name}.png`) });
+  const seated = await tv.getByTestId('seat').locator('.avatar').evaluateAll((seats) => seats.map((seat) => seat.getAttribute('data-avatar')));
 
   await chooseGame(ann, 'Peak Pals');
   await gesture(ann.getByTestId('gesture'));
   await expect(tv.getByTestId('stage')).toHaveAttribute('data-game', 'peak-pals');
   await expect(tv.getByTestId('pp-pal')).toHaveCount(2);
+  // Each player is the character they were seated as in the lobby.
+  expect(seated[0]).not.toBe(seated[1]);
+  for (const i of [0, 1]) await expect(tv.getByTestId('pp-pal').nth(i).locator('.avatar')).toHaveAttribute('data-avatar', seated[i]!);
   for (const phone of [ann, bob]) expect(await buttonCount(phone)).toBeLessThanOrEqual(2);
   const ground = (await where(tv, 0)).y;
   await shot('1-start');
