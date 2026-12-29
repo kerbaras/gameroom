@@ -131,6 +131,7 @@ export function GestureSurface(props: GestureSurfaceProps) {
         if (props.disabled || e.detail !== 0) return;
         props.onPress?.({ at: performance.now(), x: 0.5, y: 0.5 });
         props.onTap?.();
+        props.onRelease?.();
       }}
       onKeyDown={(e) => {
         if (props.disabled || e.repeat) return;
