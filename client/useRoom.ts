@@ -48,7 +48,16 @@ export function useRoom(hello: (link: Link) => void): RoomLink {
           });
         } else if (msg.t === 'view') setState((s) => ({ ...s, view: msg.d.v }));
         else if (msg.t === 'pong') sampleClock(msg.d.c, msg.d.s);
-        else if (msg.t === 'error') setState((s) => ({ ...s, error: msg.d.code, errors: s.errors + 1 }));
+        else if (msg.t === 'error') {
+          // Every other error answers a hello with "you are not in this room", so what was shown is no longer true.
+          const stillIn = msg.d.code === 'cannot_start' || msg.d.code === 'bad_message';
+          setState((s) => ({
+            ...s,
+            error: msg.d.code,
+            errors: s.errors + 1,
+            ...(stillIn ? {} : { room: null, welcome: null, view: null }),
+          }));
+        }
       },
     });
     setState((s) => ({ ...s, link }));
