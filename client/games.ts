@@ -1,4 +1,5 @@
 import type { GameUi } from '../shared/game-sdk';
+import { burrowBlastUi } from '../games/burrow-blast/ui';
 import { countUpUi } from '../games/count-up/ui';
 import { daydreamUi } from '../games/daydream/ui';
 import { liarsDiceUi } from '../games/liars-dice/ui';
@@ -18,6 +19,7 @@ export const GAME_UI: Record<string, GameUi> = {
   'memory-match': memoryMatchUi as GameUi,
   'word-bomb': wordBombUi as GameUi,
   daydream: daydreamUi as GameUi,
+  'burrow-blast': burrowBlastUi as GameUi,
   'liars-dice': liarsDiceUi as GameUi,
   'star-scoop': starScoopUi as GameUi,
   'count-up': countUpUi as GameUi,
