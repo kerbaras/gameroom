@@ -138,13 +138,14 @@ function reveal(s: State, ctx: Ctx): void {
   ctx.setTimer('next', REVEAL_MS);
 }
 
-/** Squeezes in every seeker standing on the hiding spot. The earlier you find it, the more it pays. */
+/** Squeezes in every seeker standing on the hiding spot. The earlier you find it, the more it pays; a tie pays the same. */
 function squeeze(s: State, ctx: Ctx): void {
   const spot = s.walkers[s.hider]!;
+  const points = searching(s).length;
   for (const id of searching(s)) {
     const walker = s.walkers[id]!;
     if (walker.x !== spot.x || walker.y !== spot.y) continue;
-    pay(s, id, searching(s).length);
+    pay(s, id, points);
     s.found.push(id);
     walker.dir = walker.want = null;
   }
@@ -213,13 +214,22 @@ export const sardines = defineGame({
         hider.dir = hider.want = null;
         s.phase = 'seek';
         s.endsAt = now + SEEK_MS;
+        // A hider who never left the lamp is found by everyone at once.
+        squeeze(s, ctx);
       } else step(s, hider, now);
+    } else if (now >= s.endsAt) {
+      reveal(s, ctx);
     } else {
       for (const id of searching(s)) step(s, s.walkers[id]!, now);
       squeeze(s, ctx);
-      if (!revealed(s) && now >= s.endsAt) reveal(s, ctx);
     }
     if (!revealed(s)) ctx.setTimer('tick', STEP_MS);
+  },
+
+  onConnection(s, _ctx, playerId, connected) {
+    const walker = s.walkers[playerId];
+    // A phone that dropped cannot tap to stop, so its player stands still until it is back.
+    if (walker && !connected) walker.dir = walker.want = null;
   },
 
   onLeave(s, ctx, playerId) {

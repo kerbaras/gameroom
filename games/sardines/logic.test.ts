@@ -161,6 +161,53 @@ describe('sardines', () => {
     });
   });
 
+  it('does not count a find made on the step after time ran out', () => {
+    playGame(sardines, 3, (g) => {
+      const spot = hide(g);
+      const [a] = seekers(g);
+      const who = g.tv().hider;
+      const path = route(g.tv().grid, at(g, a!), spot);
+      walk(g, a!, path.slice(0, -1));
+      g.advance(g.tv().endsAt - g.now() - 1);
+      g.input(a!, { go: path.at(-1)! });
+      g.advance(STEP_MS);
+      expect(g.tv().phase).toBe('reveal');
+      expect(g.tv().found).toEqual([]);
+      expect(g.tv().scores[who]).toBe(HIDDEN_POINTS * 2);
+    });
+  });
+
+  it('has everyone find, for the same points, a hider who never left the lamp', () => {
+    playGame(sardines, 4, (g) => {
+      const who = g.tv().hider;
+      const [a] = seekers(g);
+      g.advance(g.tv().endsAt - g.now() + STEP_MS);
+      // A swipe sent as the search starts is too late to walk away from the find.
+      g.input(a!, { go: 'right' });
+      g.advance(STEP_MS);
+      expect(g.tv().phase).toBe('reveal');
+      expect(g.tv().found).toHaveLength(3);
+      expect(seekers(g).map((i) => g.tv().scores[g.players[i]!.id])).toEqual([3, 3, 3]);
+      expect(g.tv().scores[who]).toBe(0);
+    });
+  });
+
+  it('stands a seeker still while their phone is away', () => {
+    playGame(sardines, 3, (g) => {
+      hide(g);
+      const [a] = seekers(g);
+      const dir = (Object.keys(STEPS) as Dir[]).find((d) => isFloor(g.tv().grid, g.tv().home.x + STEPS[d][0], g.tv().home.y + STEPS[d][1]))!;
+      g.input(a!, { go: dir });
+      g.connection(a!, false);
+      g.advance(STEP_MS * 4);
+      expect(at(g, a!)).toEqual(g.tv().home);
+      g.connection(a!, true);
+      g.input(a!, { go: dir });
+      g.advance(STEP_MS);
+      expect(at(g, a!)).not.toEqual(g.tv().home);
+    });
+  });
+
   it('gives a new hider and a new vault each round and ends after everyone, four at most, has hidden', () => {
     for (const n of [2, 3, 8]) {
       const g = playGame(sardines, n, (g) => {
