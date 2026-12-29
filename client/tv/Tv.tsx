@@ -21,9 +21,8 @@ function Results({ room }: { room: RoomState }) {
         {ranked.map((p, i) => (
           <li key={p.id} style={{ '--player': p.color } as React.CSSProperties} data-testid="result">
             <span className="results__rank">{i + 1}</span>
-            <span className="results__name">
-              {p.glyph} {p.name}
-            </span>
+            <span className="seat__glyph">{p.glyph}</span>
+            <span className="results__name">{p.name}</span>
             <span className="results__score">{scores[p.id]}</span>
           </li>
         ))}
@@ -53,10 +52,10 @@ export function Tv() {
   const Game = room?.phase === 'playing' && view !== null ? GAME_UI[room.gameId ?? '']?.Tv : undefined;
 
   return (
-    <main className={`tv${idle ? ' tv--idle' : ''}`}>
+    <main className={`tv${idle ? ' tv--idle' : ''}${Game ? ' tv--playing' : ''}`}>
       <header className="tv__bar">
         <h1 className="brand">
-          Game<span>Room</span>
+          GameRoom
         </h1>
         <div className="tv__tools">
           {fullscreen.available && !fullscreen.active && (
@@ -75,7 +74,17 @@ export function Tv() {
           GameRoom is full right now. Reload this page in a minute.
         </p>
       )}
-      {Game && <Game view={view} players={players} now={serverNow} />}
+      {Game && (
+        <>
+          <div className="stage">
+            <Game view={view} players={players} now={serverNow} />
+          </div>
+          <div className="launch" key={room?.gameId} aria-hidden>
+            <p className="label launch__label">Starting</p>
+            <p className="launch__title">{gameById(room?.gameId ?? '')?.name}</p>
+          </div>
+        </>
+      )}
       {room?.phase === 'results' && <Results room={room} />}
       {!busy && room?.phase !== 'playing' && room?.phase !== 'results' && <Lobby room={room} />}
       {lost && (

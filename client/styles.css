@@ -1,16 +1,24 @@
+/*
+ * The console's look ("Ink"): near-black, off-white type, one vermilion accent, hairlines, no shadows or gradients.
+ * These tokens style the console shell and the phone controller. A running game's TV screen does not inherit
+ * them: `.stage` below swaps in the game defaults. See docs/CONSOLE_AND_GAMES.md.
+ */
 :root {
-  --bg: #0b0d1a;
-  --surface: #161a2e;
-  --surface-2: #20253f;
-  --border: #2c3254;
-  --text: #f4f6ff;
-  --text-muted: #9aa3c7;
-  --accent: #ffd93d;
-  --accent-fg: #14162a;
-  --danger: #ff7a7a;
-  --empty: #5d6699;
-  --radius: 1.2rem;
-  --font: ui-rounded, 'SF Pro Rounded', 'Nunito', 'Varela Round', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --bg: #0f0f0e;
+  --surface: #1b1b19;
+  --surface-2: #262624;
+  --border: #353431;
+  --line: rgb(241 239 233 / 0.14);
+  --text: #f1efe9;
+  --text-muted: #918e86;
+  --accent: #ff5a1f;
+  --accent-fg: #0f0f0e;
+  --danger: #ff8f85;
+  --ok: #6fcf8e;
+  --empty: #5a5852;
+  --radius: 0.5rem;
+  --font: 'Geist Variable', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: 'Geist Mono Variable', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
   color-scheme: dark;
 }
 
@@ -23,7 +31,7 @@ body {
   background: var(--bg);
   color: var(--text);
   font-family: var(--font);
-  font-weight: 600;
+  font-weight: 500;
   -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent;
   -webkit-text-size-adjust: 100%;
@@ -33,55 +41,60 @@ body {
 
 h1, h2, p, ul { margin: 0; padding: 0; }
 
-.brand { font-weight: 900; letter-spacing: -0.02em; }
-.brand span { color: var(--accent); }
+.brand { font-weight: 650; letter-spacing: -0.03em; }
 
-/* ---------- TV: sized in --u, 1% of the largest 16:9 box that fits, so it reads from the couch at any size ---------- */
+/* Small capitals in the mono face: room codes, counts, states. */
+.label, .link, .room-tag, .tv__status h2, .seat__tag, .in__count, .results__rank {
+  font-family: var(--font-mono);
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+/* ---------- TV console: sized in --u, 1% of the largest 16:9 box that fits, so it reads from the couch at any size ---------- */
 
 .tv {
   --u: min(1vw, 1.7778vh);
   height: 100vh;
   overflow: hidden;
   display: grid;
-  grid-template-rows: auto 1fr auto;
+  grid-template-rows: auto minmax(0, 1fr);
   gap: calc(2.2 * var(--u));
   padding: calc(2.6 * var(--u)) calc(4 * var(--u)) calc(3 * var(--u));
 }
 .tv--idle { cursor: none; }
 
 .tv__bar { display: flex; align-items: center; justify-content: space-between; }
-.tv__bar .brand { font-size: calc(3.4 * var(--u)); }
+.tv__bar .brand { font-size: calc(2.4 * var(--u)); }
 .tv__tools { display: flex; align-items: center; gap: calc(2.4 * var(--u)); }
 
-.link { font-size: calc(1.8 * var(--u)); color: var(--text-muted); display: flex; align-items: center; gap: calc(0.8 * var(--u)); }
-.link::before { content: ''; width: calc(1.2 * var(--u)); height: calc(1.2 * var(--u)); border-radius: 50%; background: var(--danger); }
-.link--open::before { background: #5fe08a; }
+.link { font-size: calc(1.5 * var(--u)); color: var(--text-muted); display: flex; align-items: center; gap: calc(0.8 * var(--u)); }
+.link::before { content: ''; width: calc(1 * var(--u)); height: calc(1 * var(--u)); border-radius: 50%; background: var(--danger); }
+.link--open::before { background: var(--ok); }
 
 .tv__fullscreen {
   font: inherit;
-  font-size: calc(1.8 * var(--u));
-  font-weight: 800;
+  font-size: calc(1.6 * var(--u));
   color: var(--text);
-  background: var(--surface);
-  border: calc(0.2 * var(--u)) solid var(--empty);
-  border-radius: calc(1.2 * var(--u));
-  padding: calc(0.5 * var(--u)) calc(1.4 * var(--u));
+  background: none;
+  border: 1px solid var(--line);
+  border-radius: calc(0.5 * var(--u));
+  padding: calc(0.5 * var(--u)) calc(1.2 * var(--u));
   display: flex;
   align-items: center;
   gap: calc(0.9 * var(--u));
   cursor: pointer;
   transition: opacity 0.3s;
 }
-.tv__fullscreen:focus-visible { outline: calc(0.3 * var(--u)) solid var(--accent); outline-offset: calc(0.3 * var(--u)); }
-.tv__fullscreen kbd {
-  font: inherit;
-  font-size: calc(1.5 * var(--u));
-  color: var(--accent-fg);
-  background: var(--accent);
-  border-radius: calc(0.5 * var(--u));
-  padding: 0 calc(0.7 * var(--u));
-}
+.tv__fullscreen:focus-visible { outline: calc(0.2 * var(--u)) solid var(--accent); outline-offset: calc(0.3 * var(--u)); }
+.tv__fullscreen kbd { font-family: var(--font-mono); font-size: calc(1.3 * var(--u)); color: var(--text-muted); }
 .tv--idle .tv__fullscreen { opacity: 0.55; }
+
+/* A console screen arriving: the lobby, the results, the busy notice. */
+.lobby, .results { animation: screen-in 0.35s ease-out; }
+@keyframes screen-in {
+  from { opacity: 0; transform: translateY(calc(1.2 * var(--u))); }
+}
 
 .lobby {
   width: 100%;
@@ -99,8 +112,8 @@ h1, h2, p, ul { margin: 0; padding: 0; }
   height: min(100%, calc(23 * var(--u)));
   aspect-ratio: 1;
   background: #fff;
-  border-radius: calc(2 * var(--u));
-  padding: calc(1.2 * var(--u));
+  border-radius: calc(1 * var(--u));
+  padding: calc(1.4 * var(--u));
   flex: none;
   transition: opacity 0.3s;
 }
@@ -108,24 +121,21 @@ h1, h2, p, ul { margin: 0; padding: 0; }
 .tv__join--full .qr { opacity: 0.5; }
 
 .tv__how { display: flex; flex-direction: column; gap: calc(0.4 * var(--u)); min-width: 0; }
-.tv__step { font-size: calc(3 * var(--u)); font-weight: 800; }
-.tv__join--full .tv__step { color: var(--accent); font-size: calc(4.4 * var(--u)); font-weight: 900; line-height: 1.1; }
+.tv__step { font-size: calc(3 * var(--u)); font-weight: 600; letter-spacing: -0.02em; }
+.tv__join--full .tv__step { font-size: calc(4.4 * var(--u)); line-height: 1.1; }
 .tv__or { font-size: calc(2.2 * var(--u)); color: var(--text-muted); }
 .tv__url { color: var(--text); }
 .tv__label { display: inline-block; }
-.tv__url b { color: var(--accent); }
+.tv__url b { font-weight: 600; }
 
-.code { display: flex; gap: calc(1 * var(--u)); margin-top: calc(1 * var(--u)); }
-.code span {
-  width: calc(7 * var(--u));
-  height: calc(8.4 * var(--u));
-  display: grid;
-  place-items: center;
-  font-size: calc(6.2 * var(--u));
-  font-weight: 900;
-  background: var(--surface);
-  border: calc(0.25 * var(--u)) solid var(--border);
-  border-radius: calc(1.4 * var(--u));
+.code {
+  display: flex;
+  gap: calc(0.6 * var(--u));
+  margin-top: calc(0.6 * var(--u));
+  font-family: var(--font-mono);
+  font-size: calc(9 * var(--u));
+  font-weight: 500;
+  line-height: 1;
   color: var(--accent);
 }
 
@@ -134,83 +144,162 @@ h1, h2, p, ul { margin: 0; padding: 0; }
   align-items: baseline;
   justify-content: space-between;
   gap: calc(3 * var(--u));
-  margin-bottom: calc(2 * var(--u));
+  margin-bottom: calc(1.4 * var(--u));
 }
-.tv__status h2 { font-size: calc(2.2 * var(--u)); color: var(--text-muted); font-weight: 700; white-space: nowrap; }
+.tv__status h2 { font-size: calc(1.5 * var(--u)); color: var(--text-muted); white-space: nowrap; }
 .tv__status .tv__hint { margin: 0; }
 .tv__away { color: var(--danger); }
 
-.seats { list-style: none; display: grid; grid-template-columns: repeat(4, 1fr); gap: calc(2 * var(--u)) calc(1.4 * var(--u)); }
+.seats { list-style: none; display: grid; grid-template-columns: repeat(4, 1fr); column-gap: calc(3 * var(--u)); border-bottom: 1px solid var(--line); }
 
 .seat {
-  position: relative;
   height: calc(6.4 * var(--u));
-  border-radius: calc(1.4 * var(--u));
-  background: var(--surface);
-  border: calc(0.3 * var(--u)) solid var(--player);
+  border-top: 1px solid var(--line);
   display: flex;
   align-items: center;
-  gap: calc(1 * var(--u));
+  gap: calc(1.2 * var(--u));
   min-width: 0;
-  padding: 0 calc(1.2 * var(--u));
-  animation: pop 0.35s cubic-bezier(0.2, 1.6, 0.4, 1);
+  animation: seat-in 0.25s ease-out;
 }
-.seat--empty { border: calc(0.25 * var(--u)) dashed var(--empty); background: color-mix(in srgb, var(--surface) 55%, transparent); animation: none; }
-.seat--away { border-style: dashed; background: transparent; }
-.seat--away .seat__glyph, .seat--away .seat__name { opacity: 0.45; }
-.seat__glyph { font-size: calc(3 * var(--u)); line-height: 1; color: var(--player); flex: none; }
+.seat__glyph, .seat--empty::before {
+  width: calc(2.6 * var(--u));
+  height: calc(2.6 * var(--u));
+  border-radius: 50%;
+  flex: none;
+}
+.seat__glyph { display: grid; place-items: center; font-size: calc(1.5 * var(--u)); line-height: 1; background: var(--player); color: var(--bg); }
+.seat--empty { animation: none; }
+.seat--empty::before { content: ''; border: 1px dashed var(--empty); }
+.seat--away .seat__glyph { background: none; color: var(--player); box-shadow: inset 0 0 0 1px var(--player); }
+.seat--away .seat__name { opacity: 0.45; }
 .seat__name {
   flex: 1;
   min-width: 0;
   font-size: calc(2.2 * var(--u) * var(--fit, 1));
-  font-weight: 800;
+  font-weight: 550;
   line-height: 1.1;
   white-space: nowrap;
 }
 .seat__name--wrap { white-space: normal; overflow-wrap: anywhere; }
-.seat__tag {
-  position: absolute;
-  top: calc(-1.3 * var(--u));
-  right: calc(1.2 * var(--u));
-  font-size: calc(1.5 * var(--u));
-  line-height: 1.5;
-  font-weight: 900;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  background: var(--accent);
-  color: var(--accent-fg);
-  padding: 0 calc(1 * var(--u));
-  border-radius: calc(1.2 * var(--u));
-}
-.seat__tag--away { background: var(--danger); }
+.seat__tag { flex: none; font-size: calc(1.2 * var(--u)); color: var(--text-muted); }
+.seat__tag--away { color: var(--danger); }
 
-.tv__lost {
-  position: fixed;
-  inset: 0;
+@keyframes seat-in {
+  from { opacity: 0; }
+}
+
+.tv__hint { font-size: calc(2.4 * var(--u)); font-weight: 600; letter-spacing: -0.01em; margin-bottom: calc(1.2 * var(--u)); }
+.tv__hint--quiet { color: var(--text-muted); }
+.tv__hint--alert { color: var(--danger); }
+
+.results { align-self: center; width: 100%; max-width: calc(64 * var(--u)); margin: 0 auto; display: flex; flex-direction: column; gap: calc(2.4 * var(--u)); }
+.results__title { font-size: calc(5 * var(--u)); font-weight: 600; letter-spacing: -0.04em; line-height: 1; }
+.results__list { list-style: none; margin: 0; padding: 0; border-bottom: 1px solid var(--line); }
+.results__list li {
+  display: grid;
+  grid-template-columns: calc(3 * var(--u)) auto 1fr auto;
+  align-items: center;
+  gap: calc(1.2 * var(--u));
+  height: calc(6 * var(--u));
+  border-top: 1px solid var(--line);
+  font-size: calc(2.6 * var(--u));
+  font-weight: 550;
+}
+.results__rank { font-size: calc(1.5 * var(--u)); color: var(--text-muted); }
+.results__list li:first-child .results__rank { color: var(--accent); }
+.results__name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.results__score { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.results .tv__hint { margin: 0; color: var(--text-muted); }
+
+/* The home screen: one focused game, named large, and the rail it was picked from. */
+.home { min-height: 0; display: flex; flex-direction: column; justify-content: flex-end; gap: calc(1.6 * var(--u)); animation: screen-in 0.35s ease-out; }
+.home__title { font-size: calc(8.2 * var(--u)); font-weight: 560; letter-spacing: -0.045em; line-height: 0.95; }
+.home__meta { font-family: var(--font-mono); font-size: calc(1.3 * var(--u)); letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-muted); }
+.home__rail { list-style: none; margin: 0; padding: 0; display: flex; align-items: flex-end; gap: calc(1.2 * var(--u)); }
+.home__tile {
+  flex: none;
+  width: calc(13 * var(--u));
+  height: calc(9.4 * var(--u));
+  padding: calc(1.1 * var(--u));
   display: flex;
   flex-direction: column;
-  align-items: center;
+  justify-content: flex-end;
+  font-size: calc(1.4 * var(--u));
+  font-weight: 550;
+  color: var(--text-muted);
+  background: var(--surface);
+  border-radius: calc(0.5 * var(--u));
+  transition: width 0.2s ease-out, height 0.2s ease-out, background-color 0.2s;
+}
+.home__tile--focus { width: calc(16 * var(--u)); height: calc(11.6 * var(--u)); font-size: calc(1.6 * var(--u)); color: var(--accent-fg); background: var(--accent); }
+.home__tile--locked { opacity: 0.45; }
+.home__hint { font-size: calc(1.5 * var(--u)); color: var(--text-muted); border-top: 1px solid var(--line); padding-top: calc(1.6 * var(--u)); }
+
+/* ---------- TV system layer: drawn by the console over whatever is on screen, a game included ---------- */
+
+.tv__lost, .launch {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
   justify-content: center;
   gap: calc(1.2 * var(--u));
-  text-align: center;
-  background: color-mix(in srgb, var(--bg) 88%, transparent);
+  padding: 0 calc(8 * var(--u));
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font);
+}
+.tv__lost {
+  background: color-mix(in srgb, var(--bg) 92%, transparent);
   /* A reconnect that takes under a second should not flash a warning across the TV. */
   animation: lost-in 0.3s 1s both;
 }
-.tv__lost-title { font-size: calc(5 * var(--u)); font-weight: 900; color: var(--danger); }
-.tv__lost-sub { font-size: calc(2.6 * var(--u)); color: var(--text); }
+.tv__lost-title, .launch__title { font-size: calc(7 * var(--u)); font-weight: 600; letter-spacing: -0.045em; line-height: 1; }
+.tv__lost-sub { font-size: calc(2.4 * var(--u)); color: var(--text-muted); }
 
 @keyframes lost-in {
   from { opacity: 0; }
-  to { opacity: 1; }
 }
 
-@keyframes pop {
-  from { transform: scale(0.6); opacity: 0; }
-  to { transform: scale(1); opacity: 1; }
+/* Launching a game: the console names it, then gets out of the way. */
+.launch { pointer-events: none; animation: launch 1.5s ease-in both; }
+.launch__label { font-size: calc(1.5 * var(--u)); color: var(--accent); }
+.launch__title { animation: screen-in 0.4s ease-out; }
+@keyframes launch {
+  0%, 70% { opacity: 1; }
+  100% { opacity: 0; visibility: hidden; }
 }
 
-/* ---------- Phone ---------- */
+/* ---------- TV stage: a running game owns every pixel of it, and none of the console's look ---------- */
+
+.tv--playing { padding: 0; gap: 0; grid-template-rows: minmax(0, 1fr); }
+.tv--playing .tv__bar { display: none; }
+
+.stage {
+  /* Defaults for a game that brings no palette of its own. A game sets its own look on its root element. */
+  --bg: #0b0d1a;
+  --surface: #161a2e;
+  --surface-2: #20253f;
+  --border: #2c3254;
+  --text: #f4f6ff;
+  --text-muted: #9aa3c7;
+  --accent: #ffd93d;
+  --accent-fg: #14162a;
+  --danger: #ff7a7a;
+  --radius: 1.2rem;
+  --font: ui-rounded, 'SF Pro Rounded', 'Nunito', 'Varela Round', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  min-height: 0;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  padding: calc(3 * var(--u)) calc(4 * var(--u));
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font);
+  font-weight: 600;
+}
+
+/* ---------- Phone controller ---------- */
 
 /* The phone page fills exactly what the keyboard leaves visible (client/viewport.ts), and lays out by that size. */
 #root:has(> .pad) {
@@ -225,108 +314,139 @@ h1, h2, p, ul { margin: 0; padding: 0; }
 
 .pad {
   --gutter: 1.5rem;
+  --measure: 30rem;
+  --side: max(1.25rem, calc(50% - var(--measure) / 2 + 1.25rem));
   min-height: 100%;
-  max-width: 30rem;
-  margin: 0 auto;
-  padding: max(var(--gutter), env(safe-area-inset-top)) max(1.25rem, env(safe-area-inset-right))
-    max(var(--gutter), env(safe-area-inset-bottom)) max(1.25rem, env(safe-area-inset-left));
+  padding: max(var(--gutter), env(safe-area-inset-top)) max(var(--side), env(safe-area-inset-right))
+    max(var(--gutter), env(safe-area-inset-bottom)) max(var(--side), env(safe-area-inset-left));
   display: flex;
   flex-direction: column;
   justify-content: center;
   gap: 1.5rem;
+  background: var(--bg);
+  color: var(--text);
 }
 
-.brand--pad { font-size: 2.4rem; text-align: center; }
-
-.card {
-  background: var(--surface);
-  border: 2px solid var(--border);
-  border-radius: var(--radius);
-  padding: 1.5rem 1.25rem;
-  display: flex;
-  flex-direction: column;
-  gap: 0.9rem;
+/* Seated: the whole phone is the player's colour, and every token is re-read against it. */
+.pad--in:not(.pad--returning), .pad--game {
+  --player-fg: #0f0f0e;
+  --bg: var(--player);
+  --text: var(--player-fg);
+  --text-muted: color-mix(in srgb, var(--player-fg) 72%, var(--player));
+  --line: color-mix(in srgb, var(--player-fg) 28%, transparent);
+  --border: color-mix(in srgb, var(--player-fg) 45%, var(--player));
+  --surface: color-mix(in srgb, var(--player-fg) 10%, var(--player));
+  --surface-2: color-mix(in srgb, var(--player-fg) 18%, var(--player));
+  --empty: color-mix(in srgb, var(--player-fg) 45%, var(--player));
+  --accent: var(--player-fg);
+  --accent-fg: var(--player);
+  --danger: var(--player-fg);
+  /* What a player must react to at once: it reads on every player colour. */
+  --signal: #f1efe9;
+  --signal-fg: #0f0f0e;
 }
-.card label { font-size: 1.4rem; font-weight: 800; }
-.hint { color: var(--text-muted); font-size: 1rem; margin-top: -0.5rem; }
-.hint--note { color: var(--accent); font-weight: 700; }
 
-.room-tag {
-  align-self: center;
-  font-size: 0.95rem;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--text-muted);
-  background: var(--surface-2);
-  padding: 0.35rem 0.9rem;
-  border-radius: 999px;
-}
+.brand--pad { font-size: 1.25rem; }
+
+.card { display: flex; flex-direction: column; gap: 0.9rem; }
+.card label { font-size: 2.25rem; font-weight: 600; letter-spacing: -0.04em; line-height: 1.05; }
+.hint { color: var(--text-muted); font-size: 1rem; }
+.hint--note { color: var(--accent); }
+
+.room-tag { align-self: flex-start; font-size: 0.8rem; color: var(--text-muted); }
 
 .field {
   width: 100%;
   min-height: 3.75rem;
-  padding: 0 1rem;
+  padding: 0;
   font: inherit;
-  font-size: 1.5rem;
-  font-weight: 800;
+  font-size: 1.75rem;
   color: var(--text);
-  background: var(--bg);
-  border: 2px solid var(--border);
-  border-radius: 0.9rem;
+  caret-color: var(--accent);
+  background: none;
+  border: 0;
+  border-bottom: 1px solid var(--text);
+  border-radius: 0;
   outline: none;
 }
 .field:focus { border-color: var(--accent); }
-.field::placeholder { color: #565e85; font-weight: 600; }
+.field::placeholder { color: var(--empty); font-weight: 400; }
 .field:not(.field--code)::placeholder { font-size: 1.15rem; }
-.field--code { text-align: center; letter-spacing: 0.4em; font-size: 2.2rem; text-transform: uppercase; padding-left: 1.4em; }
+.field--code { font-family: var(--font-mono); letter-spacing: 0.3em; font-size: 2.2rem; text-transform: uppercase; }
 
-.big {
-  min-height: 4rem;
+/* The phone never shows more than two of these at once. */
+.big, .quiet, .action {
+  min-height: 3.75rem;
+  width: 100%;
   font: inherit;
-  font-size: 1.5rem;
-  font-weight: 900;
-  color: var(--accent-fg);
-  background: var(--accent);
-  border: 0;
-  border-radius: 0.9rem;
+  font-size: 1.1rem;
+  font-weight: 600;
+  border-radius: var(--radius);
   cursor: pointer;
   touch-action: manipulation;
-  transition: transform 0.08s;
 }
-.big:active { transform: scale(0.97); }
-.big:disabled { background: var(--surface-2); color: var(--text-muted); cursor: default; }
+.big, .action { color: var(--accent-fg); background: var(--accent); border: 0; }
+.big:active, .action:active { opacity: 0.85; }
+.big:disabled, .action:disabled { background: var(--surface-2); color: var(--text-muted); cursor: default; }
+.quiet, .action--quiet { color: var(--text); background: none; border: 1px solid var(--border); }
+.actions { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 0.6rem; }
 
-.alert { color: var(--danger); font-size: 1.05rem; text-align: center; }
+/* The gesture surface: the phone is a pad to swipe, tap, hold and tilt, not a page of buttons. */
+.gesture {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  text-align: center;
+  border: 1px solid var(--line);
+  border-radius: calc(2 * var(--radius));
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.gesture--held { background: var(--surface); }
+.gesture__hint { font-size: 1.25rem; font-weight: 600; letter-spacing: -0.01em; }
+.gesture__trace {
+  position: absolute;
+  width: 3.5rem;
+  height: 3.5rem;
+  margin: -1.75rem;
+  border: 2px solid var(--accent);
+  border-radius: 50%;
+  pointer-events: none;
+  animation: trace 0.4s ease-out forwards;
+}
+@keyframes trace {
+  to { transform: scale(1.8); opacity: 0; }
+}
+
+.alert { color: var(--danger); font-size: 1.05rem; font-weight: 600; }
 
 .pad--in { align-items: center; text-align: center; gap: 1.1rem; }
-.badge {
-  width: 11rem;
-  height: 11rem;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  background: var(--surface);
-  border: 0.5rem solid var(--player);
-  animation: pop 0.4s cubic-bezier(0.2, 1.6, 0.4, 1);
-}
-.badge__glyph { font-size: 5.5rem; line-height: 1; color: var(--player); }
-.in__title { font-size: 2.1rem; font-weight: 900; overflow-wrap: anywhere; }
-.in__sub { font-size: 1.2rem; color: var(--text-muted); max-width: 20rem; }
-.in__count { font-size: 1rem; color: var(--text-muted); }
+.pad--in .room-tag { align-self: center; }
+.badge { width: 9rem; height: 9rem; border-radius: 50%; display: grid; place-items: center; background: var(--accent); }
+.badge__glyph { font-size: 4.5rem; line-height: 1; color: var(--accent-fg); }
+.in__title { font-size: 2.25rem; font-weight: 600; letter-spacing: -0.04em; line-height: 1.05; overflow-wrap: anywhere; }
+.in__sub { font-size: 1.15rem; color: var(--text-muted); max-width: 20rem; }
+.in__count { font-size: 0.8rem; color: var(--text-muted); }
+.in__score { font-size: 6rem; font-weight: 600; letter-spacing: -0.05em; line-height: 1; font-variant-numeric: tabular-nums; }
 
 /* Held back a moment, so a quick reload goes straight to the seat. */
 .pad--returning { animation: appear 0.2s 0.2s backwards; }
-.pad--returning .badge { border: 0.5rem solid var(--border); border-top-color: var(--accent); animation: spin 0.9s linear infinite; }
+.pad--returning .badge { background: none; border: 0.25rem solid var(--border); border-top-color: var(--accent); animation: spin 0.9s linear infinite; }
 @keyframes appear { from { opacity: 0; } }
 @keyframes spin { to { transform: rotate(1turn); } }
 
 /* Short: a phone on its side, or the keyboard is up. */
 @container phone (max-height: 26rem) {
   .pad { --gutter: 0.75rem; gap: 0.75rem; }
-  .brand--pad { font-size: 1.6rem; }
-  .card { padding: 0.9rem 1.1rem; gap: 0.6rem; }
-  .card label { font-size: 1.2rem; }
-  .hint { margin-top: -0.35rem; }
+  .card { gap: 0.6rem; }
+  .card label { font-size: 1.5rem; }
   .field, .big { min-height: 3.5rem; }
 }
 
@@ -337,7 +457,7 @@ h1, h2, p, ul { margin: 0; padding: 0; }
 
 /* On its side: the field and its button share a row, and the badge sits beside the text. */
 @container phone (max-height: 26rem) and (min-width: 30rem) {
-  .pad { max-width: 44rem; }
+  .pad { --measure: 44rem; }
   .card { display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: 0.75rem; }
   .card > * { grid-column: 1 / -1; }
   .card .room-tag { justify-self: start; }
@@ -356,36 +476,13 @@ h1, h2, p, ul { margin: 0; padding: 0; }
   .pad--in > * { grid-column: 2; margin-block: 0.3rem; }
   .pad--in .room-tag { align-self: start; }
   .pad--in > .badge, .pad--in > .in__score { grid-column: 1; grid-row: 1 / span 6; }
-  .badge { width: 9rem; height: 9rem; }
-  .badge__glyph { font-size: 4.5rem; }
+  .badge { width: 8rem; height: 8rem; }
+  .badge__glyph { font-size: 4rem; }
   .pad--in .in__title { font-size: 1.9rem; }
   .pad--in .stack { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; }
-  .pad--in .stack .big { font-size: 1.05rem; text-wrap: balance; }
+  .pad--in .stack .big { font-size: 1rem; text-wrap: balance; }
 }
-
-/* Game shell */
-.tv__hint { font-size: calc(2.4 * var(--u)); font-weight: 800; color: var(--accent); margin-bottom: calc(1.2 * var(--u)); }
-.tv__hint--quiet { color: var(--text-muted); }
-.tv__hint--alert { color: var(--danger); }
-.results { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 2.5vh; }
-.results__title { font-size: 4vw; font-weight: 900; text-align: center; }
-.results__list { list-style: none; display: flex; flex-direction: column; gap: 1.4vh; width: 60vw; margin: 0 auto; }
-.results__list li {
-  display: grid; grid-template-columns: 5vw 1fr auto; align-items: center; gap: 2vw;
-  font-size: 3vw; font-weight: 800; padding: 1.2vh 2.5vw; border-radius: var(--radius);
-  background: var(--surface); border-left: 0.8vw solid var(--player);
-}
-.results__list li:first-child { font-size: 3.8vw; }
-.results__rank { color: var(--text-muted); }
-.results__name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.results__score { font-variant-numeric: tabular-nums; color: var(--player); }
-.results .tv__hint { text-align: center; margin: 0; }
 
 /* Two thumbs tapping must not read as a pinch. */
 .pad--game { gap: 0.8rem; touch-action: pan-x pan-y; }
-.stack { display: flex; flex-direction: column; gap: 0.8rem; width: 100%; }
-.quiet {
-  min-height: 56px; width: 100%; border: 2px solid var(--border); border-radius: var(--radius);
-  background: transparent; color: var(--text-muted); font: inherit; font-size: 1.15rem; font-weight: 800;
-}
-.in__score { font-size: 4.5rem; font-weight: 900; line-height: 1; color: var(--player); font-variant-numeric: tabular-nums; }
+.stack { display: flex; flex-direction: column; gap: 0.6rem; width: 100%; }

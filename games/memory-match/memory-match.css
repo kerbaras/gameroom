@@ -25,17 +25,17 @@
 .mm__score--left { color: var(--text-muted); }
 
 .mm-pad { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 1rem; }
-.mm-pad__status { font-size: 1.35rem; font-weight: 800; text-align: center; color: var(--text-muted); min-height: 2.6em; font-variant-numeric: tabular-nums; }
-.mm-pad__status--go { color: var(--player); }
+.mm-pad__status { font-size: 1.35rem; font-weight: 550; text-align: center; color: var(--text-muted); min-height: 2.6em; font-variant-numeric: tabular-nums; }
+.mm-pad__status--go { color: var(--text); }
 .mm-pad__board { display: grid; grid-template-columns: repeat(var(--columns), 1fr); gap: 0.5rem; }
 .mm-key {
-  min-height: 60px; border: 2px solid var(--player); border-radius: 0.9rem; background: var(--surface-2);
-  color: var(--text); font: inherit; font-size: 1.4rem; font-weight: 900; line-height: 1;
+  min-height: 60px; border: 1px solid var(--text); border-radius: 0.9rem; background: var(--surface-2);
+  color: var(--text); font: inherit; font-size: 1.4rem; font-weight: 600; line-height: 1;
   touch-action: manipulation; user-select: none; -webkit-user-select: none;
 }
 .mm-key:disabled { border-color: var(--border); color: var(--text-muted); }
-.mm-key--up, .mm-key--up:disabled { background: var(--text); border-color: var(--accent); font-size: 2rem; }
+.mm-key--up, .mm-key--up:disabled { background: var(--signal); border-color: var(--signal); color: var(--signal-fg); font-size: 2rem; }
 .mm-key--won, .mm-key--won:disabled { background: var(--surface); border-color: transparent; opacity: 0.45; }
-.mm-key--tapped { background: var(--player); color: var(--accent-fg); }
+.mm-key--tapped { background: var(--accent); color: var(--accent-fg); }
 .mm-pad__score { text-align: center; font-size: 1.2rem; color: var(--text-muted); }
-.mm-pad__score b { color: var(--player); font-size: 1.6rem; font-variant-numeric: tabular-nums; }
+.mm-pad__score b { color: var(--text); font-size: 1.6rem; font-variant-numeric: tabular-nums; }

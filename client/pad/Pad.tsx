@@ -63,7 +63,7 @@ export function Pad({ code }: { code: string }) {
     return (
       <main className="pad">
         <h1 className="brand brand--pad">
-          Game<span>Room</span>
+          GameRoom
         </h1>
         <form
           className="card"

@@ -7,6 +7,8 @@ A game is two halves that share nothing but JSON views:
 
 Count Up (`games/count-up/`) is the reference: everyone taps for 15 seconds, most taps wins.
 
+What a game may draw, and what belongs to the console, is in [CONSOLE_AND_GAMES.md](CONSOLE_AND_GAMES.md).
+
 ## Files a game touches
 
 ```
