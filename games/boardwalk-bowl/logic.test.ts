@@ -24,9 +24,17 @@ describe('Boardwalk Bowl physics', () => {
   });
 
   it('mirrors: the same ball to the other side fells as many pins', () => {
-    for (const aim of [0.1, 0.3, 0.5]) {
-      expect(pinsIn(roll({ power: 0.5, aim }, ALL_PINS).standing)).toBe(pinsIn(roll({ power: 0.5, aim: -aim }, ALL_PINS).standing));
+    for (const aim of [0.1, 0.3, 0.37, 0.5]) {
+      for (const power of [0.5, 0.6]) {
+        expect(pinsIn(roll({ power, aim }, ALL_PINS).standing)).toBe(pinsIn(roll({ power, aim: -aim }, ALL_PINS).standing));
+      }
     }
+    // The 7 pin is the far left corner, the 10 pin the far right: what one side leaves, the other mirrors.
+    const right = roll({ power: 0.6, aim: 0.5 }, ALL_PINS, true);
+    const left = roll({ power: 0.6, aim: -0.5 }, ALL_PINS, true);
+    expect(right.standing & (1 << 6)).not.toBe(0);
+    expect(left.standing & (1 << 9)).not.toBe(0);
+    expect(left.frames.at(-1)![0]!.y).toBeCloseTo(-right.frames.at(-1)![0]!.y);
   });
 
   it('a harder throw gets there sooner', () => {
@@ -130,6 +138,40 @@ describe('Boardwalk Bowl', () => {
       g.advance(10 * 60_000);
     });
     expect(game.scores).toEqual({ p1: 10, p2: 10 });
+  });
+
+  it('calls a cleared deck a strike only on the first ball at a full rack', () => {
+    playGame(boardwalkBowl, 1, (g) => {
+      g.advance(3_500);
+      g.input(0, GUTTER);
+      g.advance(SETTLE);
+      g.input(0, STRIKE);
+      // Ten pins with the second ball is a spare, though the rack was full.
+      expect(g.tv().bowlers.p1!.frames[0]).toEqual([0, 10]);
+      expect(g.tv().bowlers.p1!.shot).toMatchObject({ after: 0, fresh: false });
+      g.advance(g.tv().until - g.now());
+      g.input(0, STRIKE);
+      expect(g.tv().bowlers.p1!.shot).toMatchObject({ after: 0, fresh: true });
+    });
+  });
+
+  it('gives a last-frame strike a fresh rack for its bonus balls', () => {
+    playGame(boardwalkBowl, 1, (g) => {
+      g.advance(3_500);
+      for (let frame = 0; frame < FRAMES - 1; frame++) {
+        g.input(0, STRIKE);
+        g.advance(g.tv().until - g.now());
+      }
+      expect(g.tv().frame).toBe(FRAMES - 1);
+      g.input(0, STRIKE);
+      g.advance(SETTLE);
+      g.input(0, STRIKE);
+      expect(g.tv().bowlers.p1!.shot).toMatchObject({ after: 0, fresh: true });
+      g.advance(SETTLE);
+      g.input(0, GUTTER);
+      expect(g.tv().bowlers.p1!.frames[FRAMES - 1]).toEqual([10, 10, 0]);
+      expect(g.pad(0).score).toBe(30 + 30 + 30 + 30 + 20);
+    });
   });
 
   it('drops input that fails the schema, and plays on when a bowler leaves', () => {

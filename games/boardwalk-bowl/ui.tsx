@@ -52,7 +52,7 @@ const standingPins = (mask: number): Body[] =>
 /** What a ball did, in the words shouted over the lane. */
 function callOf(shot: Shot): string {
   const fell = pinsIn(shot.before) - pinsIn(shot.after);
-  if (shot.after === 0) return shot.before === (1 << PIN_COUNT) - 1 ? 'Strike!' : 'Spare!';
+  if (shot.after === 0) return shot.fresh ? 'Strike!' : 'Spare!';
   return fell === 0 ? 'Miss' : String(fell);
 }
 
@@ -66,14 +66,15 @@ function LaneCanvas({ bowler, color, open, now }: { bowler: Bowler; color: strin
     const el = canvas.current!;
     const g = el.getContext('2d')!;
     const lane = document.createElement('canvas');
+    let painted = 0;
     let replay: { n: number; frames: Body[][] } | null = null;
     let raf = 0;
 
     const resize = () => {
       const box = el.getBoundingClientRect();
       const width = box.height > 0 ? Math.max(160, Math.round((LANE_H * box.width) / box.height)) : 0;
-      if (!width || width === lane.width) return;
-      el.width = lane.width = width;
+      if (!width || width === painted) return;
+      el.width = lane.width = painted = width;
       el.height = lane.height = LANE_H;
       paintLane(lane.getContext('2d')!, width);
     };
@@ -83,7 +84,7 @@ function LaneCanvas({ bowler, color, open, now }: { bowler: Bowler; color: strin
 
     const draw = () => {
       raf = requestAnimationFrame(draw);
-      if (!lane.width) return;
+      if (!painted) return;
       const { bowler: b, color: c, open: canBowl, now: clock } = latest.current;
       const shot = b.shot;
       const t = shot ? clock() - shot.at - RELEASE_MS : Infinity;
@@ -353,6 +354,8 @@ export const boardwalkBowlUi: GameUi<Throw, TvView, PadView> = {
           if (canBowl && !path.current) path.current = [{ t: e.timeStamp, x: e.clientX, y: e.clientY }];
         }}
         onPointerMoveCapture={(e) => path.current?.push({ t: e.timeStamp, x: e.clientX, y: e.clientY })}
+        // The finger can lift somewhere it was never reported moving through.
+        onPointerUpCapture={(e) => path.current?.push({ t: e.timeStamp, x: e.clientX, y: e.clientY })}
         onPointerCancelCapture={() => (path.current = null)}
       >
         <GestureSurface

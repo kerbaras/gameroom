@@ -26,6 +26,8 @@ export interface Shot {
   /** The pins standing before and after, a bit per spot. */
   before: number;
   after: number;
+  /** Whether this was the first ball at a full rack: clearing it is a strike, not a spare. */
+  fresh: boolean;
   /** How long the ball and pins take, from the release. */
   ms: number;
 }
@@ -120,9 +122,11 @@ export const boardwalkBowl = defineGame({
     // A throw sent while the last ball was still rolling is dropped: the phone only offers one once the lane is set.
     if (ctx.now() < bowler.readyAt) return;
     const before = bowler.standing;
+    // In the last frame a cleared deck is set again, so a later ball can be a first ball too.
+    const fresh = balls.length === 0 || bowler.shot?.after === 0;
     const { standing: after, ms } = roll(input, before);
     balls.push(pinsIn(before) - pinsIn(after));
-    bowler.shot = { n: (bowler.shot?.n ?? 0) + 1, at: ctx.now(), power: input.power, aim: input.aim, before, after, ms };
+    bowler.shot = { n: (bowler.shot?.n ?? 0) + 1, at: ctx.now(), power: input.power, aim: input.aim, before, after, fresh, ms };
     bowler.readyAt = ctx.now() + RELEASE_MS + ms + SWEEP_MS;
     // A cleared deck in the last frame is set again for the bonus ball.
     bowler.standing = after === 0 ? ALL_PINS : after;
