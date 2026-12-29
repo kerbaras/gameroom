@@ -1,0 +1,66 @@
+.ti { flex: 1; position: relative; overflow: hidden; background: #30239a; color: #fff; font-family: var(--font-display); }
+.ti__lake { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.ti__board { position: absolute; top: 2.4vh; left: 1.5vw; right: 1.5vw; list-style: none; display: flex; justify-content: center; gap: 0.8vw; }
+.ti__board--full { gap: 0.4vw; }
+.ti__board--full .ti__skater { font-size: 2.9vh; padding-right: 0.7vw; }
+.ti__skater {
+  position: relative; display: flex; align-items: center; gap: 0.6vw; padding: 0.3vh 1.1vw 0.3vh 0.5vw; border-radius: 99rem;
+  background: var(--player); color: #1b0d3c; border: 0.35vh solid #1b0d3c; box-shadow: 0 0.5vh 0 #1b0d3c;
+  font-size: 3.6vh; font-weight: 400; line-height: 1.1; min-width: 0; max-width: 23vw;
+}
+.ti__skater--wet { background: #6d63b8; color: #e8dcff; }
+.ti__face { flex: none; height: 5.4vh; margin: -1.4vh 0 -0.2vh; }
+.ti__name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ti__score { font-variant-numeric: tabular-nums; }
+.ti__won {
+  position: absolute; right: -0.6vw; top: 4.4vh; font-size: 4.6vh; color: #fff36b;
+  -webkit-text-stroke: 0.7vh #1b0d3c; paint-order: stroke fill; animation: ti-pop 0.4s cubic-bezier(0.2, 1.6, 0.4, 1) both;
+}
+.ti__banner {
+  position: absolute; left: 0; right: 0; top: 10vh; text-align: center; pointer-events: none;
+  font-size: 14vh; font-weight: 400; line-height: 1; color: #fff36b;
+  -webkit-text-stroke: 1.2vh #1b0d3c; paint-order: stroke fill;
+  animation: ti-pop 0.45s cubic-bezier(0.2, 1.6, 0.4, 1) both;
+}
+.ti__banner--long { top: 12vh; font-size: 11vh; }
+.ti__how {
+  position: absolute; left: 0; right: 0; top: 25vh; text-align: center;
+  font-size: 4.6vh; font-weight: 400; -webkit-text-stroke: 0.7vh #1b0d3c; paint-order: stroke fill;
+}
+@keyframes ti-pop {
+  from { transform: scale(0.4); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ti__banner, .ti__won { animation: none; }
+}
+
+.ti-pad {
+  flex: 1; width: 100%; min-height: 60vh; border: 4px solid transparent; border-radius: var(--radius);
+  background: var(--surface); color: var(--text);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1rem; padding: 1.5rem;
+}
+.ti-pad--breaking { background: var(--signal); }
+.ti-pad__tile { position: relative; width: min(58vw, 36vh); margin: 5.5rem 2.75rem 2.75rem; }
+.ti-pad__ice { display: block; width: 100%; image-rendering: pixelated; }
+.ti-pad__me { position: absolute; left: 0; right: 0; bottom: 38%; display: grid; place-items: center; }
+.ti-pad__me .avatar { width: 62%; }
+.ti-pad--wet .ti-pad__me { bottom: 42%; clip-path: inset(-60% 0 42% 0); transform: translateY(42%); }
+.ti-pad--breaking .ti-pad__tile { animation: ti-pad-shake 0.12s linear infinite alternate; }
+.ti-pad__arrow { position: absolute; font-size: 2.2rem; line-height: 1; color: var(--text); opacity: 0.45; transition: opacity 0.1s; }
+.ti-pad__arrow--lit { opacity: 1; scale: 1.4; }
+.ti-pad__arrow--up { bottom: calc(100% + 3.2rem); left: 0; right: 0; text-align: center; }
+.ti-pad__arrow--down { top: calc(100% + 0.5rem); left: 0; right: 0; text-align: center; }
+.ti-pad__arrow--left { right: calc(100% + 0.5rem); top: 35%; }
+.ti-pad__arrow--right { left: calc(100% + 0.5rem); top: 35%; }
+.ti-pad__big { font-family: var(--font-display); font-size: 4rem; font-weight: 400; line-height: 1; font-variant-numeric: tabular-nums; }
+.ti-pad__charge { width: min(58vw, 36vh); height: 0.9rem; border-radius: 99rem; background: var(--surface-2); overflow: hidden; }
+.ti-pad__fill { display: block; height: 100%; background: var(--accent); }
+.ti-pad__hint { min-height: 3.6rem; font-size: 1.4rem; font-weight: 800; text-align: center; }
+@keyframes ti-pad-shake {
+  from { transform: translateX(-3px); }
+  to { transform: translateX(3px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ti-pad--breaking .ti-pad__tile { animation: none; }
+}

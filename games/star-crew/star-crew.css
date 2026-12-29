@@ -1,0 +1,91 @@
+.sc { --u: min(1vw, 1.7778vh); flex: 1; position: relative; overflow: hidden; background: #1b0d3c; color: #fff; font-family: var(--font-display); }
+.sc__sky { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.sc__wave {
+  position: absolute; top: calc(1.6 * var(--u)); right: calc(1.8 * var(--u)); display: flex; align-items: center; gap: calc(1.2 * var(--u));
+  padding: calc(0.4 * var(--u)) calc(1.8 * var(--u)); border-radius: 99rem; background: #ffdf4d; color: #1b0d3c;
+  border: calc(0.35 * var(--u)) solid #1b0d3c; box-shadow: 0 calc(0.5 * var(--u)) 0 #1b0d3c; font-size: calc(2.6 * var(--u)); line-height: 1.2;
+}
+.sc__clock { min-width: 2ch; text-align: right; font-variant-numeric: tabular-nums; color: #7140cc; }
+.sc__route { position: absolute; left: 0; right: 0; bottom: 0; height: calc(0.8 * var(--u)); background: rgb(27 13 60 / 0.55); }
+.sc__flown { display: block; height: 100%; background: #fff36b; transition: width 0.1s linear; }
+.sc__crews { position: absolute; left: calc(1.5 * var(--u)); right: calc(1.5 * var(--u)); bottom: calc(2 * var(--u)); display: flex; justify-content: center; gap: calc(1.5 * var(--u)); }
+.sc__crew {
+  display: flex; align-items: center; gap: calc(1.2 * var(--u)); padding: calc(0.6 * var(--u)) calc(1.2 * var(--u)) calc(0.6 * var(--u)) calc(1.6 * var(--u)); min-width: 0;
+  border-radius: calc(2 * var(--u)); background: rgb(27 13 60 / 0.82); border: calc(0.35 * var(--u)) solid var(--ship); box-shadow: 0 calc(0.5 * var(--u)) 0 #1b0d3c;
+}
+.sc__score { min-width: 3ch; text-align: center; font-size: calc(4.4 * var(--u)); line-height: 1; color: var(--ship); font-variant-numeric: tabular-nums; -webkit-text-stroke: calc(0.5 * var(--u)) #1b0d3c; paint-order: stroke fill; }
+.sc__seats { list-style: none; display: flex; gap: calc(0.8 * var(--u)); min-width: 0; margin: 0; padding: 0; }
+.sc__seat {
+  display: flex; align-items: center; gap: calc(0.5 * var(--u)); padding: calc(0.3 * var(--u)) calc(1.1 * var(--u)) calc(0.3 * var(--u)) calc(0.4 * var(--u)); min-width: 0;
+  border-radius: 99rem; background: var(--player); color: #1b0d3c; border: calc(0.3 * var(--u)) solid #1b0d3c;
+}
+.sc__face { flex: none; height: calc(4.6 * var(--u)); margin: calc(-1.4 * var(--u)) 0 calc(-0.2 * var(--u)); }
+.sc__who { display: flex; flex-direction: column; min-width: 0; line-height: 1.05; }
+.sc__name { font-size: calc(1.5 * var(--u)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: calc(9 * var(--u)); }
+.sc__job { font-size: calc(1.9 * var(--u)); white-space: nowrap; }
+.sc__banner {
+  position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; text-align: center;
+  font-size: calc(22 * var(--u)); line-height: 1; color: #fff36b; -webkit-text-stroke: calc(1.2 * var(--u)) #1b0d3c; paint-order: stroke fill;
+  animation: sc-pop 0.45s cubic-bezier(0.2, 1.6, 0.4, 1) both;
+}
+.sc__banner--words { font-size: calc(9 * var(--u)); -webkit-text-stroke-width: calc(0.8 * var(--u)); }
+.sc__banner--high { place-items: start center; padding-top: calc(8 * var(--u)); }
+.sc__banner--low { place-items: end center; padding-bottom: calc(15.5 * var(--u)); }
+.sc__how {
+  position: absolute; left: 0; right: 0; top: calc(9 * var(--u)); text-align: center;
+  font-size: calc(3 * var(--u)); -webkit-text-stroke: calc(0.6 * var(--u)) #1b0d3c; paint-order: stroke fill;
+}
+@keyframes sc-pop {
+  from { transform: scale(0.4); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
+}
+
+.sc-pad {
+  flex: 1; position: relative; width: 100%; min-height: 60vh; overflow: hidden; border: 4px solid #1b0d3c; border-radius: var(--radius);
+  background: radial-gradient(circle at 50% 42%, #45318f, #24184f 70%); color: #fff; font-family: var(--font-display);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.5rem; padding: 1.25rem; text-align: center;
+  touch-action: none; user-select: none; -webkit-user-select: none;
+}
+.sc-pad[aria-disabled] { background: #33236d; }
+.sc-pad__top { position: absolute; top: 0.9rem; left: 1rem; right: 1rem; display: flex; justify-content: space-between; align-items: baseline; font-size: 1.2rem; color: var(--lilac); z-index: 1; pointer-events: none; }
+.sc-pad__score { font-size: 1.9rem; color: var(--ship); font-variant-numeric: tabular-nums; }
+.sc-pad__job { position: relative; font-size: 2.6rem; line-height: 1; color: #fff36b; -webkit-text-stroke: 7px #1b0d3c; paint-order: stroke fill; pointer-events: none; }
+.sc-pad__hint { position: relative; max-width: 16rem; font-family: var(--font); font-size: 1.15rem; font-weight: 800; pointer-events: none; text-shadow: 0 2px 0 #1b0d3c; }
+.sc-pad__zones { position: absolute; inset: 0; pointer-events: none; }
+.sc-pad__zone {
+  position: absolute; display: grid; place-items: center; font-style: normal; font-size: 4.5rem; line-height: 1; color: var(--ship);
+  text-shadow: 0 5px 0 #1b0d3c; transition: background-color 0.06s linear, color 0.06s linear;
+}
+.sc-pad__zone--on { background: var(--ship); color: #1b0d3c; text-shadow: none; }
+.sc-pad__zone--ya, .sc-pad__zone--rota { top: 0; left: 0; right: 0; height: 30%; border-bottom: 3px dashed rgb(201 185 255 / 0.35); }
+.sc-pad__zone--yb, .sc-pad__zone--rotb { bottom: 0; left: 0; right: 0; height: 30%; border-top: 3px dashed rgb(201 185 255 / 0.35); }
+.sc-pad__zone--xa { top: 0; bottom: 0; left: 0; width: 26%; border-right: 3px dashed rgb(201 185 255 / 0.35); }
+.sc-pad__zone--xb { top: 0; bottom: 0; right: 0; width: 26%; border-left: 3px dashed rgb(201 185 255 / 0.35); }
+/* With one direction pair the pad is split down the middle, and the whole of each half listens. */
+.sc-pad--lift .sc-pad__zone, .sc-pad--aim .sc-pad__zone { height: 50%; place-items: start center; padding-top: 3.2rem; }
+.sc-pad--lift .sc-pad__zone--yb, .sc-pad--aim .sc-pad__zone--rotb { place-items: end center; padding: 0 0 2rem; }
+.sc-pad--strafe .sc-pad__zone { width: 50%; place-items: end start; padding: 0 0 5rem 1rem; }
+.sc-pad--strafe .sc-pad__zone--xb { place-items: end end; padding: 0 1rem 5rem 0; }
+/* The pilot's four edges meet corner to corner. */
+.sc-pad--steer .sc-pad__zone { inset: 0; width: auto; height: auto; border: 0; }
+.sc-pad--steer .sc-pad__zone--ya { clip-path: polygon(0 0, 100% 0, 50% 50%); place-items: start center; padding-top: 12%; }
+.sc-pad--steer .sc-pad__zone--yb { clip-path: polygon(0 100%, 100% 100%, 50% 50%); place-items: end center; padding-bottom: 12%; }
+.sc-pad--steer .sc-pad__zone--xa { clip-path: polygon(0 0, 0 100%, 50% 50%); place-items: center start; padding-left: 5%; }
+.sc-pad--steer .sc-pad__zone--xb { clip-path: polygon(100% 0, 100% 100%, 50% 50%); place-items: center end; padding-right: 5%; }
+.sc-pad__zone--fire {
+  left: 50%; top: 20%; width: 6rem; height: 6rem; margin-left: -3rem; border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #ffa094 0 18%, #ff5963 19% 62%, #bd2756 63%); border: 5px solid #1b0d3c; box-shadow: 0 7px 0 #1b0d3c;
+}
+.sc-pad--gun .sc-pad__zone--fire { top: 33%; width: 4.5rem; height: 4.5rem; margin-left: -2.25rem; }
+.sc-pad--gun .sc-pad__job { margin-top: 5.5rem; }
+.sc-pad--fire .sc-pad__job { margin-top: 3rem; }
+.sc-pad__zone--shot { animation: sc-shot 0.18s ease-out; }
+@keyframes sc-shot {
+  from { transform: translateY(7px); box-shadow: 0 0 0 #1b0d3c; filter: brightness(1.5); }
+  to { transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sc__banner, .sc-pad__zone--shot { animation: none; }
+}
+/* The pilot's side arrows sit level with the words, so the words stay between them. */
+.sc-pad--steer .sc-pad__hint { max-width: 10rem; }

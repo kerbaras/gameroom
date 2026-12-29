@@ -2,7 +2,12 @@ import { expect, test, type Browser, type Page } from '@playwright/test';
 import { buttonCount, chooseGame, gesture, openPhone, openTv } from './harness';
 
 const pointer = { pointerId: 1, pointerType: 'touch', isPrimary: true, bubbles: true, clientX: 195, clientY: 400 };
-const thumb = (phone: Page, type: 'pointerdown' | 'pointerup') => phone.getByTestId('gesture').dispatchEvent(type, pointer);
+/** Does not wait for the surface: a light can change as the race ends, and the results screen has none to press. */
+const thumb = (phone: Page, type: 'pointerdown' | 'pointerup') =>
+  phone.getByTestId('gesture').evaluateAll(
+    (surfaces, [type, init]) => surfaces.forEach((surface) => surface.dispatchEvent(new PointerEvent(type, init))),
+    [type, pointer] as const,
+  );
 
 /**
  * How far, in pixels, anything drawn for a runner reaches out of its own lane on the TV, and the poses on show.
@@ -65,8 +70,8 @@ async function play(browser: Browser, count: number, done: (tv: Page, seen: Set<
       await Promise.all(
         moves.map(async (phone) => {
           // Lifting first frees a thumb that was down when its runner was caught.
-          await thumb(phone, 'pointerup').catch(() => {});
-          if (light === 'green') await thumb(phone, 'pointerdown').catch(() => {});
+          await thumb(phone, 'pointerup');
+          if (light === 'green') await thumb(phone, 'pointerdown');
         }),
       );
     }
