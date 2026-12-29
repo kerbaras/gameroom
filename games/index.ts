@@ -4,6 +4,7 @@ import { burrowBlast } from './burrow-blast/logic';
 import { butterChurn } from './butter-churn/logic';
 import { countUp } from './count-up/logic';
 import { daydream } from './daydream/logic';
+import { fizzShake } from './fizz-shake/logic';
 import { goGoFreeze } from './go-go-freeze/logic';
 import { liarsDice } from './liars-dice/logic';
 import { hotSeatPolls } from './hot-seat-polls/logic';
@@ -24,6 +25,7 @@ export const GAMES: readonly GameDef[] = [
   sketchAndGuess as GameDef,
   tapDerby as GameDef,
   butterChurn as GameDef,
+  fizzShake as GameDef,
   goGoFreeze as GameDef,
   memoryMatch as GameDef,
   bluffIt as GameDef,
