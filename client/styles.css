@@ -237,16 +237,14 @@ h1, h2, p, ul { margin: 0; padding: 0; }
 .lobby--home .code span { width: calc(4.2 * var(--u)); height: calc(5 * var(--u)); font-size: calc(3.4 * var(--u)); }
 .lobby--home .tv__players { grid-column: 1 / -1; }
 
-.home { min-width: 0; min-height: 0; display: flex; flex-direction: column; justify-content: center; gap: calc(1.8 * var(--u)); animation: screen-in 0.35s ease-out; }
-.home__rail { list-style: none; margin: 0; padding: 0; display: flex; gap: calc(1.2 * var(--u)); overflow: hidden; }
+.home { min-width: 0; min-height: 0; display: flex; align-items: center; animation: screen-in 0.35s ease-out; }
+.home__rail { flex: 1; min-width: 0; list-style: none; margin: 0; padding: 0; display: flex; gap: calc(1.2 * var(--u)); overflow: hidden; }
+/* Three whole tiles, each with one line of title and one of meta, so nothing moves or is cut off with the selection. */
 .home__tile {
-  flex: 0 0 calc(21 * var(--u));
-  height: calc(15 * var(--u));
-  padding: calc(1.6 * var(--u));
+  flex: 0 0 calc((100% - 2.4 * var(--u)) / 3);
+  padding: calc(0.8 * var(--u));
   display: flex;
   flex-direction: column;
-  justify-content: flex-end;
-  gap: calc(0.6 * var(--u));
   color: var(--text);
   background: var(--surface);
   border-radius: var(--radius);
@@ -254,9 +252,10 @@ h1, h2, p, ul { margin: 0; padding: 0; }
 }
 .home__tile--focus { color: var(--accent-fg); background: var(--accent); }
 .home__tile--locked:not(.home__tile--focus) { color: var(--text-muted); }
-.home__title { font-size: calc(2.8 * var(--u)); font-weight: 600; letter-spacing: -0.035em; line-height: 1.05; }
-.home__meta { font-family: var(--font-mono); font-size: calc(1.8 * var(--u)); white-space: nowrap; }
-.home__hint { font-size: calc(2.4 * var(--u)); color: var(--text-muted); border-top: 1px solid var(--line); padding-top: calc(1.6 * var(--u)); }
+.home__tile--locked:not(.home__tile--focus) .home__thumb { opacity: 0.5; }
+.home__thumb { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: calc(var(--radius) / 2); background: var(--surface-2); }
+.home__title { margin: calc(1.2 * var(--u)) calc(0.4 * var(--u)) 0; font-size: calc(2.2 * var(--u)); font-weight: 600; letter-spacing: -0.035em; line-height: 1.05; white-space: nowrap; }
+.home__meta { margin: calc(0.6 * var(--u)) calc(0.4 * var(--u)); font-family: var(--font-mono); font-size: calc(1.8 * var(--u)); white-space: nowrap; }
 
 /* ---------- TV system layer: drawn by the console over whatever is on screen, a game included ---------- */
 

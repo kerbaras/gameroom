@@ -64,6 +64,34 @@ test('the host swipes through the home screen, a game takes the whole TV, and Ho
   await expect(focus).toHaveText(/Count Up/);
 });
 
+test('every game shows its thumbnail, and nothing but the rail moves while the host swipes through them', async ({ browser }) => {
+  const { tv, ann } = await room(browser);
+  const thumbnails = tv.getByTestId('home-tile').locator('img');
+  await expect(thumbnails).toHaveCount(GAMES.length);
+  for (const [i, game] of GAMES.entries()) {
+    const width = () => thumbnails.nth(i).evaluate((img) => (img as HTMLImageElement).naturalWidth);
+    await expect.poll(width, `${game.id} needs a games/${game.id}/thumbnail.webp`).toBeGreaterThan(0);
+  }
+
+  // Titles stay on one line, so a long one must still fit its tile.
+  const cut = await tv.locator('.home__title').evaluateAll((els) => els.filter((el) => el.scrollWidth > el.clientWidth).map((el) => el.textContent));
+  expect(cut).toEqual([]);
+
+  // Top and height of the home screen's parts, and of every tile.
+  const layout = () =>
+    tv.locator('.tv__join, .home, .home__rail, .home__tile, .home__title, .home__meta, .tv__players').evaluateAll((els) =>
+      els.map((el) => [el.getBoundingClientRect().top, el.getBoundingClientRect().height]),
+    );
+  // The home screen slides in when the first player joins; measure it once it has arrived.
+  await tv.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished)));
+  const before = await layout();
+  for (const game of GAMES.slice(1)) {
+    await gesture(ann.getByTestId('gesture'), 'left');
+    await expect(tv.locator('.home__tile--focus')).toContainText(game.name);
+    expect(await layout()).toEqual(before);
+  }
+});
+
 test('a game that needs more players is shown locked and a tap does not start it', async ({ browser }) => {
   const { tv, joinUrl } = await openTv(browser);
   const ann = await openPhone(browser, joinUrl, 'Ann');
