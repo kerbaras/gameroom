@@ -1,14 +1,13 @@
-# Updraft sprites
+# Updraft art
 
-Until sprites are here the TV draws every part of the scene itself. Drop any of these PNGs into this
-folder and the next build uses them instead; no code changes. The names are the ones in Kenney's
-"Tappy Plane" pack (CC0). Record the pack and its licence in `../CREDITS` when adding them.
+`sprites.ts` loads every PNG and JPG in this folder by its file name. `../CREDITS` says where each came from.
 
 | File | Used for |
 | --- | --- |
-| `background.png` | Sky and far hills, tiled sideways |
-| `groundGrass.png` | Ground strip, tiled sideways |
-| `rockGrass.png`, `rockGrassDown.png` | Lower and upper half of a gate |
-| `starGold.png` | Stars |
-| `puffLarge.png` | Exhaust behind a climbing plane |
-| `planeRed1.png` … `planeRed3.png` | Plane, three propeller frames. Also `planeBlue*`, `planeGreen*`, `planeYellow*`; players take the colours in turn |
+| `background.jpg` | The sky, scaled to cover the screen |
+| `flyer1.png`, `flyer3.png` | A climbing bird's two wing beats |
+| `flyer2.png` | A gliding bird |
+| `star.png` | Stars |
+| `puff.png` | Dust behind a climbing bird |
+
+The red in the bird frames (the scarf) is dyed each player's colour, so keep that part pure red in a replacement.

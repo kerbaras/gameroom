@@ -41,18 +41,22 @@ for (const transport of ['ws', 'sse'] as const) {
     await expect(pad).toHaveAttribute('data-state', 'sinking');
     await expect(tv.getByTestId('ud-banner')).toHaveText('Go!', { timeout: 10_000 });
 
-    // A plane nobody holds sinks to the floor; Bob holding his climbs away from it, and the TV shows the two apart.
+    // A bird nobody holds sinks to the floor; Bob holding his climbs away from it, and the TV shows the two apart.
+    const tags = await tv
+      .getByTestId('ud-flyer')
+      .evaluateAll((chips) => chips.map((chip) => (chip as HTMLElement).style.getPropertyValue('--player')));
     const planeRows = () =>
-      sky.evaluate((canvas: HTMLCanvasElement) => {
+      sky.evaluate((canvas: HTMLCanvasElement, tags: string[]) => {
         const g = canvas.getContext('2d')!;
         const { data, width, height } = g.getImageData(0, 0, Math.round(canvas.width * 0.4), canvas.height);
         const rows = new Set<number>();
-        // The cockpit glass is the one colour only planes have.
+        // Each bird flies under a name tag in its player's colour, which nothing in the painted sky shares.
+        const colours = tags.map((tag) => [1, 3, 5].map((i) => parseInt(tag.slice(i, i + 2), 16)));
         for (let i = 0; i < data.length; i += 4) {
-          if (data[i] === 200 && data[i + 1] === 246 && data[i + 2] === 255) rows.add(Math.floor(i / 4 / width));
+          if (colours.some(([r, g, b]) => data[i] === r && data[i + 1] === g && data[i + 2] === b)) rows.add(Math.floor(i / 4 / width));
         }
         return { top: Math.min(...rows) / height, bottom: Math.max(...rows) / height };
-      });
+      }, tags);
     await touchDown(pad);
     await expect(pad).toHaveAttribute('data-state', 'climbing');
     await expect.poll(async () => (await planeRows()).top, { timeout: 5_000 }).toBeLessThan(0.3);
