@@ -1,0 +1,183 @@
+@font-face {
+  font-family: 'tug-lilita';
+  src: url('./lilita-one.woff2') format('woff2');
+  font-display: swap;
+}
+
+/* TV: a meadow at dusk with a lagoon cut through the middle. One kit pixel is --tug-px wide everywhere. */
+.tug {
+  --tug-px: 0.15625vw;
+  --tug-ink: #2b1440;
+  --tug-sun: #ffb52e;
+  --tug-moon: #8f7bff;
+  /* Room one puller takes on the rope, the gap from the knot to the first, and how far a won round drags it. */
+  --tug-seat: 7.5vw;
+  --tug-gap: 8vw;
+  --tug-drag: 10vw;
+  position: fixed; inset: 0; overflow: hidden;
+  font-family: 'tug-lilita', system-ui, sans-serif; color: #fff;
+  background: url('./art/dusk.webp') center bottom 6vw / cover no-repeat, #5b2a8c;
+}
+.tug i { display: block; image-rendering: pixelated; }
+
+.tug__top { position: absolute; inset: 2vw 3vw auto; height: 11vw; }
+.tug__team {
+  position: absolute; top: 0; margin: 0; display: flex; flex-direction: column; gap: 0.8vw;
+  font-size: 3.4vw; line-height: 1; -webkit-text-stroke: 0.7vw var(--tug-ink); paint-order: stroke fill;
+}
+.tug__team[data-team='0'] { left: 0; color: var(--tug-sun); }
+.tug__team[data-team='1'] { right: 0; color: var(--tug-moon); align-items: flex-end; }
+.tug__pips { display: flex; gap: 0.8vw; }
+.tug__pip {
+  width: 2.6vw; height: 2.6vw; border: 0.5vw solid var(--tug-ink); background: #fff3; box-shadow: 0 0.4vw 0 var(--tug-ink);
+}
+.tug__pip[data-on='true'] { background: currentColor; }
+
+.tug__beat { position: absolute; left: 50%; top: 0; width: 11vw; height: 11vw; margin-left: -5.5vw; }
+.tug__ring {
+  position: absolute; inset: 1vw; border: 0.7vw solid #fff8e7; border-radius: 50%;
+  transform: scale(calc(1.6 - var(--into) * 0.6)); opacity: calc(0.25 + var(--into) * 0.75);
+}
+.tug[data-phase='won'] .tug__ring { display: none; }
+.tug__bell {
+  position: absolute; inset: 0; background: url('./art/bell.png') 0 0 / 800% 100%;
+  animation: tug-bell 0.36s steps(8) both, tug-thump 0.2s ease-out;
+}
+.tug__count {
+  position: absolute; inset: 0; display: grid; place-items: center; font-size: 7vw; font-weight: 400;
+  color: #fff8e7; -webkit-text-stroke: 1.2vw var(--tug-ink); paint-order: stroke fill;
+}
+@keyframes tug-bell { to { background-position-x: -88vw; } }
+@keyframes tug-thump { from { transform: scale(1.35); } }
+
+.tug__headline {
+  position: absolute; inset: 14vw 0 auto; margin: 0; text-align: center; font-size: 4vw; line-height: 1;
+  color: #fff8e7; -webkit-text-stroke: 0.9vw var(--tug-ink); paint-order: stroke fill;
+}
+.tug__clock {
+  position: absolute; left: calc(50% + 8vw); top: 4.5vw; margin: 0; min-width: 6vw; padding: 0.6vw 0.8vw; text-align: center;
+  font-size: 3.2vw; line-height: 1; font-variant-numeric: tabular-nums; color: var(--tug-ink);
+  background: #fff8e7; border: 0.5vw solid var(--tug-ink); box-shadow: 0 0.5vw 0 var(--tug-ink);
+}
+
+.tug__scene { position: absolute; inset: 0; }
+.tug__ground {
+  position: absolute; inset: auto 0 0; height: 10vw; image-rendering: pixelated;
+  background: url('./art/ground.png') 0 0 / 100% 100%;
+}
+.tug__prop { position: absolute; bottom: 7.5vw; width: calc(80 * var(--tug-px)); height: calc(96 * var(--tug-px)); background-size: auto 100%; }
+.tug__prop--oak { left: 2vw; bottom: 8vw; background-image: url('./art/oak.png'); }
+.tug__prop--bush { right: 3vw; background-image: url('./art/bush.png'); }
+.tug__prop--flower { right: 22vw; background-image: url('./art/flower.png'); }
+.tug__prop--lamp { background-image: url('./art/lamp.png'); animation: tug-lamp 0.3s ease-out; }
+.tug__prop--lampl { left: 20vw; }
+.tug__prop--lampr { right: 12vw; }
+.tug__prop--pennant { background-image: url('./art/pennant.png'); animation: tug-strip8 1.04s steps(8) infinite; }
+.tug__prop--pennantl { left: 34.5vw; z-index: 1; }
+.tug__prop--pennantr { left: 53vw; z-index: 1; }
+@keyframes tug-lamp { from { filter: brightness(1.9) drop-shadow(0 0 1.2vw #ffe9a8); } }
+@keyframes tug-strip8 { to { background-position-x: calc(-640 * var(--tug-px)); } }
+
+/* The rope and everyone on it: a point on the grass above the middle of the lagoon, dragged by the rope's position. */
+.tug__line {
+  position: absolute; left: 50%; bottom: 9.4vw; width: 0; height: 0;
+  transform: translateX(calc(var(--rope) * var(--tug-drag))); transition: transform 0.22s cubic-bezier(0.2, 1.4, 0.5, 1);
+}
+.tug__rope {
+  position: absolute; bottom: 2.6vw; height: 0.94vw;
+  left: calc(-1 * (var(--tug-gap) + var(--n) * var(--tug-seat))); width: calc(2 * (var(--tug-gap) + var(--n) * var(--tug-seat)));
+  background: repeating-linear-gradient(90deg, #e9c98a 0 0.94vw, #b98a4b 0.94vw 1.25vw);
+  border-block: 0.31vw solid #6b4424; box-sizing: content-box;
+}
+.tug__knot {
+  position: absolute; left: -0.94vw; bottom: 0.4vw; width: 1.88vw; height: 4.4vw; background: #ff4d6d;
+  border: 0.31vw solid var(--tug-ink); clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 80%, 0 100%);
+}
+.tug__side { position: absolute; bottom: 0; margin: 0; padding: 0; list-style: none; display: flex; }
+.tug__side[data-team='0'] { right: var(--tug-gap); flex-direction: row-reverse; }
+.tug__side[data-team='1'] { left: var(--tug-gap); }
+.tug__puller { position: relative; flex: none; width: var(--tug-seat); height: 7vw; display: flex; justify-content: center; }
+.tug__body { display: block; width: 7vw; height: 7vw; }
+.tug__side[data-team='1'] .tug__body { transform: scaleX(-1); }
+.tug__avatar { width: 100%; height: 100%; }
+.tug__side[data-team='0'] .tug__puller[data-pull] .tug__body { animation: tug-heave 0.3s ease-out; }
+.tug__side[data-team='1'] .tug__puller[data-pull] .tug__body { animation: tug-heave-r 0.3s ease-out; }
+@keyframes tug-heave { from { transform: rotate(-16deg) translateX(-0.8vw); } }
+@keyframes tug-heave-r { from { transform: scaleX(-1) rotate(-16deg) translateX(-0.8vw); } }
+/* Up to the waist in the lagoon: sunk below the grass line and cut off at the water. */
+.tug__puller[data-dunked='true'] .tug__avatar { transform: translateY(2.8vw); clip-path: inset(-50% -50% 2.2vw); transition: transform 0.3s ease-in; }
+.tug__name {
+  position: absolute; top: 100%; left: 50%; transform: translateX(-50%); max-width: calc(var(--tug-seat) - 0.4vw); margin-top: 0.3vw;
+  padding: 0.1vw 0.5vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 2.2vw; line-height: 1.1;
+  color: #fff8e7; background: var(--tug-ink); border-bottom: 0.4vw solid var(--player);
+}
+.tug__react { position: absolute; inset: auto 0 100%; display: flex; flex-direction: column; align-items: center; pointer-events: none; }
+.tug__word {
+  order: -1; font-size: 2.4vw; font-weight: 400; line-height: 1; white-space: nowrap; color: #fff8e7;
+  -webkit-text-stroke: 0.6vw var(--tug-ink); paint-order: stroke fill; animation: tug-word 0.45s ease-out both;
+}
+/* Neighbours' words sit on two rows so a full rope of them stays readable. */
+.tug__puller:nth-child(even) .tug__word { margin-bottom: 2.6vw; }
+.tug__puller[data-pull='perfect'] .tug__word { color: #ffe14d; }
+.tug__puller[data-pull='slip'] .tug__word { color: #ff7a8a; }
+@keyframes tug-word { from { transform: translateY(1.5vw) scale(0.6); opacity: 0; } 30% { opacity: 1; } }
+
+/* Kit effects: ten 72 px frames in a strip, played once. */
+.tug__fx {
+  width: calc(72 * var(--tug-px)); height: calc(72 * var(--tug-px)); background-size: 1000% 100%;
+  animation: tug-strip10 0.53s steps(10) both, tug-gone 0.53s steps(1, end) forwards;
+}
+.tug__fx--spark { background-image: url('./art/fx-spark.png'); margin-bottom: -5vw; }
+.tug__fx--dust { background-image: url('./art/fx-dust.png'); margin-bottom: -5vw; }
+.tug__fx--stun { background-image: url('./art/fx-stun.png'); margin-bottom: -5vw; }
+.tug__fx--splash { position: absolute; bottom: 0; left: 50%; margin-left: -9vw; width: 18vw; height: 18vw; background-image: url('./art/fx-splash.png'); animation-name: tug-strip10-big, tug-gone; }
+.tug__burst {
+  position: absolute; bottom: 22vw; width: 28vw; height: 28vw; background-image: url('./art/fx-confetti.png');
+  animation: tug-strip10-burst 0.8s steps(10) both, tug-gone 0.8s steps(1, end) forwards;
+}
+.tug__burst[data-team='0'] { left: 8vw; }
+.tug__burst[data-team='1'] { right: 8vw; }
+.tug__trophy {
+  position: absolute; bottom: 24vw; width: 14vw; height: 14vw; background: url('./art/trophy.png') 0 0 / 100% 100%;
+  animation: tug-trophy 0.5s cubic-bezier(0.2, 1.6, 0.5, 1) both;
+}
+.tug__trophy[data-team='0'] { left: 15vw; }
+.tug__trophy[data-team='1'] { right: 15vw; }
+@keyframes tug-gone { to { opacity: 0; } }
+@keyframes tug-strip10 { to { background-position-x: calc(-720 * var(--tug-px)); } }
+@keyframes tug-strip10-big { to { background-position-x: -180vw; } }
+@keyframes tug-strip10-burst { to { background-position-x: -280vw; } }
+@keyframes tug-trophy { from { transform: translateY(6vw) scale(0.3); opacity: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .tug__line { transition: none; }
+  .tug__body, .tug__word, .tug__trophy, .tug__prop--lamp { animation: none !important; }
+}
+
+/* Phone: the whole pad is the drum. Console tokens only. */
+.tug-pad {
+  flex: 1; width: 100%; min-height: 60vh; border: 0; border-radius: var(--radius);
+  background: var(--accent); color: var(--accent-fg); font-family: inherit;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.75rem; padding: 1.5rem;
+  touch-action: none; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
+}
+.tug-pad[aria-disabled] { background: var(--surface); color: var(--text-muted); }
+.tug-pad--perfect, .tug-pad--good { background: var(--signal); color: var(--signal-fg); }
+.tug-pad--slip { animation: tug-pad-slip 0.3s linear; }
+@keyframes tug-pad-slip { 25% { transform: translateX(-0.6rem) rotate(-1.5deg); } 75% { transform: translateX(0.6rem) rotate(1.5deg); } }
+.tug-pad__team { font-size: 1.25rem; font-weight: 600; padding: 0.25rem 0.9rem; border-radius: 99rem; border: 2px solid currentColor; }
+.tug-pad__drum { position: relative; width: 11rem; height: 11rem; display: grid; place-items: center; }
+.tug-pad__ring {
+  position: absolute; inset: 0.5rem; border: 0.4rem solid currentColor; border-radius: 50%;
+  transform: scale(calc(1.6 - var(--into) * 0.6)); opacity: calc(0.2 + var(--into) * 0.8);
+}
+.tug-pad__cue {
+  width: 13rem; height: 13rem; flex: none; image-rendering: pixelated;
+  background: url('./art/tap.png') 0 0 / 800% 100%; animation: tug-pad-cue 0.84s steps(8) infinite;
+}
+.tug-pad[aria-disabled] .tug-pad__cue { animation: none; opacity: 0.5; }
+@keyframes tug-pad-cue { to { background-position-x: -104rem; } }
+.tug-pad__big { font-size: 4rem; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
+.tug-pad__hint { font-size: 1.25rem; font-weight: 550; text-align: center; }
+.tug-pad__track { width: 100%; height: 0.9rem; border-radius: 99rem; background: color-mix(in srgb, currentColor 25%, transparent); overflow: hidden; }
+.tug-pad__fill { display: block; height: 100%; background: currentColor; border-radius: inherit; transition: width 0.15s linear; }

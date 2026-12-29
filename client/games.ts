@@ -3,6 +3,7 @@ import { bluffItUi } from '../games/bluff-it/ui';
 import { bumperBuddiesUi } from '../games/bumper-buddies/ui';
 import { boardwalkBowlUi } from '../games/boardwalk-bowl/ui';
 import { burrowBlastUi } from '../games/burrow-blast/ui';
+import { tugOfWarUi } from '../games/tug-of-war/ui';
 import { butterChurnUi } from '../games/butter-churn/ui';
 import { countUpUi } from '../games/count-up/ui';
 import { daydreamUi } from '../games/daydream/ui';
@@ -32,6 +33,7 @@ export const GAME_UI: Record<string, GameUi> = {
   'sketch-and-guess': sketchAndGuessUi as GameUi,
   'tap-derby': tapDerbyUi as GameUi,
   'butter-churn': butterChurnUi as GameUi,
+  'tug-of-war': tugOfWarUi as GameUi,
   'puff-pop': puffPopUi as GameUi,
   'fizz-shake': fizzShakeUi as GameUi,
   'go-go-freeze': goGoFreezeUi as GameUi,

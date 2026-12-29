@@ -1,0 +1,14 @@
+Tug of War art
+
+Players             The console's avatars (shared/avatar), drawn by the framework; none of this game's own.
+art/dusk.webp       Owner supplied: the backdrop of the Sunset Club sprite kit, as Go Go Freeze ships it.
+art/ground.png      Owner supplied: meadow and lagoon tiles of the kit's Worlds/Terrain/side.png, laid out for this game.
+art/oak.png, bush.png, flower.png, lamp.png, pennant.png
+                    Owner supplied: fixtures of the kit's Worlds/Terrain/props.png (oak, bush, flower, lamp, checkpoint).
+art/bell.png, trophy.png
+                    Owner supplied: the kit's Props/Clips (bell, and the first frame of trophy).
+art/fx-*.png        Owner supplied: the kit's Effects/Clips (dust, spark, stun, splash, confetti).
+art/tap.png         Owner supplied: the kit's Controls/Clips tap cue, shown on the phone.
+lilita-one.woff2    Lilita One by Juan Montoreano, SIL Open Font License 1.1.
+
+The rope, its knot and the score pips are drawn in tug-of-war.css. No third-party pack art is used.
