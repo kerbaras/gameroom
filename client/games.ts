@@ -1,6 +1,7 @@
 import type { GameUi } from '../shared/game-sdk';
 import { bluffItUi } from '../games/bluff-it/ui';
 import { bumperBuddiesUi } from '../games/bumper-buddies/ui';
+import { boardwalkBowlUi } from '../games/boardwalk-bowl/ui';
 import { burrowBlastUi } from '../games/burrow-blast/ui';
 import { butterChurnUi } from '../games/butter-churn/ui';
 import { countUpUi } from '../games/count-up/ui';
@@ -44,4 +45,5 @@ export const GAME_UI: Record<string, GameUi> = {
   'toybox-tussle': toyboxTussleUi as GameUi,
   'bumper-buddies': bumperBuddiesUi as GameUi,
   'jetski-dash': jetskiDashUi as GameUi,
+  'boardwalk-bowl': boardwalkBowlUi as GameUi,
 };

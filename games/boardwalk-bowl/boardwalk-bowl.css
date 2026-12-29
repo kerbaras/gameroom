@@ -1,0 +1,91 @@
+/* TV: lanes on a boardwalk at sunset. The sky and the lanes are painted in art.ts. */
+.bwl {
+  --bwl-ink: #1b0d3c;
+  flex: 1; display: flex; flex-direction: column; overflow: hidden; background: #2a1c63; color: #fff;
+  font-family: var(--font-display);
+}
+.bwl__sky { flex: 1; min-height: 20vh; position: relative; display: grid; place-items: center; border-bottom: 0.7vh solid var(--bwl-ink); }
+.bwl__sky-art, .bwl__canvas { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; }
+.bwl__headline {
+  position: relative; margin: 0; font-size: 5vw; line-height: 1; text-align: center; color: #ffdf4d;
+  font-variant-numeric: tabular-nums; -webkit-text-stroke: 1vw var(--bwl-ink); paint-order: stroke fill;
+  text-shadow: 0 0.7vh 0 var(--bwl-ink);
+}
+.bwl__clock {
+  position: absolute; right: 2vw; top: 50%; transform: translateY(-50%); margin: 0; min-width: 6vw; padding: 0.4vh 1vw;
+  box-sizing: border-box; text-align: center; font-size: 3.6vw; line-height: 1.2; font-variant-numeric: tabular-nums;
+  color: var(--bwl-ink); background: #fff8ec; border: 0.4vw solid var(--bwl-ink); border-radius: 1.2vw;
+  box-shadow: 0 0.7vh 0 var(--bwl-ink);
+}
+.bwl__clock--late { background: #ff4f6d; color: #fff; }
+
+/* The boardwalk the lanes are laid on. */
+.bwl__alley {
+  --gap: 1vh;
+  --lane: min(19vh, (72vh - (var(--lanes) - 1) * var(--gap)) / var(--lanes));
+  list-style: none; margin: 0; padding: 2vh 1.5vw 2.4vh; display: flex; flex-direction: column; gap: var(--gap);
+  background:
+    repeating-linear-gradient(90deg, transparent 0 11.6vw, rgb(27 13 60 / 0.5) 11.6vw 12vw),
+    repeating-linear-gradient(0deg, #6a3fa0 0 3.6vh, #5c358f 3.6vh 4vh);
+}
+.bwl__row {
+  display: grid; grid-template-columns: 12vw 1fr auto; align-items: center; gap: 1vw; height: var(--lane);
+  font-size: min(2.6vw, var(--lane) * 0.5);
+}
+.bwl__name {
+  background: var(--player); color: var(--bwl-ink); border: 0.35vw solid var(--bwl-ink); border-radius: 99vw;
+  box-shadow: 0 0.5vh 0 var(--bwl-ink); box-sizing: border-box; line-height: 1.35; padding: 0 1.1vw; text-align: center;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.bwl__lane {
+  position: relative; height: 100%; border-radius: 0.6vw; box-shadow: 0 0.7vh 0 var(--bwl-ink);
+}
+.bwl__canvas { border-radius: inherit; }
+/* The bowler stands on the approach, which is the lane's first 40 of its 44 rows of pixels wide. Ears and a
+   winner's hop reach a third of the box above it, into the gap between two lanes. */
+.bwl__bowler {
+  position: absolute; left: calc(var(--lane) * 0.04); bottom: 16%; height: 66%; width: auto; overflow: visible;
+  filter: drop-shadow(0 0.4vh 0 rgb(27 13 60 / 0.4));
+}
+.bwl__call {
+  position: absolute; left: 62%; top: 50%; transform: translate(-50%, -50%); white-space: nowrap;
+  font-size: min(3.4vw, var(--lane) * 0.62); line-height: 1; color: #fff8ec;
+  -webkit-text-stroke: 0.7vw var(--bwl-ink); paint-order: stroke fill; animation: bwl-pop 0.25s ease-out;
+}
+.bwl__call--big { color: #ffdf4d; font-size: min(5vw, var(--lane) * 0.8); animation: bwl-pop 0.25s ease-out, bwl-shake 0.3s steps(2) 0.25s 2; }
+.bwl__sheet {
+  display: flex; align-items: stretch; height: min(100%, 6.2vw); max-height: 86%; background: #fff8ec; color: var(--bwl-ink);
+  border: 0.35vw solid var(--bwl-ink); border-radius: 0.9vw; box-shadow: 0 0.5vh 0 var(--bwl-ink); overflow: hidden;
+  font-variant-numeric: tabular-nums;
+}
+.bwl__box {
+  width: 4.1vw; display: grid; place-items: center; border-right: 0.25vw solid var(--bwl-ink); letter-spacing: 0.05em;
+}
+/* The last frame can hold three marks. */
+.bwl__box--last { width: 6.4vw; }
+.bwl__box--now { background: #ffdf4d; }
+.bwl__total { width: 6.4vw; display: grid; place-items: center; background: var(--player); font-size: 1.25em; }
+@keyframes bwl-pop { from { transform: translate(-50%, -50%) scale(0.3); } to { transform: translate(-50%, -50%) scale(1); } }
+@keyframes bwl-shake { 50% { transform: translate(-50%, -58%) rotate(-3deg); } }
+
+/* Phone: one surface to swing with a thumb on, or to flick. */
+.bwl-pad { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.bwl-pad__surface {
+  flex: 1; min-height: 0; border-radius: var(--radius); background: var(--surface); color: var(--text-muted);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.6rem; padding: 1.2rem;
+  text-align: center; overflow: hidden;
+}
+.bwl-pad__surface--open { background: var(--accent); color: var(--accent-fg); }
+.bwl-pad__surface--open.gesture--held, .bwl-pad__surface--open:active { opacity: 0.85; }
+.bwl-pad__frame { font-size: 1.1rem; font-weight: 800; }
+.bwl-pad__me { height: min(7rem, 16vh); width: auto; margin-top: min(2.4rem, 5vh); overflow: visible; }
+.bwl-pad__big { font-family: var(--font-display); font-size: min(4.5rem, 12vh); line-height: 1; font-variant-numeric: tabular-nums; }
+.bwl-pad__hint { font-size: 1.4rem; font-weight: 800; }
+.bwl-pad__pins { display: flex; flex-direction: column; align-items: center; gap: 0.3rem; margin-top: 0.4rem; }
+.bwl-pad__pin-row { display: flex; gap: 0.5rem; }
+.bwl-pad__pin { width: 1rem; height: 1rem; border-radius: 50%; background: currentColor; }
+.bwl-pad__pin--down { background: none; box-shadow: inset 0 0 0 2px color-mix(in srgb, currentColor 40%, transparent); }
+.bwl-pad__score { font-size: 1.1rem; font-weight: 800; }
+@media (max-height: 420px) {
+  .bwl-pad__me, .bwl-pad__pins { display: none; }
+}
