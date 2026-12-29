@@ -6,7 +6,7 @@
   --mm-ink: #0b2a3a;
   --mm-sun: #ffd23f;
   --mm-paper: #fff8e7;
-  position: fixed; inset: 0; z-index: 1; overflow: hidden;
+  position: fixed; inset: 0; overflow: hidden;
   display: grid; grid-template-columns: 1fr calc(30 * var(--u)); gap: calc(3 * var(--u));
   padding: calc(2.6 * var(--u)) calc(4 * var(--u));
   color: #fff;
