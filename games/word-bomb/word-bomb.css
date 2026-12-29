@@ -1,0 +1,174 @@
+/*
+ * The TV is the game's own world: a side-on platformer scene built from sprites in ./art (see CREDITS.md).
+ * It covers the whole screen. The phone keeps the console's look.
+ */
+@font-face {
+  font-family: 'wb-bangers';
+  src: url('./bangers.woff2') format('woff2'); /* SIL Open Font License, Latin subset */
+  font-display: swap;
+}
+
+.wb {
+  --ink: #2b2540; --paper: #fffdf5; --yellow: #ffd23f; --red: #ff4763; --sky: #bfe6ff;
+  --line: 0.6vh; --drop: 0 0.9vh 0 var(--ink); --ground: 15vh; --tile: 7.5vh;
+  position: fixed; inset: 0; z-index: 5; overflow: hidden; display: grid; grid-template: 1fr auto / minmax(0, 1fr); padding: 3vh 3vw 0;
+  font-family: 'wb-bangers', Impact, 'Arial Black', sans-serif; font-weight: 400; letter-spacing: 0.04em; color: var(--ink);
+  background: var(--sky);
+}
+.wb[data-phase='boom'] { animation: wb-quake 0.5s; }
+.wb__clouds, .wb__hills, .wb__tint, .wb__ground { position: absolute; left: 0; right: 0; pointer-events: none; }
+.wb__clouds { bottom: 38vh; height: 46vh; background: url('./art/background_clouds.svg') repeat-x 0 100% / 46vh 46vh; animation: wb-drift 90s linear infinite; }
+.wb__hills { bottom: var(--ground); height: 42vh; background: url('./art/background_color_hills.svg') repeat-x 0 100% / 42vh 42vh; }
+.wb__ground {
+  bottom: 0; height: var(--ground);
+  background: url('./art/terrain_grass_block_top.svg') repeat-x 0 0 / var(--tile) var(--tile), url('./art/terrain_grass_block_center.svg') repeat 0 0 / var(--tile) var(--tile);
+}
+/* The sky heats up as the fuse runs down. */
+.wb__tint { top: 0; bottom: 0; background: #ff9d00; opacity: 0; transition: opacity 0.4s; }
+.wb[data-low='true'] .wb__tint { opacity: 0.4; }
+.wb[data-phase='boom'] .wb__tint { background: #ff3b30; opacity: 0.55; }
+.wb__title {
+  position: absolute; top: 3vh; left: 3vw; font-size: 6vh; line-height: 1; color: var(--yellow); -webkit-text-stroke: 1.2vh var(--ink); paint-order: stroke fill;
+  transform: rotate(-4deg); filter: drop-shadow(0 0.6vh 0 var(--ink));
+}
+
+.wb__stage { container-type: size; position: relative; min-height: 0; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2vh; text-align: center; }
+.wb__call {
+  flex: none; font-size: 6vh; line-height: 1; background: var(--paper); border: var(--line) solid var(--ink); border-radius: 2.4vh; box-shadow: var(--drop);
+  padding: 1.6vh 2.4vw 1.2vh; max-width: 60vw;
+}
+.wb__call b { font-weight: 400; color: var(--paper); background: var(--ink); border-radius: 1.4vh; padding: 0.5vh 1vw 0.1vh; margin: 0 0.4vw; display: inline-block; }
+.wb__call b::first-letter { color: var(--player); }
+
+/* The bomb gives way on short screens. */
+.wb__bomb { --size: clamp(16vh, 100cqh - 34vh, 34vh); position: relative; flex: none; width: var(--size); height: var(--size); animation: wb-tick 1s ease-in-out infinite; }
+.wb__bomb[data-low='true'] { animation: wb-rattle 0.18s linear infinite; }
+.wb__ball {
+  position: absolute; inset: 0; display: grid; place-items: center;
+  font-size: calc(var(--size) * 0.46); line-height: 1; text-transform: uppercase; color: var(--yellow); -webkit-text-stroke: 0.14em var(--ink); paint-order: stroke fill;
+}
+/* The sprite is mirrored so its fuse cap points at the rope. */
+.wb__ball::before, .wb__ball::after { content: ''; position: absolute; inset: 0; background: url('./art/bomb.svg') center / contain no-repeat; transform: scaleX(-1); }
+.wb__ball::after { background-image: url('./art/bomb_active.svg'); opacity: 0; }
+.wb__bomb[data-low='true'] .wb__ball::after { animation: wb-flash 0.36s steps(1) infinite; }
+.wb__ball span { position: relative; z-index: 1; padding: 0.2em 0 0 0.05em; }
+.wb__ball [data-long='true'] { font-size: calc(var(--size) * 0.34); }
+.wb__bomb[data-low='true'] .wb__ball { color: var(--red); }
+/* The fuse is a rope that burns from the far end back to the bomb. It is drawn upright and laid over to the right. */
+.wb__rope { position: absolute; left: 80%; bottom: 82%; width: 3.6vh; height: 30vw; margin-left: -1.8vh; transform-origin: 50% 100%; transform: rotate(80deg); z-index: -1; }
+.wb__rope span { position: absolute; left: 0; right: 0; bottom: 0; background: url('./art/rope.svg') repeat-y 50% 100% / 3.6vh 3.6vh; }
+.wb__rope i { position: absolute; left: 50%; top: 0; width: 8vh; height: 8vh; margin: -4vh; background: url('./art/fireball.svg') center / contain no-repeat; animation: wb-spark 0.5s linear infinite; }
+
+.wb__burst { --size: clamp(20vh, 100cqh - 26vh, 42vh); position: relative; flex: none; width: calc(var(--size) * 1.7); height: var(--size); display: grid; place-items: center; }
+.wb__burst i { position: absolute; inset: 0; }
+.wb__burst i::before, .wb__burst i::after { content: ''; position: absolute; inset: 0; background: center / contain no-repeat; }
+.wb[data-phase='boom'] .wb__burst i::before { background-image: url('./art/fireball.svg'); animation: wb-boom 0.45s cubic-bezier(0.2, 1.7, 0.4, 1), wb-pulse 0.6s 0.45s ease-in-out infinite alternate; }
+/* The winner jumps between two stars. */
+.wb[data-phase='done'] .wb__burst i::before { background-image: var(--jump); filter: hue-rotate(var(--hue, 0deg)); animation: wb-hop 0.6s ease-in-out infinite alternate; }
+.wb[data-phase='done'] .wb__burst i::after {
+  background: url('./art/star.svg') 4% 30% / 26% no-repeat, url('./art/star.svg') 96% 30% / 26% no-repeat; animation: wb-pulse 0.5s ease-in-out infinite alternate;
+}
+.wb__burst span {
+  position: relative; font-size: calc(var(--size) * 0.42); line-height: 1; color: var(--yellow); -webkit-text-stroke: 0.16em var(--ink); paint-order: stroke fill;
+  transform: rotate(-6deg); padding-top: 0.1em; animation: wb-boom 0.45s cubic-bezier(0.2, 1.7, 0.4, 1);
+}
+.wb[data-phase='done'] .wb__burst span { font-size: calc(var(--size) * 0.3); align-self: end; }
+
+.wb__typing {
+  flex: none; min-width: 30vw; max-width: 94vw; height: 11vh; padding: 0.8vh 3vw 0; display: flex; align-items: center; justify-content: center; box-sizing: border-box;
+  /* Shrinks to fit: a Bangers capital is at most about 0.72em wide. */
+  font-size: min(8vh, calc(86vw / (var(--n, 1) * 0.72))); line-height: 1; text-transform: uppercase; white-space: pre;
+  background: var(--paper); border: var(--line) solid var(--ink); border-radius: 6vh; box-shadow: var(--drop);
+}
+.wb__typing[data-empty='true'] { visibility: hidden; }
+.wb__typing mark { background: none; color: var(--red); }
+.wb__idle { opacity: 0.35; }
+.wb__reject { display: inline-block; font-size: min(6vh, 1em); color: var(--red); animation: wb-shake 0.4s; }
+.wb__reject s { color: var(--ink); opacity: 0.5; margin-right: 1vw; }
+.wb__last { flex: none; font-size: 3.6vh; color: var(--paper); -webkit-text-stroke: 0.9vh var(--ink); paint-order: stroke fill; }
+.wb__last b { font-weight: 400; color: var(--yellow); text-transform: uppercase; }
+
+/* Everyone stands on the grass; their name, lives and words sit in the dirt below. */
+.wb__players { position: relative; list-style: none; display: flex; justify-content: center; gap: 1.2vw; min-width: 0; height: calc(var(--ground) + 13vh); }
+.wb__players li { flex: 1 1 0; max-width: 15vw; min-width: 0; display: flex; flex-direction: column; align-items: center; font-size: 3.4vh; line-height: 1; white-space: nowrap; }
+.wb__char { flex: none; width: 13vh; height: 13vh; margin-bottom: 1.4vh; background: var(--idle) 50% 100% / contain no-repeat; filter: hue-rotate(var(--hue, 0deg)); transform-origin: 50% 100%; }
+.wb [data-pose='turn'] .wb__char { animation: wb-walk 0.4s steps(1) infinite, wb-hop 0.4s ease-in-out infinite alternate; scale: 1.25; }
+.wb [data-pose='win'] .wb__char { background-image: var(--jump); animation: wb-hop 0.4s ease-in-out infinite alternate; scale: 1.25; }
+.wb [data-pose='hit'] .wb__char { background-image: var(--hit); animation: wb-shake 0.4s; }
+.wb [data-pose='out'] .wb__char { background-image: var(--duck); filter: grayscale(1) opacity(0.6); }
+.wb__name {
+  max-width: 100%; box-sizing: border-box; overflow: hidden; text-overflow: ellipsis; padding: 0.7vh 0.9vw 0.3vh;
+  background: var(--paper); border: 0.45vh solid var(--ink); border-radius: 1.2vh; box-shadow: 0 0.5vh 0 var(--ink);
+}
+.wb__name::first-letter { color: var(--player); }
+.wb [data-pose='turn'] .wb__name { background: var(--yellow); }
+.wb [data-pose='out'] .wb__name { text-decoration: line-through; opacity: 0.6; }
+/* Sized by the narrower of height and seat width, so eight seats never run into each other on a squarer screen. */
+.wb__stats { --s: min(3.4vh, 1.9vw); display: flex; align-items: center; gap: 0.6vw; margin-top: 1.3vh; font-size: var(--s); }
+.wb .wb-hearts { display: flex; }
+.wb .wb-hearts span { width: var(--s); height: var(--s); font-size: 0; background: url('./art/hud_heart.svg') center / contain no-repeat; }
+.wb .wb-hearts [data-lost='true'] { background-image: url('./art/hud_heart_empty.svg'); }
+.wb__words {
+  padding: 0.3vh 0 0 calc(var(--s) * 1.18); min-height: var(--s); display: flex; align-items: center; color: var(--paper); -webkit-text-stroke: 0.7vh var(--ink); paint-order: stroke fill;
+  background: url('./art/coin_gold.svg') left center / var(--s) no-repeat;
+}
+
+.wb [data-skin='0'] { --idle: url('./art/character_green_idle.svg'); --walk-a: url('./art/character_green_walk_a.svg'); --walk-b: url('./art/character_green_walk_b.svg'); --hit: url('./art/character_green_hit.svg'); --duck: url('./art/character_green_duck.svg'); --jump: url('./art/character_green_jump.svg'); }
+.wb [data-skin='1'] { --idle: url('./art/character_pink_idle.svg'); --walk-a: url('./art/character_pink_walk_a.svg'); --walk-b: url('./art/character_pink_walk_b.svg'); --hit: url('./art/character_pink_hit.svg'); --duck: url('./art/character_pink_duck.svg'); --jump: url('./art/character_pink_jump.svg'); }
+.wb [data-skin='2'] { --idle: url('./art/character_purple_idle.svg'); --walk-a: url('./art/character_purple_walk_a.svg'); --walk-b: url('./art/character_purple_walk_b.svg'); --hit: url('./art/character_purple_hit.svg'); --duck: url('./art/character_purple_duck.svg'); --jump: url('./art/character_purple_jump.svg'); }
+.wb [data-skin='3'] { --idle: url('./art/character_yellow_idle.svg'); --walk-a: url('./art/character_yellow_walk_a.svg'); --walk-b: url('./art/character_yellow_walk_b.svg'); --hit: url('./art/character_yellow_hit.svg'); --duck: url('./art/character_yellow_duck.svg'); --jump: url('./art/character_yellow_jump.svg'); }
+.wb [data-skin='4'] { --idle: url('./art/character_beige_idle.svg'); --walk-a: url('./art/character_beige_walk_a.svg'); --walk-b: url('./art/character_beige_walk_b.svg'); --hit: url('./art/character_beige_hit.svg'); --duck: url('./art/character_beige_duck.svg'); --jump: url('./art/character_beige_jump.svg'); }
+.wb [data-skin='5'] { --idle: url('./art/character_green_idle.svg'); --walk-a: url('./art/character_green_walk_a.svg'); --walk-b: url('./art/character_green_walk_b.svg'); --hit: url('./art/character_green_hit.svg'); --duck: url('./art/character_green_duck.svg'); --jump: url('./art/character_green_jump.svg'); --hue: 150deg; }
+.wb [data-skin='6'] { --idle: url('./art/character_pink_idle.svg'); --walk-a: url('./art/character_pink_walk_a.svg'); --walk-b: url('./art/character_pink_walk_b.svg'); --hit: url('./art/character_pink_hit.svg'); --duck: url('./art/character_pink_duck.svg'); --jump: url('./art/character_pink_jump.svg'); --hue: 70deg; }
+.wb [data-skin='7'] { --idle: url('./art/character_yellow_idle.svg'); --walk-a: url('./art/character_yellow_walk_a.svg'); --walk-b: url('./art/character_yellow_walk_b.svg'); --hit: url('./art/character_yellow_hit.svg'); --duck: url('./art/character_yellow_duck.svg'); --jump: url('./art/character_yellow_jump.svg'); --hue: -35deg; }
+
+@keyframes wb-tick { 50% { transform: scale(1.04) rotate(-2deg); } }
+@keyframes wb-rattle { 0% { transform: translate(0.5vh, 0) rotate(-2deg); } 50% { transform: translate(-0.5vh, 0.3vh) rotate(2deg); } 100% { transform: translate(0.5vh, 0) rotate(-2deg); } }
+@keyframes wb-flash { 50% { opacity: 1; } }
+@keyframes wb-spark { to { transform: rotate(360deg); } }
+@keyframes wb-drift { to { background-position-x: -460vh; } }
+@keyframes wb-walk { 0% { background-image: var(--walk-a); } 50% { background-image: var(--walk-b); } }
+@keyframes wb-hop { to { translate: 0 -1.6vh; } }
+@keyframes wb-pulse { to { transform: scale(1.08); } }
+@keyframes wb-boom { from { transform: scale(0.3) rotate(-20deg); } }
+@keyframes wb-quake { 20%, 60% { transform: translate(-1vh, 0.6vh); } 40%, 80% { transform: translate(1vh, -0.6vh); } }
+@keyframes wb-shake {
+  20%, 60% { transform: translateX(-0.6em); }
+  40%, 80% { transform: translateX(0.6em); }
+}
+
+/* The field sits near the top so the phone keyboard never covers it. */
+.wb-pad { flex: 1; width: 100%; display: flex; flex-direction: column; gap: 0.8rem; text-align: center; }
+.wb-pad__headline { font-size: 1.35rem; font-weight: 800; min-height: 1.7rem; }
+.wb-pad[data-state='mine'] .wb-pad__headline { color: var(--player); }
+.wb-pad[data-state='boom'] .wb-pad__headline { color: var(--danger); }
+.wb-pad__prompt {
+  font-size: 4.5rem; font-weight: 900; line-height: 1; letter-spacing: 0.06em; text-transform: uppercase;
+  padding: 1.1rem 0; border-radius: var(--radius); background: var(--surface); border: 3px solid var(--border); color: var(--text-muted);
+}
+.wb-pad[data-state='mine'] .wb-pad__prompt { border-color: var(--player); color: var(--accent); }
+.wb-pad[data-state='boom'] .wb-pad__prompt { background: #d93a40; border-color: #d93a40; }
+.wb-pad__fuse { height: 0.7rem; }
+.wb-pad:not([data-state='mine']) .wb-pad__fuse span { background: var(--border); }
+.wb-pad__field {
+  width: 100%; min-height: 4rem; padding: 0 1rem; font: inherit; font-size: 1.8rem; font-weight: 900; text-align: center;
+  text-transform: uppercase; letter-spacing: 0.04em; color: var(--text); background: var(--bg);
+  border: 3px solid var(--border); border-radius: 0.9rem; outline: none;
+}
+.wb-pad__field::placeholder { color: #565e85; font-weight: 700; text-transform: none; letter-spacing: 0; }
+.wb-pad[data-state='mine'] .wb-pad__field { border-color: var(--player); }
+.wb-pad__field:disabled { opacity: 0.5; }
+.wb-pad__send {
+  min-height: 4rem; border: 0; border-radius: 0.9rem; background: var(--player); color: #14162a;
+  font: inherit; font-size: 1.6rem; font-weight: 900; touch-action: manipulation;
+}
+.wb-pad__send:active { filter: brightness(1.15); }
+.wb-pad__send:disabled { background: var(--surface-2); color: var(--text-muted); }
+.wb-pad__note { font-size: 1.1rem; color: var(--text-muted); min-height: 1.4rem; overflow-wrap: anywhere; }
+.wb-pad__note[data-reject='true'] { color: var(--danger); font-weight: 800; animation: wb-shake 0.4s; }
+.wb-pad__me { display: flex; justify-content: center; gap: 1.2rem; font-size: 1.3rem; font-weight: 800; }
+.wb-pad__fuse { border-radius: 99vw; background: var(--surface-2); overflow: hidden; }
+.wb-pad__fuse span { display: block; height: 100%; border-radius: inherit; background: var(--accent); transition: width 0.1s linear; }
+.wb-pad__fuse[data-low='true'] span { background: var(--danger); }
+.wb-pad .wb-hearts { color: #ff5d7a; letter-spacing: 0.1em; }
+.wb-pad .wb-hearts [data-lost='true'] { color: var(--border); }

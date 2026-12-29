@@ -7,6 +7,7 @@ import { sketchAndGuess } from './sketch-and-guess/logic';
 import { starScoop } from './star-scoop/logic';
 import { tapDerby } from './tap-derby/logic';
 import { updraft } from './updraft/logic';
+import { wordBomb } from './word-bomb/logic';
 
 /** Every game the server can run, in menu order. A new game adds one line here and one in `client/games.ts`. */
 export const GAMES: readonly GameDef[] = [
@@ -14,6 +15,7 @@ export const GAMES: readonly GameDef[] = [
   sketchAndGuess as GameDef,
   tapDerby as GameDef,
   memoryMatch as GameDef,
+  wordBomb as GameDef,
   liarsDice as GameDef,
   starScoop as GameDef,
   countUp as GameDef,
