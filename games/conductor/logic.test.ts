@@ -163,6 +163,29 @@ describe('Conductor', () => {
     });
   });
 
+  it('keeps the hits after a missed cue as the streak once the miss is known', () => {
+    playGame(conductor, 2, (g) => {
+      const part = chartOf(g).parts[0]!;
+      for (const i of [0, 1, 3, 4, 5]) {
+        toSong(g, part[i]!.t);
+        g.input(0, { i, off: 0 });
+      }
+      toSong(g, part[2]!.t + OK_MS + GRACE_MS + 1_500);
+      expect(g.pad(0).grades.slice(0, 6)).toBe('ppmppp');
+      expect(g.pad(0).streak).toBe(3);
+      expect(g.pad(0).bestStreak).toBe(3);
+    });
+  });
+
+  it('counts a tap that arrives at the very end of its allowance', () => {
+    playGame(conductor, 2, (g) => {
+      const cue = chartOf(g).parts[0]![0]!;
+      toSong(g, cue.t + OK_MS + GRACE_MS + 390);
+      g.input(0, { i: 0, off: OK_MS });
+      expect(g.pad(0).grades[0]).toBe('o');
+    });
+  });
+
   it('ignores stray taps before the first beat', () => {
     playGame(conductor, 2, (g) => {
       g.input(0, { stray: true });
@@ -183,7 +206,7 @@ describe('Conductor', () => {
 
   it('plays an encore before the results', () => {
     playGame(conductor, 2, (g) => {
-      toSong(g, chartOf(g).lengthMs + OK_MS + GRACE_MS);
+      toSong(g, chartOf(g).lengthMs + OK_MS + GRACE_MS + 500);
       expect(g.tv().phase).toBe('encore');
       expect(g.scores).toBeNull();
       g.advance(g.tv().endsAt - g.now());

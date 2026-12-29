@@ -13,6 +13,8 @@ export const GRACE_MS = 2_500;
 /** How far a phone's idea of the server clock may be off. */
 const CLOCK_SLACK_MS = 400;
 const SWEEP_MS = 500;
+/** How long after a cue a tap on it can still arrive and count. */
+const CLOSE_MS = OK_MS + GRACE_MS + CLOCK_SLACK_MS;
 const ENCORE_MS = 6_000;
 /** A tap on no cue costs this much of a cue, so mashing does not pay. */
 const STRAY_COST = 0.25;
@@ -44,9 +46,8 @@ interface State {
   /** Fixed at the start: the chart is written for this line-up, so a player who leaves keeps their slot. */
   lineup: Seat[];
   grades: Record<string, string>;
-  strays: Record<string, number>;
-  streak: Record<string, number>;
-  bestStreak: Record<string, number>;
+  /** Each stray tap, as the index of the player's next cue when it landed. */
+  strays: Record<string, number[]>;
 }
 
 /** The chart is a pure function of the song and the line-up; one copy per game in play. */
@@ -60,9 +61,23 @@ const chartOf = (s: State): Chart => {
 const setGrade = (s: State, id: string, i: number, grade: Grade): void => {
   const grades = s.grades[id]!;
   s.grades[id] = grades.slice(0, i) + grade + grades.slice(i + 1);
-  if (grade === 'm') s.streak[id] = 0;
-  else s.bestStreak[id] = Math.max(s.bestStreak[id]!, ++s.streak[id]!);
 };
+
+/**
+ * Hits in a row, now and at best, read off the grades in cue order: taps arrive late and out of order, and a miss
+ * is only known seconds after its cue, so a running count would join or drop the wrong hits.
+ */
+export function streaksOf(grades: string, strays: number[]): { streak: number; bestStreak: number } {
+  let streak = 0;
+  let bestStreak = 0;
+  for (let i = 0; i <= grades.length; i++) {
+    if (strays.includes(i)) streak = 0;
+    const grade = grades[i];
+    if (grade === 'm') streak = 0;
+    else if (grade && grade !== '.') bestStreak = Math.max(bestStreak, ++streak);
+  }
+  return { streak, bestStreak };
+}
 
 /** 0 to 1000: the share of a player's own cues they hit, weighted by how cleanly, less their stray taps. */
 export function scoreOf(grades: string, strays: number): number {
@@ -72,12 +87,12 @@ export function scoreOf(grades: string, strays: number): number {
 }
 
 const scores = (s: State): Record<string, number> =>
-  Object.fromEntries(s.lineup.filter((seat) => !seat.gone).map((seat) => [seat.id, scoreOf(s.grades[seat.id]!, s.strays[seat.id]!)]));
+  Object.fromEntries(s.lineup.filter((seat) => !seat.gone).map((seat) => [seat.id, scoreOf(s.grades[seat.id]!, s.strays[seat.id]!.length)]));
 
 /** Cues nobody can answer any more become misses. */
 function sweep(s: State, ctx: Ctx, all = false): void {
   const chart = chartOf(s);
-  const closed = ctx.now() - s.startsAt - OK_MS - GRACE_MS;
+  const closed = ctx.now() - s.startsAt - CLOSE_MS;
   s.lineup.forEach((seat, slot) => {
     if (seat.gone) return;
     chart.parts[slot]!.forEach((cue, i) => {
@@ -122,7 +137,6 @@ export const conductor = defineGame({
     const lineup = players.map((p, slot) => ({ id: p.id, instrument: deck[slot % deck.length]!, gone: false }));
     const song = Math.floor(ctx.rng() * SONGS.length);
     const ids = players.map((p) => p.id);
-    const zero = () => Object.fromEntries(ids.map((id) => [id, 0]));
     const s: State = {
       song,
       startsAt: ctx.now() + LEAD_IN_MS,
@@ -130,14 +144,12 @@ export const conductor = defineGame({
       endsAt: 0,
       lineup,
       grades: {},
-      strays: zero(),
-      streak: zero(),
-      bestStreak: zero(),
+      strays: Object.fromEntries(ids.map((id) => [id, []])),
     };
     const chart = chartOf(s);
     lineup.forEach((seat, slot) => (s.grades[seat.id] = '.'.repeat(chart.parts[slot]!.length)));
     ctx.setTimer('sweep', SWEEP_MS);
-    ctx.setTimer('encore', LEAD_IN_MS + chart.lengthMs + OK_MS + GRACE_MS);
+    ctx.setTimer('encore', LEAD_IN_MS + chart.lengthMs + CLOSE_MS + 1);
     return s;
   },
 
@@ -147,10 +159,8 @@ export const conductor = defineGame({
     const t = ctx.now() - s.startsAt;
     if ('stray' in input) {
       // Only while there is music to be out of step with.
-      if (t >= 0 && t <= chartOf(s).lengthMs) {
-        s.strays[playerId]!++;
-        s.streak[playerId] = 0;
-      }
+      const chart = chartOf(s);
+      if (t >= 0 && t <= chart.lengthMs) s.strays[playerId]!.push(chart.parts[slot]!.filter((cue) => cue.t <= t).length);
       return;
     }
     const cue = chartOf(s).parts[slot]![input.i];
@@ -189,7 +199,7 @@ export const conductor = defineGame({
     endsAt: s.endsAt,
     lineup: s.lineup,
     grades: s.grades,
-    streak: s.streak,
+    streak: Object.fromEntries(s.lineup.map((seat) => [seat.id, streaksOf(s.grades[seat.id]!, s.strays[seat.id]!).streak])),
     scores: scores(s),
     hype: hype(s),
   }),
@@ -202,9 +212,8 @@ export const conductor = defineGame({
     instruments: s.lineup.map((seat) => seat.instrument),
     slot: s.lineup.findIndex((seat) => seat.id === playerId),
     grades: s.grades[playerId] ?? '',
-    streak: s.streak[playerId] ?? 0,
-    bestStreak: s.bestStreak[playerId] ?? 0,
-    score: scoreOf(s.grades[playerId] ?? '', s.strays[playerId] ?? 0),
+    ...streaksOf(s.grades[playerId] ?? '', s.strays[playerId] ?? []),
+    score: scoreOf(s.grades[playerId] ?? '', s.strays[playerId]?.length ?? 0),
   }),
 });
 
