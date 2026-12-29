@@ -27,9 +27,10 @@
   background-size: 2.4vw 2.4vw;
 }
 
-.sg__easel { position: relative; height: min(84vh, 46vw); aspect-ratio: 1; transform: rotate(-1.5deg); }
+.sg__easel { position: relative; margin-top: 3vh; height: min(80vh, 46vw); aspect-ratio: 1; transform: rotate(-1.5deg); }
 .sg__easel::before {
-  content: ''; position: absolute; z-index: 1; top: -1.5vw; left: 50%; width: 11vw; height: 3vw;
+  /* The tape sits above the paper, overlapping only its border, so it never covers ink. */
+  content: ''; position: absolute; z-index: 1; bottom: calc(100% - var(--line)); left: 50%; width: 11vw; height: 3vw;
   transform: translateX(-50%) rotate(2deg); background: var(--player, var(--pink)); opacity: 0.9;
   border: var(--line) solid var(--ink);
 }
