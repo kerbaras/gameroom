@@ -29,15 +29,3 @@
   .ud__banner { animation: none; }
 }
 
-.ud-pad {
-  flex: 1; width: 100%; min-height: 60vh; border: 3px solid transparent; border-radius: var(--radius);
-  background: var(--surface); color: var(--text);
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.75rem; padding: 1.5rem;
-  transition: background-color 0.08s linear;
-}
-.ud-pad--up { background: var(--player); color: #14162a; }
-.ud-pad[aria-disabled] { color: var(--text-muted); }
-.ud-pad__arrow { font-size: 3rem; line-height: 1; color: var(--player); }
-.ud-pad--up .ud-pad__arrow { color: inherit; }
-.ud-pad__big { font-size: 6rem; font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; }
-.ud-pad__hint { font-size: 1.4rem; font-weight: 800; text-align: center; }

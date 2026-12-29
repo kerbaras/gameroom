@@ -143,7 +143,7 @@ test('a player whose phone drops mid-game is shown away on the TV until it is ba
 
   const pad = bob.getByTestId('gesture');
   await pad.dispatchEvent('pointerdown', { pointerId: 1, pointerType: 'touch', isPrimary: true, bubbles: true });
-  await expect(pad).toHaveAttribute('data-state', 'climbing');
+  await expect(pad).toHaveAttribute('data-state', 'on');
 
   relay.cut();
   await expect(tv.locator('[data-testid="ud-flyer"] .avatar[data-away]')).toHaveCount(1, { timeout: 20_000 });

@@ -14,7 +14,7 @@ What a game may draw, and what belongs to the console, is in [CONSOLE_AND_GAMES.
 ```
 games/<id>/logic.ts        the GameDef
 games/<id>/logic.test.ts   headless tests
-games/<id>/ui.tsx          Tv and Pad components
+games/<id>/ui.tsx          Tv and Pad components (no Pad with the engine)
 games/<id>/<id>.css        its styles (optional)
 games/<id>/thumbnail.webp  its picture on the home screen
 games/index.ts             one line: add the GameDef to GAMES
@@ -22,6 +22,27 @@ client/games.ts            one line: add the screens to GAME_UI
 ```
 
 Nothing else. If a game needs the framework to change, raise that separately instead of patching it in the game.
+
+## With the engine
+
+A game that runs on a clock in one shared space can be built with `packages/engine` instead of writing a `GameDef` and a `Pad` by hand. It says what its world is and which controls it listens to:
+
+```ts
+export const updraft = game({ id: 'updraft', name: 'Updraft', blurb: '…', players: [2, 8] })
+  .world({
+    map: (rng) => buildCourse(rng),              // this round's map: generated, or fixed
+    spawn: (index, count) => ({ y: 0.5, … }),    // a player's body
+    physics: { stepMs: 20, step({ map, bodies }, t) { … } },
+  })
+  .round({ readyMs: 4_000, playMs: 46_000, outroMs: 2_500, score: (body) => body.score })
+  .control('climb', hold('Hold to climb', 'Let go to sink'), (body, held) => { body.hold = held; })
+  .build({ tv: ({ map, bodies }, clock) => ({ … }), phone: (body) => ({ big: String(body.score) }) });
+```
+
+- **Controls** are `hold(label, heldLabel)`, `tap(label)` and `swipe(label)`, one or two per game. The phone draws one touch area for each; leave `Pad` out of the game's `GameUi`.
+- **The engine takes care of** the countdown, stepping the physics by the server clock, input that arrives out of order, letting go for a phone that dropped or reloaded, players who leave, and ending the round.
+- **The game keeps** its map, physics, scoring and TV screen. A step must only use `world` and `t`, so the TV can run the same step between views.
+- `build` returns a `GameDef`, so everything below holds and the game is registered and tested like any other. Updraft (`games/updraft/`) is the reference. Turn-based and hidden-information games still use `defineGame`.
 
 ## The logic: `GameDef`
 

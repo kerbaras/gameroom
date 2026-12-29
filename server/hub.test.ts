@@ -154,7 +154,7 @@ describe('Hub', () => {
       const bobId = bob.last('welcome')!.d.playerId!;
       const holding = () => (tv.last('view')!.d.v as { flyers: Record<string, { hold: boolean }> }).flyers[bobId]!.hold;
 
-      hub.handle(bob.conn, { t: 'input', d: { hold: true, at: 1 } });
+      hub.handle(bob.conn, { t: 'input', d: { control: 'climb', value: true, at: 1 } });
       expect(holding()).toBe(true);
       hub.disconnected(bob.conn);
       expect(tv.last('room')!.d.players[1]!.connected).toBe(false);
@@ -163,8 +163,8 @@ describe('Hub', () => {
       const again = fakeConn();
       hub.handle(again.conn, { t: 'pad.hello', d: { code, playerToken: bob.last('welcome')!.d.token } });
       expect(tv.last('room')!.d.players[1]!.connected).toBe(true);
-      expect((again.last('view')!.d.v as { hold: boolean }).hold).toBe(false);
-      hub.handle(again.conn, { t: 'input', d: { hold: true, at: 2 } });
+      expect((again.last('view')!.d.v as { held: string[] }).held).toEqual([]);
+      hub.handle(again.conn, { t: 'input', d: { control: 'climb', value: true, at: 2 } });
       expect(holding()).toBe(true);
     });
 
