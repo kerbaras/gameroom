@@ -1,4 +1,5 @@
 import { ServerMsg, type ClientMsg } from '../shared/protocol';
+import { remoteServer, serverUrl } from './site';
 
 export type Status = 'connecting' | 'open';
 export type TransportKind = 'ws' | 'sse';
@@ -15,8 +16,7 @@ interface TransportEvents {
 }
 
 function openWebSocket(ev: TransportEvents): Transport {
-  const url = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`;
-  const ws = new WebSocket(url);
+  const ws = new WebSocket(serverUrl('/ws', 'ws'));
   ws.onopen = ev.onOpen;
   ws.onmessage = (e) => ev.onMessage(String(e.data));
   ws.onclose = ev.onClose;
@@ -28,7 +28,7 @@ function openWebSocket(ev: TransportEvents): Transport {
 
 function openSse(ev: TransportEvents): Transport {
   const sid = crypto.randomUUID();
-  const es = new EventSource(`/sse?sid=${sid}`);
+  const es = new EventSource(serverUrl(`/sse?sid=${sid}`));
   let closed = false;
   const close = () => {
     if (closed) return;
@@ -42,7 +42,7 @@ function openSse(ev: TransportEvents): Transport {
   es.onerror = close;
   return {
     send: (msg) =>
-      void fetch(`/in?sid=${sid}`, {
+      void fetch(serverUrl(`/in?sid=${sid}`), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(msg),
@@ -73,11 +73,12 @@ export interface LinkHandlers {
 
 /**
  * A connection that stays up: WebSocket first, SSE + POST if a WebSocket
- * fails to open twice, reconnecting with backoff either way.
+ * fails to open twice, reconnecting with backoff either way. A room server
+ * on another origin is reached by WebSocket only: SSE and POST would need CORS.
  */
 export function connect(handlers: LinkHandlers): Link {
   const forced = new URLSearchParams(location.search).get('transport');
-  let kind: TransportKind = forced === 'sse' ? 'sse' : 'ws';
+  let kind: TransportKind = forced === 'sse' && !remoteServer ? 'sse' : 'ws';
   let wsFailures = 0;
   let transport: Transport | null = null;
   let stopped = false;
@@ -128,7 +129,7 @@ export function connect(handlers: LinkHandlers): Link {
         clearTimeout(openTimer);
         if (transport === mine) transport = null;
         if (stopped) return;
-        if (!opened && kind === 'ws' && forced !== 'ws' && ++wsFailures >= WS_ATTEMPTS) kind = 'sse';
+        if (!opened && kind === 'ws' && forced !== 'ws' && !remoteServer && ++wsFailures >= WS_ATTEMPTS) kind = 'sse';
         handlers.onStatus('connecting', kind);
         retryTimer = window.setTimeout(open, retryMs);
         retryMs = Math.min(retryMs * 2, 5_000);
