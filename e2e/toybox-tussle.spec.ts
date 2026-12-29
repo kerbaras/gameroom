@@ -99,6 +99,8 @@ test('Toybox Tussle: teams take turns dropping toys by swipe and tap, or drawing
   // The arrow keys and Enter work too.
   const mover = (await isTurn(ann)) ? ann : cy;
   const toys = await tv.locator('.tt__node .tt-toy--0').count();
+  // After a Rabbit it is still Ann's go, and a tap right behind her last one would be taken for a double tap.
+  await mover.waitForTimeout(600);
   await surface(mover).focus();
   await mover.keyboard.press('ArrowDown');
   await mover.keyboard.press('Enter');
