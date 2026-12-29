@@ -17,8 +17,18 @@ export async function openTv(browser: Browser, transport?: Transport) {
 }
 
 /** Opens a phone on the join URL and submits a name. */
-export async function openPhone(browser: Browser, joinUrl: string, name: string, transport?: Transport): Promise<Page> {
+export async function openPhone(
+  browser: Browser,
+  joinUrl: string,
+  name: string,
+  transport?: Transport,
+  denyMotion = false,
+): Promise<Page> {
   const context = await browser.newContext(PHONE);
+  // Motion is asked for once, on the Join tap, the way an iPhone requires; the test decides the answer.
+  await context.addInitScript((answer) => {
+    Object.assign(DeviceMotionEvent, { requestPermission: () => Promise.resolve(answer) });
+  }, denyMotion ? 'denied' : 'granted');
   const phone = await context.newPage();
   await phone.goto(joinUrl + query(transport));
   await phone.getByLabel('Your name').fill(name);
