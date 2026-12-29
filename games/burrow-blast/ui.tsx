@@ -399,11 +399,11 @@ export const burrowBlastUi: GameUi<Input, TvView, PadView> = {
               d={`M${DIAL.x - DIAL.reach * f} ${DIAL.y} A${DIAL.reach * f} ${DIAL.reach * f} 0 0 1 ${DIAL.x + DIAL.reach * f} ${DIAL.y}`}
             />
           ))}
-          <line className="bb-dial__arrow" x1={DIAL.x} y1={DIAL.y} x2={tip.x} y2={tip.y} />
-          <circle className="bb-dial__tip" cx={tip.x} cy={tip.y} r={9} />
           <foreignObject x={DIAL.x - DIAL.me / 2} y={DIAL.y + 14 - DIAL.me} width={DIAL.me} height={DIAL.me}>
             <AvatarSprite className="bb-dial__me" avatar={me.avatar} action={canFire ? 'ready' : alive ? 'idle' : 'down'} play />
           </foreignObject>
+          <line className="bb-dial__arrow" x1={DIAL.x} y1={DIAL.y} x2={tip.x} y2={tip.y} />
+          <circle className="bb-dial__tip" cx={tip.x} cy={tip.y} r={9} />
         </svg>
         <p className="bb-pad__aim" data-testid="bb-pad-aim">
           Angle <b>{aim.angle}°</b> · Power <b>{aim.power}</b>
