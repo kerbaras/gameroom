@@ -34,19 +34,19 @@
   text-shadow: 0 0.6vh 0 #17324d;
 }
 .td__lanes {
+  --lane: min(14vh, 45vh / var(--lanes));
   list-style: none; display: flex; flex-direction: column; gap: 0.7vh; padding: 1.5vh 1.5vw 2vh;
   background: repeating-linear-gradient(90deg, #25c46e 0 6vw, #1fb866 6vw 12vw);
   border-top: 0.6vh solid #14934f;
 }
-.td__lane { display: grid; grid-template-columns: 16vw 1fr 6.5vw; align-items: center; gap: 1.2vw; font-size: 2.4vw; font-weight: 800; }
+.td__lane { display: grid; grid-template-columns: 16vw 1fr 6.5vw; align-items: center; gap: 1.2vw; height: var(--lane); font-size: min(2.4vw, var(--lane) * 0.5); font-weight: 800; }
 .td__name {
   background: var(--player); color: #14162a; border: 0.3vw solid #17324d; border-radius: 99vw;
-  padding: 0.2vh 1.2vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  box-sizing: border-box; max-height: 100%; line-height: 1.3; padding: 0 1.2vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .td__track {
-  --lane: min(14vh, 45vh / var(--lanes));
   --horse: calc(var(--lane) * 1.1);
-  position: relative; height: var(--lane); border-radius: 1vw; border: 0.3vw solid #7a4a21;
+  position: relative; box-sizing: border-box; height: var(--lane); border-radius: 1vw; border: 0.3vw solid #7a4a21;
   background:
     repeating-conic-gradient(#fff 0 25%, #14162a 0 50%) right / 1.6vw 1.6vw repeat-y,
     linear-gradient(#fff, #fff) calc(var(--horse) * 0.9) 0 / 0.4vw 100% no-repeat,
