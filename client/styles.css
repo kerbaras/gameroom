@@ -255,7 +255,7 @@ h1, h2, p, ul { margin: 0; padding: 0; }
 .home__tile--focus { color: var(--accent-fg); background: var(--accent); }
 .home__tile--locked:not(.home__tile--focus) { color: var(--text-muted); }
 .home__title { font-size: calc(2.8 * var(--u)); font-weight: 600; letter-spacing: -0.035em; line-height: 1.05; }
-.home__meta { font-family: var(--font-mono); font-size: calc(2.2 * var(--u)); letter-spacing: 0.02em; }
+.home__meta { font-family: var(--font-mono); font-size: calc(1.8 * var(--u)); white-space: nowrap; }
 .home__hint { font-size: calc(2.4 * var(--u)); color: var(--text-muted); border-top: 1px solid var(--line); padding-top: calc(1.6 * var(--u)); }
 
 /* ---------- TV system layer: drawn by the console over whatever is on screen, a game included ---------- */
