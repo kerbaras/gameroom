@@ -1,7 +1,6 @@
 import { GameRuntime } from '../server/runtime';
+import { avatarColor, avatarFor } from './avatar';
 import type { GameDef, Player } from './game-sdk';
-
-const COLORS = ['#ff5d5d', '#ffa23f', '#ffd93d', '#5fe08a', '#3fd6ff', '#6c8cff', '#c77dff', '#ff7ac6'];
 
 /** A game under test: a fake clock, and the latest view each screen received. */
 export interface Played<In, TvV, PadV> {
@@ -35,7 +34,8 @@ export function playGame<S, In, TvV, PadV>(
   const roster: Player[] = names.map((name, i) => ({
     id: `p${i + 1}`,
     name,
-    color: COLORS[i % COLORS.length]!,
+    avatar: avatarFor(i),
+    color: avatarColor(avatarFor(i)),
     glyph: '●',
     connected: true,
   }));

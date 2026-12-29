@@ -1,4 +1,5 @@
 import { randomBytes, randomInt } from 'node:crypto';
+import { avatarColor, avatarFor, colors } from '../shared/avatar';
 import {
   CODE_ALPHABET,
   CODE_LENGTH,
@@ -6,16 +7,12 @@ import {
   cleanName,
   nameKey,
   numberedName,
+  type Avatar,
   type ErrorCode,
   type RoomPhase,
   type RoomState,
 } from '../shared/protocol';
 
-/** Flat and light enough that near-black text reads on each: a seated phone fills with its player's colour. */
-export const PLAYER_COLORS = [
-  '#e8564f', '#ee9440', '#e6c33a', '#5cba7d',
-  '#49b5d0', '#6f8df2', '#a97be6', '#e279b4',
-];
 export const PLAYER_GLYPHS = ['★', '♥', '♦', '♣', '♠', '▲', '●', '■'];
 
 /** How long a disconnected phone keeps its seat. */
@@ -36,6 +33,7 @@ export interface Seat {
   id: string;
   token: string;
   name: string;
+  avatar: Avatar;
   color: string;
   glyph: string;
   connected: boolean;
@@ -81,6 +79,14 @@ function distinctName(name: string, seats: Seat[]): string {
   let distinct = name;
   for (let n = 2; taken.has(nameKey(distinct)); n++) distinct = numberedName(name, n);
   return distinct;
+}
+
+/** `avatar` in its own colour when no other seat has it, otherwise in the first colour that is free. */
+function distinctLook(avatar: Avatar, others: Seat[]): Avatar {
+  const taken = new Set(others.map((s) => s.avatar.color));
+  if (!taken.has(avatar.color)) return avatar;
+  const free = colors.findIndex((_, i) => !taken.has(i));
+  return { ...avatar, color: free === -1 ? avatar.color : free };
 }
 
 const newToken = () => randomBytes(18).toString('base64url');
@@ -149,7 +155,7 @@ export class RoomStore {
   }
 
   /** Restores a seat by token, or seats a new named player. */
-  join(code: string, opts: { name?: string; playerToken?: string }): JoinResult {
+  join(code: string, opts: { name?: string; avatar?: Avatar; playerToken?: string }): JoinResult {
     const room = this.rooms.get(code);
     if (!room) return { ok: false, error: 'room_not_found' };
 
@@ -166,14 +172,14 @@ export class RoomStore {
     if (!name) return { ok: false, error: 'bad_name' };
     if (room.seats.length >= MAX_PLAYERS) return { ok: false, error: 'room_full' };
 
-    const taken = (key: 'color' | 'glyph') => new Set(room.seats.map((s) => s[key]));
-    const colors = taken('color');
-    const glyphs = taken('glyph');
+    const glyphs = new Set(room.seats.map((s) => s.glyph));
+    const avatar = distinctLook(opts.avatar ?? avatarFor(room.seats.length), room.seats);
     const created: Seat = {
       id: randomBytes(6).toString('base64url'),
       token: newToken(),
       name: distinctName(name, room.seats),
-      color: PLAYER_COLORS.find((c) => !colors.has(c)) ?? PLAYER_COLORS[0]!,
+      avatar,
+      color: avatarColor(avatar),
       glyph: PLAYER_GLYPHS.find((g) => !glyphs.has(g)) ?? PLAYER_GLYPHS[0]!,
       connected: true,
       joinedAt: this.now(),
@@ -184,6 +190,17 @@ export class RoomStore {
     room.hostId ??= created.id;
     room.lastActiveAt = this.now();
     return { ok: true, seat: created };
+  }
+
+  /** Gives a seat a new look; its colour stays as it was when another player already has the new one. */
+  restyle(room: Room, seatId: string, avatar: Avatar): void {
+    const seat = room.seats.find((s) => s.id === seatId);
+    if (!seat) return;
+    const others = room.seats.filter((s) => s !== seat);
+    const free = others.every((s) => s.avatar.color !== avatar.color);
+    seat.avatar = free ? avatar : { ...avatar, color: seat.avatar.color };
+    seat.color = avatarColor(seat.avatar);
+    room.lastActiveAt = this.now();
   }
 
   padLeft(room: Room, seatId: string): void {
@@ -234,7 +251,7 @@ export class RoomStore {
     return {
       code: room.code,
       phase: room.phase,
-      players: room.seats.map(({ id, name, color, glyph, connected }) => ({ id, name, color, glyph, connected })),
+      players: room.seats.map(({ id, name, avatar, color, glyph, connected }) => ({ id, name, avatar, color, glyph, connected })),
       hostId: room.hostId,
       tvConnected: room.tvConnected,
       gameId: room.gameId,

@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { gameById } from '../../games';
 import { NAME_MAX, cleanName, clipName } from '../../shared/protocol';
+import { AvatarSprite } from '../avatar';
 import { serverNow } from '../clock';
 import { GAME_UI } from '../games';
+import { Logo } from '../Logo';
 import { requestMotion } from '../gestures';
 import { storage } from '../storage';
 import { useRoom } from '../useRoom';
@@ -10,6 +12,7 @@ import { placeOf } from '../../shared/results';
 import { useZoomLock } from '../viewport';
 import { EnterCode } from './EnterCode';
 import { Remote, focusedGame, playersShort } from './Remote';
+import { Wardrobe, storeAvatar, storedAvatar } from './Wardrobe';
 
 const NAME = 'gameroom.name';
 const UNSEEN_NAME = 'That name would not show on the TV. Use letters, numbers or emoji.';
@@ -17,6 +20,7 @@ const tokenKey = (code: string) => `gameroom.pad.${code}`;
 
 export function Pad({ code }: { code: string }) {
   const [name, setName] = useState(() => storage.get(NAME) ?? '');
+  const [avatar, setAvatar] = useState(storedAvatar);
   const { room, welcome, error, errors, status, link, view } = useRoom((l) =>
     l.send({ t: 'pad.hello', d: { code, playerToken: storage.get(tokenKey(code)) } }),
   );
@@ -76,7 +80,7 @@ export function Pad({ code }: { code: string }) {
     return (
       <main className="pad pad--in pad--returning">
         <p className="room-tag">Room {code}</p>
-        <div className="badge" />
+        <AvatarSprite className="badge" avatar={avatar} />
         <h1 className="in__title">Welcome back{name && `, ${name}`}!</h1>
         <p className="in__sub" role="status">Getting your seat back…</p>
       </main>
@@ -87,9 +91,9 @@ export function Pad({ code }: { code: string }) {
     const full = error === 'room_full';
     const clean = cleanName(name);
     return (
-      <main className="pad">
+      <main className="pad pad--join">
         <h1 className="brand brand--pad">
-          GameRoom
+          <Logo />
         </h1>
         <form
           className="card"
@@ -100,10 +104,12 @@ export function Pad({ code }: { code: string }) {
             // iPhone only grants tilt and shake when asked from a tap, so this is the one place to ask.
             void requestMotion();
             storage.set(NAME, clean);
-            link?.send({ t: 'pad.hello', d: { code, name: clean } });
+            storeAvatar(avatar);
+            link?.send({ t: 'pad.hello', d: { code, name: clean, avatar } });
           }}
         >
           <p className="room-tag">Room {code}</p>
+          <Wardrobe avatar={avatar} onChange={setAvatar} />
           <label htmlFor="name">Your name</label>
           <input
             id="name"
@@ -121,7 +127,6 @@ export function Pad({ code }: { code: string }) {
             spellCheck={false}
             enterKeyHint="go"
             placeholder="Up to 12 letters"
-            autoFocus
           />
           {cut ? (
             <p className="hint hint--note" id="name-hint" role="status">
@@ -208,6 +213,7 @@ export function Pad({ code }: { code: string }) {
         {notices}
         {me.id in scores ? (
           <>
+            <AvatarSprite className="badge" avatar={me.avatar} action={rank === 1 ? 'win' : 'idle'} play />
             <h1 className="in__title">{rank === 1 ? 'You won!' : `You came ${rank}${['th', 'st', 'nd', 'rd'][rank] ?? 'th'}`}</h1>
             <p className="in__score">{scores[me.id]}</p>
           </>
@@ -239,12 +245,10 @@ export function Pad({ code }: { code: string }) {
     <main className={`pad pad--in${isHost ? ' pad--remote' : ''}`} style={style}>
       <p className="room-tag">Room {code}</p>
       {notices}
-      {!isHost && (
-        <div className="badge" data-testid="in">
-          <span className="badge__glyph">{me.glyph}</span>
-        </div>
-      )}
-      <h1 className="in__title">You're in, {me.name}!</h1>
+      <div className="me" data-testid={isHost ? undefined : 'in'}>
+        <AvatarSprite className="me__avatar" avatar={me.avatar} action="wave" play />
+        <h1 className="in__title">You're in, {me.name}!</h1>
+      </div>
       {isHost ? (
         <>
           <p className="in__sub">You are the host. Pick the game on the TV.</p>
@@ -256,7 +260,16 @@ export function Pad({ code }: { code: string }) {
           />
         </>
       ) : (
-        <p className="in__sub">Look at the TV. The host picks the game.</p>
+        <>
+          <p className="in__sub">The host picks the game. Change your look while you wait.</p>
+          <Wardrobe
+            avatar={me.avatar}
+            onChange={(next) => {
+              storeAvatar(next);
+              link?.send({ t: 'pad.look', d: { avatar: next } });
+            }}
+          />
+        </>
       )}
       <p className="in__count">
         {room!.players.length} of {room!.maxPlayers} players

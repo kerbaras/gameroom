@@ -2,8 +2,10 @@ import { useEffect } from 'react';
 import { gameById } from '../../games';
 import type { RoomState } from '../../shared/protocol';
 import { placeOf } from '../../shared/results';
+import { AvatarSprite } from '../avatar';
 import { serverNow } from '../clock';
 import { GAME_UI } from '../games';
+import { Logo } from '../Logo';
 import { storage } from '../storage';
 import { useRoom } from '../useRoom';
 import { Lobby } from './Lobby';
@@ -25,7 +27,13 @@ function Results({ room }: { room: RoomState }) {
             className={placeOf(scores, p.id) === 1 ? 'results__row--first' : undefined}
             style={{ '--player': p.color } as React.CSSProperties} data-testid="result">
             <span className="results__rank">{placeOf(scores, p.id)}</span>
-            <span className="seat__glyph">{p.glyph}</span>
+            <AvatarSprite
+              className="results__avatar"
+              avatar={p.avatar}
+              action={placeOf(scores, p.id) === 1 ? 'win' : 'idle'}
+              play
+              label=""
+            />
             <span className="results__name">{p.name}</span>
             <span className="results__score">{scores[p.id]}</span>
           </li>
@@ -83,7 +91,7 @@ export function Tv() {
     <main className={`tv${idle ? ' tv--idle' : ''}`}>
       <header className="tv__bar">
         <h1 className="brand">
-          GameRoom
+          <Logo />
         </h1>
         <div className="tv__tools">
           {fullscreen.available && !fullscreen.active && (

@@ -73,12 +73,12 @@ export const countUpUi: GameUi<Input, TvView, PadView> = {
 - `view` is the latest value of `tvView` / `padView`. Treat it as the truth; keep local state only for what has not reached the server yet (Count Up keeps unsent taps).
 - `now()` is the **server** clock, corrected for this device. Compare it with deadlines from the view; call `useTicker()` from `client/clock` to re-render while counting down.
 - `send(input)` goes to `onInput`. Anything that fails the `input` schema is dropped, so send exactly that shape. On a slow link, batch (Count Up sends taps every 150 ms).
-- TV text is sized in `vw` and never smaller than 2.2vw. Use the player's color through the `--player` CSS variable.
+- TV text is sized in `vw` and never smaller than 2.2vw. Show each player as their avatar (`<AvatarSprite avatar={player.avatar} />`, see [CONSOLE_AND_GAMES.md](CONSOLE_AND_GAMES.md#avatars)) and use their color, `player.color`, for whatever else is theirs.
 - The TV screen and the phone controls each have rules of their own: see the next two sections.
 
 ## The console and your game
 
-GameRoom is a console: it runs many games, and each one may look nothing like the console or like the other games.
+GameRoom is a console: it runs many games, and they share its look and its cast. Each player builds a character on their phone when they join, and every game shows them as that character.
 
 **What the console owns.** The TV home screen, the lobby, the results screen, connection notices and everything on the phone around your controls. It alone starts a game (the host swipes to it on the home screen and taps) and ends one (your logic calls `ctx.end`, or the host taps End game). A game never navigates, never draws a "back" control and never reads or writes the room.
 
@@ -88,7 +88,7 @@ GameRoom is a console: it runs many games, and each one may look nothing like th
 
 **Keeping styles apart.** Put your CSS in `games/<id>/<id>.css` and import it from `ui.tsx`. Pick a short prefix that no other game uses (`td` for Tap Derby) and start every selector with a class of that prefix: `.td`, `.td__lane`, `.td-pad .td__count`. Do not style `html`, `body`, `main`, `:root`, bare elements or console classes, and define your own custom properties on your root class, not on `:root`. `games/styles.test.ts` fails the build when a game's rule does not start at one of its own classes or two games share a prefix.
 
-**Real game art.** A game's TV screen is drawn with real, colourful 2D game art (sprites, tiles, backgrounds), not flat panels and text. Use [Kenney](https://kenney.nl/assets) packs (CC0) unless you have a reason not to, and list every pack or file you ship, with its author, licence and source link, in `games/<id>/CREDITS`.
+**Game art.** A game's TV screen is drawn with real, colourful pixel art in the console's Sunset Club style (sprites, tiles, backgrounds), not flat panels and text, and its players are the framework's avatars, never characters of the game's own. List every pack or file you ship, with its author, licence and source link, in `games/<id>/CREDITS`.
 
 **Thumbnail.** The home screen shows `games/<id>/thumbnail.webp` on the game's tile, about a fifth of the TV wide: 640 x 360, under 40 KB, cropped from a TV screenshot of the game being played. Crop to a few big things that say what the game is, and replace it when the game's art changes.
 

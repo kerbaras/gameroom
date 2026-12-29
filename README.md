@@ -49,7 +49,7 @@ One JSON envelope both ways, `{ t, d }`, validated with zod on receipt; invalid 
 
 | Direction | Messages |
 |---|---|
-| client -> server | `tv.hello {tvToken?}`, `pad.hello {code, name?, playerToken?}`, `ping {c}` |
+| client -> server | `tv.hello {tvToken?}`, `pad.hello {code, name?, avatar?, playerToken?}`, `pad.look {avatar}`, `ping {c}` |
 | server -> client | `welcome {role, code, playerId?, token}`, `room {code, phase, players, hostId, gameId, maxPlayers}`, `pong {c, s}`, `error {code}` |
 
 ## Transport

@@ -41,6 +41,25 @@ describe('Hub', () => {
     expect(phone.last('welcome')!.d).toEqual(first);
   });
 
+  it('shows the TV a look changed in the lobby, and keeps it fixed while a game runs', () => {
+    vi.useFakeTimers();
+    const { hub, tv, code } = setup();
+    const phones = ['Ann', 'Bob'].map((name) => {
+      const phone = fakeConn();
+      hub.handle(phone.conn, { t: 'pad.hello', d: { code, name, avatar: { animal: 0, color: 0, outfit: 0, accessory: 0 } } });
+      return phone;
+    });
+    const look = { animal: 5, color: 4, outfit: 1, accessory: 2 };
+    hub.handle(phones[1]!.conn, { t: 'pad.look', d: { avatar: look } });
+    expect(tv.last('room')!.d.players[1]!.avatar).toEqual(look);
+
+    hub.handle(phones[0]!.conn, { t: 'menu', d: { action: 'start', gameId: 'count-up' } });
+    hub.handle(phones[1]!.conn, { t: 'pad.look', d: { avatar: { ...look, animal: 6 } } });
+    expect(tv.last('room')!.d.phase).toBe('playing');
+    expect(tv.last('room')!.d.players[1]!.avatar).toEqual(look);
+    vi.useRealTimers();
+  });
+
   it('does not let one connection fill a room', () => {
     const { hub, tv, code } = setup();
     const flood = fakeConn();

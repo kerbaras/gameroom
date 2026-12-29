@@ -2,6 +2,7 @@ import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import { GAMES } from '../../games';
 import type { Player, RoomState } from '../../shared/protocol';
+import { AvatarSprite } from '../avatar';
 import { storage } from '../storage';
 import { joinPath } from '../site';
 import { Home } from './Home';
@@ -86,7 +87,7 @@ function Seat({ player, host }: { player?: Player; host: boolean }) {
       style={{ '--player': player.color } as React.CSSProperties}
       data-testid="seat"
     >
-      <span className="seat__glyph">{player.glyph}</span>
+      <AvatarSprite className="seat__avatar" avatar={player.avatar} action={away ? 'sleep' : 'idle'} play label="" />
       <SeatName name={player.name} />
       {away ? <span className="seat__tag seat__tag--away">Away</span> : host && <span className="seat__tag">Host</span>}
     </li>

@@ -1,0 +1,112 @@
+import { memo, useEffect, useMemo, useState } from 'react';
+import { CELL, animals, character, clips, type Action, type Avatar } from '../shared/avatar';
+
+/** The square of the sprite cell that is shown: the character with room for ears, hats and raised arms. */
+const VIEW = 44;
+const LEFT = (CELL - VIEW) / 2;
+const TOP = CELL - VIEW - 9;
+
+const rgb = (packed: number) => `rgb(${packed & 255},${(packed >> 8) & 255},${(packed >> 16) & 255})`;
+
+/** One frame as SVG paths: a path per colour, a run of pixels per sub-path. */
+function paths(avatar: Avatar, action: Action, frame: number): Array<{ fill: string; d: string }> {
+  const { pixels } = character(avatar, action, frame).art;
+  const byColor = new Map<number, string>();
+  for (let y = TOP; y < TOP + VIEW; y++) {
+    for (let x = LEFT; x < LEFT + VIEW; ) {
+      const color = pixels[y * CELL + x]!;
+      let end = x + 1;
+      while (end < LEFT + VIEW && pixels[y * CELL + end] === color) end++;
+      if (color) byColor.set(color, `${byColor.get(color) ?? ''}M${x - LEFT} ${y - TOP}h${end - x}v1H${x - LEFT}Z`);
+      x = end;
+    }
+  }
+  return Array.from(byColor, ([color, d]) => ({ fill: rgb(color), d }));
+}
+
+/** The frame of `action` showing now: it advances on the clip's own timing while `play` is set. */
+function useFrame(action: Action, play: boolean): number {
+  const [frame, setFrame] = useState(0);
+  useEffect(() => {
+    setFrame(0);
+    if (!play || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const { frames, loop } = clips[action];
+    let at = 0;
+    let timer: number;
+    const next = () => {
+      at += 1;
+      if (at === frames.length) {
+        if (!loop) return;
+        at = 0;
+      }
+      setFrame(at);
+      timer = window.setTimeout(next, frames[at]!.ms);
+    };
+    timer = window.setTimeout(next, frames[0]!.ms);
+    return () => window.clearTimeout(timer);
+  }, [action, play]);
+  return frame;
+}
+
+/**
+ * A player's avatar as crisp pixel art that scales to any size: give it a width or height in CSS.
+ * `action` is one of the clips in `shared/avatar` ("idle", "wave", "cheer", "runRight"…); with `play` it animates,
+ * without it `frame` picks the pose. Its feet stand on the bottom edge, centred.
+ */
+export const AvatarSprite = memo(function AvatarSprite({
+  avatar,
+  action = 'idle',
+  play = false,
+  frame = 0,
+  label,
+  className,
+}: {
+  avatar: Avatar;
+  action?: Action;
+  play?: boolean;
+  frame?: number;
+  /** Read out instead of the animal's name; pass the player's name. */
+  label?: string;
+  className?: string;
+}) {
+  const playing = useFrame(action, play);
+  const shown = (play ? playing : frame) % clips[action].frames.length;
+  const { animal, color, outfit, accessory } = avatar;
+  const art = useMemo(
+    () => paths({ animal, color, outfit, accessory }, action, shown),
+    [animal, color, outfit, accessory, action, shown],
+  );
+  return (
+    <svg
+      className={className ? `avatar ${className}` : 'avatar'}
+      viewBox={`0 0 ${VIEW} ${VIEW}`}
+      shapeRendering="crispEdges"
+      role="img"
+      aria-label={label ?? animals[animal]}
+      data-avatar={`${animal}.${color}.${outfit}.${accessory}`}
+    >
+      {art.map(({ fill, d }) => (
+        <path key={fill} fill={fill} d={d} />
+      ))}
+    </svg>
+  );
+});
+
+const canvases = new Map<string, HTMLCanvasElement>();
+
+/**
+ * One frame of an avatar as a 72 × 72 canvas, for games that draw on a canvas: pass it to `drawImage` with
+ * `imageSmoothingEnabled` off. The feet are at (36, 60). Frames are painted once and kept.
+ */
+export function avatarCanvas(avatar: Avatar, action: Action = 'idle', frame = 0): HTMLCanvasElement {
+  const key = `${avatar.animal}.${avatar.color}.${avatar.outfit}.${avatar.accessory}.${action}.${frame}`;
+  let canvas = canvases.get(key);
+  if (!canvas) {
+    canvas = document.createElement('canvas');
+    canvas.width = canvas.height = CELL;
+    const { art } = character(avatar, action, frame);
+    canvas.getContext('2d')!.putImageData(new ImageData(art.bytes(), CELL, CELL), 0, 0);
+    canvases.set(key, canvas);
+  }
+  return canvas;
+}
