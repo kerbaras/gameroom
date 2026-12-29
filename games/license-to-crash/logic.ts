@@ -153,7 +153,7 @@ function drive(car: Car, at: number, dt: number, crates: number[], raceMs: numbe
     // The wheel only bites while the car rolls, and backwards it swings the other way.
     m.a += m.wheel * TURN * clamp(m.v / 9, -1, 1) * dt;
   }
-  const [fromX, fromY] = [m.x, m.y];
+  const fromY = m.y;
   m.x += Math.cos(m.a) * m.v * dt;
   m.y += Math.sin(m.a) * m.v * dt;
   if (flying) return;
@@ -195,17 +195,24 @@ function drive(car: Car, at: number, dt: number, crates: number[], raceMs: numbe
     hit(m, at);
   }
   const [cx, cy] = CHECKPOINTS[m.next]!;
-  // A lap only counts over the painted line, on the tarmac.
-  const overLine = fromX < START_X && m.x >= START_X && surfaceAt(m.x, m.y) === Surface.Road;
-  if (m.next === 0 ? overLine && Math.abs(m.y - cy) < CHECKPOINT_R : Math.hypot(m.x - cx, m.y - cy) < CHECKPOINT_R) {
+  if (m.next !== 0 && Math.hypot(m.x - cx, m.y - cy) < CHECKPOINT_R) {
     m.passed++;
-    if (m.next === 0) {
-      m.lap++;
-      if (m.lap === LAPS) m.finishedAt = at;
-      else if (car.crew.length === 2) Object.assign(m, { swapped: !m.swapped, freshFrom: at });
-    }
     m.next = (m.next + 1) % CHECKPOINTS.length;
   }
+}
+
+/** Counts a lap for a car that went over the painted line, driven or shoved, since it stood at `from`. */
+function crossLine(car: Car, from: Motion, at: number): void {
+  const m = car.m;
+  if (m.next !== 0 || m.finishedAt || from.x >= START_X || m.x < START_X) return;
+  // Where it met the line, not where the tick left it: a lap only counts on the tarmac.
+  const y = from.y + ((m.y - from.y) * (START_X - from.x)) / (m.x - from.x);
+  if (Math.abs(y - CHECKPOINTS[0]![1]) >= CHECKPOINT_R || surfaceAt(START_X, y) !== Surface.Road) return;
+  m.passed++;
+  m.next = 1;
+  m.lap++;
+  if (m.lap === LAPS) m.finishedAt = at;
+  else if (car.crew.length === 2) Object.assign(m, { swapped: !m.swapped, freshFrom: at });
 }
 
 /** Works the race out for one tick, remembering how it stood before. */
@@ -232,6 +239,8 @@ function tick(s: State): void {
       hit(b, s.simAt);
     }
   }
+  const before = s.past.at(-1)!.cars;
+  s.cars.forEach((car, i) => crossLine(car, before[i]!, s.simAt));
 }
 
 /** Replays the race from the tick that holds `at`, after a control changed in the past. */
