@@ -46,6 +46,8 @@ interface State {
   nextAt: number;
   /** When the light last turned red. */
   redAt: number;
+  /** When the light last turned green; the start of the race until then. */
+  greenAt: number;
   runners: Record<string, Runner>;
   /** Player ids in the order they reached the flag. */
   finished: string[];
@@ -88,6 +90,13 @@ function stop(s: State, ctx: Timers, id: string, r: Runner, t: number): void {
   if (r.pos >= GOAL) reachFlag(s, ctx, id);
 }
 
+/** Metres covered at `now`, counting the stretch being run; nobody gains ground after the light turned red. */
+function reached(s: State, r: Runner, now: number): number {
+  if (r.since === null) return r.pos;
+  const until = s.light === 'red' && r.since < s.nextAt ? s.redAt : now;
+  return round(Math.min(GOAL, r.pos + (SPEED * Math.max(0, until - r.since)) / 1000));
+}
+
 /** Finishers by arrival, then the rest by distance; equal distances share a place. */
 export function placings(pos: Record<string, number>, finished: string[]): Record<string, number> {
   const place: Record<string, number> = {};
@@ -116,6 +125,7 @@ export const goGoFreeze = defineGame({
       light: 'red',
       nextAt: startsAt,
       redAt: ctx.now(),
+      greenAt: startsAt,
       runners: Object.fromEntries(
         players.map((p): [string, Runner] => [p.id, { pos: 0, since: null, out: false, busts: 0, last: 0 }]),
       ),
@@ -132,17 +142,32 @@ export const goGoFreeze = defineGame({
     r.last = t;
     if (!input.run) return stop(s, ctx, playerId, r, t);
     if (r.since !== null || r.out) return;
-    if (s.light !== 'red') r.since = t;
-    else if (t >= s.nextAt - EARLY_MS) r.since = s.nextAt;
-    // Before the race a press is only early, and a thumb that lands as the light turns is not punished.
-    else if (now < s.startsAt || t <= s.redAt + GRACE_MS) return;
-    else return bust(s, ctx, playerId, r);
+    // A press is judged by the light at the time it was made, which may not be the light it arrives under.
+    if (s.light === 'red') {
+      if (t >= s.nextAt - EARLY_MS) r.since = s.nextAt;
+      // Before the race a press is only early.
+      else if (now < s.startsAt) return;
+      // Made before red and delivered late: running, and judged with everyone else still down.
+      else if (t <= s.redAt) r.since = t;
+      // A thumb that lands as the light turns is not punished.
+      else if (t <= s.redAt + GRACE_MS) return;
+      else return bust(s, ctx, playerId, r);
+    } else if (t >= s.greenAt - EARLY_MS) {
+      r.since = Math.max(t, s.greenAt);
+    } else if (s.greenAt === s.startsAt) {
+      return;
+    } else {
+      // Made on red and delivered after green: sent back, but not kept out of a green already running.
+      r.pos = Math.max(0, r.pos - SETBACK);
+      r.busts++;
+      return;
+    }
     ctx.setTimer(`fin:${playerId}`, Math.max(0, r.since + ((GOAL - r.pos) / SPEED) * 1000 - now));
   },
 
   onTimer(s, ctx, name) {
     if (name === 'end') {
-      const pos = Object.fromEntries(Object.entries(s.runners).map(([id, r]) => [id, r.pos]));
+      const pos = Object.fromEntries(Object.entries(s.runners).map(([id, r]) => [id, reached(s, r, ctx.now())]));
       const place = placings(pos, s.finished);
       const racers = Object.keys(s.runners).length;
       return ctx.end(Object.fromEntries(Object.entries(place).map(([id, p]) => [id, racers + 1 - p])));
@@ -150,6 +175,7 @@ export const goGoFreeze = defineGame({
     if (name === 'light') {
       if (s.light === 'red') {
         s.light = 'green';
+        s.greenAt = ctx.now();
         s.nextAt = 0;
         for (const r of Object.values(s.runners)) r.out = false;
         ctx.setTimer('light', between(ctx, GREEN_MS));

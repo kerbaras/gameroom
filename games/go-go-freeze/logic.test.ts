@@ -159,6 +159,58 @@ describe('Go Go Freeze', () => {
     });
   });
 
+  it('judges a press by the light it was made under, not the light it arrives under', () => {
+    playGame(goGoFreeze, 3, (g: Race) => {
+      runTo(g, 0, GOAL - 30);
+      runTo(g, 1, GOAL - 30);
+      const [ann, bob] = [g.pad(0).pos, g.pad(1).pos];
+      until(g, 'green');
+      until(g, 'red');
+      const redAt = g.tv().redAt;
+      const pressedAt = redAt - 300;
+      // Ann pressed on amber; it arrives on red. She ran until red and let go in time.
+      g.advance(100);
+      press(g, 0, pressedAt);
+      lift(g, 0);
+      expect(g.pad(0)).toMatchObject({ busts: 0 });
+      expect(g.pad(0).pos).toBeCloseTo(ann + (SPEED * (redAt - pressedAt)) / 1000, 1);
+      // Bob pressed on red; it arrives just after green. Sent back, with no ground for the red he held through.
+      until(g, 'green');
+      g.advance(100);
+      press(g, 1, g.now() - 500);
+      expect(g.pad(1)).toMatchObject({ pos: bob - SETBACK, busts: 1, since: null, out: false });
+    });
+  });
+
+  it('counts the stretch being run when time runs out', () => {
+    // The light is random, so look for a race whose clock stops while it is green or amber.
+    for (let seed = 1; seed < 200; seed++) {
+      let held = false;
+      const game = playGame(
+        goGoFreeze,
+        2,
+        (g: Race) => {
+          g.advance(READY);
+          press(g, 0);
+          g.advance(500);
+          lift(g, 0);
+          // Bob has banked nothing, but passes Ann's 4 m before the clock stops.
+          g.advance(g.tv().endsAt - g.now() - 1_000);
+          const before = g.tv().light;
+          press(g, 1);
+          g.advance(999);
+          held = g.scores === null && before !== 'red' && g.tv().light !== 'red';
+          g.advance(1);
+        },
+        { seed },
+      );
+      if (!held) continue;
+      expect(game.scores).toEqual({ p2: 2, p1: 1 });
+      return;
+    }
+    throw new Error('no race ended on green');
+  });
+
   it('starts a press made a moment before green on green', () => {
     playGame(goGoFreeze, 2, (g: Race) => {
       g.advance(READY - 100);
