@@ -9,10 +9,9 @@ const REMOTE: string | undefined = import.meta.env.VITE_SERVER_URL || undefined;
 /** True when the room server is on another origin, where only the WebSocket transport is available. */
 export const remoteServer = REMOTE !== undefined && new URL(REMOTE).origin !== location.origin;
 
-/** The path segments after the base: `/gameroom/j/ABCD` -> `['j', 'ABCD']`. */
-export function routeSegments(pathname: string, base = BASE): string[] {
-  const rest = `${pathname}/`.startsWith(base) ? pathname.slice(base.length) : pathname;
-  return rest.split('/').filter(Boolean);
+/** A path as the app's routes see it, without the base: `/gameroom/j/ABCD` -> `/j/ABCD`. */
+export function appPath(pathname: string, base = BASE): string {
+  return `${pathname}/`.startsWith(base) ? `/${pathname.slice(base.length)}` : pathname;
 }
 
 /** The phone's join path, with a room code or without (`/j`, the type-the-code page). */

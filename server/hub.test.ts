@@ -73,4 +73,20 @@ describe('Hub', () => {
     expect(store.size).toBe(1);
     expect(tv.last('room')!.d.players).toEqual([]);
   });
+
+  it('moves the home selection for the host only, and only to a real game', () => {
+    const { hub, tv, code } = setup();
+    const host = fakeConn();
+    const guest = fakeConn();
+    hub.handle(host.conn, { t: 'pad.hello', d: { code, name: 'Ann' } });
+    hub.handle(guest.conn, { t: 'pad.hello', d: { code, name: 'Bob' } });
+    expect(tv.last('room')!.d.focus).toBeNull();
+
+    hub.handle(guest.conn, { t: 'menu', d: { action: 'focus', gameId: 'count-up' } });
+    hub.handle(host.conn, { t: 'menu', d: { action: 'focus', gameId: 'no-such-game' } });
+    expect(tv.last('room')!.d.focus).toBeNull();
+
+    hub.handle(host.conn, { t: 'menu', d: { action: 'focus', gameId: 'count-up' } });
+    expect(tv.last('room')!.d.focus).toBe('count-up');
+  });
 });

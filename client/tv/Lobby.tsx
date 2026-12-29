@@ -4,6 +4,7 @@ import { GAMES } from '../../games';
 import type { Player, RoomState } from '../../shared/protocol';
 import { storage } from '../storage';
 import { joinPath } from '../site';
+import { Home } from './Home';
 
 const LAST_CODE = 'gameroom.tv.code';
 
@@ -80,7 +81,7 @@ function lobbyHint(room: RoomState): string {
   if (!host.connected) return `Waiting for ${host.name} to reconnect`;
   const needed = Math.min(...GAMES.map((g) => g.minPlayers)) - room.players.filter((p) => p.connected).length;
   if (needed > 0) return `${needed} more player${needed === 1 ? '' : 's'} needed to start`;
-  return `${host.name}, press Start on your phone`;
+  return `${host.name}, swipe on your phone to pick a game`;
 }
 
 /** The typed-join address, with a break allowed after each dot so a long host never splits inside a label. */
@@ -113,8 +114,11 @@ export function Lobby({ room }: { room: RoomState | null }) {
   const away = players.length - present;
   const full = players.length >= seats.length;
 
+  // Once someone is in, the games take the middle of the screen and joining shrinks to a strip.
+  const home = room !== null && players.length > 0;
+
   return (
-    <div className="lobby">
+    <div className={`lobby${home ? ' lobby--home' : ''}`}>
       <section className={`tv__join${full ? ' tv__join--full' : ''}`}>
         <div className="qr">{qr && <img src={qr} alt={`QR code to join room ${code}`} data-testid="qr" data-url={joinUrl} />}</div>
         <div className="tv__how">
@@ -144,6 +148,8 @@ export function Lobby({ room }: { room: RoomState | null }) {
           </p>
         </div>
       </section>
+
+      {home && <Home room={room} />}
 
       <section className="tv__players">
         <header className="tv__status">
