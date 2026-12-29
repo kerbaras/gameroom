@@ -2,16 +2,14 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import type { GameUi } from '../../shared/game-sdk';
 import { useTicker } from '../../client/clock';
 import { GestureSurface, type SwipeDir } from '../../client/gestures';
-import type { memoryMatch } from './logic';
+import { ROWS, type memoryMatch } from './logic';
 import { sprite } from './art';
 import './memory-match.css';
 
 type TvView = ReturnType<typeof memoryMatch.tvView>;
 type PadView = ReturnType<typeof memoryMatch.padView>;
-type Input = { card: number };
+type Input = { card: number } | { cursor: number };
 
-const ROWS = 4;
-const PAD_COLUMNS = 4;
 const STEP: Record<SwipeDir, [column: number, row: number]> = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] };
 
 const secondsLeft = (until: number, now: number) => Math.max(0, Math.ceil((until - now) / 1000));
@@ -21,14 +19,15 @@ function Face({ face }: { face: string }) {
   return src ? <img className="mm-card__sprite" src={src} alt="" /> : <span className="mm-card__emoji">{face}</span>;
 }
 
-function TvCard({ number, face, owner }: { number: number; face: string | null; owner: string | undefined }) {
+function TvCard({ number, face, owner, cursor }: { number: number; face: string | null; owner: string | undefined; cursor: boolean }) {
   // The face stays painted while the card turns back over.
   const shown = useRef(face);
   if (face) shown.current = face;
   const back = sprite('back');
   return (
     <li
-      className={`mm-card${face ? ' mm-card--up' : ''}${owner ? ' mm-card--won' : ''}`}
+      className={`mm-card${face ? ' mm-card--up' : ''}${owner ? ' mm-card--won' : ''}${cursor ? ' mm-card--cursor' : ''}`}
+      data-testid={cursor ? 'mm-cursor' : undefined}
       style={owner ? ({ '--owner': owner } as CSSProperties) : undefined}
     >
       <div className="mm-card__flip">
@@ -54,7 +53,9 @@ export const memoryMatchUi: GameUi<Input, TvView, PadView> = {
           style={{ '--columns': view.cards.length / ROWS } as CSSProperties}
         >
           {view.cards.map((card, i) => (
-            <TvCard key={i} number={i + 1} face={card.face} owner={card.owner ? byId.get(card.owner)?.color : undefined} />
+            <TvCard key={i} number={i + 1} face={card.face} owner={card.owner ? byId.get(card.owner)?.color : undefined}
+              cursor={view.cursor === i}
+            />
           ))}
         </ol>
         <aside className="mm__side">
@@ -107,12 +108,14 @@ export const memoryMatchUi: GameUi<Input, TvView, PadView> = {
 
     const canFlip = view.myTurn && view.phase === 'pick';
     // The card a tap would flip. Swipes move it one card at a time and stop at the edges.
-    const [cursor, setCursor] = useState(0);
+    const [cursor, setCursor] = useState(view.cursor);
+    const columns = view.cards.length / ROWS;
     const move = (dir: SwipeDir) => {
-      const column = (cursor % PAD_COLUMNS) + STEP[dir][0];
-      const next = cursor + STEP[dir][0] + STEP[dir][1] * PAD_COLUMNS;
-      if (column < 0 || column >= PAD_COLUMNS || next < 0 || next >= view.cards.length) return;
+      const column = (cursor % columns) + STEP[dir][0];
+      const next = cursor + STEP[dir][0] + STEP[dir][1] * columns;
+      if (column < 0 || column >= columns || next < 0 || next >= view.cards.length) return;
       setCursor(next);
+      send({ cursor: next });
       navigator.vibrate?.(5);
     };
     const flip = () => {
@@ -139,7 +142,7 @@ export const memoryMatchUi: GameUi<Input, TvView, PadView> = {
         </p>
         <GestureSurface
           className="mm-pad__board"
-          style={{ '--columns': PAD_COLUMNS } as CSSProperties}
+          style={{ '--columns': columns } as CSSProperties}
           aria-label={`Card ${cursor + 1} selected. Swipe to move, tap to flip.`}
           onSwipe={move}
           onTap={flip}
