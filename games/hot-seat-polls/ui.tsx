@@ -3,7 +3,7 @@ import type { GameUi } from '../../shared/game-sdk';
 import { useTicker } from '../../client/clock';
 import { GestureSurface, type SwipeDir } from '../../client/gestures';
 import type { hotSeatPolls } from './logic';
-import { character } from './art';
+import { character, recoloured } from './art';
 import './hot-seat-polls.css';
 
 type TvView = ReturnType<typeof hotSeatPolls.tvView>;
@@ -27,9 +27,6 @@ export const hotSeatPollsUi: GameUi<Input, TvView, PadView> = {
     return (
       <div className="hs" data-phase={view.phase} style={{ '--seats': playing.length } as CSSProperties}>
         <div className="hs__scenery" aria-hidden>
-          <i className="hs__cloud hs__cloud--a" />
-          <i className="hs__cloud hs__cloud--b" />
-          <i className="hs__cloud hs__cloud--c" />
           <i className="hs__tree hs__tree--oak" />
           <i className="hs__tree hs__tree--pine" />
           <i className="hs__hills" />
@@ -95,7 +92,7 @@ export const hotSeatPollsUi: GameUi<Input, TvView, PadView> = {
                   </span>
                 )}
                 <img
-                  className="hs-seat__figure"
+                  className={recoloured(i) ? 'hs-seat__figure hs-seat__figure--recoloured' : 'hs-seat__figure'}
                   src={character(i, hot ? 'cheer' : tally || voted ? 'idle' : 'think')}
                   alt=""
                   draggable={false}

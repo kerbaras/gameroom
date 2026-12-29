@@ -8,5 +8,12 @@ export type Pose = 'idle' | 'think' | 'cheer';
 
 const cast = Object.keys(files).filter((file) => file.endsWith('-idle.png')).length;
 
-/** The sprite for the contestant on podium `seat`; characters repeat when there are more players than characters. */
-export const character = (seat: number, pose: Pose): string => files[`./assets/character-${seat % cast}-${pose}.png`]!;
+/** Whether podium `seat` is past the last character, so it gets one of them again in a second colourway. */
+export const recoloured = (seat: number): boolean => seat >= cast;
+
+/**
+ * The sprite for the contestant on podium `seat`. Podiums past the cast reuse it from the end (the zombie, then the
+ * robot), the characters that still look right in another colour.
+ */
+export const character = (seat: number, pose: Pose): string =>
+  files[`./assets/character-${recoloured(seat) ? cast - 1 - (seat % cast) : seat}-${pose}.png`]!;
