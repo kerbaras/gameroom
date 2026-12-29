@@ -1,28 +1,16 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useRef, type CSSProperties } from 'react';
 import type { GameUi } from '../../shared/game-sdk';
 import { AvatarSprite } from '../../client/avatar';
 import { useTicker } from '../../client/clock';
-import { GestureSurface } from '../../client/gestures';
 import { createScene, type SceneView } from './scene';
 import './updraft.css';
 
 interface TvView extends SceneView {
   endsAt: number;
 }
-interface PadView {
-  startsAt: number;
-  endsAt: number;
-  finishAt: number;
-  hold: boolean;
-  score: number;
-  streak: number;
-  bumps: number;
-}
-type Input = { hold: boolean; at: number };
-
 const secondsLeft = (until: number, now: number) => Math.max(0, Math.ceil((until - now) / 1000));
 
-export const updraftUi: GameUi<Input, TvView, PadView> = {
+export const updraftUi: GameUi<never, TvView> = {
   Tv({ view, players, now }) {
     useTicker();
     const canvas = useRef<HTMLCanvasElement>(null);
@@ -68,56 +56,6 @@ export const updraftUi: GameUi<Input, TvView, PadView> = {
         )}
         {t < view.startsAt && <p className="ud__how">Hold your phone to climb. Let go to sink.</p>}
       </div>
-    );
-  },
-
-  Pad({ view, send, now }) {
-    useTicker();
-    // What the finger is doing now; the view only catches up after a round trip.
-    const [held, setHeld] = useState(false);
-    // A phone that reloaded mid-climb has no finger on it yet, and the lift it missed will never come.
-    useEffect(() => {
-      if (view.hold) send({ hold: false, at: Date.now() });
-    }, []);
-    const steer = (hold: boolean) => {
-      if (hold === held) return;
-      setHeld(hold);
-      // The phone's own clock orders the changes, so one that arrives late cannot undo a newer one.
-      send({ hold, at: Date.now() });
-      if (hold) navigator.vibrate?.(12);
-    };
-
-    const t = now();
-    const waiting = t < view.startsAt;
-    const landed = t >= view.finishAt;
-    const climbing = held && !landed;
-    return (
-      <GestureSurface
-        className={`ud-pad${climbing ? ' ud-pad--up' : ''}`}
-        data-state={climbing ? 'climbing' : 'sinking'}
-        aria-label="Hold to climb, let go to sink"
-        disabled={landed}
-        onPress={() => steer(true)}
-        onRelease={() => steer(false)}
-      >
-        <span className="ud-pad__arrow" aria-hidden="true">
-          {climbing ? '▲' : '▼'}
-        </span>
-        <span className="ud-pad__big" data-testid="ud-pad-score">
-          {waiting ? secondsLeft(view.startsAt, t) : view.score}
-        </span>
-        <span className="ud-pad__hint">
-          {landed
-            ? 'Landed!'
-            : waiting
-              ? 'Hold to climb, let go to sink'
-              : view.streak > 1
-                ? `${view.streak} gates in a row!`
-                : climbing
-                  ? 'Climbing… let go to sink'
-                  : 'Hold anywhere to climb'}
-        </span>
-      </GestureSurface>
     );
   },
 };

@@ -1,3 +1,4 @@
+import type { Controls } from '../packages/engine/controls';
 import type { FC } from 'react';
 import type { z } from 'zod';
 import type { Player } from './protocol';
@@ -30,6 +31,8 @@ export interface GameDef<S = unknown, In = unknown, TvV = unknown, PadV = unknow
   maxPlayers: number;
   /** Validated before `onInput` is called. */
   input: z.ZodType<In>;
+  /** Declared by games made with the engine: the phone draws itself from these. */
+  controls?: Controls;
   init(ctx: Ctx, players: Player[]): S;
   onInput(s: S, ctx: Ctx, playerId: string, input: In): void;
   onTimer?(s: S, ctx: Ctx, name: string): void;
@@ -54,5 +57,6 @@ export function defineGame<S, In, TvV, PadV>(def: GameDef<S, In, TvV, PadV>): Ga
 /** The client half of a game. `now()` is the server clock, for countdowns. */
 export interface GameUi<In = unknown, TvV = unknown, PadV = unknown> {
   Tv: FC<{ view: TvV; players: Player[]; now: () => number }>;
-  Pad: FC<{ view: PadV; me: Player; send: (input: In) => void; now: () => number }>;
+  /** Left out by a game that declares `controls`. */
+  Pad?: FC<{ view: PadV; me: Player; send: (input: In) => void; now: () => number }>;
 }

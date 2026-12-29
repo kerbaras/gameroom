@@ -9,6 +9,8 @@ import { requestMotion } from '../gestures';
 import { storage } from '../storage';
 import { useRoom } from '../useRoom';
 import { hasWinner, placeOf } from '../../shared/results';
+import { Controller } from '../../packages/engine/Controller';
+import type { PhoneView } from '../../packages/engine';
 import { useZoomLock } from '../viewport';
 import { EnterCode } from './EnterCode';
 import { Remote, focusedGame, playersShort } from './Remote';
@@ -226,12 +228,18 @@ export function Pad({ code }: { code: string }) {
 
   if (room!.phase === 'playing') {
     const Game = GAME_UI[room!.gameId ?? '']?.Pad;
+    const controls = gameById(room!.gameId ?? '')?.controls;
+    const send = (d: unknown) => link?.send({ t: 'input', d });
     return (
       <main className="pad pad--game" style={style}>
         {isHost && <EndGame onEnd={() => menu({ action: 'end' })} />}
-        {Game && view !== null ? (
+        {(Game || controls) && view !== null ? (
           <div className="pad__game" data-game={room!.gameId}>
-            <Game view={view} me={me} send={(d) => link?.send({ t: 'input', d })} now={serverNow} />
+            {Game ? (
+              <Game view={view} me={me} send={send} now={serverNow} />
+            ) : (
+              <Controller controls={controls!} view={view as PhoneView} send={send} now={serverNow} />
+            )}
           </div>
         ) : (
           <p className="in__sub">

@@ -1,5 +1,4 @@
-import { z } from 'zod';
-import { defineGame } from '../../shared/game-sdk';
+import { game, hold } from '../../packages/engine';
 
 /**
  * Updraft: everyone flies the same canyon at the same speed. Holding the phone climbs, letting go
@@ -12,7 +11,6 @@ import { defineGame } from '../../shared/game-sdk';
 
 export const STEP_MS = 20;
 const READY_MS = 4_000;
-const TICK_MS = 100;
 export const GATES = 18;
 const FIRST_GATE_MS = 3_200;
 const GATE_EVERY_MS = 2_400;
@@ -51,8 +49,6 @@ export interface Flyer {
   /** Heights per second, up is positive. */
   v: number;
   hold: boolean;
-  /** Phone clock of the newest hold change applied; older ones arriving late are dropped. */
-  heldAt: number;
   lead: number;
   score: number;
   /** Gates threaded in a row. */
@@ -62,16 +58,6 @@ export interface Flyer {
   bumps: number;
   /** Take-off time of the last bump, for the TV's tumble; -1 if none. */
   bumpedAt: number;
-}
-
-interface State {
-  startsAt: number;
-  endsAt: number;
-  /** Take-off ms simulated so far; a multiple of STEP_MS. */
-  t: number;
-  /** Gates and stars in flying order. */
-  course: Mark[];
-  flyers: Record<string, Flyer>;
 }
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
@@ -116,79 +102,30 @@ export function stepFlyer(f: Flyer, course: readonly Mark[], t: number): void {
   }
 }
 
-/** Brings every plane up to the server clock. */
-function fly(s: State, now: number): void {
-  const until = Math.min(now - s.startsAt, RUN_MS + PHOTO_MS);
-  while (s.t + STEP_MS <= until) {
-    for (const f of Object.values(s.flyers)) stepFlyer(f, s.course, s.t);
-    s.t += STEP_MS;
-  }
-}
-
-export const updraft = defineGame({
+export const updraft = game({
   id: 'updraft',
   name: 'Updraft',
   blurb: 'Hold to climb, let go to sink. Thread the gates and catch the stars.',
-  minPlayers: 2,
-  maxPlayers: 8,
-  input: z.object({ hold: z.boolean(), at: z.number().int().nonnegative() }),
-
-  init(ctx, players): State {
-    const startsAt = ctx.now() + READY_MS;
-    ctx.setTimer('tick', READY_MS + TICK_MS);
-    const leadMs = Math.min(MAX_LEAD_MS, LINE_MS / Math.max(1, players.length - 1));
-    return {
-      startsAt,
-      endsAt: ctx.setTimer('end', READY_MS + RUN_MS + PHOTO_MS),
-      t: 0,
-      course: buildCourse(ctx.rng),
-      flyers: Object.fromEntries(
-        players.map((p, i): [string, Flyer] => [
-          p.id,
-          { y: 0.5, v: 0, hold: false, heldAt: -1, lead: Math.round((players.length - 1 - i) * leadMs), score: 0, streak: 0, next: 0, bumps: 0, bumpedAt: -1 },
-        ]),
-      ),
-    };
-  },
-
-  onInput(s, ctx, playerId, input) {
-    const f = s.flyers[playerId];
-    // The SSE fallback posts each input on its own request, so a press can overtake its release.
-    if (!f || input.at <= f.heldAt) return;
-    fly(s, ctx.now());
-    f.heldAt = input.at;
-    f.hold = input.hold;
-  },
-
-  onTimer(s, ctx, name) {
-    fly(s, ctx.now());
-    if (name === 'tick') ctx.setTimer('tick', TICK_MS);
-    else if (name === 'end') ctx.end(Object.fromEntries(Object.entries(s.flyers).map(([id, f]) => [id, f.score])));
-  },
-
-  onConnection(s, ctx, playerId, connected) {
-    const f = s.flyers[playerId];
-    // A phone that is gone can never send the release.
-    if (!f || connected) return;
-    fly(s, ctx.now());
-    f.hold = false;
-  },
-
-  onLeave(s, _ctx, playerId) {
-    delete s.flyers[playerId];
-  },
-
-  tvView: (s) => ({ startsAt: s.startsAt, endsAt: s.endsAt, runMs: RUN_MS, t: s.t, course: s.course, flyers: s.flyers }),
-  padView: (s, playerId) => {
-    const f = s.flyers[playerId];
-    return {
-      startsAt: s.startsAt,
-      endsAt: s.endsAt,
-      finishAt: s.startsAt + RUN_MS,
-      hold: f?.hold ?? false,
-      score: f?.score ?? 0,
-      streak: f?.streak ?? 0,
-      bumps: f?.bumps ?? 0,
-    };
-  },
-});
+  players: [2, 8],
+})
+  .world({
+    map: buildCourse,
+    spawn(i, count): Flyer {
+      const lead = Math.round((count - 1 - i) * Math.min(MAX_LEAD_MS, LINE_MS / Math.max(1, count - 1)));
+      return { y: 0.5, v: 0, hold: false, lead, score: 0, streak: 0, next: 0, bumps: 0, bumpedAt: -1 };
+    },
+    physics: {
+      stepMs: STEP_MS,
+      step({ map, bodies }, t) {
+        for (const flyer of Object.values(bodies)) stepFlyer(flyer, map, t);
+      },
+    },
+  })
+  .round({ readyMs: READY_MS, playMs: RUN_MS, outroMs: PHOTO_MS, score: (flyer) => flyer.score })
+  .control('climb', hold('Hold to climb', 'Let go to sink'), (flyer, held) => {
+    flyer.hold = held;
+  })
+  .build({
+    tv: ({ map, bodies }, { startsAt, endsAt, t }) => ({ startsAt, endsAt, runMs: RUN_MS, t, course: map, flyers: bodies }),
+    phone: ({ score, streak }) => ({ big: String(score), note: streak > 1 ? `${streak} gates in a row!` : undefined }),
+  });
