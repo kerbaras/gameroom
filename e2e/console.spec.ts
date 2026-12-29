@@ -1,5 +1,9 @@
 import { expect, test, type Page } from '@playwright/test';
+import { GAMES } from '../games';
 import { PHONE, buttonCount, expectSeats, gesture, openPhone, openTv } from './harness';
+
+// The first two games on the home screen, whichever they are: the menu grows with every game added.
+const [FIRST, SECOND] = GAMES as [(typeof GAMES)[number], (typeof GAMES)[number]];
 
 /** Swipes the host's remote until the home screen has `name` selected. */
 async function choose(host: Page, name: string) {
@@ -30,18 +34,18 @@ test('the host swipes through the home screen, a game takes the whole TV, and Ho
   // The home screen starts on the first game; only the host holds the remote.
   const focus = tv.locator('.home__tile--focus');
   await expect(tv.getByTestId('home')).toBeVisible();
-  await expect(focus).toHaveText(/Reaction Duel/);
+  await expect(focus).toContainText(FIRST.name);
   await expect(bob.getByTestId('gesture')).toHaveCount(0);
   expect(await buttonCount(ann)).toBe(0);
   expect(await buttonCount(bob)).toBe(0);
 
   await gesture(ann.getByTestId('gesture'), 'left');
-  await expect(focus).toHaveText(/Tap Derby/);
+  await expect(focus).toContainText(SECOND.name);
   await gesture(ann.getByTestId('gesture'), 'right');
-  await expect(focus).toHaveText(/Reaction Duel/);
+  await expect(focus).toContainText(FIRST.name);
   // Already at the first game: one more swipe back stays put.
   await gesture(ann.getByTestId('gesture'), 'right');
-  await expect(focus).toHaveText(/Reaction Duel/);
+  await expect(focus).toContainText(FIRST.name);
 
   await choose(ann, 'Count Up');
   await expect(focus).toHaveText(/Count Up/);
@@ -81,9 +85,9 @@ test('arrow keys and Enter drive the remote for someone who cannot swipe', async
   const { tv, ann } = await room(browser);
   await ann.getByTestId('gesture').focus();
   await ann.keyboard.press('ArrowLeft');
-  await expect(tv.locator('.home__tile--focus')).toHaveText(/Tap Derby/);
+  await expect(tv.locator('.home__tile--focus')).toContainText(SECOND.name);
   await ann.keyboard.press('Enter');
-  await expect(tv.getByTestId('stage')).toHaveAttribute('data-game', 'tap-derby');
+  await expect(tv.getByTestId('stage')).toHaveAttribute('data-game', SECOND.id);
 });
 
 /** Jolts the phone `times` times, the way a shake reports to the browser. */
