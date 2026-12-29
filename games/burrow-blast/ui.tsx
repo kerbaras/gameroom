@@ -220,7 +220,7 @@ function tvStatus(view: TvView, players: Map<string, Player>, now: number) {
         <b>
           {winner.glyph} {winner.name}
         </b>{' '}
-        is the last mole standing!
+        wins!
       </>
     ) : (
       'Nobody made it out!'
@@ -248,10 +248,12 @@ export const burrowBlastUi: GameUi<Input, TvView, PadView> = {
             <p className="bb__status" data-testid="bb-status">
               {tvStatus(view, byId, t)}
             </p>
-            <p className={view.flood ? 'bb__wind bb__wind--flood' : 'bb__wind'} data-testid="bb-wind">
-              {view.flood ? 'Flood rising! · ' : ''}
-              {windLabel(view.wind)}
-            </p>
+            {view.phase !== 'done' && (
+              <p className={view.flood ? 'bb__wind bb__wind--flood' : 'bb__wind'} data-testid="bb-wind">
+                {view.flood ? 'Flood! · ' : ''}
+                {windLabel(view.wind)}
+              </p>
+            )}
             <ul className="bb__moles">
               {view.moles.map((m) => {
                 const p = byId.get(m.id);
