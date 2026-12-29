@@ -3,13 +3,14 @@ import { createRoot } from 'react-dom/client';
 import { routeFor } from '../shared/join-link';
 import { EnterCode } from './pad/EnterCode';
 import { Pad } from './pad/Pad';
+import { appPath, joinPath } from './site';
 import { Tv } from './tv/Tv';
 import { trackVisibleArea } from './viewport';
 import './styles.css';
 
-const route = routeFor(location.pathname);
+const route = routeFor(appPath(location.pathname));
 // A near-miss join link (/J/CODE, /join/CODE, /CODE) becomes the real one, so a reload or a share keeps working.
-if (route.page === 'join') history.replaceState(null, '', `/j/${route.code}${location.search}${location.hash}`);
+if (route.page === 'join') history.replaceState(null, '', `${joinPath(route.code)}${location.search}${location.hash}`);
 
 function App() {
   if (route.page === 'tv') return <Tv />;

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { playGame } from '../../shared/testing';
 import { DONE_MS, MISS_MS, TURN_MS, memoryMatch, pairsFor } from './logic';
 
-type Game = Parameters<Parameters<typeof playGame<unknown, { card: number }, TvView, PadView>>[2]>[0];
+type Game = Parameters<Parameters<typeof playGame<unknown, { card: number } | { cursor: number }, TvView, PadView>>[2]>[0];
 type TvView = ReturnType<typeof memoryMatch.tvView>;
 type PadView = ReturnType<typeof memoryMatch.padView>;
 
@@ -224,5 +224,47 @@ describe('Memory Match', () => {
       { seed: 4 },
     );
     expect(game.scores).toEqual({ p1: 1 });
+  });
+
+  it('shows the TV where the player in turn points, and only that player', () => {
+    playGame(memoryMatch, 3, (g) => {
+      const p = turn(g);
+      const other = (p + 1) % 3;
+      expect(g.tv().cursor).toBe(0);
+
+      g.input(other, { cursor: 9 });
+      expect(g.tv().cursor).toBe(0);
+      g.input(p, { cursor: 5 });
+      expect(g.tv().cursor).toBe(5);
+      expect(g.pad(p).cursor).toBe(5);
+      expect(g.pad(other).cursor).toBe(9);
+
+      g.rawInput(p, { cursor: 16 });
+      g.rawInput(p, { cursor: 2, card: 2 });
+      expect(g.tv().cursor).toBe(5);
+
+      // The turn times out: the next player's own cursor takes over.
+      g.advance(TURN_MS);
+      expect(turn(g)).toBe(other);
+      expect(g.tv().cursor).toBe(9);
+    });
+  });
+
+  it('hides the cursor while a miss is shown and moves it to a flipped card', () => {
+    const faces = solve(7, 2);
+    playGame(
+      memoryMatch,
+      2,
+      (g) => {
+        const p = turn(g);
+        const [a, b] = pick(g, faces, false);
+        g.input(p, { card: a });
+        expect(g.tv().cursor).toBe(a);
+        g.input(p, { card: b });
+        expect(g.tv().phase).toBe('miss');
+        expect(g.tv().cursor).toBeNull();
+      },
+      { seed: 7 },
+    );
   });
 });
