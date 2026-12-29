@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { GameUi } from '../../shared/game-sdk';
 import { useTicker } from '../../client/clock';
+import { GestureSurface } from '../../client/gestures';
 import './count-up.css';
 
 interface TvView {
@@ -56,24 +57,27 @@ export const countUpUi: GameUi<Input, TvView, PadView> = {
     const pending = useRef(0);
     const [local, setLocal] = useState(view.taps);
     useEffect(() => setLocal((n) => Math.max(n, view.taps)), [view.taps]);
+    // `send` changes identity whenever a view arrives; the timer must not restart with it.
+    const sendRef = useRef(send);
+    sendRef.current = send;
     useEffect(() => {
       const id = window.setInterval(() => {
         const taps = Math.min(pending.current, MAX_BATCH);
         if (!taps) return;
         pending.current -= taps;
-        send({ taps });
+        sendRef.current({ taps });
       }, SEND_EVERY_MS);
       return () => clearInterval(id);
-    }, [send]);
+    }, []);
 
     const t = now();
     const waiting = t < view.startsAt;
     const over = t >= view.endsAt;
     return (
-      <button
+      <GestureSurface
         className="cu-pad"
         disabled={waiting || over}
-        onPointerDown={() => {
+        onPress={() => {
           pending.current++;
           setLocal((n) => n + 1);
           navigator.vibrate?.(8);
@@ -81,7 +85,7 @@ export const countUpUi: GameUi<Input, TvView, PadView> = {
       >
         <span className="cu-pad__count">{waiting ? secondsLeft(view.startsAt, t) : local}</span>
         <span className="cu-pad__hint">{waiting ? 'Get ready…' : over ? 'Time!' : 'Tap anywhere, fast!'}</span>
-      </button>
+      </GestureSurface>
     );
   },
 };

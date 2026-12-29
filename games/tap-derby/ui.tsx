@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { GameUi } from '../../shared/game-sdk';
 import { useTicker } from '../../client/clock';
+import { GestureSurface, useMotionAccess, useShake } from '../../client/gestures';
 import './tap-derby.css';
 
 interface TvView {
@@ -100,6 +101,15 @@ export const tapDerbyUi: GameUi<Input, TvView, PadView> = {
     const waiting = t < view.startsAt;
     const home = view.place > 0;
     const over = t >= view.endsAt;
+    const racing = !waiting && !home && !over;
+    const gallop = () => {
+      pending.current++;
+      setLocal((n) => n + 1);
+      navigator.vibrate?.(8);
+    };
+    // A jolt of the phone is one stride, the same as a tap; phones without motion access just tap.
+    useShake(gallop, racing);
+    const canShake = useMotionAccess() === 'granted';
     // Only the server says a horse is home: taps it did not count leave the phone one short.
     const shown = home ? view.goal : Math.min(local, view.goal - 1);
     const big = waiting ? secondsLeft(view.startsAt, t) : home ? ORDINALS[view.place - 1] : `${shown}%`;
@@ -111,23 +121,17 @@ export const tapDerbyUi: GameUi<Input, TvView, PadView> = {
           ? 'Race over!'
           : view.leader >= view.goal
             ? `Hurry! ${secondsLeft(view.endsAt, t)}s left`
-            : 'Tap anywhere to gallop!';
+            : canShake
+              ? 'Tap or shake to gallop!'
+              : 'Tap anywhere to gallop!';
     return (
-      <button
-        className={`td-pad${home ? ' td-pad--home' : ''}`}
-        disabled={waiting || home || over}
-        onPointerDown={() => {
-          pending.current++;
-          setLocal((n) => n + 1);
-          navigator.vibrate?.(8);
-        }}
-      >
+      <GestureSurface className={`td-pad${home ? ' td-pad--home' : ''}`} disabled={!racing} onPress={gallop}>
         <span className="td-pad__big">{big}</span>
         <span className="td-pad__hint">{hint}</span>
         <span className="td-pad__track">
           <span className="td-pad__fill" style={{ width: `${(shown / view.goal) * 100}%` }} />
         </span>
-      </button>
+      </GestureSurface>
     );
   },
 };

@@ -1,4 +1,4 @@
-.rd { min-height: 0; display: grid; grid-template-columns: 5fr 6fr; gap: 3vw; align-items: stretch; }
+.rd { flex: 1; padding: 3vw 4vw; min-height: 0; display: grid; grid-template-columns: 5fr 6fr; gap: 3vw; align-items: stretch; }
 .rd__light {
   border-radius: 3vw; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.5vh;
   text-align: center; padding: 2vw; background: var(--surface); color: var(--text);

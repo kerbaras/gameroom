@@ -52,6 +52,21 @@ export function Tv() {
 
   const Game = room?.phase === 'playing' && view !== null ? GAME_UI[room.gameId ?? '']?.Tv : undefined;
 
+  // A running game owns the whole screen: nothing of the console is drawn around it.
+  if (Game) {
+    return (
+      <main className={`stage${idle ? ' tv--idle' : ''}`} data-game={room!.gameId} data-testid="stage">
+        <Game view={view} players={players} now={serverNow} />
+        {lost && (
+          <div className="tv__lost" role="alert" data-testid="lost">
+            <p className="tv__lost-title">Connection lost</p>
+            <p className="tv__lost-sub">Trying to reconnect. Keep this page open.</p>
+          </div>
+        )}
+      </main>
+    );
+  }
+
   return (
     <main className={`tv${idle ? ' tv--idle' : ''}`}>
       <header className="tv__bar">
@@ -75,7 +90,6 @@ export function Tv() {
           GameRoom is full right now. Reload this page in a minute.
         </p>
       )}
-      {Game && <Game view={view} players={players} now={serverNow} />}
       {room?.phase === 'results' && <Results room={room} />}
       {!busy && room?.phase !== 'playing' && room?.phase !== 'results' && <Lobby room={room} />}
       {lost && (

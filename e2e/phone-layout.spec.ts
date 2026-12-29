@@ -70,6 +70,13 @@ for (const [device, size] of Object.entries(SIZES)) {
   });
 }
 
+/** The host swipes the home screen to Count Up and taps to start it. */
+async function startCountUp(host: Page) {
+  const surface = host.getByTestId('gesture');
+  while ((await host.getByTestId('remote-game').innerText()) !== 'Count Up') await surface.press('ArrowLeft');
+  await surface.press('Enter');
+}
+
 for (const device of ['Android on its side', 'iPhone on its side'] as const) {
   test(`${device}: the joined screens fit without scrolling`, async ({ browser }) => {
     const { tv, joinUrl } = await openTv(browser);
@@ -146,7 +153,7 @@ test('a phone can pinch to zoom, and a game starts back at 1x and stays there', 
   await pinch(host);
   await expect.poll(() => scale(host)).toBeGreaterThan(1.5);
 
-  await host.getByRole('button', { name: 'Start Count Up' }).dispatchEvent('click');
+  await startCountUp(host);
   await expect(host.getByRole('button', { name: 'End game' })).toBeVisible();
   await expect.poll(() => scale(host)).toBe(1);
   await pinch(host);
@@ -163,7 +170,7 @@ test('a room that closes during a game leaves the code form free to zoom', async
   });
   await join(host, joinUrl, 'Ann');
   await join(await newPhone(browser, SIZES['small Android']), joinUrl, 'Bob');
-  await host.getByRole('button', { name: 'Start Count Up' }).tap();
+  await startCountUp(host);
   await expect(host.getByRole('button', { name: 'End game' })).toBeVisible();
 
   closeRoom();
