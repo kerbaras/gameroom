@@ -38,7 +38,7 @@
 /* A name plate with its player standing on the left end; the margin above is the room for ears, hats and raised arms. */
 .tt__mate {
   position: relative; display: flex; align-items: center; justify-content: space-between; gap: calc(0.4 * var(--u)); min-width: 0;
-  margin-top: calc(3.4 * var(--u)); padding: calc(0.3 * var(--u)) calc(1 * var(--u)) calc(0.3 * var(--u)) calc(5 * var(--u));
+  margin-top: calc(3.4 * var(--u)); padding: calc(0.3 * var(--u)) calc(1 * var(--u)) calc(0.3 * var(--u)) calc(5.6 * var(--u));
   border-radius: 99em; background: var(--player, #fff); color: #14101f; font-size: calc(1.5 * var(--u)); font-weight: 800;
   border: calc(0.3 * var(--u)) solid var(--tt-ink); box-shadow: 0 calc(0.35 * var(--u)) 0 var(--tt-ink);
 }
@@ -83,8 +83,12 @@
 /* Each gem is drawn in a 44 px cell and is 18 px wide, so the cells overlap. */
 .tt__prize { position: absolute; display: flex; transform: translate(-50%, -50%); filter: drop-shadow(0 calc(1 * var(--px)) 0 rgb(27 13 60 / 0.45)); }
 .tt__prize .sprite { width: calc(44 * var(--px)); margin: 0 calc(-14 * var(--px)); }
+/* Three gems stack two and one, the pair on the patch's wide side, so they stay inside a triangle. */
+.tt__prize--3 { flex-wrap: wrap; justify-content: center; width: calc(40 * var(--px)); }
+.tt__prize--3.tt__prize--up { flex-wrap: wrap-reverse; }
+.tt__prize--3 .sprite { margin-block: calc(-14 * var(--px)); }
 .tt__prize--won { animation: tt-pop 0.5s steps(5); }
-.tt__prize-fx { position: absolute; left: 50%; top: 50%; translate: -50% -50%; }
+.tt__prize .tt__prize-fx { position: absolute; left: 50%; top: 50%; margin: 0; translate: -50% -50%; }
 
 .tt__node { position: absolute; width: calc(48 * var(--px)); height: calc(48 * var(--px)); transform: translate(-50%, -50%); }
 .tt__node--cursor::after {

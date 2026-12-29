@@ -151,7 +151,7 @@ export const toyboxTussleUi: GameUi<Input, TvView, PadView> = {
             const y = patch.corners.reduce((sum, n) => sum + NODES[n]![1], 0) / patch.corners.length;
             const owner = view.patches[i] ?? null;
             return (
-              <span key={i} role="img" aria-label={`${patch.stars} ${patch.stars === 1 ? 'gem' : 'gems'}`} className={`tt__prize${owner === null ? '' : ' tt__prize--won'}`} style={{ left: `${x}%`, top: `${(y / MAT_H) * 100}%` }}>
+              <span key={i} role="img" aria-label={`${patch.stars} ${patch.stars === 1 ? 'gem' : 'gems'}`} className={`tt__prize tt__prize--${patch.stars}${y > MAT_H / 2 ? ' tt__prize--up' : ''}${owner === null ? '' : ' tt__prize--won'}`} style={{ left: `${x}%`, top: `${(y / MAT_H) * 100}%` }}>
                 {Array.from({ length: patch.stars }, (_, gem) => (
                   <PropSprite key={gem} name="gem" color={owner === null ? OPEN_COLOR : TEAM_COLORS[owner]} />
                 ))}
