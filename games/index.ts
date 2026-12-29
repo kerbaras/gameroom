@@ -2,6 +2,7 @@ import type { GameDef } from '../shared/game-sdk';
 import { burrowBlast } from './burrow-blast/logic';
 import { countUp } from './count-up/logic';
 import { daydream } from './daydream/logic';
+import { goGoFreeze } from './go-go-freeze/logic';
 import { liarsDice } from './liars-dice/logic';
 import { memoryMatch } from './memory-match/logic';
 import { reactionDuel } from './reaction-duel/logic';
@@ -16,6 +17,7 @@ export const GAMES: readonly GameDef[] = [
   reactionDuel as GameDef,
   sketchAndGuess as GameDef,
   tapDerby as GameDef,
+  goGoFreeze as GameDef,
   memoryMatch as GameDef,
   wordBomb as GameDef,
   daydream as GameDef,

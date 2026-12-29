@@ -1,0 +1,193 @@
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import type { GameUi } from '../../shared/game-sdk';
+import { useTicker } from '../../client/clock';
+import { GestureSurface } from '../../client/gestures';
+import { RUNNER, SCENERY, SIGNAL } from './art';
+import { GOAL, SPEED, type Light } from './logic';
+import './go-go-freeze.css';
+
+interface Lights {
+  startsAt: number;
+  endsAt: number;
+  light: Light;
+  nextAt: number;
+  redAt: number;
+}
+interface Running {
+  pos: number;
+  since: number | null;
+  out: boolean;
+  busts: number;
+}
+interface TvView extends Lights {
+  runners: Record<string, Running>;
+  finished: string[];
+}
+interface PadView extends Lights, Running {
+  /** 1-based finishing place, 0 while still running. */
+  place: number;
+}
+type Input = { run: boolean; at: number };
+type Pose = 'idle' | 'frozen' | 'run' | 'caught' | 'cheer';
+
+const ORDINALS = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th'];
+const secondsLeft = (until: number, now: number) => Math.max(0, Math.ceil((until - now) / 1000));
+
+/**
+ * The light as this screen should show it now. Amber and red carry the time of the next change, so a
+ * screen turns on its own clock instead of waiting for a view that may arrive late.
+ */
+function lightAt(v: Lights, t: number): Light {
+  if (v.light === 'amber' && t >= v.nextAt) return 'red';
+  if (v.light === 'red' && t >= v.nextAt) return 'green';
+  return v.light;
+}
+
+/** Metres covered at `t`, counting the stretch being run. Nobody gains ground after the light turned red. */
+function metresAt(r: Running, v: Lights, t: number): number {
+  if (r.since === null) return r.pos;
+  const amberOver = v.light === 'amber' && t >= v.nextAt;
+  const until = amberOver ? v.nextAt : v.light === 'red' && r.since < v.nextAt ? v.redAt : t;
+  return Math.min(GOAL, r.pos + (SPEED * Math.max(0, until - r.since)) / 1000);
+}
+
+function Runner({ pose, stride }: { pose: Pose; stride: boolean }) {
+  const frame = pose === 'run' ? (stride ? 'run-a' : 'run-b') : pose === 'cheer' ? 'run-b' : pose;
+  return <img className="ggf-sprite" data-pose={pose} src={RUNNER[frame]} alt="" />;
+}
+
+export const goGoFreezeUi: GameUi<Input, TvView, PadView> = {
+  Tv({ view, players, now }) {
+    useTicker(50);
+    const t = now();
+    const waiting = t < view.startsAt;
+    const light = waiting ? 'red' : lightAt(view, t);
+    const racers = players.filter((p) => p.id in view.runners);
+    const headline = waiting
+      ? `Ready… ${secondsLeft(view.startsAt, t)}`
+      : view.finished.length === racers.length
+        ? 'All home!'
+        : light === 'red'
+          ? 'Freeze!'
+          : light === 'amber'
+            ? 'Careful…'
+            : 'Go go go!';
+    return (
+      <div className="ggf" data-light={light}>
+        <img className="ggf__scenery" src={SCENERY} alt="" />
+        <header className="ggf__hud">
+          <img className="ggf__signal" src={SIGNAL[light]} alt="" />
+          <p className="ggf__headline">{headline}</p>
+          <p className="ggf__clock">
+            {view.finished.length > 0 && !waiting ? `Last call ${secondsLeft(view.endsAt, t)}` : `${secondsLeft(view.endsAt, t)}s`}
+          </p>
+        </header>
+        <ol className="ggf__lanes" style={{ '--ggf-lanes': racers.length } as CSSProperties}>
+          {racers.map((p) => {
+            const r = view.runners[p.id]!;
+            const place = view.finished.indexOf(p.id);
+            const metres = metresAt(r, view, t);
+            const running = r.since !== null && r.since <= t;
+            const pose: Pose =
+              place >= 0 ? 'cheer' : r.out ? 'caught' : running ? 'run' : light === 'red' && !waiting ? 'frozen' : 'idle';
+            return (
+              <li key={p.id} className="ggf__lane" style={{ '--player': p.color } as CSSProperties}>
+                <span className="ggf__track">
+                  <span className="ggf__finish" />
+                  <span
+                    className="ggf__runner"
+                    data-pose={pose}
+                    style={{ '--ggf-at': metres / GOAL } as CSSProperties}
+                  >
+                    <Runner pose={pose} stride={Math.floor(t / 130) % 2 === 0} />
+                    {r.out && <span className="ggf__oops">Caught!</span>}
+                  </span>
+                </span>
+                <span className="ggf__place">
+                  <span className="ggf__name">
+                    {p.glyph} {p.name}
+                  </span>
+                  <span>{place >= 0 ? ORDINALS[place] : `${Math.floor(metres)}m`}</span>
+                </span>
+              </li>
+            );
+          })}
+        </ol>
+      </div>
+    );
+  },
+
+  Pad({ view, send, now }) {
+    useTicker(50);
+    const [held, setHeld] = useState(false);
+    const heldRef = useRef(false);
+    // A thumb that was down when its runner was caught does nothing until it is lifted and pressed again.
+    const spent = useRef(false);
+    if (view.out && heldRef.current) spent.current = true;
+    const t = now();
+    const waiting = t < view.startsAt;
+    const home = view.place > 0;
+    const over = t >= view.endsAt;
+    const light = waiting ? 'red' : lightAt(view, t);
+
+    const thumb = (run: boolean) => {
+      if (heldRef.current === run) return;
+      heldRef.current = run;
+      spent.current = false;
+      setHeld(run);
+      send({ run, at: now() });
+      navigator.vibrate?.(run ? 8 : 4);
+    };
+    // A phone that reloaded mid-run has no thumb down: stop the runner the server still thinks is running.
+    useEffect(() => {
+      if (view.since !== null && !heldRef.current) send({ run: false, at: now() });
+    }, [view.since]);
+    const caught = useRef(view.busts);
+    useEffect(() => {
+      if (view.busts > caught.current) navigator.vibrate?.([60, 40, 120]);
+      caught.current = view.busts;
+    }, [view.busts]);
+
+    const metres = Math.floor(home ? GOAL : metresAt(view, view, t));
+    const state = home ? 'home' : over ? 'over' : view.out ? 'caught' : light;
+    const big = waiting ? secondsLeft(view.startsAt, t) : home ? ORDINALS[view.place - 1] : view.out ? 'Caught!' : light === 'red' ? 'Freeze!' : 'Go!';
+    const hint = waiting
+      ? 'Thumb off. Hold to run when it says Go.'
+      : home
+        ? 'You made it home!'
+        : over
+          ? 'Race over!'
+          : view.out
+            ? held
+              ? 'Sent back. Lift your thumb.'
+              : 'Sent back. Wait for Go.'
+            : light === 'red'
+              ? held
+                ? 'Let go!'
+                : 'Do not touch.'
+              : light === 'amber'
+                ? 'Red is coming. Let go!'
+                : spent.current
+                  ? 'Lift your thumb, then hold again.'
+                  : held
+                    ? 'Running. Let go before red.'
+                  : 'Hold anywhere to run.';
+    return (
+      <GestureSurface
+        className="ggf-pad"
+        aria-label="Hold to run"
+        data-state={state}
+        disabled={home || over}
+        onPress={() => thumb(true)}
+        onRelease={() => thumb(false)}
+      >
+        <span className="ggf-pad__big">{big}</span>
+        <span className="ggf-pad__hint">{hint}</span>
+        <span className="ggf-pad__track">
+          <span className="ggf-pad__fill" style={{ width: `${(metres / GOAL) * 100}%` }} />
+        </span>
+        <span className="ggf-pad__metres">{metres} m</span>
+      </GestureSurface>
+    );
+  },
+};
