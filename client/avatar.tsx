@@ -1,22 +1,25 @@
 import { memo, useEffect, useMemo, useState } from 'react';
 import { CELL, animals, character, clips, type Action, type Avatar } from '../shared/avatar';
 
-/** The square of the sprite cell that is shown: the character with room for ears, hats and raised arms. */
+/**
+ * The square of the sprite cell the element is laid out by: the standing character, feet on its bottom edge. Art that
+ * leaves it (tall ears, hats, raised arms, a jump) is drawn past the element's edges rather than cut off.
+ */
 const VIEW = 44;
 const LEFT = (CELL - VIEW) / 2;
 const TOP = CELL - VIEW - 9;
 
 const rgb = (packed: number) => `rgb(${packed & 255},${(packed >> 8) & 255},${(packed >> 16) & 255})`;
 
-/** One frame as SVG paths: a path per colour, a run of pixels per sub-path. */
-function paths(avatar: Avatar, action: Action, frame: number): Array<{ fill: string; d: string }> {
+/** One frame as SVG paths in `VIEW` coordinates: a path per colour, a run of pixels per sub-path. */
+export function paths(avatar: Avatar, action: Action, frame: number): Array<{ fill: string; d: string }> {
   const { pixels } = character(avatar, action, frame).art;
   const byColor = new Map<number, string>();
-  for (let y = TOP; y < TOP + VIEW; y++) {
-    for (let x = LEFT; x < LEFT + VIEW; ) {
+  for (let y = 0; y < CELL; y++) {
+    for (let x = 0; x < CELL; ) {
       const color = pixels[y * CELL + x]!;
       let end = x + 1;
-      while (end < LEFT + VIEW && pixels[y * CELL + end] === color) end++;
+      while (end < CELL && pixels[y * CELL + end] === color) end++;
       if (color) byColor.set(color, `${byColor.get(color) ?? ''}M${x - LEFT} ${y - TOP}h${end - x}v1H${x - LEFT}Z`);
       x = end;
     }
@@ -51,7 +54,8 @@ function useFrame(action: Action, play: boolean): number {
 /**
  * A player's avatar as crisp pixel art that scales to any size: give it a width or height in CSS.
  * `action` is one of the clips in `shared/avatar` ("idle", "wave", "cheer", "runRight"…); with `play` it animates,
- * without it `frame` picks the pose. Its feet stand on the bottom edge, centred.
+ * without it `frame` picks the pose. Its feet stand on the bottom edge, centred; ears, hats and jumps reach above the
+ * top edge, so leave them room.
  */
 export const AvatarSprite = memo(function AvatarSprite({
   avatar,
