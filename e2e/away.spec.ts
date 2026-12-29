@@ -157,8 +157,8 @@ test('a seated player whose phone is offline when the host starts is in the game
 });
 
 test('a player whose phone drops mid-game is shown away on the TV until it is back', async ({ browser }) => {
-  const base = await startServer(3196, {});
-  const relay = await startRelay(3197, 3196);
+  const base = await startServer(3200, {});
+  const relay = await startRelay(3201, 3200);
   const { tv, phone: ana, code } = await tvAndPhone(browser, base);
   const bob = await (await browser.newContext(PHONE)).newPage();
   await bob.goto(`${relay.base}/j/${code}`);
