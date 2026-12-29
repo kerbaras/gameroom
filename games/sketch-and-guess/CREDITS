@@ -1,6 +1,6 @@
 Sketch and Guess art credits
 
-art/*.svg      Drawn for this game; no third-party files. Each sprite is referenced once, from the
+art/*.svg      Original art drawn for this game; no third-party files. Each sprite is referenced once, from the
                custom properties at the top of sketch-and-guess.css, so a pack sprite can replace a
                file here without touching the layout. Credit any pack and its licence in this file.
 lilita-one.woff2  Lilita One by Juan Montoreano, SIL Open Font License 1.1.

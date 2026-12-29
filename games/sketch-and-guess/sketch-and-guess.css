@@ -11,7 +11,7 @@
 /* ---------- TV: its own world, a sunny scribbled meadow that covers the console screen ---------- */
 
 @font-face {
-  font-family: 'Lilita One';
+  font-family: 'sg-lilita';
   src: url('./lilita-one.woff2') format('woff2');
   font-display: swap;
 }
@@ -27,7 +27,7 @@
   --line: calc(0.38 * var(--u)); --drop: 0 calc(0.5 * var(--u)) 0 var(--ink);
   position: fixed; inset: 0; z-index: 1; overflow: hidden;
   display: grid; grid-template-columns: auto 1fr; gap: calc(3.5 * var(--u)); padding: 4vh calc(4 * var(--u)) 0;
-  color: #fff; font-family: 'Lilita One', var(--font); letter-spacing: 0.01em;
+  color: #fff; font-family: 'sg-lilita', var(--font); letter-spacing: 0.01em;
   background: linear-gradient(#1e9bff, #6fd6ff 70%, #b8f1ff);
 }
 .sg p { margin: 0; }
@@ -71,7 +71,7 @@
 .sg__side p, .sg__name, .sg__points, .sg__gain { -webkit-text-stroke: calc(0.5 * var(--u)) var(--ink); paint-order: stroke fill; }
 .sg__head { display: flex; align-items: center; justify-content: space-between; min-height: calc(6.4 * var(--u)); }
 .sg__turn {
-  font-size: calc(2 * var(--u)); padding-left: calc(4 * var(--u)); line-height: calc(3.4 * var(--u)); text-transform: uppercase; letter-spacing: 0.06em;
+  font-size: calc(2.2 * var(--u)); padding-left: calc(4 * var(--u)); line-height: calc(3.4 * var(--u)); text-transform: uppercase; letter-spacing: 0.06em;
   background: var(--flag) left center / calc(3.2 * var(--u)) no-repeat;
 }
 .sg__side .sg__clock {
@@ -106,13 +106,13 @@
   -webkit-mask-image: linear-gradient(transparent, #000 calc(5 * var(--u))); mask-image: linear-gradient(transparent, #000 calc(5 * var(--u)));
 }
 .sg__guess {
-  max-width: 100%; font-size: calc(2 * var(--u)); padding: calc(0.3 * var(--u)) calc(1.3 * var(--u)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  max-width: 100%; font-size: calc(2.2 * var(--u)); padding: calc(0.3 * var(--u)) calc(1.3 * var(--u)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   color: var(--ink); background: #fff; border: var(--line) solid var(--ink); border-radius: calc(1.5 * var(--u)) calc(1.3 * var(--u)) calc(1.6 * var(--u)) calc(0.2 * var(--u));
   box-shadow: 0 calc(0.3 * var(--u)) 0 var(--ink); font-family: var(--font); font-weight: 800; flex-shrink: 0;
   animation: sg-pop 0.25s ease-out backwards;
 }
 .sg__guess b {
-  font-family: 'Lilita One', var(--font); font-weight: 400; -webkit-text-stroke: calc(0.32 * var(--u)) var(--ink); paint-order: stroke fill;
+  font-family: 'sg-lilita', var(--font); font-weight: 400; -webkit-text-stroke: calc(0.32 * var(--u)) var(--ink); paint-order: stroke fill;
 }
 .sg__guess--solved { background: var(--mint); }
 .sg__guess--close { background: var(--sun); }
@@ -140,10 +140,10 @@
   top: -6vh; left: calc(50% - 2vh); height: 4vh; aspect-ratio: 10 / 9; background-image: var(--heart); animation-name: sg-wobble;
 }
 @keyframes sg-scribble { from { transform: rotate(8deg); } to { transform: rotate(28deg); } }
-.sg__name { max-width: 100%; font-size: calc(1.5 * var(--u)); line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.sg__points { font-size: calc(2 * var(--u)); line-height: 1.1; font-weight: 400; font-variant-numeric: tabular-nums; }
+.sg__name { max-width: 100%; font-size: min(calc(2.2 * var(--u)), 26cqw); line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sg__points { font-size: calc(2.2 * var(--u)); line-height: 1.1; font-weight: 400; font-variant-numeric: tabular-nums; }
 .sg__gain {
-  position: absolute; z-index: 1; top: -3vh; right: 8%; font-size: calc(2 * var(--u)); font-style: normal; color: var(--mint);
+  position: absolute; z-index: 1; top: -3vh; right: 8%; font-size: calc(2.2 * var(--u)); font-style: normal; color: var(--mint);
   animation: sg-pop 0.3s ease-out backwards;
 }
 
