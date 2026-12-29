@@ -3,7 +3,7 @@
  * It covers the whole screen. The phone keeps the console's look.
  */
 @font-face {
-  font-family: 'Bangers';
+  font-family: 'wb-bangers';
   src: url('./bangers.woff2') format('woff2'); /* SIL Open Font License, Latin subset */
   font-display: swap;
 }
@@ -12,7 +12,7 @@
   --ink: #2b2540; --paper: #fffdf5; --yellow: #ffd23f; --red: #ff4763; --sky: #bfe6ff;
   --line: 0.6vh; --drop: 0 0.9vh 0 var(--ink); --ground: 15vh; --tile: 7.5vh;
   position: fixed; inset: 0; z-index: 5; overflow: hidden; display: grid; grid-template: 1fr auto / minmax(0, 1fr); padding: 3vh 3vw 0;
-  font-family: 'Bangers', Impact, 'Arial Black', sans-serif; font-weight: 400; letter-spacing: 0.04em; color: var(--ink);
+  font-family: 'wb-bangers', Impact, 'Arial Black', sans-serif; font-weight: 400; letter-spacing: 0.04em; color: var(--ink);
   background: var(--sky);
 }
 .wb[data-phase='boom'] { animation: wb-quake 0.5s; }
@@ -92,17 +92,17 @@
 .wb__players { position: relative; list-style: none; display: flex; justify-content: center; gap: 1.2vw; min-width: 0; height: calc(var(--ground) + 13vh); }
 .wb__players li { flex: 1 1 0; max-width: 15vw; min-width: 0; display: flex; flex-direction: column; align-items: center; font-size: 3.4vh; line-height: 1; white-space: nowrap; }
 .wb__char { flex: none; width: 13vh; height: 13vh; margin-bottom: 1.4vh; background: var(--idle) 50% 100% / contain no-repeat; filter: hue-rotate(var(--hue, 0deg)); transform-origin: 50% 100%; }
-[data-pose='turn'] .wb__char { animation: wb-walk 0.4s steps(1) infinite, wb-hop 0.4s ease-in-out infinite alternate; scale: 1.25; }
-[data-pose='win'] .wb__char { background-image: var(--jump); animation: wb-hop 0.4s ease-in-out infinite alternate; scale: 1.25; }
-[data-pose='hit'] .wb__char { background-image: var(--hit); animation: wb-shake 0.4s; }
-[data-pose='out'] .wb__char { background-image: var(--duck); filter: grayscale(1) opacity(0.6); }
+.wb [data-pose='turn'] .wb__char { animation: wb-walk 0.4s steps(1) infinite, wb-hop 0.4s ease-in-out infinite alternate; scale: 1.25; }
+.wb [data-pose='win'] .wb__char { background-image: var(--jump); animation: wb-hop 0.4s ease-in-out infinite alternate; scale: 1.25; }
+.wb [data-pose='hit'] .wb__char { background-image: var(--hit); animation: wb-shake 0.4s; }
+.wb [data-pose='out'] .wb__char { background-image: var(--duck); filter: grayscale(1) opacity(0.6); }
 .wb__name {
   max-width: 100%; box-sizing: border-box; overflow: hidden; text-overflow: ellipsis; padding: 0.7vh 0.9vw 0.3vh;
   background: var(--paper); border: 0.45vh solid var(--ink); border-radius: 1.2vh; box-shadow: 0 0.5vh 0 var(--ink);
 }
 .wb__name::first-letter { color: var(--player); }
-[data-pose='turn'] .wb__name { background: var(--yellow); }
-[data-pose='out'] .wb__name { text-decoration: line-through; opacity: 0.6; }
+.wb [data-pose='turn'] .wb__name { background: var(--yellow); }
+.wb [data-pose='out'] .wb__name { text-decoration: line-through; opacity: 0.6; }
 .wb__stats { display: flex; align-items: center; gap: 0.6vw; margin-top: 1.3vh; }
 .wb .wb-hearts { display: flex; }
 .wb .wb-hearts span { width: 3.4vh; height: 3.4vh; font-size: 0; background: url('./art/hud_heart.svg') center / contain no-repeat; }
