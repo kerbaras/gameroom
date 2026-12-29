@@ -10,6 +10,7 @@ import { liarsDice } from './liars-dice/logic';
 import { hotSeatPolls } from './hot-seat-polls/logic';
 import { peakPals } from './peak-pals/logic';
 import { memoryMatch } from './memory-match/logic';
+import { puffPop } from './puff-pop/logic';
 import { reactionDuel } from './reaction-duel/logic';
 import { sketchAndGuess } from './sketch-and-guess/logic';
 import { starScoop } from './star-scoop/logic';
@@ -24,6 +25,7 @@ export const GAMES: readonly GameDef[] = [
   sketchAndGuess as GameDef,
   tapDerby as GameDef,
   butterChurn as GameDef,
+  puffPop as GameDef,
   fizzShake as GameDef,
   goGoFreeze as GameDef,
   memoryMatch as GameDef,
