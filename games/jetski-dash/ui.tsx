@@ -87,6 +87,7 @@ export const jetskiDashUi: GameUi<Input, SceneView, PadView> = {
     const [steer, setSteer] = useState(0);
     const lean = useRef(0);
     const finger = useRef<number | null>(null);
+    const held = useRef(0);
     const sent = useRef({ steer: 0, at: 0 });
     const live = useRef({ send, over: view.over });
     live.current = { send, over: view.over };
@@ -127,16 +128,19 @@ export const jetskiDashUi: GameUi<Input, SceneView, PadView> = {
         aria-label={tilting ? 'Tilt to steer, or hold the left or right side' : 'Hold the left or right side to steer'}
         disabled={view.over}
         onPress={({ x }) => {
+          held.current++;
           finger.current = x < 0.5 ? -1 : 1;
           navigator.vibrate?.(10);
           say(true);
         }}
         onRelease={() => {
+          held.current = 0;
           finger.current = null;
           say(true);
         }}
-        // Arrow keys have no release: left and right steer until up or down straightens.
+        // Arrow keys have no release: left and right steer until up or down straightens. A thumb that slides while it holds is not a swipe.
         onSwipe={(dir) => {
+          if (held.current) return;
           finger.current = dir === 'left' ? -1 : dir === 'right' ? 1 : null;
           say(true);
         }}

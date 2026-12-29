@@ -79,6 +79,10 @@ for (const transport of ['ws', 'sse'] as const) {
     await touchDown(annPad, 0.2);
     await expect(annPad).toHaveAttribute('data-state', 'left');
     await expect.poll(async () => (await ridersAcross(tv, ['Ann']))[0], { timeout: 5_000 }).toBeLessThan(annStart - 0.1);
+    // Her thumb sliding a little while it holds does not turn her the other way.
+    const annBox = (await annPad.boundingBox())!;
+    await annPad.dispatchEvent('pointermove', { ...finger, clientX: annBox.x + annBox.width * 0.4, clientY: annBox.y + annBox.height / 2 });
+    await expect(annPad).toHaveAttribute('data-state', 'left');
     await lift(annPad);
     await expect(annPad).toHaveAttribute('data-state', 'straight');
 
