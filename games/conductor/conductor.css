@@ -111,7 +111,7 @@
 .cnd__progress { height: calc(1.2 * var(--cnd-u)); background: var(--ink); }
 .cnd__progress i { display: block; height: 100%; background: var(--sun); }
 .cnd__muted {
-  position: absolute; left: 50%; bottom: calc(2.4 * var(--cnd-u)); transform: translateX(-50%); margin: 0; z-index: 2;
+  position: absolute; left: calc(3 * var(--cnd-u)); top: calc(12.5 * var(--cnd-u)); margin: 0; z-index: 2;
   padding: calc(0.5 * var(--cnd-u)) calc(1.6 * var(--cnd-u)); background: var(--ink); color: #fff; border-radius: 99rem;
   font-family: var(--font); font-weight: 800; font-size: calc(1.5 * var(--cnd-u));
 }
