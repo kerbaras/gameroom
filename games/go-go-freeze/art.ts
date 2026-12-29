@@ -1,16 +1,14 @@
-/**
- * Sprite slots for the TV scene. Drop a PNG, WebP or SVG with a slot's name into `art/` and the scene
- * draws it in place of the built-in vector drawing; record its pack and licence in `CREDITS.md`.
- *
- * - `runner-<1..5>-<idle|run-a|run-b|caught|cheer>`: one set per runner skin, square, facing right
- * - `hills`: a strip that tiles sideways along the horizon
- * - `flag`: the finish flag
- */
-const files = import.meta.glob<string>('./art/*.{png,webp,svg}', { eager: true, query: '?url', import: 'default' });
+/** The TV scene's sprites, cut from the owner-supplied art bundle (see CREDITS). */
+import caught from './art/caught.png';
+import frozen from './art/frozen.png';
+import idle from './art/idle.png';
+import runA from './art/run-a.png';
+import runB from './art/run-b.png';
+import scenery from './art/scenery.webp';
+import amber from './art/signal-amber.png';
+import green from './art/signal-green.png';
+import red from './art/signal-red.png';
 
-const bySlot = new Map(Object.entries(files).map(([path, url]) => [path.replace(/^.*\/|\.\w+$/g, ''), url]));
-
-export const sprite = (slot: string): string | undefined => bySlot.get(slot);
-
-/** How many runner skins have been dropped in; 0 means the built-in runner is drawn. */
-export const SKINS = [1, 2, 3, 4, 5].filter((n) => bySlot.has(`runner-${n}-idle`)).length;
+export const RUNNER = { idle, frozen, caught, 'run-a': runA, 'run-b': runB };
+export const SIGNAL = { red, amber, green };
+export const SCENERY = scenery;

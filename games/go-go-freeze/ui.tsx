@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import type { GameUi } from '../../shared/game-sdk';
 import { useTicker } from '../../client/clock';
 import { GestureSurface } from '../../client/gestures';
-import { SKINS, sprite } from './art';
+import { RUNNER, SCENERY, SIGNAL } from './art';
 import { GOAL, SPEED, type Light } from './logic';
 import './go-go-freeze.css';
 
@@ -28,7 +28,7 @@ interface PadView extends Lights, Running {
   place: number;
 }
 type Input = { run: boolean; at: number };
-type Pose = 'idle' | 'run' | 'caught' | 'cheer';
+type Pose = 'idle' | 'frozen' | 'run' | 'caught' | 'cheer';
 
 const ORDINALS = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th'];
 const secondsLeft = (until: number, now: number) => Math.max(0, Math.ceil((until - now) / 1000));
@@ -51,50 +51,9 @@ function metresAt(r: Running, v: Lights, t: number): number {
   return Math.min(GOAL, r.pos + (SPEED * Math.max(0, until - r.since)) / 1000);
 }
 
-/** The built-in runner: a round critter in its player's colour. */
-function Critter({ pose }: { pose: Pose }) {
-  return (
-    <svg className={`ggf-critter ggf-critter--${pose}`} viewBox="0 0 100 120" aria-hidden="true">
-      <ellipse className="ggf-critter__shadow" cx="50" cy="114" rx="30" ry="5" />
-      <rect className="ggf-critter__leg ggf-critter__leg--back" x="30" y="84" width="14" height="28" rx="7" />
-      <rect className="ggf-critter__leg ggf-critter__leg--front" x="56" y="84" width="14" height="28" rx="7" />
-      <g className="ggf-critter__body">
-        <path className="ggf-critter__ear" d="M26 30 L20 6 L44 20 Z M74 30 L80 6 L56 20 Z" />
-        <rect className="ggf-critter__skin" x="12" y="16" width="76" height="80" rx="36" />
-        <ellipse className="ggf-critter__belly" cx="50" cy="72" rx="24" ry="18" />
-        {pose === 'caught' ? (
-          <path className="ggf-critter__cross" d="M36 40 l12 12 m0 -12 l-12 12 M62 40 l12 12 m0 -12 l-12 12" />
-        ) : (
-          <>
-            <circle className="ggf-critter__eye" cx="46" cy="46" r="10" />
-            <circle className="ggf-critter__eye" cx="72" cy="46" r="10" />
-            <circle className="ggf-critter__pupil" cx={pose === 'cheer' ? 46 : 50} cy={pose === 'cheer' ? 43 : 47} r="4.5" />
-            <circle className="ggf-critter__pupil" cx={pose === 'cheer' ? 72 : 76} cy={pose === 'cheer' ? 43 : 47} r="4.5" />
-          </>
-        )}
-        <path
-          className="ggf-critter__mouth"
-          d={pose === 'caught' ? 'M48 70 q10 -8 20 0' : pose === 'cheer' ? 'M46 62 q13 16 26 0 Z' : 'M52 64 q8 6 16 0'}
-        />
-      </g>
-    </svg>
-  );
-}
-
-function Runner({ pose, skin, stride }: { pose: Pose; skin: number; stride: boolean }) {
-  const slot = pose === 'run' ? (stride ? 'run-a' : 'run-b') : pose;
-  const src = SKINS > 0 ? sprite(`runner-${(skin % SKINS) + 1}-${slot}`) : undefined;
-  return src ? <img className="ggf-sprite" src={src} alt="" /> : <Critter pose={pose} />;
-}
-
-function Signal({ light }: { light: Light }) {
-  return (
-    <div className="ggf-signal" data-light={light}>
-      <span className="ggf-signal__lamp ggf-signal__lamp--red" />
-      <span className="ggf-signal__lamp ggf-signal__lamp--amber" />
-      <span className="ggf-signal__lamp ggf-signal__lamp--green" />
-    </div>
-  );
+function Runner({ pose, stride }: { pose: Pose; stride: boolean }) {
+  const frame = pose === 'run' ? (stride ? 'run-a' : 'run-b') : pose === 'cheer' ? 'run-b' : pose;
+  return <img className="ggf-sprite" data-pose={pose} src={RUNNER[frame]} alt="" />;
 }
 
 export const goGoFreezeUi: GameUi<Input, TvView, PadView> = {
@@ -113,19 +72,11 @@ export const goGoFreezeUi: GameUi<Input, TvView, PadView> = {
           : light === 'amber'
             ? 'Careful…'
             : 'Go go go!';
-    const hills = sprite('hills');
-    const flag = sprite('flag');
     return (
       <div className="ggf" data-light={light}>
-        <div className="ggf__sky">
-          <span className="ggf__sun" />
-          <span className="ggf__cloud ggf__cloud--a" />
-          <span className="ggf__cloud ggf__cloud--b" />
-          <span className="ggf__cloud ggf__cloud--c" />
-          <span className="ggf__hills" style={hills ? { backgroundImage: `url(${hills})` } : undefined} />
-        </div>
+        <img className="ggf__scenery" src={SCENERY} alt="" />
         <header className="ggf__hud">
-          <Signal light={light} />
+          <img className="ggf__signal" src={SIGNAL[light]} alt="" />
           <p className="ggf__headline">{headline}</p>
           <p className="ggf__clock">
             {view.finished.length > 0 && !waiting ? `Last call ${secondsLeft(view.endsAt, t)}` : `${secondsLeft(view.endsAt, t)}s`}
@@ -136,17 +87,19 @@ export const goGoFreezeUi: GameUi<Input, TvView, PadView> = {
             const r = view.runners[p.id]!;
             const place = view.finished.indexOf(p.id);
             const metres = metresAt(r, view, t);
-            const pose: Pose = place >= 0 ? 'cheer' : r.out ? 'caught' : r.since !== null && r.since <= t ? 'run' : 'idle';
+            const running = r.since !== null && r.since <= t;
+            const pose: Pose =
+              place >= 0 ? 'cheer' : r.out ? 'caught' : running ? 'run' : light === 'red' && !waiting ? 'frozen' : 'idle';
             return (
               <li key={p.id} className="ggf__lane" style={{ '--player': p.color } as CSSProperties}>
                 <span className="ggf__track">
-                  <span className="ggf__flag">{flag ? <img src={flag} alt="" /> : <span className="ggf__pennant" />}</span>
+                  <span className="ggf__finish" />
                   <span
                     className="ggf__runner"
                     data-pose={pose}
                     style={{ '--ggf-at': metres / GOAL } as CSSProperties}
                   >
-                    <Runner pose={pose} skin={players.indexOf(p)} stride={Math.floor(t / 130) % 2 === 0} />
+                    <Runner pose={pose} stride={Math.floor(t / 130) % 2 === 0} />
                     {r.out && <span className="ggf__oops">Caught!</span>}
                   </span>
                 </span>
