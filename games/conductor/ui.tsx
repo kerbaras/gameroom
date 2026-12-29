@@ -216,12 +216,14 @@ function Tv({ view, players, now }: { view: TvView; players: Player[]; now: () =
               style={{ color: player?.color }}
             >
               <Lane cues={encore ? [] : chart.parts[slot]!} grades={grades} t={t} />
-              {grade && !encore && !away && (
-                <b key={last} className="cnd-seat__call" data-grade={grade}>
-                  {CALLS[grade]}
-                </b>
-              )}
-              {grade && grade !== 'm' && !encore && !away && <EffectSprite key={`fx${last}`} name={grade === 'p' ? 'spark' : 'pop'} className="cnd-seat__hit" />}
+              <div className="cnd-seat__calls">
+                {grade && !encore && !away && (
+                  <b key={last} className="cnd-seat__call" data-grade={grade}>
+                    {CALLS[grade]}
+                  </b>
+                )}
+                {grade && grade !== 'm' && !encore && !away && <EffectSprite key={`fx${last}`} name={grade === 'p' ? 'spark' : 'pop'} className="cnd-seat__hit" />}
+              </div>
               {encore && !away && <EffectSprite key={`confetti${Math.floor(t / 900)}`} name="confetti" className="cnd-seat__confetti" />}
               <div className="cnd-seat__player" data-beat={beat >= 0 ? beat % 2 : undefined}>
                 {player && !seat.gone && (

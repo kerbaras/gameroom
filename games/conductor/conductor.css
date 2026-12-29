@@ -75,8 +75,10 @@
 .cnd-note[data-late] { opacity: 0.35; filter: grayscale(1); }
 .cnd[data-phase='encore'] .cnd-lane { opacity: 0; }
 
+/* The call has its own strip under the lane, so it never covers a falling cue. */
+.cnd-seat__calls { position: relative; flex: none; align-self: stretch; height: calc(4 * var(--cnd-u)); }
 .cnd-seat__call {
-  position: absolute; bottom: calc(25 * var(--cnd-u)); left: 50%; z-index: 1; white-space: nowrap;
+  position: absolute; top: calc(0.4 * var(--cnd-u)); left: 50%; z-index: 3; white-space: nowrap; line-height: 1;
   font-size: calc(2.8 * var(--cnd-u)); font-weight: 400; color: #fff;
   -webkit-text-stroke: calc(0.7 * var(--cnd-u)) var(--ink); paint-order: stroke fill;
   animation: cnd-call 0.6s ease-out both;
@@ -87,7 +89,7 @@
 
 .cnd-seat__player {
   position: relative; display: flex; align-items: flex-end; justify-content: center;
-  height: calc(11.5 * var(--cnd-u)); margin-top: calc(1.6 * var(--cnd-u));
+  height: calc(11.5 * var(--cnd-u));
 }
 .cnd-seat__player[data-beat='0'] { animation: cnd-bob-a 0.3s ease-out; }
 .cnd-seat__player[data-beat='1'] { animation: cnd-bob-b 0.3s ease-out; }
@@ -141,9 +143,9 @@
 
 @keyframes cnd-slam { from { transform: scale(1.5); opacity: 0; } }
 @keyframes cnd-call {
-  from { transform: translate(-50%, 40%) scale(0.6); opacity: 0; }
+  from { transform: translate(-50%, 0) scale(0.6); opacity: 0; }
   30% { transform: translate(-50%, 0) scale(1.1); opacity: 1; }
-  to { transform: translate(-50%, -60%) scale(1); opacity: 0; }
+  to { transform: translate(-50%, 0) scale(1); opacity: 0; }
 }
 @keyframes cnd-bob-a { from { transform: translateY(calc(0.7 * var(--cnd-u))); } }
 @keyframes cnd-bob-b { from { transform: translateY(calc(0.7 * var(--cnd-u))); } }
@@ -153,7 +155,7 @@
 
 /* ---- The kit's effects: a spark on the line for a hit, a star over the soloist, confetti at the end ---- */
 .cnd-seat__hit, .cnd-seat__spot, .cnd-seat__confetti { position: absolute; left: 50%; pointer-events: none; overflow: visible; z-index: 2; }
-.cnd-seat__hit { bottom: calc(25 * var(--cnd-u) + 3.4 * var(--cnd-u)); width: calc(9 * var(--cnd-u)); transform: translate(-50%, 50%); }
+.cnd-seat__hit { bottom: calc(100% + 3.4 * var(--cnd-u)); width: calc(9 * var(--cnd-u)); transform: translate(-50%, 50%); }
 .cnd-seat__spot { bottom: 62%; left: 38%; width: calc(7 * var(--cnd-u)); transform: translateX(-50%); }
 .cnd-seat__confetti { bottom: calc(12 * var(--cnd-u)); width: calc(14 * var(--cnd-u)); transform: translateX(-50%); }
 .cnd-pad__hit, .cnd-pad__cue { position: absolute; left: 50%; pointer-events: none; overflow: visible; }
