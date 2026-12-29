@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { gameById } from '../../games';
 import type { RoomState } from '../../shared/protocol';
 import { hasWinner, placeOf } from '../../shared/results';
-import { AvatarSprite } from '../avatar';
+import { AvatarSprite, showAway } from '../avatar';
 import { serverNow } from '../clock';
 import { GAME_UI } from '../games';
 import { Logo } from '../Logo';
@@ -72,6 +72,10 @@ export function Tv() {
   const { idle, fullscreen } = useTvScreen();
 
   const playing = room?.phase === 'playing';
+  // A game draws its players itself, so the console marks the ones whose phones are away on their avatars.
+  useEffect(() => {
+    showAway(playing ? players.filter((p) => !p.connected).map((p) => p.avatar) : []);
+  }, [playing, players]);
   // The server begins the game a moment after the launch, so there is no view while the console names it.
   const Game = playing && view !== null ? GAME_UI[room.gameId ?? '']?.Tv : undefined;
 
