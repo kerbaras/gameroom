@@ -173,8 +173,8 @@ function settle(s: State, ctx: Timers): void {
   ctx.setTimer('next', OUTRO_MS);
 }
 
-function splash(ctx: Timers, id: string, k: Skater, shoved: boolean): void {
-  k.fellAt = ctx.now();
+function splash(ctx: Timers, id: string, k: Skater, shoved: boolean, now = ctx.now()): void {
+  k.fellAt = now;
   k.shoved = shoved;
   k.throwAt = k.fellAt + THROW_FIRST_MS;
   ctx.clearTimer(`stand:${id}`);
@@ -305,11 +305,11 @@ export const thinIce = defineGame({
     const [what, id] = name.split(':') as [string, string];
     if (what === 'gone') {
       if (s.overAt) return;
-      const by = ctx.now() + TIE_MS;
-      for (const [who, k] of dry(s)) {
-        const goneAt = tileAt(s, k.x, k.y)?.goneAt;
-        if (goneAt && goneAt + LAG_MS <= by) splash(ctx, who, k, false);
-      }
+      const due = s.tiles[Number(id)]!.goneAt;
+      const goneAt = (k: Skater) => tileAt(s, k.x, k.y)?.goneAt || Infinity;
+      if (!dry(s).some(([, k]) => goneAt(k) <= due)) return;
+      const now = ctx.now();
+      for (const [who, k] of dry(s)) if (goneAt(k) <= due + TIE_MS) splash(ctx, who, k, false, now);
       return settle(s, ctx);
     }
     if (what === 'ball') {
