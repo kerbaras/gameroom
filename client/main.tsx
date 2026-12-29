@@ -4,6 +4,7 @@ import { RoomCode } from '../shared/protocol';
 import { EnterCode } from './pad/EnterCode';
 import { Pad } from './pad/Pad';
 import { Tv } from './tv/Tv';
+import { trackVisibleArea } from './viewport';
 import './styles.css';
 
 function App() {
@@ -12,6 +13,8 @@ function App() {
   const code = RoomCode.safeParse(second ?? '');
   return code.success ? <Pad code={code.data} /> : <EnterCode invalid={Boolean(second)} />;
 }
+
+trackVisibleArea();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
