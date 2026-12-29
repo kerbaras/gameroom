@@ -1,6 +1,6 @@
 import { ClientMsg, LAUNCH_MS, RoomCode, type Avatar, type ErrorCode, type ServerMsg } from '../shared/protocol';
 import { gameById } from '../games';
-import type { GameDef } from '../shared/game-sdk';
+import type { GameDef, Player } from '../shared/game-sdk';
 import { GameRuntime } from './runtime';
 import { RoomStore, type Room } from './rooms';
 
@@ -95,9 +95,7 @@ export class Hub {
 
   private start(room: Room, gameId: string): boolean {
     const def = gameById(gameId);
-    const players = this.store.snapshot(room).players.filter((p) => p.connected);
-    if (!def || room.phase === 'playing') return false;
-    if (players.length < def.minPlayers || players.length > def.maxPlayers) return false;
+    if (!def || room.phase === 'playing' || !this.dealtIn(room, def)) return false;
 
     room.phase = 'playing';
     room.gameId = def.id;
@@ -109,12 +107,22 @@ export class Hub {
     return true;
   }
 
+  /**
+   * Who plays: everyone holding a seat, also a phone that is offline inside its seat grace, which catches up
+   * when it is back. Null when too few are present to play or too many are seated.
+   */
+  private dealtIn(room: Room, def: GameDef): Player[] | null {
+    const { players } = this.store.snapshot(room);
+    const present = players.filter((p) => p.connected).length;
+    return present >= def.minPlayers && players.length <= def.maxPlayers ? players : null;
+  }
+
   private begin(room: Room, def: GameDef): void {
     const code = room.code;
     this.launches.delete(code);
-    const players = this.store.snapshot(room).players.filter((p) => p.connected);
+    const players = this.dealtIn(room, def);
     // Someone left or joined while the game was being named.
-    if (players.length < def.minPlayers || players.length > def.maxPlayers) return this.toLobby(room);
+    if (!players) return this.toLobby(room);
     this.games.set(
       code,
       new GameRuntime(def, players, {
