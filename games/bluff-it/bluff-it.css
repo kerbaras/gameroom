@@ -154,7 +154,7 @@
 .bi-pad__watch { font-size: 1.8rem; font-weight: 900; color: var(--text); padding: 2rem 0; }
 .bi-pad__sent {
   display: flex; flex-direction: column; gap: 0.3rem; text-align: center; color: var(--text-muted); font-size: 1.05rem;
-  background: var(--surface); border: 2px solid var(--player); border-radius: var(--radius); padding: 1rem;
+  background: var(--surface); border: 2px solid var(--text); border-radius: var(--radius); padding: 1rem;
 }
 .bi-pad__sent b { color: var(--text); font-size: 1.6rem; font-weight: 900; overflow-wrap: anywhere; }
 .bi-deck { display: flex; flex-direction: column; gap: 0.8rem; touch-action: pan-y; user-select: none; -webkit-user-select: none; outline: none; }
@@ -166,13 +166,12 @@
   transition: transform 0.2s; animation: bi-card 0.2s ease-out;
 }
 .bi-deck__card--held { transition: none; border-color: var(--accent); }
-.bi-deck--locked .bi-deck__card { background: var(--player); border-color: var(--player); color: #14162a; }
+.bi-deck--locked .bi-deck__card { background: var(--text); border-color: var(--text); color: var(--player); }
 .bi-deck__dots { display: flex; justify-content: center; gap: 0.5rem; }
 .bi-deck__dot { width: 0.7rem; height: 0.7rem; border-radius: 50%; background: var(--surface-2); }
 .bi-deck__dot--on { background: var(--accent); transform: scale(1.3); }
 @keyframes bi-card { from { opacity: 0; scale: 0.92; } }
 .bi-pad__lines { list-style: none; display: flex; flex-direction: column; gap: 0.5rem; font-size: 1.25rem; font-weight: 800; text-align: center; }
-.bi-pad__line--good { color: #5fe08a; }
-.bi-pad__line--bad { color: var(--danger); }
+.bi-pad__line--bad { color: var(--text-muted); font-weight: 600; }
 .bi-pad__score { text-align: center; color: var(--text-muted); font-size: 1.1rem; }
-.bi-pad__score b { color: var(--player); font-size: 2.2rem; font-weight: 900; font-variant-numeric: tabular-nums; margin-left: 0.4rem; }
+.bi-pad__score b { color: var(--text); font-size: 2.2rem; font-weight: 900; font-variant-numeric: tabular-nums; margin-left: 0.4rem; }
