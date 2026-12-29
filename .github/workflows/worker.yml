@@ -30,4 +30,4 @@ jobs:
       - run: npm run build:worker
       # Until both secrets are set this deploys nothing, so the workflow can merge ahead of the account setup.
       - if: env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != ''
-        run: npx wrangler deploy
+        run: npx wrangler deploy -c apps/api/wrangler.jsonc

@@ -27,7 +27,7 @@ Config: `PORT` (default 3000), `ROOM_TTL_MIN` (idle room lifetime, default 180),
 
 ## Cloudflare Workers
 
-`apps/api/worker/` runs the same room server on Cloudflare, so a room lives near the people playing in it instead of on one machine. `wrangler.jsonc` configures it for `tapup.tv` and `www.tapup.tv`.
+`apps/api/worker/` runs the same room server on Cloudflare, so a room lives near the people playing in it instead of on one machine. `apps/api/wrangler.jsonc` configures it for `tapup.tv` and `www.tapup.tv`.
 
 - `apps/api/worker/index.ts` is the Worker. Cloudflare serves the built client (`dist/client`) itself, without running the Worker; the Worker answers `/ws`, `/healthz` and the client-side routes (`/j/<CODE>`).
 - `apps/api/worker/room.ts` is a Durable Object, one per room, named by the room code. It is created in the Cloudflare location nearest the TV that opens the room and stays there; every phone connects through its own nearest location. It wraps the same `Hub` and `RoomStore` the Node server uses, so rooms, seats and games behave the same.
@@ -41,7 +41,7 @@ Free plan: the Worker bundle (about 620 KB gzipped of 3 MB) and the static files
 
 ## GitHub Pages
 
-The client is also published at https://kerbaras.github.io/gameroom/ by `.github/workflows/pages.yml` on every push to `main`. Pages serves static files only, so that copy connects to the room server named in `.env.pages` (`VITE_SERVER_URL`) over WebSocket; there is no SSE fallback across origins. `npm run build:pages` builds it into `dist/pages` (apart from `dist/client`, which the server serves) under `/gameroom/` and copies `index.html` to `404.html`, which is how Pages serves `/gameroom/j/<CODE>`.
+The client is also published at https://kerbaras.github.io/gameroom/ by `.github/workflows/pages.yml` on every push to `main`. Pages serves static files only, so that copy connects to the room server named in `apps/web/.env.pages` (`VITE_SERVER_URL`) over WebSocket; there is no SSE fallback across origins. `npm run build:pages` builds it into `dist/pages` (apart from `dist/client`, which the server serves) under `/gameroom/` and copies `index.html` to `404.html`, which is how Pages serves `/gameroom/j/<CODE>`.
 
 When the room server's address changes (a restarted Cloudflare quick tunnel gets a new one), the Pages copy stays on "Connecting…" until `VITE_SERVER_URL` is updated on `main` and the workflow has redeployed.
 

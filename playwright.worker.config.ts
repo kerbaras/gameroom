@@ -14,7 +14,7 @@ export default defineConfig({
   grepInvert: /sse|server loss|long join address/,
   use: { baseURL: `http://localhost:${PORT}` },
   webServer: {
-    command: `wrangler dev --port ${PORT} --persist-to .wrangler/e2e`,
+    command: `wrangler dev -c apps/api/wrangler.jsonc --port ${PORT} --persist-to .wrangler/e2e`,
     port: PORT,
     reuseExistingServer: false,
   },
