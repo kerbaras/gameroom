@@ -1,0 +1,13 @@
+Hot Potato Quiz art
+
+The players are the console's own avatars (shared/avatar). The smoke, spark,
+burst, impact, stun and confetti effects, the coin and the gesture cues are
+the Sunset Club sprite kit's, drawn by the console (shared/sprites).
+
+art/dusk.webp is owner supplied: the backdrop of the Sunset Club sprite kit the
+repository owner provided for this project, cropped to the dusk sky, lake and
+grass (the same file Pass the Panic uses). The potato is original pixel art
+drawn in art.tsx; the meadow floor is drawn in hot-potato-quiz.css. No
+third-party pack is used. The type is the console's display font.
+
+The questions in questions.ts were written for this game.
