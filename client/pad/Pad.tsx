@@ -7,7 +7,7 @@ import { requestMotion } from '../gestures';
 import { storage } from '../storage';
 import { useRoom } from '../useRoom';
 import { EnterCode } from './EnterCode';
-import { Remote, focusedGame } from './Remote';
+import { Remote, focusedGame, playersShort } from './Remote';
 
 const NAME = 'gameroom.name';
 const tokenKey = (code: string) => `gameroom.pad.${code}`;
@@ -28,6 +28,13 @@ export function Pad({ code }: { code: string }) {
   }, [welcome, code]);
 
   useEffect(() => setJoining(false), [errors, status]);
+
+  // A reloaded phone gets its seat back without the Join tap, so its next tap asks for motion instead.
+  useEffect(() => {
+    const ask = () => void requestMotion();
+    window.addEventListener('click', ask, { once: true });
+    return () => window.removeEventListener('click', ask);
+  }, []);
 
   // A stored token means this phone sat in the room, so it is told what became of its seat or its room.
   const [hadSeat, setHadSeat] = useState(() => storage.get(tokenKey(code)) !== undefined);
@@ -151,6 +158,7 @@ export function Pad({ code }: { code: string }) {
 
   if (room!.phase === 'results') {
     const scores = room!.results ?? {};
+    const short = playersShort(room!, focusedGame(room!));
     const rank = Object.values(scores).filter((s) => s > (scores[me.id] ?? -Infinity)).length + 1;
     return (
       <main className="pad pad--in" style={style}>
@@ -169,10 +177,10 @@ export function Pad({ code }: { code: string }) {
             <button
               className="action"
               data-testid="action"
-              disabled={offline}
+              disabled={offline || short > 0}
               onClick={() => menu({ action: 'start', gameId: focusedGame(room!).id })}
             >
-              Play again
+              {short > 0 ? `Needs ${short} more player${short === 1 ? '' : 's'}` : 'Play again'}
             </button>
             <button className="action action--quiet" data-testid="action" onClick={() => menu({ action: 'lobby' })}>
               Home
