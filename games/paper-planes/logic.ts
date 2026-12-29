@@ -164,6 +164,8 @@ export function stepPlane(p: Plane, course: readonly Mark[], t: number): void {
     }
   }
   if (p.y <= 0) {
+    // The flight ends where it met the water, not where the step would have carried it.
+    if (rise < 0) p.x -= run * (p.y / rise);
     p.y = 0;
     p.downAt = t + STEP_MS;
   }

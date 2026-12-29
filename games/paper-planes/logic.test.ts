@@ -152,6 +152,19 @@ describe('a plane', () => {
     fly(plane({ ...p, steer: 1 }), 2_000);
     expect(fly(p, 2_000).x).toBe(at);
   });
+
+  it('is measured where it met the water, not where that step would have carried it', () => {
+    // Both dive along the same line; one starts a hair higher, so its last step crosses the water later in the step.
+    const dive = { pitch: -1, steer: -1, v: 30 };
+    const low = plane({ ...dive, y: 0.05 });
+    const high = plane({ ...dive, y: 0.25 });
+    stepPlane(low, [], 0);
+    stepPlane(high, [], 0);
+    expect(low.downAt).toBe(STEP_MS);
+    expect(high.downAt).toBe(STEP_MS);
+    expect(low.x).toBeLessThan(high.x);
+    expect(high.x).toBeLessThan(30 * (STEP_MS / 1000));
+  });
 });
 
 describe('paper planes', () => {
