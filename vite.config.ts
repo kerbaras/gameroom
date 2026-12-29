@@ -5,7 +5,7 @@ const server = `http://localhost:${process.env.PORT ?? 3000}`;
 
 export default defineConfig(({ mode }) => ({
   plugins: [react()],
-  // A static host under a sub-path (GitHub Pages) sets VITE_BASE; see .env.pages.
+  // A static host under a sub-path sets VITE_BASE.
   base: loadEnv(mode, process.cwd()).VITE_BASE ?? '/',
   build: { outDir: 'dist/client', emptyOutDir: true },
   server: {

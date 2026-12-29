@@ -39,12 +39,6 @@ Deploying: `.github/workflows/worker.yml` checks, builds and runs `wrangler depl
 
 Free plan: the Worker bundle (about 620 KB gzipped of 3 MB) and the static files fit, and static files are not counted. What is counted per day: 100,000 Worker requests (one per socket opened or page route), 100,000 Durable Object requests (one per socket, per alarm, and per 20 messages from a TV or phone), and 13,000 GB-s of Durable Object time, which is about 28 hours a day of rooms held in memory, summed over all rooms. A room is in memory while a game runs and, in practice, while anyone is connected: every TV and phone pings each 15 s for clock sync, and an object needs about 10 s of quiet to hibernate, so only a room with nobody connected costs nothing. Past a limit, rooms fail until midnight UTC.
 
-## GitHub Pages
-
-The client is also published at https://kerbaras.github.io/gameroom/ by `.github/workflows/pages.yml` on every push to `main`. Pages serves static files only, so that copy connects to the room server named in `.env.pages` (`VITE_SERVER_URL`) over WebSocket; there is no SSE fallback across origins. `npm run build:pages` builds it into `dist/pages` (apart from `dist/client`, which the server serves) under `/gameroom/` and copies `index.html` to `404.html`, which is how Pages serves `/gameroom/j/<CODE>`.
-
-When the room server's address changes (a restarted Cloudflare quick tunnel gets a new one), the Pages copy stays on "Connecting…" until `VITE_SERVER_URL` is updated on `main` and the workflow has redeployed.
-
 ## How it works
 
 - `/` is the TV. It opens a room with a 4-letter code and shows a QR code for `<origin>/j/<CODE>`. The TV keeps a token in `localStorage`, so reloading it returns to the same room.
