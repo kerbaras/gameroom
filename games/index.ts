@@ -11,6 +11,7 @@ import { goGoFreeze } from './go-go-freeze/logic';
 import { jetskiDash } from './jetski-dash/logic';
 import { liarsDice } from './liars-dice/logic';
 import { hotSeatPolls } from './hot-seat-polls/logic';
+import { passThePanic } from './pass-the-panic/logic';
 import { peakPals } from './peak-pals/logic';
 import { memoryMatch } from './memory-match/logic';
 import { puffPop } from './puff-pop/logic';
@@ -34,6 +35,7 @@ export const GAMES: readonly GameDef[] = [
   memoryMatch as GameDef,
   bluffIt as GameDef,
   wordBomb as GameDef,
+  passThePanic as GameDef,
   daydream as GameDef,
   burrowBlast as GameDef,
   peakPals as GameDef,

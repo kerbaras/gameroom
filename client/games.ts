@@ -11,6 +11,7 @@ import { goGoFreezeUi } from '../games/go-go-freeze/ui';
 import { jetskiDashUi } from '../games/jetski-dash/ui';
 import { liarsDiceUi } from '../games/liars-dice/ui';
 import { hotSeatPollsUi } from '../games/hot-seat-polls/ui';
+import { passThePanicUi } from '../games/pass-the-panic/ui';
 import { peakPalsUi } from '../games/peak-pals/ui';
 import { memoryMatchUi } from '../games/memory-match/ui';
 import { puffPopUi } from '../games/puff-pop/ui';
@@ -34,6 +35,7 @@ export const GAME_UI: Record<string, GameUi> = {
   'memory-match': memoryMatchUi as GameUi,
   'bluff-it': bluffItUi as GameUi,
   'word-bomb': wordBombUi as GameUi,
+  'pass-the-panic': passThePanicUi as GameUi,
   daydream: daydreamUi as GameUi,
   'burrow-blast': burrowBlastUi as GameUi,
   'peak-pals': peakPalsUi as GameUi,
