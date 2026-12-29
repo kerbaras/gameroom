@@ -209,7 +209,8 @@ export const peakPalsUi: GameUi<Input, TvView, PadView> = {
 
         {view.phase === 'clear' && (
           <div className="pp__banner" data-testid="pp-clear">
-            <EffectSprite className="pp__confetti" name="confetti" />
+            <EffectSprite className="pp__confetti pp__confetti--left" name="confetti" />
+            <EffectSprite className="pp__confetti pp__confetti--right" name="confetti" />
             <PropSprite className="pp__prize" name={view.summit ? 'trophy' : 'flag'} play />
             <p>{view.summit ? 'Summit!' : 'Everyone made it!'}</p>
             <span>{view.summit ? 'You climbed the whole peak together.' : `Next up: ${LEVELS[view.level + 1]!.name}`}</span>
