@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { GameUi } from '../../shared/game-sdk';
+import { AvatarSprite } from '../../client/avatar';
 import { useTicker } from '../../client/clock';
 import { WINDOW_MS, type reactionDuel, type Result } from './logic';
 import { GestureSurface, type Press } from '../../client/gestures';
@@ -10,6 +11,8 @@ type TvView = ReturnType<typeof reactionDuel.tvView>;
 type PadView = ReturnType<typeof reactionDuel.padView>;
 
 const RESEND_MS = 1_000;
+/** How long the runners take to cover their distance on the reveal; the CSS transition lasts as long. */
+const RUN_MS = 900;
 const ORDINALS = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th'];
 
 /**
@@ -27,6 +30,17 @@ function useGreenAt(round: number, goAt: number, now: () => number): number | nu
   return green?.round === round ? green.at : null;
 }
 
+/** The round whose reveal run has finished: the runners stop running and take their bows. */
+function useArrived(round: number, reveal: boolean): boolean {
+  const [arrived, setArrived] = useState(0);
+  useEffect(() => {
+    if (!reveal) return;
+    const id = window.setTimeout(() => setArrived(round), RUN_MS);
+    return () => clearTimeout(id);
+  }, [round, reveal]);
+  return reveal && arrived === round;
+}
+
 const status = (r: Result | undefined | null, over: boolean): string =>
   !r ? (over ? 'Too slow' : '…') : 'ms' in r ? `${r.ms} ms` : 'Too soon!';
 
@@ -35,6 +49,7 @@ export const reactionDuelUi: GameUi<Input, TvView, PadView> = {
     useTicker(250);
     const green = useGreenAt(view.round, view.goAt, now) !== null;
     const reveal = view.phase === 'reveal';
+    const arrived = useArrived(view.round, reveal);
     const time = (id: string) => {
       const r = view.results[id];
       return r && 'ms' in r ? r.ms : Infinity;
@@ -55,9 +70,16 @@ export const reactionDuelUi: GameUi<Input, TvView, PadView> = {
               ? `${winners[0]} wins!`
               : `${winners.length}-way tie!`;
     return (
-      <div className="rd" data-state={light} data-crowded={rows.length > 5 || undefined}>
+      <div
+        className="rd"
+        data-state={light}
+        data-crowded={rows.length > 5 || undefined}
+        style={{ '--rd-lanes': rows.length } as React.CSSProperties}
+      >
         <div className="rd__stand">
-          <div className="rd__tribune" />
+          <p className="rd__round">
+            Round {view.round} of {view.rounds}
+          </p>
           <div className="rd__sign" data-testid="rd-light" data-state={light}>
             <div className="rd__lamps">
               <i />
@@ -69,28 +91,35 @@ export const reactionDuelUi: GameUi<Input, TvView, PadView> = {
               {call}
             </p>
           </div>
-          <div className="rd__board">
-            <p className="rd__round">
-              Round {view.round} of {view.rounds}
-            </p>
-            <p className="rd__next">
-              {reveal && `${last ? 'Final results' : 'Next round'} in ${Math.max(0, Math.ceil((view.nextAt - now()) / 1000))}`}
-            </p>
-          </div>
+          <p className="rd__next">
+            {reveal && `${last ? 'Final results' : 'Next round'} in ${Math.max(0, Math.ceil((view.nextAt - now()) / 1000))}`}
+          </p>
         </div>
         <ul className="rd__track">
-          {rows.map((p, i) => {
+          {rows.map((p) => {
             const r = view.results[p.id];
-            // On the reveal each car drives as far as it was fast: the quickest reaches the finish line.
-            const drive = reveal && r && 'ms' in r ? fastest / Math.max(r.ms, 1) : 0;
-            const stuck = r ? ('ms' in r ? null : 'early') : reveal ? 'slow' : null;
+            const ran = r && 'ms' in r ? r.ms : null;
+            // On the reveal each player runs as far as they were fast: the quickest reaches the finish line.
+            const drive = reveal && ran !== null ? fastest / Math.max(ran, 1) : 0;
+            const action =
+              r && ran === null
+                ? 'stun'
+                : !reveal
+                  ? 'ready'
+                  : ran === null
+                    ? 'sleep'
+                    : !arrived
+                      ? 'runRight'
+                      : ran === fastest
+                        ? 'win'
+                        : 'idle';
             return (
               <li key={p.id} style={{ '--player': p.color, '--drive': drive } as React.CSSProperties}>
-                <span className="rd__name">
-                  {p.glyph} {p.name}
-                </span>
+                <span className="rd__name">{p.name}</span>
                 <span className="rd__lane">
-                  <span className="rd__car" data-car={i % 8} data-stuck={stuck} />
+                  <span className="rd__runner" data-testid="rd-runner" data-action={action}>
+                    <AvatarSprite className="rd__avatar" avatar={p.avatar} action={action} play label={p.name} />
+                  </span>
                 </span>
                 <span className="rd__time">{status(r, reveal)}</span>
                 <span className="rd__gain">{reveal && view.points[p.id] ? `+${view.points[p.id]}` : ''}</span>
