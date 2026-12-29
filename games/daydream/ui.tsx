@@ -159,7 +159,7 @@ function tvHeadline(view: TvView, teller: Player | undefined, seconds: number): 
     case 'pick':
       return {
         title: <Clue view={view} />,
-        sub: `Everyone else: flick up ${view.need === 1 ? 'the card' : `${view.need} cards`} that fits the clue · ${seconds}.${waiting}`,
+        sub: `Everyone else: flick up ${view.need === 1 ? 'the card that fits' : `${view.need} cards that fit`} the clue · ${seconds}.${waiting}`,
       };
     case 'vote':
       return { title: <Clue view={view} />, sub: `Which card is ${name}'s? Vote on your phone · ${seconds}.${waiting}` };
@@ -192,7 +192,7 @@ export const daydreamUi: GameUi<Input, TvView, PadView> = {
           <p className="dd__round">
             Round {view.round} of {view.rounds}
           </p>
-          <p className="dd__title" data-testid="dd-title">
+          <p className={(view.clue?.length ?? 0) > 24 ? 'dd__title dd__title--long' : 'dd__title'} data-testid="dd-title">
             {title}
           </p>
           <p className="dd__sub" data-testid="dd-sub">
@@ -200,7 +200,7 @@ export const daydreamUi: GameUi<Input, TvView, PadView> = {
           </p>
         </header>
 
-        <ol className={view.phase === 'reveal' ? 'dd__table dd__table--reveal' : 'dd__table'}>
+        <ol className={`dd__table${view.phase === 'reveal' ? ' dd__table--reveal' : ''}${view.lineup.length > 5 ? ' dd__table--many' : ''}`}>
           {Array.from({ length: backs }, (_, i) => (
             <li key={`back-${i}`} className="dd-slot dd-slot--back">
               <div className="dd-slot__card">
@@ -239,7 +239,7 @@ export const daydreamUi: GameUi<Input, TvView, PadView> = {
           })}
         </ol>
 
-        <ul className="dd__scores">
+        <ul className={players.length > 5 ? 'dd__scores dd__scores--many' : 'dd__scores'}>
           {players
             .filter((p) => p.id in view.scores)
             .map((p) => (
@@ -288,7 +288,7 @@ export const daydreamUi: GameUi<Input, TvView, PadView> = {
             value={clue}
             maxLength={MAX_CLUE}
             onChange={(e) => setClue(e.target.value)}
-            placeholder="Type a clue, or say it out loud"
+            placeholder="Type a clue or say it"
             aria-label="Your clue"
             enterKeyHint="done"
             autoComplete="off"
