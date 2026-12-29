@@ -23,7 +23,13 @@ app.get('/healthz', () => ({ ok: true, rooms: store.size }));
 
 const clientDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../client');
 if (existsSync(clientDir)) {
-  await app.register(fastifyStatic, { root: clientDir });
+  await app.register(fastifyStatic, {
+    root: clientDir,
+    // Built files, games' art included, carry a fingerprint in their name, so a TV or phone may keep them for good.
+    setHeaders: (res, file) => {
+      if (file.startsWith(path.join(clientDir, 'assets'))) res.header('cache-control', 'public, max-age=31536000, immutable');
+    },
+  });
   // Client-side routes (/j, /j/CODE) all load the same bundle.
   app.setNotFoundHandler((req, reply) =>
     req.method === 'GET' && !req.url.startsWith('/assets/')
