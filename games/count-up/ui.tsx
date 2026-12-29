@@ -36,29 +36,28 @@ export const countUpUi: GameUi<Input, TvView, PadView> = {
     useTicker();
     const t = now();
     const waiting = t < view.startsAt;
+    const racers = players.filter((p) => p.id in view.taps);
     const most = Math.max(1, ...Object.values(view.taps));
     return (
       <div className="cu">
         <p className="cu__clock">
           {waiting ? `Get ready… ${secondsLeft(view.startsAt, t)}` : `Tap! ${secondsLeft(view.endsAt, t)}`}
         </p>
-        <ul className="cu__bars">
-          {players
-            .filter((p) => p.id in view.taps)
-            .map((p, i) => (
-              <li
-                key={p.id}
-                style={{ '--player': p.color, '--cu-animal': `url(${ANIMALS[i % ANIMALS.length]})` } as React.CSSProperties}
-              >
-                <span className="cu__name">
-                  {p.glyph} {p.name}
-                </span>
-                <span className="cu__track">
-                  <span className="cu__fill" style={{ width: `${(view.taps[p.id]! / most) * 100}%` }} />
-                </span>
-                <span className="cu__count">{view.taps[p.id]}</span>
-              </li>
-            ))}
+        <ul className="cu__bars" style={{ '--rows': racers.length } as React.CSSProperties}>
+          {racers.map((p, i) => (
+            <li
+              key={p.id}
+              style={{ '--player': p.color, '--cu-animal': `url(${ANIMALS[i % ANIMALS.length]})` } as React.CSSProperties}
+            >
+              <span className="cu__name">
+                {p.glyph} {p.name}
+              </span>
+              <span className="cu__track">
+                <span className="cu__fill" style={{ width: `${(view.taps[p.id]! / most) * 100}%` }} />
+              </span>
+              <span className="cu__count">{view.taps[p.id]}</span>
+            </li>
+          ))}
         </ul>
       </div>
     );
