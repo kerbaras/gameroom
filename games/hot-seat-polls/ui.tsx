@@ -40,7 +40,6 @@ export const hotSeatPollsUi: GameUi<Input, TvView, PadView> = {
     const playing = players.filter((p) => p.id in view.scores);
     const tally = view.tally;
     const most = tally ? Math.max(1, ...Object.values(tally)) : 1;
-    const seated = playing.filter((p) => view.seat.includes(p.id));
     const left = secondsLeft(view.deadline, now());
 
     return (
@@ -64,11 +63,11 @@ export const hotSeatPollsUi: GameUi<Input, TvView, PadView> = {
             {view.prompt}?
           </p>
           {tally ? (
-            <p className={seated.length > 0 ? 'hs__verdict hs__verdict--hot' : 'hs__verdict'} data-testid="hs-verdict">
-              {seated.length > 0 ? (
+            <p className={view.seat.length > 0 ? 'hs__verdict hs__verdict--hot' : 'hs__verdict'} data-testid="hs-verdict">
+              {view.seat.length > 0 ? (
                 <>
                   <span>Hot seat</span>
-                  <b>{list(seated.map((p) => p.name))}</b>
+                  <b>{list(view.seat.map((p) => p.name))}</b>
                 </>
               ) : (
                 <>
@@ -86,7 +85,7 @@ export const hotSeatPollsUi: GameUi<Input, TvView, PadView> = {
             return (
               <li
                 key={p.id}
-                className={view.seat.includes(p.id) ? 'hs-row hs-row--hot' : 'hs-row'}
+                className={view.seat.some((s) => s.id === p.id) ? 'hs-row hs-row--hot' : 'hs-row'}
                 style={{ '--player': p.color, '--share': votes / most } as CSSProperties}
                 data-testid="hs-row"
               >
@@ -131,7 +130,7 @@ export const hotSeatPollsUi: GameUi<Input, TvView, PadView> = {
     const locked = pick !== null;
     const card = (locked ? view.choices.find((c) => c.id === pick) : undefined) ?? view.choices[((shown % count) + count) % count];
     const nameOf = (id: string) => (id === me.id ? 'You' : (view.choices.find((c) => c.id === id)?.name ?? 'Someone'));
-    const seated = view.seat.map(nameOf);
+    const seated = view.seat.map((p) => (p.id === me.id ? 'You' : p.name));
     const youOnly = seated.length === 1 && seated[0] === 'You';
 
     const vote = () => {
@@ -184,6 +183,13 @@ export const hotSeatPollsUi: GameUi<Input, TvView, PadView> = {
                 data-testid="hs-card"
                 data-player={card.id}
                 data-dragging={drag.current !== null}
+                tabIndex={locked ? undefined : 0}
+                onKeyDown={(e) => {
+                  if (locked) return;
+                  if (e.key === 'ArrowRight') setShown((i) => i + 1);
+                  else if (e.key === 'ArrowLeft') setShown((i) => i - 1);
+                  else if (e.key === 'ArrowUp' || e.key === 'Enter') vote();
+                }}
                 onPointerDown={(e) => {
                   if (locked) return;
                   e.currentTarget.setPointerCapture(e.pointerId);
