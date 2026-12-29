@@ -10,7 +10,10 @@
   "assets": { "directory": "dist/client", "binding": "ASSETS" },
   "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "RoomObject" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RoomObject"] }],
-  "routes": [{ "pattern": "tapup.tv", "custom_domain": true }],
+  "routes": [
+    { "pattern": "tapup.tv", "custom_domain": true },
+    { "pattern": "www.tapup.tv", "custom_domain": true }
+  ],
   "vars": { "ROOM_TTL_MIN": "180", "SEAT_GRACE_SEC": "60" },
   "observability": { "enabled": true }
 }
