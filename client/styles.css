@@ -332,7 +332,7 @@ h1, h2, p, ul { margin: 0; padding: 0; }
   --player-fg: #0f0f0e;
   --bg: var(--player);
   --text: var(--player-fg);
-  --text-muted: color-mix(in srgb, var(--player-fg) 72%, var(--player));
+  --text-muted: color-mix(in srgb, var(--player-fg) 86%, var(--player));
   --line: color-mix(in srgb, var(--player-fg) 28%, transparent);
   --border: color-mix(in srgb, var(--player-fg) 45%, var(--player));
   --surface: color-mix(in srgb, var(--player-fg) 10%, var(--player));
