@@ -3,7 +3,7 @@ import type { GameUi } from '../../shared/game-sdk';
 import { AvatarSprite } from '../../client/avatar';
 import { useTicker } from '../../client/clock';
 import { GestureSurface, type Press } from '../../client/gestures';
-import { PLAY_MS, WAVES, stationOf, timeline, type Station } from './logic';
+import { PLAY_MS, SKY_H, WAVES, stationOf, timeline, type Station } from './logic';
 import { LIVERY, createScene, type SceneView } from './scene';
 import './star-crew.css';
 
@@ -69,6 +69,8 @@ export const starCrewUi: GameUi<Input, TvView, PadView> = {
     const banner =
       phase === 'ready' ? `${left}` : phase === 'over' ? 'Mission complete!' : phase === 'swap' ? 'Swap seats!' : t - (until - 24_000) < 900 ? 'Go!' : '';
     const byId = new Map(players.map((p) => [p.id, p]));
+    /** Words go in whichever half of the sky the ships are not in, so they never cover the crew. */
+    const shipsLow = view.ships.reduce((sum, ship) => sum + ship.y, 0) / Math.max(1, view.ships.length) > SKY_H / 2 - 0.2;
     return (
       <div className="sc" data-phase={phase}>
         <canvas ref={canvas} className="sc__sky" data-testid="sc-sky" />
@@ -106,7 +108,7 @@ export const starCrewUi: GameUi<Input, TvView, PadView> = {
           ))}
         </div>
         {banner && (
-          <p key={banner} className={`sc__banner${banner.length > 3 ? ' sc__banner--words' : ''}`} data-testid="sc-banner">
+          <p key={banner} className={`sc__banner${banner.length > 3 ? ` sc__banner--words sc__banner--${shipsLow ? 'high' : 'low'}` : ''}`} data-testid="sc-banner">
             {banner}
           </p>
         )}
