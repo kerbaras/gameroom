@@ -1,0 +1,318 @@
+import { ClientMsg, LAUNCH_MS, RoomCode, type Avatar, type ErrorCode, type ServerMsg } from '../../../packages/shared/protocol';
+import { gameById } from '../../../packages/games';
+import type { GameDef, Player } from '../../../packages/engine/game-sdk';
+import { GameRuntime } from '../../../packages/engine/runtime';
+import { RoomStore, type Room } from './rooms';
+
+/** One client connection, whatever transport carries it. */
+export interface Conn {
+  readonly transport: 'ws' | 'sse';
+  send(msg: ServerMsg): void;
+  close(): void;
+}
+
+export type Binding = { role: 'tv'; code: string } | { role: 'pad'; code: string; seatId: string };
+
+interface Links {
+  tv: Conn | null;
+  pads: Map<string, Conn>;
+}
+
+/** Routes messages between connections and rooms. */
+export class Hub {
+  private readonly bindings = new Map<Conn, Binding>();
+  private readonly links = new Map<string, Links>();
+  private readonly games = new Map<string, GameRuntime>();
+  /** Rooms whose TV is naming the game about to begin. */
+  private readonly launches = new Map<string, ReturnType<typeof setTimeout>>();
+  /** A connection is a TV or a phone for its whole life, so it cannot trade one room for another. */
+  private readonly roles = new WeakMap<Conn, Binding['role']>();
+
+  constructor(
+    readonly store: RoomStore,
+    private readonly log: (msg: string, extra?: unknown) => void = () => {},
+  ) {}
+
+  /** What a connection holds: nothing until its hello is accepted. */
+  bindingOf(conn: Conn): Binding | undefined {
+    return this.bindings.get(conn);
+  }
+
+  /** Takes back a connection that outlived this hub's memory, as the TV or the seat it was. */
+  adopt(conn: Conn, binding: Binding): void {
+    this.roles.set(conn, binding.role);
+    this.bindings.set(conn, binding);
+    const links = this.linksFor(binding.code);
+    if (binding.role === 'tv') links.tv = conn;
+    else links.pads.set(binding.seatId, conn);
+  }
+
+  handle(conn: Conn, raw: unknown): void {
+    const parsed = ClientMsg.safeParse(raw);
+    if (!parsed.success) {
+      this.log('dropped invalid message', parsed.error.issues[0]);
+      return;
+    }
+    const msg = parsed.data;
+    switch (msg.t) {
+      case 'ping':
+        conn.send({ t: 'pong', d: { c: msg.d.c, s: Date.now() } });
+        return;
+      case 'tv.hello':
+        return this.tvHello(conn, msg.d.tvToken);
+      case 'pad.hello':
+        return this.padHello(conn, msg.d);
+      case 'pad.look':
+        return this.padLook(conn, msg.d.avatar);
+      case 'menu':
+        return this.menu(conn, msg.d);
+      case 'input': {
+        const binding = this.bindings.get(conn);
+        if (binding?.role === 'pad') this.games.get(binding.code)?.input(binding.seatId, msg.d);
+        return;
+      }
+    }
+  }
+
+  private menu(conn: Conn, d: Extract<ClientMsg, { t: 'menu' }>['d']): void {
+    const binding = this.bindings.get(conn);
+    const room = binding && this.store.get(binding.code);
+    if (!room || binding.role !== 'pad' || binding.seatId !== room.hostId) return;
+    if (d.action === 'focus') {
+      if (room.phase === 'playing' || !gameById(d.gameId) || room.focus === d.gameId) return;
+      room.focus = d.gameId;
+      this.broadcast(room);
+      return;
+    }
+    if (d.action === 'start') {
+      if (!this.start(room, d.gameId)) conn.send({ t: 'error', d: { code: 'cannot_start' } });
+      return;
+    }
+    if (d.action === 'end' && room.phase !== 'playing') return;
+    if (d.action === 'lobby' && room.phase !== 'results') return;
+    this.toLobby(room);
+  }
+
+  private start(room: Room, gameId: string): boolean {
+    const def = gameById(gameId);
+    if (!def || room.phase === 'playing' || !this.dealtIn(room, def)) return false;
+
+    room.phase = 'playing';
+    room.gameId = def.id;
+    room.focus = def.id;
+    room.results = null;
+    this.broadcast(room);
+    // The game begins once the TV has named it, so the console's card hides none of it.
+    this.launches.set(room.code, setTimeout(() => this.begin(room, def), LAUNCH_MS));
+    return true;
+  }
+
+  /**
+   * Who plays: everyone holding a seat, also a phone that is offline inside its seat grace, which catches up
+   * when it is back. Null when too few are present to play or too many are seated.
+   */
+  private dealtIn(room: Room, def: GameDef): Player[] | null {
+    const { players } = this.store.snapshot(room);
+    const present = players.filter((p) => p.connected).length;
+    return present >= def.minPlayers && players.length <= def.maxPlayers ? players : null;
+  }
+
+  private begin(room: Room, def: GameDef): void {
+    const code = room.code;
+    this.launches.delete(code);
+    const players = this.dealtIn(room, def);
+    // Someone left or joined while the game was being named.
+    if (!players) return this.toLobby(room);
+    this.games.set(
+      code,
+      new GameRuntime(def, players, {
+        now: Date.now,
+        setTimeout: (fn, ms) => setTimeout(fn, ms),
+        clearTimeout: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
+        sendTv: (v, rev) => this.links.get(code)?.tv?.send({ t: 'view', d: { v, rev } }),
+        sendPad: (id, v, rev) => this.links.get(code)?.pads.get(id)?.send({ t: 'view', d: { v, rev } }),
+        fx: (to, name, fx) => {
+          const links = this.links.get(code);
+          if (!links) return;
+          const targets = to === 'tv' ? [links.tv] : to === 'all' ? [links.tv, ...links.pads.values()] : [links.pads.get(to)];
+          for (const target of targets) target?.send({ t: 'fx', d: { name, d: fx } });
+        },
+        ended: (scores) => {
+          this.games.delete(code);
+          room.phase = 'results';
+          room.results = scores;
+          this.log(`${def.id} ended in room ${code}`);
+          this.broadcast(room);
+        },
+        log: this.log,
+      }),
+    );
+    this.log(`${def.id} started in room ${code} with ${players.length} players`);
+  }
+
+  private stopGame(code: string): void {
+    clearTimeout(this.launches.get(code));
+    this.launches.delete(code);
+    this.games.get(code)?.stop();
+    this.games.delete(code);
+  }
+
+  private toLobby(room: Room): void {
+    this.stopGame(room.code);
+    room.phase = 'lobby';
+    room.gameId = null;
+    room.results = null;
+    this.broadcast(room);
+  }
+
+  private linksFor(code: string): Links {
+    let links = this.links.get(code);
+    if (!links) this.links.set(code, (links = { tv: null, pads: new Map() }));
+    return links;
+  }
+
+  /** Fixes the connection's role on its first hello; false when it later asks for the other one. */
+  private claimRole(conn: Conn, role: Binding['role']): boolean {
+    const held = this.roles.get(conn) ?? role;
+    this.roles.set(conn, held);
+    if (held !== role) conn.send({ t: 'error', d: { code: 'bad_message' } });
+    return held === role;
+  }
+
+  private tvHello(conn: Conn, tvToken?: string): void {
+    if (!this.claimRole(conn, 'tv')) return;
+    const bound = this.bindings.get(conn);
+    const current = bound?.role === 'tv' ? this.store.get(bound.code) : undefined;
+    if (current) {
+      conn.send({ t: 'welcome', d: { role: 'tv', code: current.code, token: current.tvToken } });
+      return;
+    }
+    const room = this.store.openForTv(tvToken);
+    if (!room) {
+      conn.send({ t: 'error', d: { code: 'server_busy' } });
+      return;
+    }
+    const links = this.linksFor(room.code);
+    if (links.tv && links.tv !== conn) this.drop(links.tv);
+    links.tv = conn;
+    this.bindings.set(conn, { role: 'tv', code: room.code });
+    conn.send({ t: 'welcome', d: { role: 'tv', code: room.code, token: room.tvToken } });
+    this.log(`tv attached to room ${room.code} over ${conn.transport}`);
+    this.broadcast(room);
+    this.games.get(room.code)?.resendTv();
+  }
+
+  private padHello(conn: Conn, d: { code: string; name?: string; avatar?: Avatar; playerToken?: string }): void {
+    const fail = (code: ErrorCode) => conn.send({ t: 'error', d: { code } });
+    const code = RoomCode.safeParse(d.code);
+    if (!code.success) return fail('room_not_found');
+    if (!this.claimRole(conn, 'pad')) return;
+    const bound = this.bindings.get(conn);
+    const seated =
+      bound?.role === 'pad' && bound.code === code.data
+        ? this.store.get(bound.code)?.seats.find((s) => s.id === bound.seatId)
+        : undefined;
+    if (seated) {
+      conn.send({ t: 'welcome', d: { role: 'pad', code: code.data, playerId: seated.id, token: seated.token } });
+      return;
+    }
+    this.leaveRoom(conn);
+    const result = this.store.join(code.data, d);
+    if (!result.ok) return fail(result.error);
+
+    const room = this.store.get(code.data)!;
+    const links = this.linksFor(room.code);
+    const previous = links.pads.get(result.seat.id);
+    if (previous && previous !== conn) this.drop(previous);
+    links.pads.set(result.seat.id, conn);
+    this.bindings.set(conn, { role: 'pad', code: room.code, seatId: result.seat.id });
+    conn.send({
+      t: 'welcome',
+      d: { role: 'pad', code: room.code, playerId: result.seat.id, token: result.seat.token },
+    });
+    this.log(`pad seated in room ${room.code} over ${conn.transport}`);
+    this.broadcast(room);
+    const game = this.games.get(room.code);
+    game?.connection(result.seat.id, true);
+    game?.resendPad(result.seat.id);
+  }
+
+  private padLook(conn: Conn, avatar: Avatar): void {
+    const binding = this.bindings.get(conn);
+    const room = binding && this.store.get(binding.code);
+    if (!room || binding.role !== 'pad' || room.phase === 'playing') return;
+    this.store.restyle(room, binding.seatId, avatar);
+    this.broadcast(room);
+  }
+
+  /** Call when a transport loses its connection. */
+  disconnected(conn: Conn): void {
+    const binding = this.bindings.get(conn);
+    const room = this.unbind(conn);
+    if (!room) return;
+    this.broadcast(room);
+    if (binding?.role === 'pad') this.games.get(room.code)?.connection(binding.seatId, false);
+  }
+
+  /** A connection that says hello again gives up what it held: a phone frees its seat at once. */
+  private leaveRoom(conn: Conn): void {
+    const binding = this.bindings.get(conn);
+    const room = this.unbind(conn);
+    if (!room) return;
+    if (binding?.role === 'pad') {
+      this.store.leave(room, binding.seatId);
+      this.games.get(room.code)?.leave(binding.seatId);
+    }
+    this.broadcast(room);
+  }
+
+  private unbind(conn: Conn): Room | undefined {
+    const binding = this.bindings.get(conn);
+    if (!binding) return undefined;
+    this.bindings.delete(conn);
+    const room = this.store.get(binding.code);
+    const links = this.links.get(binding.code);
+    if (!room || !links) return undefined;
+    if (binding.role === 'tv') {
+      links.tv = null;
+      this.store.tvLeft(room);
+    } else {
+      links.pads.delete(binding.seatId);
+      this.store.padLeft(room, binding.seatId);
+    }
+    return room;
+  }
+
+  /** Closes a connection that a newer one replaced, without marking its seat as gone. */
+  private drop(conn: Conn): void {
+    this.bindings.delete(conn);
+    conn.close();
+  }
+
+  private broadcast(room: Room): void {
+    const links = this.links.get(room.code);
+    if (!links) return;
+    const msg: ServerMsg = { t: 'room', d: this.store.snapshot(room) };
+    links.tv?.send(msg);
+    for (const pad of links.pads.values()) pad.send(msg);
+  }
+
+  sweep(): void {
+    const { changed, closed, left } = this.store.sweep();
+    for (const { room, seatId } of left) this.games.get(room.code)?.leave(seatId);
+    for (const room of changed) this.broadcast(room);
+    for (const room of closed) {
+      this.stopGame(room.code);
+      const links = this.links.get(room.code);
+      this.links.delete(room.code);
+      if (!links) continue;
+      for (const conn of [links.tv, ...links.pads.values()]) {
+        if (!conn) continue;
+        this.bindings.delete(conn);
+        conn.send({ t: 'error', d: { code: 'room_closed' } });
+        conn.close();
+      }
+      this.log(`room ${room.code} closed`);
+    }
+  }
+}

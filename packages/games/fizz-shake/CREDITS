@@ -1,0 +1,9 @@
+Fizz Shake art
+
+art/boardwalk.svg  Original art drawn for this game: the dusk sky, sun, sea, palms and string lights behind the bar.
+art.tsx            Original art drawn for this game: the soda bottle, the pop, the bottle cap and the crown, drawn in
+                   code so the bottle can fizz up and pop.
+Players            The console's avatars (packages/engine/avatar), drawn by the framework; none of this game's own.
+Type               The console's display font (Lilita One, in apps/web/src/assets); none of this game's own.
+
+No third-party pack art is used.

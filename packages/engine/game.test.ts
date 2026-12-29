@@ -1,7 +1,7 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { playGame } from '../../shared/testing';
+import { playGame } from './testing';
 import { Controller } from './Controller';
 import { game, hold, swipe, tap, type PhoneView } from '.';
 

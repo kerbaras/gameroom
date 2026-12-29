@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { useTicker } from '../../client/clock';
-import { GestureSurface } from '../../client/gestures';
-import { CueSprite } from '../../client/sprites';
+import { useTicker } from './client/clock';
+import { GestureSurface } from './client/gestures';
+import { CueSprite } from './client/sprites';
 import type { Control, ControlInput, Controls } from './controls';
 import type { PhoneView } from './game';
 import './controller.css';

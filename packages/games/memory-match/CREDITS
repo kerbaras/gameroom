@@ -1,0 +1,16 @@
+Memory Match art
+
+Card faces (art/dog.png, panda.png, frog.png, pig.png, monkey.png, penguin.png,
+owl.png, elephant.png, giraffe.png, cow.png, rabbit.png, chick.png) are from
+"Animal Pack Remastered" (PNG/Round) by Kenney (www.kenney.nl), licence
+Creative Commons Zero (CC0), http://creativecommons.org/publicdomain/zero/1.0/
+The files were resized; nothing else was changed.
+
+art/table.webp and art/back.png are owner supplied: they come from the GameRoom
+art bundle (backgrounds/memory-match.png and one card of
+sprites/sprite-sheet.png) that the project owner generated with GPT and
+provided for this game. They are part of this repository under its own licence.
+
+The players on the TV (the turn panel, the scores, the card being pointed at and
+the pairs each one found) are the console's avatars, drawn by packages/engine/client/avatar from
+packages/engine/avatar. The game ships no character art of its own.

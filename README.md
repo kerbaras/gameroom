@@ -27,10 +27,10 @@ Config: `PORT` (default 3000), `ROOM_TTL_MIN` (idle room lifetime, default 180),
 
 ## Cloudflare Workers
 
-`worker/` runs the same room server on Cloudflare, so a room lives near the people playing in it instead of on one machine. `wrangler.jsonc` configures it for `tapup.tv` and `www.tapup.tv`.
+`apps/api/worker/` runs the same room server on Cloudflare, so a room lives near the people playing in it instead of on one machine. `wrangler.jsonc` configures it for `tapup.tv` and `www.tapup.tv`.
 
-- `worker/index.ts` is the Worker. Cloudflare serves the built client (`dist/client`) itself, without running the Worker; the Worker answers `/ws`, `/healthz` and the client-side routes (`/j/<CODE>`).
-- `worker/room.ts` is a Durable Object, one per room, named by the room code. It is created in the Cloudflare location nearest the TV that opens the room and stays there; every phone connects through its own nearest location. It wraps the same `Hub` and `RoomStore` the Node server uses, so rooms, seats and games behave the same.
+- `apps/api/worker/index.ts` is the Worker. Cloudflare serves the built client (`dist/client`) itself, without running the Worker; the Worker answers `/ws`, `/healthz` and the client-side routes (`/j/<CODE>`).
+- `apps/api/worker/room.ts` is a Durable Object, one per room, named by the room code. It is created in the Cloudflare location nearest the TV that opens the room and stays there; every phone connects through its own nearest location. It wraps the same `Hub` and `RoomStore` the Node server uses, so rooms, seats and games behave the same.
 - The client names its room on the socket (`/ws?room=CODE`), which is how the Worker finds the object. A TV with no room yet sends none and is given a free code.
 - The lobby is saved to the object's storage whenever it changes, and an alarm replaces the 5 s sweep, so a room nobody is touching is dropped from memory with its sockets left open (hibernation) and comes back as it was. A running game is in memory only: the room stays awake while it plays, and if Cloudflare restarts the object mid-game (a deploy does) the room returns to the lobby with everyone still seated.
 - WebSocket only: there is no SSE fallback on the Worker.
@@ -47,10 +47,10 @@ Free plan: the Worker bundle (about 620 KB gzipped of 3 MB) and the static files
 - On the Node server state is in memory only: restarting it closes every room.
 
 ```
-worker/   index.ts (Cloudflare Worker)  room.ts (one Durable Object per room)
-server/   index.ts (Fastify)  rooms.ts (pure room logic)  hub.ts (connections <-> rooms)  transport/{ws,sse}.ts
-shared/   protocol.ts (zod schemas for every message, used by both sides)
-client/   tv/  pad/  net.ts (transport, reconnect)  useRoom.ts
+apps/api/worker/   index.ts (Cloudflare Worker)  room.ts (one Durable Object per room)
+apps/api/src/   index.ts (Fastify)  rooms.ts (pure room logic)  hub.ts (connections <-> rooms)  transport/{ws,sse}.ts
+packages/shared/   protocol.ts (zod schemas for every message, used by both sides)
+apps/web/src/   tv/  pad/  net.ts (transport, reconnect)  useRoom.ts
 e2e/      harness.ts (TV + phone contexts)  lobby.spec.ts
 ```
 
@@ -65,6 +65,6 @@ One JSON envelope both ways, `{ t, d }`, validated with zod on receipt; invalid 
 
 ## Transport
 
-The client opens a WebSocket at `/ws`. If a WebSocket fails to open twice in a row it falls back to `GET /sse?sid=` (server to client) plus `POST /in?sid=` (client to server). Both sit behind one interface in `client/net.ts`; the TV shows which one is in use in its top-right corner. Add `?transport=sse` or `?transport=ws` to a URL to force one.
+The client opens a WebSocket at `/ws`. If a WebSocket fails to open twice in a row it falls back to `GET /sse?sid=` (server to client) plus `POST /in?sid=` (client to server). Both sit behind one interface in `apps/web/src/net.ts`; the TV shows which one is in use in its top-right corner. Add `?transport=sse` or `?transport=ws` to a URL to force one.
 
 **Through the Devin App proxy:** not confirmed yet. The App URL is behind Devin sign-in, which the build machine's browser does not have, so this could only be checked locally, where both transports pass the same e2e suite. The server logs the transport of every TV and phone that attaches (`tv attached to room ABCD over ws`), so the first signed-in visit to the App settles it; record the result here.
