@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { buttonCount, expectSeats, gesture, openPhone, openTv } from './harness';
+import { buttonCount, chooseGame, expectSeats, gesture, openPhone, openTv } from './harness';
 
 /** Jolts the phone `times` times; `swing` is how far each reading is from the last, in m/s². */
 const shake = (phone: Page, times: number, swing: number) =>
@@ -29,12 +29,8 @@ test('Butter Churn: the hardest shaker makes the most butter, and a phone withou
   const cy = await openPhone(browser, joinUrl, 'Cy', undefined, true);
   await expectSeats(tv, ['Ann', 'Bob', 'Cy']);
 
-  const remote = ann.getByTestId('gesture');
-  for (let i = 0; i < 12 && (await ann.getByTestId('remote-game').innerText()) !== 'Butter Churn'; i++) {
-    await gesture(remote, 'left');
-  }
-  await expect(ann.getByTestId('remote-game')).toHaveText('Butter Churn');
-  await gesture(remote);
+  await chooseGame(ann, 'Butter Churn');
+  await gesture(ann.getByTestId('gesture'));
   await expect(tv.getByTestId('stage')).toHaveAttribute('data-game', 'butter-churn');
   await expect(tv.getByTestId('bc-seat')).toHaveCount(3);
 
