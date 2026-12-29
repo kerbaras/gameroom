@@ -48,6 +48,12 @@
 .mm-card__sprite { width: 82%; height: 82%; object-fit: contain; }
 .mm-card__emoji { font-size: calc(6 * var(--u)); line-height: 1; color: var(--mm-ink); }
 
+/* Whoever found the pair stands on its cards. */
+.mm-card__owner {
+  position: absolute; right: calc(-0.9 * var(--u)); bottom: calc(-0.5 * var(--u)); width: calc(4.6 * var(--u));
+  filter: drop-shadow(0 calc(0.25 * var(--u)) 0 rgb(11 42 58 / 0.45));
+}
+
 .mm-card--won .mm-card__front {
   border-color: var(--owner); background: color-mix(in srgb, var(--owner) 30%, var(--mm-paper));
   animation: mm-pop 0.5s cubic-bezier(0.3, 1.6, 0.5, 1);
@@ -68,33 +74,54 @@
   rotate: -3deg; text-shadow: 0 calc(0.5 * var(--u)) 0 var(--mm-ink);
 }
 .mm__turn {
-  display: flex; align-items: center; gap: calc(1.2 * var(--u)); min-height: calc(10 * var(--u));
-  padding: calc(1 * var(--u)) calc(1.4 * var(--u)); border-radius: calc(1.6 * var(--u));
+  position: relative; display: flex; align-items: center; gap: calc(1 * var(--u)); min-height: calc(12 * var(--u));
+  margin-top: calc(2 * var(--u)); padding: calc(1 * var(--u)) calc(1.4 * var(--u)); border-radius: calc(1.6 * var(--u));
   background: var(--mm-ink); border: calc(0.4 * var(--u)) solid var(--player, #fff);
   box-shadow: 0 calc(0.6 * var(--u)) 0 rgb(4 30 45 / 0.6);
 }
+/* The player in turn stands on the panel's lower edge; ears and hats rise past its top. */
+.mm__player { align-self: flex-end; width: calc(10 * var(--u)); margin: calc(-3 * var(--u)) 0 calc(-0.6 * var(--u)) calc(-0.6 * var(--u)); }
+/* The game is over: whoever found the most pairs celebrates. */
+.mm__turn--done { flex-direction: column; gap: 0; }
+.mm__winners { display: flex; justify-content: center; margin-top: calc(-3 * var(--u)); }
+.mm__winners .mm__player { width: calc(8 * var(--u)); margin: 0 calc(-0.6 * var(--u)); }
 .mm__status { flex: 1; min-width: 0; font-size: calc(2.3 * var(--u)); font-weight: 800; line-height: 1.2; text-align: center; text-wrap: balance; }
 .mm__status b { display: block; color: var(--player); font-weight: 900; font-size: calc(3 * var(--u)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mm__clock {
-  flex: none; width: calc(6.4 * var(--u)); height: calc(6.4 * var(--u)); display: grid; place-items: center;
+  position: absolute; top: calc(-2.6 * var(--u)); right: calc(-1.4 * var(--u));
+  width: calc(6 * var(--u)); height: calc(6 * var(--u)); display: grid; place-items: center;
   border-radius: 50%; background: var(--mm-sun); color: var(--mm-ink); border: calc(0.4 * var(--u)) solid #fff;
-  font-size: calc(3.4 * var(--u)); font-weight: 900; font-variant-numeric: tabular-nums;
+  box-shadow: 0 calc(0.4 * var(--u)) 0 var(--mm-ink);
+  font-size: calc(3.2 * var(--u)); font-weight: 900; font-variant-numeric: tabular-nums;
 }
 .mm__clock--low { background: #ff4f5e; color: #fff; animation: mm-tick 1s infinite; }
 
-.mm__scores { list-style: none; margin: auto 0 0; padding: 0; display: grid; gap: calc(0.5 * var(--u)); }
+/* One row a player, as tall as the room left under the turn panel allows: eight players still fit with their whole names. */
+.mm__scores {
+  --pitch: min(calc(6.4 * var(--u)), calc(30.4 * var(--u) / var(--seats)));
+  /* How far a head rises above its pill. */
+  --lift: max(calc(0.7 * var(--u)), var(--pitch) - calc(4.4 * var(--u)));
+  list-style: none; margin: auto 0 0; padding: 0; display: grid; grid-auto-rows: var(--pitch);
+}
 .mm__score {
-  display: flex; align-items: center; justify-content: space-between; gap: calc(1 * var(--u));
-  font-size: calc(2.2 * var(--u)); font-weight: 800; color: var(--player);
-  padding: calc(0.2 * var(--u)) calc(0.5 * var(--u)) calc(0.2 * var(--u)) calc(1.4 * var(--u));
+  position: relative; min-width: 0; display: flex; align-items: center; gap: calc(0.8 * var(--u));
+  padding: var(--lift) calc(0.6 * var(--u)) 0;
+  font-size: calc(2.2 * var(--u)); font-weight: 800; line-height: 1; color: var(--player);
+}
+.mm__score::before {
+  content: ''; position: absolute; inset: var(--lift) 0 0;
   border-radius: 99vw; background: var(--mm-ink); border: calc(0.3 * var(--u)) solid transparent;
 }
-.mm__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mm__score > * { position: relative; }
+/* Feet on the pill's lower edge, head above it. */
+.mm__avatar { align-self: flex-end; width: var(--pitch); margin-bottom: calc(0.2 * var(--u)); }
+.mm__name { flex: 1; min-width: 0; padding: calc(0.3 * var(--u)) 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mm__score b {
-  flex: none; min-width: calc(3.6 * var(--u)); text-align: center; border-radius: 99vw;
+  flex: none; min-width: calc(3.6 * var(--u)); text-align: center; border-radius: 99vw; line-height: 1.15;
   background: var(--player); color: var(--mm-ink); font-weight: 900; font-variant-numeric: tabular-nums;
 }
-.mm__score--turn { border-color: #fff; translate: calc(-1.2 * var(--u)) 0; }
+.mm__score--turn { translate: calc(-1.2 * var(--u)) 0; }
+.mm__score--turn::before { border-color: #fff; }
 /* The card the player in turn points at from their phone. */
 .mm-card--cursor { position: relative; z-index: 1; transform: scale(1.08); }
 .mm-card--cursor::after {
@@ -104,6 +131,11 @@
   animation: mm-point 0.9s ease-in-out infinite alternate; pointer-events: none;
 }
 @keyframes mm-point { to { inset: calc(-0.4 * var(--u)); } }
+/* That player, standing at the card's corner. */
+.mm-card__pointer {
+  position: absolute; z-index: 1; left: calc(-3.2 * var(--u)); bottom: calc(-1.6 * var(--u)); width: calc(6.4 * var(--u));
+  filter: drop-shadow(0 calc(0.3 * var(--u)) 0 rgb(11 42 58 / 0.5));
+}
 
 @media (prefers-reduced-motion: reduce) {
   .mm-card__flip { transition: none; }

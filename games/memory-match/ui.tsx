@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import type { GameUi } from '../../shared/game-sdk';
+import type { GameUi, Player } from '../../shared/game-sdk';
+import { AvatarSprite } from '../../client/avatar';
 import { useTicker } from '../../client/clock';
 import { GestureSurface, type SwipeDir } from '../../client/gestures';
 import { ROWS, type memoryMatch } from './logic';
@@ -12,6 +13,9 @@ type Input = { card: number } | { cursor: number };
 
 const STEP: Record<SwipeDir, [column: number, row: number]> = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] };
 
+/** How long the player in turn cheers on the TV after finding a pair. */
+const CHEER_MS = 1600;
+
 const secondsLeft = (until: number, now: number) => Math.max(0, Math.ceil((until - now) / 1000));
 
 function Face({ face }: { face: string }) {
@@ -19,23 +23,37 @@ function Face({ face }: { face: string }) {
   return src ? <img className="mm-card__sprite" src={src} alt={face} /> : <span className="mm-card__emoji">{face}</span>;
 }
 
-function TvCard({ number, face, owner, cursor }: { number: number; face: string | null; owner: string | undefined; cursor: boolean }) {
+function TvCard({ number, face, owner, pointer, cheering }: {
+  number: number;
+  face: string | null;
+  /** Whoever matched this card. */
+  owner: Player | undefined;
+  /** The player in turn, when their phone points at this card. */
+  pointer: Player | undefined;
+  cheering: boolean;
+}) {
   // The face stays painted while the card turns back over.
   const shown = useRef(face);
   if (face) shown.current = face;
   const back = sprite('back');
   return (
     <li
-      className={`mm-card${face ? ' mm-card--up' : ''}${owner ? ' mm-card--won' : ''}${cursor ? ' mm-card--cursor' : ''}`}
-      data-testid={cursor ? 'mm-cursor' : undefined}
-      style={owner ? ({ '--owner': owner } as CSSProperties) : undefined}
+      className={`mm-card${face ? ' mm-card--up' : ''}${owner ? ' mm-card--won' : ''}${pointer ? ' mm-card--cursor' : ''}`}
+      data-testid={pointer ? 'mm-cursor' : undefined}
+      style={owner ? ({ '--owner': owner.color } as CSSProperties) : undefined}
     >
       <div className="mm-card__flip">
         <div className="mm-card__back" style={back ? { backgroundImage: `url(${back})` } : undefined}>
           <span className="mm-card__number">{number}</span>
         </div>
-        <div className="mm-card__front" aria-hidden={!face}>{shown.current && <Face face={shown.current} />}</div>
+        <div className="mm-card__front" aria-hidden={!face}>
+          {shown.current && <Face face={shown.current} />}
+          {owner && <AvatarSprite className="mm-card__owner" avatar={owner.avatar} label={owner.name} />}
+        </div>
       </div>
+      {pointer && (
+        <AvatarSprite className="mm-card__pointer" avatar={pointer.avatar} action={cheering ? 'cheer' : 'look'} play label={pointer.name} />
+      )}
     </li>
   );
 }
@@ -46,6 +64,18 @@ export const memoryMatchUi: GameUi<Input, TvView, PadView> = {
     const byId = new Map(players.map((p) => [p.id, p]));
     const current = view.turn === null ? undefined : byId.get(view.turn);
     const seconds = secondsLeft(view.deadline, now());
+
+    const found = view.cards.filter((card) => card.owner).length;
+    const [cheering, setCheering] = useState(false);
+    useEffect(() => {
+      if (!found) return;
+      setCheering(true);
+      const timer = window.setTimeout(() => setCheering(false), CHEER_MS);
+      return () => window.clearTimeout(timer);
+    }, [found]);
+
+    const seated = players.filter((p) => p.id in view.scores);
+    const best = Math.max(...seated.map((p) => view.scores[p.id]!));
     return (
       <div className="mm" style={{ '--player': current?.color } as CSSProperties}>
         <ol
@@ -53,22 +83,33 @@ export const memoryMatchUi: GameUi<Input, TvView, PadView> = {
           style={{ '--columns': view.cards.length / ROWS } as CSSProperties}
         >
           {view.cards.map((card, i) => (
-            <TvCard key={i} number={i + 1} face={card.face} owner={card.owner ? byId.get(card.owner)?.color : undefined}
-              cursor={view.cursor === i}
+            <TvCard key={i} number={i + 1} face={card.face} owner={card.owner ? byId.get(card.owner) : undefined}
+              pointer={view.cursor === i ? current : undefined} cheering={cheering}
             />
           ))}
         </ol>
         <aside className="mm__side">
           <h2 className="mm__title">Memory Match</h2>
-          <div className="mm__turn">
+          <div className={`mm__turn${view.phase === 'done' ? ' mm__turn--done' : ''}`}>
+            {current && (
+              <AvatarSprite
+                className="mm__player" avatar={current.avatar} play label={current.name}
+                action={view.phase === 'miss' ? 'lose' : cheering ? 'cheer' : 'idle'}
+              />
+            )}
+            {view.phase === 'done' && (
+              <div className="mm__winners">
+                {seated.filter((p) => view.scores[p.id] === best).map((p) => (
+                  <AvatarSprite key={p.id} className="mm__player" avatar={p.avatar} action="win" play label={p.name} />
+                ))}
+              </div>
+            )}
             <p className="mm__status" data-testid="mm-status">
               {view.phase === 'done' ? (
                 'All pairs found!'
               ) : (
                 <>
-                  <b>
-                    {current?.glyph} {current?.name}
-                  </b>
+                  <b>{current?.name}</b>
                   {view.phase === 'miss' ? 'missed. Remember these!' : 'flip a card'}
                 </>
               )}
@@ -79,21 +120,19 @@ export const memoryMatchUi: GameUi<Input, TvView, PadView> = {
               </p>
             )}
           </div>
-          <ul className="mm__scores">
-            {players
-              .filter((p) => p.id in view.scores)
-              .map((p) => (
-                <li
-                  key={p.id}
-                  className={p.id === view.turn ? 'mm__score mm__score--turn' : 'mm__score'}
-                  style={{ '--player': p.color } as CSSProperties}
-                >
-                  <span className="mm__name">
-                    {p.glyph} {p.name}
-                  </span>
-                  <b>{view.scores[p.id]}</b>
-                </li>
-              ))}
+          <ul className="mm__scores" style={{ '--seats': seated.length } as CSSProperties}>
+            {seated.map((p) => (
+              <li
+                key={p.id}
+                className={p.id === view.turn ? 'mm__score mm__score--turn' : 'mm__score'}
+                style={{ '--player': p.color } as CSSProperties}
+                data-testid="mm-score"
+              >
+                <AvatarSprite className="mm__avatar" avatar={p.avatar} label={p.name} />
+                <span className="mm__name">{p.name}</span>
+                <b>{view.scores[p.id]}</b>
+              </li>
+            ))}
           </ul>
         </aside>
       </div>
