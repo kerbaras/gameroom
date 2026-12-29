@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { defineGame, type Ctx, type Player } from '../../shared/game-sdk';
+import type { Avatar } from '../../shared/avatar';
 import { PROMPTS } from './prompts';
 
 export const ROUNDS = 6;
@@ -14,7 +15,7 @@ interface Candidate {
   id: string;
   name: string;
   color: string;
-  glyph: string;
+  avatar: Avatar;
 }
 
 interface State {
@@ -94,7 +95,7 @@ export const hotSeatPolls = defineGame({
       [deck[i], deck[j]] = [deck[j]!, deck[i]!];
     }
     const s: State = {
-      players: players.map(({ id, name, color, glyph }) => ({ id, name, color, glyph })),
+      players: players.map(({ id, name, color, avatar }) => ({ id, name, color, avatar })),
       deck: deck.slice(0, ROUNDS),
       round: 0,
       phase: 'vote',
