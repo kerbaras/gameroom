@@ -54,6 +54,8 @@ export const RoomState = z.object({
   phase: RoomPhase,
   players: z.array(Player),
   hostId: z.string().nullable(),
+  /** False while the TV is away, so phones can say why nothing is happening. */
+  tvConnected: z.boolean(),
   gameId: z.string().nullable(),
   /** Scores by player id of the game that just ended; set in the `results` phase. */
   results: z.record(z.string(), z.number()).nullable(),
