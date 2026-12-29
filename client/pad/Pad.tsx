@@ -24,16 +24,27 @@ export function Pad({ code }: { code: string }) {
   const [joining, setJoining] = useState(false);
 
   useEffect(() => {
-    if (welcome?.role === 'pad') storage.set(tokenKey(code), welcome.token);
+    if (welcome?.role !== 'pad') return;
+    storage.set(tokenKey(code), welcome.token);
+    setHadSeat(true);
   }, [welcome, code]);
 
   useEffect(() => setJoining(false), [errors, status]);
 
-  if (error === 'room_not_found' || error === 'room_closed') {
+  // A stored token means this phone sat in the room, so it is told what became of its seat or its room.
+  const [hadSeat, setHadSeat] = useState(() => storage.get(tokenKey(code)) !== undefined);
+  const gone = error === 'room_not_found' || error === 'room_closed';
+  useEffect(() => {
+    if (gone) storage.remove(tokenKey(code));
+  }, [gone, code]);
+
+  if (gone) {
     return (
       <EnterCode
         initial={code}
-        problem={error === 'room_closed' ? `Room ${code} has closed.` : `Room ${code} was not found. Check the TV.`}
+        problem={
+          error === 'room_closed' || hadSeat ? `Room ${code} has closed.` : `Room ${code} was not found. Check the TV.`
+        }
       />
     );
   }
@@ -69,6 +80,7 @@ export function Pad({ code }: { code: string }) {
               const clipped = clipName(e.target.value);
               setName(clipped);
               setCut(clipped !== e.target.value);
+              storage.set(NAME, clipped);
             }}
             aria-describedby="name-hint"
             autoComplete="off"
@@ -90,6 +102,11 @@ export function Pad({ code }: { code: string }) {
               </p>
             )
           )}
+          {error === 'need_name' && hadSeat && (
+            <p className="alert" role="alert">
+              Your seat was given up while you were away. Join again.
+            </p>
+          )}
           {full && (
             <p className="alert" role="alert" data-testid="full">
               This room is full (8 players). Wait for a seat to open, then try again.
@@ -109,6 +126,16 @@ export function Pad({ code }: { code: string }) {
   }
 
   const isHost = room?.hostId === me.id;
+  const notices = (
+    <>
+      {!offline && !room!.tvConnected && (
+        <p className="alert" data-testid="tv-away">
+          The TV is not connected. Open GameRoom on the TV again.
+        </p>
+      )}
+      {offline && <p className="alert">Reconnecting…</p>}
+    </>
+  );
   const style = { '--player': me.color } as React.CSSProperties;
   const menu = (d: { action: 'start'; gameId: string } | { action: 'end' } | { action: 'lobby' }) =>
     link?.send({ t: 'menu', d });
@@ -141,7 +168,7 @@ export function Pad({ code }: { code: string }) {
             End game
           </button>
         )}
-        {offline && <p className="alert">Reconnecting…</p>}
+        {notices}
       </main>
     );
   }
@@ -152,6 +179,7 @@ export function Pad({ code }: { code: string }) {
     return (
       <main className="pad pad--in" style={style}>
         <p className="room-tag">{gameById(room!.gameId ?? '')?.name ?? 'Game'} results</p>
+        {notices}
         {me.id in scores ? (
           <>
             <h1 className="in__title">{rank === 1 ? 'You won!' : `You came ${rank}${['th', 'st', 'nd', 'rd'][rank] ?? 'th'}`}</h1>
@@ -170,7 +198,6 @@ export function Pad({ code }: { code: string }) {
         ) : (
           <p className="in__sub">The host picks what is next.</p>
         )}
-        {offline && <p className="alert">Reconnecting…</p>}
       </main>
     );
   }
@@ -178,6 +205,7 @@ export function Pad({ code }: { code: string }) {
   return (
     <main className="pad pad--in" style={style}>
       <p className="room-tag">Room {code}</p>
+      {notices}
       <div className="badge" data-testid="in">
         <span className="badge__glyph">{me.glyph}</span>
       </div>
@@ -189,7 +217,6 @@ export function Pad({ code }: { code: string }) {
       <p className="in__count">
         {room!.players.length} of {room!.maxPlayers} players
       </p>
-      {offline && <p className="alert">Reconnecting…</p>}
     </main>
   );
 }
