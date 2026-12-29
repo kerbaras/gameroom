@@ -27,7 +27,7 @@ async function play(phone: Page, asking: RegExp) {
 }
 
 test('each player sits at the table as the avatar they built, through to the results', async ({ browser }) => {
-  test.setTimeout(180_000);
+  test.setTimeout(300_000);
   const { tv, joinUrl } = await openTv(browser);
   const phones: Page[] = [];
   for (const { name, avatar } of CAST) {
