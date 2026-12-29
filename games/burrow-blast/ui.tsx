@@ -319,6 +319,7 @@ export const burrowBlastUi: GameUi<Input, TvView, PadView> = {
   Pad({ view, me, send }) {
     // The stroke under the finger: where it landed, and the aim it reads as once it has left the dead zone.
     const stroke = useRef<{ id: number; x: number; y: number; aim: Aim | null } | null>(null);
+    // The aim the TV shows, which the keys carry on from.
     const keyed = useRef<Aim>({ angle: view.angle, power: view.power });
     const unsent = useRef<{ aim: Aim; timer: number } | null>(null);
     const sendLatest = useRef(send);
@@ -339,6 +340,7 @@ export const burrowBlastUi: GameUi<Input, TvView, PadView> = {
 
     /** Lets the TV follow the barrel without sending every pixel of the drag. */
     const show = (aim: Aim) => {
+      keyed.current = aim;
       if (unsent.current) {
         unsent.current.aim = aim;
         return;
@@ -351,6 +353,7 @@ export const burrowBlastUi: GameUi<Input, TvView, PadView> = {
       unsent.current = { aim, timer };
     };
     const fire = (aim: Aim) => {
+      keyed.current = aim;
       drop();
       send({ ...aim, fire: true });
       navigator.vibrate?.(30);
@@ -414,11 +417,10 @@ export const burrowBlastUi: GameUi<Input, TvView, PadView> = {
           if (!canAim || e.repeat) return;
           const step = KEY_AIM[e.key];
           if (step) {
-            keyed.current = {
+            show({
               angle: clamp(keyed.current.angle + step[0], 0, 180),
               power: clamp(keyed.current.power + step[1], MIN_POWER, MAX_POWER),
-            };
-            show(keyed.current);
+            });
           } else if (e.key === 'Enter' || e.key === ' ') fire(keyed.current);
           else return;
           e.preventDefault();
