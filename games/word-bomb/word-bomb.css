@@ -89,9 +89,9 @@
 .wb__last b { font-weight: 400; color: var(--yellow); text-transform: uppercase; }
 
 /* Everyone stands on the grass; their name, lives and words sit in the dirt below. */
-.wb__players { position: relative; list-style: none; display: flex; justify-content: center; gap: 1.2vw; min-width: 0; height: calc(var(--ground) + 13vh); }
+.wb__players { position: relative; list-style: none; display: flex; justify-content: center; gap: 1.2vw; min-width: 0; height: calc(var(--ground) + 16vh); }
 .wb__players li { flex: 1 1 0; max-width: 15vw; min-width: 0; display: flex; flex-direction: column; align-items: center; font-size: 3.4vh; line-height: 1; white-space: nowrap; }
-.wb__char { flex: none; width: 13vh; height: 13vh; margin-bottom: 1.4vh; background: var(--idle) 50% 100% / contain no-repeat; filter: hue-rotate(var(--hue, 0deg)); transform-origin: 50% 100%; }
+.wb__char { flex: none; width: 16vh; height: 16vh; margin-bottom: 1.4vh; background: var(--idle) 50% 100% / contain no-repeat; filter: hue-rotate(var(--hue, 0deg)); transform-origin: 50% 100%; }
 .wb [data-pose='turn'] .wb__char { animation: wb-walk 0.4s steps(1) infinite, wb-hop 0.4s ease-in-out infinite alternate; scale: 1.25; }
 .wb [data-pose='win'] .wb__char { background-image: var(--jump); animation: wb-hop 0.4s ease-in-out infinite alternate; scale: 1.25; }
 .wb [data-pose='hit'] .wb__char { background-image: var(--hit); animation: wb-shake 0.4s; }
