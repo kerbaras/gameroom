@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { buttonCount, expectSeats, gesture, openPhone, openTv } from './harness';
+import { PHONE, buttonCount, expectSeats, gesture, openPhone, openTv } from './harness';
 
 /** Swipes the host's remote until the home screen has `name` selected. */
 async function choose(host: Page, name: string) {
@@ -180,4 +180,21 @@ test('built files are served to be kept, and a missing one is a plain 404', asyn
   expect(found.headers()['cache-control']).toContain('immutable');
   expect((await tv.request.get('/')).headers()['cache-control'] ?? '').not.toContain('immutable');
   expect((await tv.request.get('/assets/missing.png')).status()).toBe(404);
+});
+
+test('tapping the name field does not ask for motion; Join does', async ({ browser }) => {
+  const { code } = await openTv(browser);
+  const context = await browser.newContext(PHONE);
+  await context.addInitScript(() => {
+    const w = window as unknown as { asked: number };
+    w.asked = 0;
+    Object.assign(DeviceMotionEvent, { requestPermission: () => (w.asked++, Promise.resolve('granted')) });
+  });
+  const phone = await context.newPage();
+  await phone.goto(`/j/${code}`);
+  await phone.getByLabel('Your name').click();
+  expect(await phone.evaluate(() => (window as unknown as { asked: number }).asked)).toBe(0);
+  await phone.getByLabel('Your name').fill('Ann');
+  await phone.getByRole('button', { name: 'Join' }).click();
+  await expect.poll(() => phone.evaluate(() => (window as unknown as { asked: number }).asked)).toBe(1);
 });

@@ -35,11 +35,14 @@ export function Pad({ code }: { code: string }) {
   useEffect(() => setJoining(false), [errors, status]);
 
   // A reloaded phone gets its seat back without the Join tap, so its next tap asks for motion instead.
+  // Not before it is seated: a tap on the name field must not raise the prompt, which Join is about to.
+  const seated = room?.players.some((p) => p.id === welcome?.playerId) ?? false;
   useEffect(() => {
+    if (!seated) return;
     const ask = () => void requestMotion();
     window.addEventListener('click', ask, { once: true });
     return () => window.removeEventListener('click', ask);
-  }, []);
+  }, [seated]);
 
   // A stored token means this phone sat in the room, so it is told what became of its seat or its room.
   const [hadSeat, setHadSeat] = useState(() => storage.get(tokenKey(code)) !== undefined);
