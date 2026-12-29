@@ -51,7 +51,11 @@ function heading(shot: NonNullable<TvView['shot']>, t: number): number {
 const AVATAR = 22;
 const GRIP = 8;
 /** How far to the firing side a launcher's grip and a lobbed weapon are held, clear of the face; and the size of a shot's pixel in the air, big enough to follow. */
-const HAND = [5, 10] as const;
+const HAND = [9, 10] as const;
+/** A launcher pointing up slides this much further out, so its barrel stands beside the head. */
+const STEEP = 5;
+/** From a launcher's grip to the mouth of its barrel. */
+const BARREL = 20;
 const SHOT = 0.7;
 
 /** What a player's avatar is doing: it reacts to its own turn, shot, hits and the result. */
@@ -98,11 +102,22 @@ function Fx({ name, x, y, size }: { name: Effect; x: number; y: number; size: nu
   );
 }
 
+/** Where a shot leaves a player: the mouth of a launcher's barrel, or the hand that lobbed it. */
+function muzzle(m: { seat: number; x: number; y: number }, aim: number): { x: number; y: number } {
+  const side = aim > 90 ? -1 : 1;
+  const top = HEIGHT - m.y - GRIP;
+  if (!gearOf(m.seat).launcher) return { x: m.x + side * HAND[1], y: top - 4 };
+  const grip = m.x + side * (HAND[0] + STEEP * Math.sin(rad(aim)));
+  return { x: grip + Math.cos(rad(aim)) * BARREL, y: top - Math.sin(rad(aim)) * BARREL };
+}
+
 /** Where the scenery stands, in world units from the left. It rides the ground down as craters open under it. */
 const SCENERY: readonly (readonly [keyof typeof FIXTURES, number])[] = [
   ['oak', 22], ['flower', 50], ['bush', 78], ['mushroom', 104], ['spruce', 132], ['rock', 160],
   ['flower', 186], ['sign', 210], ['bush', 238], ['oak', 268], ['mushroom', 296],
 ];
+/** The drop across a fixture's footing, in world units, past which it is gone. */
+const CLIFF = 9;
 const CLOUDS = [
   { x: 40, y: 58, drift: 70 },
   { x: 214, y: 78, drift: 96 },
@@ -133,6 +148,9 @@ const Ground = memo(function Ground({ terrain }: { terrain: readonly number[] })
 });
 
 function Scene({ view, players, now }: { view: TvView; players: Map<string, Player>; now: number }) {
+  // The server only shows the barrel while aiming; the launcher keeps that angle through its own shot and blast.
+  const lastAim = useRef<{ id: string; angle: number } | null>(null);
+  if (view.aim && view.turn) lastAim.current = { id: view.turn, angle: view.aim.angle };
   const flown = view.shot ? now - view.shot.t0 : -1;
   const flying = view.shot && flown >= 0 ? shotAt(view.shot, flown) : null;
   const hits = new Map(view.blast?.hits.map((h) => [h.id, h.damage]));
@@ -164,10 +182,11 @@ function Scene({ view, players, now }: { view: TvView; players: Map<string, Play
 
       <g key={`world-${view.blast?.n}`} className={shake}>
         {SCENERY.map(([name, x]) => {
-          const base = Math.min(view.terrain[col(x - 3)]!, view.terrain[col(x)]!, view.terrain[col(x + 3)]!);
-          // Nothing grows under the sea or where somebody is standing.
+          const under = [view.terrain[col(x - 3)]!, view.terrain[col(x)]!, view.terrain[col(x + 3)]!];
+          const base = Math.min(...under);
+          // Nothing grows under the sea, where somebody is standing, or on ground a blast has left too broken to stand on.
           const room = FIXTURES[name] === FIXTURES.oak || FIXTURES[name] === FIXTURES.spruce ? 26 : 14;
-          if (base <= view.water + 2 || view.moles.some((m) => Math.abs(m.x - x) < room)) return null;
+          if (base <= view.water + 2 || Math.max(...under) - base > CLIFF || view.moles.some((m) => Math.abs(m.x - x) < room)) return null;
           return (
             <g key={x} transform={`translate(${x} ${HEIGHT - base + 1})`}>
               <Frame sheet={FIXTURES[name]} frame={sway + x} />
@@ -181,7 +200,7 @@ function Scene({ view, players, now }: { view: TvView; players: Map<string, Play
           const color = player?.color ?? '#fff';
           const hasTurn = view.turn === m.id && view.phase !== 'boom';
           const mine = view.turn === m.id;
-          const aim = mine && view.aim ? view.aim.angle : m.x < WIDTH / 2 ? 20 : 160;
+          const aim = mine && lastAim.current?.id === m.id ? lastAim.current.angle : m.x < WIDTH / 2 ? 20 : 160;
           const top = HEIGHT - m.y;
           const damage = hits.get(m.id);
           const gear = gearOf(m.seat);
@@ -210,7 +229,7 @@ function Scene({ view, players, now }: { view: TvView; players: Map<string, Play
                 </foreignObject>
               )}
               {m.out === null && view.phase !== 'done' && !(fired && !gear.launcher) && (
-                <g transform={`translate(${aim > 90 ? -HAND[gear.launcher ? 0 : 1] : HAND[gear.launcher ? 0 : 1]} ${-GRIP})`}>
+                <g transform={`translate(${(aim > 90 ? -1 : 1) * (gear.launcher ? HAND[0] + STEEP * Math.sin(rad(aim)) : HAND[1])} ${-GRIP})`}>
                   <Held gear={gear} aim={aim} fired={fired ? Math.max(0, flown) : null} now={mine ? now : 0} />
                 </g>
               )}
@@ -242,7 +261,7 @@ function Scene({ view, players, now }: { view: TvView; players: Map<string, Play
       </g>
 
       {view.shot && shooter && flown >= 0 && (
-        <Fx key={`fire-${view.shot.t0}`} name={gearOf(shooter.seat).launcher ? 'spark' : 'dust'} x={view.shot.path[0]!} y={HEIGHT - view.shot.path[1]!} size={16} />
+        <Fx key={`fire-${view.shot.t0}`} name={gearOf(shooter.seat).launcher ? 'spark' : 'dust'} {...muzzle(shooter, lastAim.current?.angle ?? 90)} size={16} />
       )}
       {flying &&
         shooter &&
