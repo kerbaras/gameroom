@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react';
 import type { GameUi } from '../../shared/game-sdk';
 import { useTicker } from '../../client/clock';
 import type { hotSeatPolls } from './logic';
+import { character, emote } from './art';
 import './hot-seat-polls.css';
 
 type TvView = ReturnType<typeof hotSeatPolls.tvView>;
@@ -34,30 +35,35 @@ function ownTouches(card: HTMLDivElement) {
 
 const player = (color: string) => ({ '--player': color }) as CSSProperties;
 
+/** A slot for a piece of game art; shows `children` until the sprite is in `assets/`. */
+function Sprite({ src, children }: { src: string | undefined; children: ReactNode }) {
+  return src ? <img className="hs-sprite" src={src} alt="" draggable={false} /> : <>{children}</>;
+}
+
 export const hotSeatPollsUi: GameUi<Input, TvView, PadView> = {
   Tv({ view, players, now }) {
     useTicker(250);
     const playing = players.filter((p) => p.id in view.scores);
     const tally = view.tally;
-    const most = tally ? Math.max(1, ...Object.values(tally)) : 1;
     const left = secondsLeft(view.deadline, now());
 
     return (
       <div className="hs" data-phase={view.phase}>
-        <section className="hs__ask">
-          <header className="hs__head">
-            <p className="hs__round">
-              Round {view.round}/{view.rounds}
-            </p>
-            <p className="hs__clock" data-testid="hs-clock">
-              <b>{left}</b>
-              {tally
-                ? view.round === view.rounds
-                  ? 'Final scores'
-                  : 'Next round'
-                : `${view.voted.length}/${playing.length} voted`}
-            </p>
-          </header>
+        <header className="hs__head">
+          <p className="hs__round">
+            Round {view.round}/{view.rounds}
+          </p>
+          <p className="hs__clock" data-testid="hs-clock">
+            {tally
+              ? view.round === view.rounds
+                ? 'Final scores'
+                : 'Next round'
+              : `${view.voted.length}/${playing.length} voted`}
+            <b>{left}</b>
+          </p>
+        </header>
+
+        <section className="hs__board">
           <p className="hs__lead">Who is most likely to…</p>
           <p className="hs__prompt" data-testid="hs-prompt">
             {view.prompt}?
@@ -79,33 +85,35 @@ export const hotSeatPollsUi: GameUi<Input, TvView, PadView> = {
           ) : null}
         </section>
 
-        <ol className="hs__rows">
-          {playing.map((p) => {
+        <ol className="hs__stage">
+          {playing.map((p, i) => {
             const votes = tally?.[p.id] ?? 0;
+            const hot = view.seat.some((s) => s.id === p.id);
+            const voted = view.voted.includes(p.id);
             return (
               <li
                 key={p.id}
-                className={view.seat.some((s) => s.id === p.id) ? 'hs-row hs-row--hot' : 'hs-row'}
-                style={{ '--player': p.color, '--share': votes / most } as CSSProperties}
+                className={hot ? 'hs-seat hs-seat--hot' : 'hs-seat'}
+                style={player(p.color)}
                 data-testid="hs-row"
               >
-                <span className="hs-row__name">
-                  {p.glyph} {p.name}
-                </span>
                 {tally ? (
-                  <>
-                    <span className="hs-row__track">
-                      <span className="hs-row__fill" />
-                    </span>
-                    <b className="hs-row__votes">{votes}</b>
-                  </>
+                  <b className="hs-seat__votes">{votes}</b>
                 ) : (
-                  <span className={view.voted.includes(p.id) ? 'hs-row__state hs-row__state--in' : 'hs-row__state'}>
-                    {view.voted.includes(p.id) ? 'Voted' : 'Thinking…'}
+                  <span className={voted ? 'hs-seat__bubble hs-seat__bubble--in' : 'hs-seat__bubble'}>
+                    <Sprite src={emote(voted ? 'voted' : 'thinking')}>{voted ? '✓' : '…'}</Sprite>
                   </span>
                 )}
-                <span className="hs-row__score" data-testid="hs-score">
-                  {view.scores[p.id]} pt
+                <span className="hs-seat__figure">
+                  <Sprite src={character(i, hot ? 'cheer' : tally || voted ? 'idle' : 'think')}>
+                    <span className="hs-seat__stand-in">{p.glyph}</span>
+                  </Sprite>
+                </span>
+                <span className="hs-seat__podium">
+                  <span className="hs-seat__name">{p.name}</span>
+                  <span className="hs-seat__score" data-testid="hs-score">
+                    {view.scores[p.id]} pt
+                  </span>
                 </span>
               </li>
             );
