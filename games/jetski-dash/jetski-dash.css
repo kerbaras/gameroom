@@ -18,16 +18,15 @@
   animation: jd-pop 0.45s cubic-bezier(0.2, 1.6, 0.4, 1) both;
 }
 .jd__how {
-  position: absolute; left: 0; right: 0; top: 30vh; text-align: center;
+  position: absolute; left: 0; right: 0; bottom: 6vh; text-align: center;
   font-size: 4.4vh; font-weight: 400; -webkit-text-stroke: 0.7vh #1b0d3c; paint-order: stroke fill;
 }
 @keyframes jd-pop {
   from { transform: scale(0.4); opacity: 0; }
   to { transform: scale(1); opacity: 1; }
 }
-/* Five or more riders wrap the board onto a second row, so the lettering under it moves down a row too. */
+/* Five or more riders wrap the board onto a second row, so the banner under it moves down a row too. */
 .jd__board:has(.jd__rider:nth-child(5)) ~ .jd__banner { top: 20vh; }
-.jd__board:has(.jd__rider:nth-child(5)) ~ .jd__how { top: 37vh; }
 @media (prefers-reduced-motion: reduce) {
   .jd__banner { animation: none; }
 }
