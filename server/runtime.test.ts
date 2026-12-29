@@ -1,4 +1,7 @@
 import { expect, test } from 'vitest';
+import { z } from 'zod';
+import { defineGame } from '../shared/game-sdk';
+import { playGame } from '../shared/testing';
 import { seededRng } from './runtime';
 
 const first = (seed: bigint) => {
@@ -23,4 +26,56 @@ test('numbers stay in [0, 1) and are spread out', () => {
   const mean = draws.reduce((a, b) => a + b, 0) / draws.length;
   expect(mean).toBeGreaterThan(0.48);
   expect(mean).toBeLessThan(0.52);
+});
+
+/** Whoever is on turn is named on the TV; a game like this is what waits on a phone that is gone. */
+const turns = defineGame({
+  id: 'turns',
+  name: 'Turns',
+  blurb: '',
+  minPlayers: 2,
+  maxPlayers: 8,
+  input: z.object({}),
+  init: (_ctx, players) => ({ ids: players.map((p) => p.id), turn: 0, seen: [] as string[] }),
+  onInput() {},
+  onTimer(s, ctx) {
+    do s.turn = (s.turn + 1) % s.ids.length;
+    while (!ctx.connected(s.ids[s.turn]!));
+  },
+  onConnection(s, ctx, playerId, connected) {
+    s.seen.push(`${playerId} ${connected ? 'back' : 'away'}`);
+    if (!connected) ctx.setTimer('next', 0);
+  },
+  tvView: (s) => ({ turn: s.ids[s.turn], seen: s.seen }),
+  padView: () => null,
+});
+
+test('a game is told when a phone drops and comes back, and can ask who is connected', () => {
+  playGame(turns, ['Ann', 'Bob', 'Cy'], (g) => {
+    g.connection(0, false);
+    expect(g.tv().seen).toEqual(['p1 away']);
+    g.advance(0);
+    expect(g.tv().turn).toBe('p2');
+
+    g.connection(1, false);
+    g.advance(0);
+    expect(g.tv().turn).toBe('p3');
+
+    g.connection(0, true);
+    g.connection(0, true);
+    expect(g.tv().seen).toEqual(['p1 away', 'p2 away', 'p1 back']);
+    g.connection(2, false);
+    g.advance(0);
+    expect(g.tv().turn).toBe('p1');
+  });
+});
+
+test('a player whose seat is gone is not connected', () => {
+  playGame(turns, 3, (g) => {
+    g.leave(1);
+    g.connection(1, false);
+    g.connection(0, false);
+    g.advance(0);
+    expect(g.tv()).toEqual({ turn: 'p3', seen: ['p1 away'] });
+  });
 });

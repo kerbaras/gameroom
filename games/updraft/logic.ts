@@ -166,6 +166,14 @@ export const updraft = defineGame({
     else if (name === 'end') ctx.end(Object.fromEntries(Object.entries(s.flyers).map(([id, f]) => [id, f.score])));
   },
 
+  onConnection(s, ctx, playerId, connected) {
+    const f = s.flyers[playerId];
+    // A phone that is gone can never send the release.
+    if (!f || connected) return;
+    fly(s, ctx.now());
+    f.hold = false;
+  },
+
   onLeave(s, _ctx, playerId) {
     delete s.flyers[playerId];
   },

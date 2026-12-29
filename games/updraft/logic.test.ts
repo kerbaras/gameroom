@@ -167,6 +167,24 @@ describe('Updraft', () => {
     expect(Object.keys(game.scores!)).toEqual(['p1', 'p3']);
   });
 
+  it('a flyer whose phone dropped mid-hold lets go and sinks, and climbs again once the phone is back', () => {
+    playGame(updraft, 2, (g) => {
+      g.advance(READY + 1_000);
+      g.input(1, { hold: true, at: 1 });
+      g.advance(500);
+      const high = g.tv().flyers.p2!.y;
+      g.connection(1, false);
+      expect(g.tv().flyers.p2!.hold).toBe(false);
+      g.advance(3_000);
+      expect(g.tv().flyers.p2!.y).toBeLessThan(high);
+
+      g.connection(1, true);
+      expect(g.pad(1)).toMatchObject({ hold: false });
+      g.input(1, { hold: true, at: 2 });
+      expect(g.tv().flyers.p2!.hold).toBe(true);
+    });
+  });
+
   it('drops input that fails the schema', () => {
     playGame(updraft, 2, (g) => {
       g.rawInput(0, { hold: 'yes', at: 1 });
