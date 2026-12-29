@@ -176,8 +176,8 @@ h1, h2, p, ul { margin: 0; padding: 0; }
 .tv__away { color: var(--danger); }
 
 /* The players stand in a row on the grass, each over a name plate. */
-/* The space above the row is where a seat's tag sits, clear of the line above. */
-.seats { list-style: none; padding-top: calc(1.8 * var(--u)); display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); column-gap: calc(1 * var(--u)); align-items: end; }
+/* The space above the row is where a seat's tag sits, clear of the line above and of the tallest ears below. */
+.seats { list-style: none; padding-top: calc(4.4 * var(--u)); display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); column-gap: calc(1 * var(--u)); align-items: end; }
 
 .seat { position: relative; display: flex; flex-direction: column; align-items: center; min-width: 0; animation: seat-in 0.25s ease-out; }
 .seat__avatar { width: calc(9 * var(--u)); margin-bottom: calc(-0.9 * var(--u)); filter: drop-shadow(0 calc(0.3 * var(--u)) 0 rgb(27 13 60 / 0.35)); }
@@ -213,7 +213,7 @@ h1, h2, p, ul { margin: 0; padding: 0; }
 .seat__name--wrap { white-space: normal; overflow-wrap: anywhere; }
 .seat__tag {
   position: absolute;
-  top: calc(-1.8 * var(--u));
+  top: calc(-4.4 * var(--u));
   left: 50%;
   translate: -50%;
   padding: calc(0.2 * var(--u)) calc(0.7 * var(--u));
@@ -551,7 +551,8 @@ h1, h2, p, ul { margin: 0; padding: 0; }
   box-shadow: var(--drop);
   overflow: hidden;
 }
-.wardrobe__me .avatar { height: 9rem; }
+/* The tallest ears and hats stand a sixth of the character's height above it: the stage keeps that much sky. */
+.wardrobe__me .avatar { height: 7.6rem; }
 .wardrobe__me.gesture--held .avatar { transform: translateY(0.2rem) scale(0.97); }
 .wardrobe__hint {
   position: absolute;
@@ -617,7 +618,7 @@ h1, h2, p, ul { margin: 0; padding: 0; }
 /* Short: a phone on its side, or the keyboard is up. The character steps aside so the name field stays in view. */
 @container phone (max-height: 34rem) {
   .pad--join .wardrobe__me { height: 6.5rem; padding-bottom: 0.4rem; }
-  .pad--join .wardrobe__me .avatar { height: 5.6rem; }
+  .pad--join .wardrobe__me .avatar { height: 4.7rem; }
   .pad--join .wardrobe__hint { display: none; }
 }
 @container phone (max-height: 26rem) {
