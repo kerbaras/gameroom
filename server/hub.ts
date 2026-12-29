@@ -54,7 +54,7 @@ export class Hub {
         return this.menu(conn, msg.d);
       case 'input': {
         const binding = this.bindings.get(conn);
-        if (binding?.role === 'pad') this.games.get(binding.code)?.input(binding.seatId, msg.d);
+        if (binding?.role === 'pad') this.games.get(binding.code)?.input(binding.seatId, msg.d, msg.n);
         return;
       }
     }

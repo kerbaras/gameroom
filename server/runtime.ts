@@ -31,6 +31,8 @@ export class GameRuntime<S = unknown, In = unknown> {
   private readonly timers = new Map<string, unknown>();
   private readonly sent = new Map<string, string>();
   private readonly players = new Set<string>();
+  /** The numbered inputs already taken, as `player:n`. */
+  private readonly taken = new Set<string>();
   private rev = 0;
   private over = false;
 
@@ -71,9 +73,14 @@ export class GameRuntime<S = unknown, In = unknown> {
     return this.players.has(playerId);
   }
 
-  /** Drops input from non-players and input that fails the game's schema. */
-  input(playerId: string, raw: unknown): void {
+  /** Drops input from non-players, input that fails the game's schema and a numbered input it already took. */
+  input(playerId: string, raw: unknown, n?: number): void {
     if (this.over || !this.players.has(playerId)) return;
+    if (n !== undefined) {
+      const key = `${playerId}:${n}`;
+      if (this.taken.has(key)) return;
+      this.taken.add(key);
+    }
     const parsed = this.def.input.safeParse(raw);
     if (!parsed.success) {
       this.host.log?.(`${this.def.id}: dropped invalid input`);
