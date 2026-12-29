@@ -80,7 +80,7 @@ export const butterChurnUi: GameUi<Input, TvView, PadView> = {
               >
                 <span className="bc__jar">
                   <span className="bc__score">
-                    {leads && <Crown />}
+                    <Crown on={leads} />
                     <span className="bc__grams">{grams} g</span>
                   </span>
                   <Jar butter={grams / FULL_JAR} mood={mood} />

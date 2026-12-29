@@ -48,9 +48,9 @@ export function Jar({ butter, mood }: { butter: number; mood: Mood }) {
   );
 }
 
-export function Crown() {
+export function Crown({ on }: { on: boolean }) {
   return (
-    <svg className="bc__crown" viewBox="0 0 80 54" aria-hidden="true">
+    <svg className="bc__crown" data-on={on} viewBox="0 0 80 54" aria-hidden="true">
       <path d="M8 46L4 14l20 14L40 4l16 24l20-14l-4 32z" fill="#ffd23f" stroke={INK} strokeWidth="6" strokeLinejoin="round" />
       <circle cx="40" cy="34" r="6" fill="#ff4d6d" stroke={INK} strokeWidth="4" />
     </svg>
