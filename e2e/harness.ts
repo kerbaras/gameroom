@@ -1,4 +1,5 @@
 import { expect, type Browser, type Locator, type Page } from '@playwright/test';
+import { GAMES } from '../games';
 
 export const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true };
 
@@ -54,4 +55,13 @@ export async function gesture(surface: Locator, dir?: keyof typeof STEPS) {
 }
 
 /** How many buttons a phone shows; the controller never shows more than two. */
+/** Swipes the host's remote until the home screen has `name` selected, however long the menu is. */
+export async function chooseGame(host: Page, name: string) {
+  const remote = host.getByTestId('gesture');
+  for (let i = 0; i < GAMES.length && (await host.getByTestId('remote-game').innerText()) !== name; i++) {
+    await gesture(remote, 'left');
+  }
+  await expect(host.getByTestId('remote-game')).toHaveText(name);
+}
+
 export const buttonCount = (phone: Page) => phone.locator('button:visible').count();
