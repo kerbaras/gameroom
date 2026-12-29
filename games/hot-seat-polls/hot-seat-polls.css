@@ -66,6 +66,7 @@
 .hs__prompt { font-size: calc(3.6 * var(--u)); line-height: 1.1; text-wrap: balance; }
 .hs[data-phase="reveal"] .hs__prompt { font-size: calc(2.4 * var(--u)); }
 .hs[data-phase="reveal"] .hs__lead { display: none; }
+.hs__how { font-size: calc(2.2 * var(--u)); letter-spacing: 0.04em; color: var(--hs-wood); }
 .hs__verdict { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: center; gap: 0 calc(1.2 * var(--u)); animation: hs-pop 0.35s ease-out; }
 .hs__verdict span { font-size: calc(2.2 * var(--u)); text-transform: uppercase; letter-spacing: 0.08em; }
 .hs__verdict b { font-size: calc(3.4 * var(--u)); line-height: 1.1; }
@@ -107,31 +108,42 @@
 
 @keyframes hs-pop { from { transform: scale(0.94); opacity: 0; } }
 
-.hs-pad { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 1rem; }
-.hs-pad__round { text-align: center; font-size: 1.05rem; font-weight: 800; color: var(--text-muted); }
-.hs-pad__round b { color: var(--text); font-variant-numeric: tabular-nums; }
-.hs-pad__prompt { text-align: center; font-size: 1.45rem; font-weight: 900; line-height: 1.2; text-wrap: balance; }
-.hs-pad__prompt span { display: block; font-size: 1rem; font-weight: 800; color: var(--text-muted); margin-bottom: 0.2rem; }
-.hs-card {
-  flex: 1; max-height: 22rem; min-height: 13rem; display: flex; flex-direction: column; align-items: center; justify-content: space-between;
-  padding: 1rem; border-radius: var(--radius); border: 2px solid var(--text); background: var(--surface);
+/* Phone: one card to swipe and nothing to read. The question, the clock and the how-to are on the TV. */
+.hs-pad { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.hs-card, .hs-pad__result {
+  flex: 1; min-height: 0; border-radius: var(--radius); border: 2px solid var(--text); background: var(--surface);
 }
-.hs-card--locked { background: var(--accent); color: var(--accent-fg); }
-.hs-card__hint { font-size: 1rem; font-weight: 800; color: var(--text-muted); min-height: 1.3em; white-space: pre; }
-.hs-card--locked .hs-card__hint { color: inherit; }
-.hs-card__avatar { height: 6.5rem; margin-top: 1.6rem; }
-.hs-card__name { font-size: 2.4rem; font-weight: 900; line-height: 1.1; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.hs-card__dots { display: flex; gap: 0.45rem; }
-.hs-card__dots i { width: 0.6rem; height: 0.6rem; border-radius: 50%; background: var(--text); opacity: 0.35; }
+.hs-card { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.2rem; padding: 1rem; overflow: hidden; }
+/* Up is the vote: an arrow while the card is open, a tick once it is cast. */
+.hs-card__mark {
+  width: 3.2rem; height: 3.2rem; display: grid; place-items: center; border-radius: 50%;
+  font-style: normal; font-size: 2rem; font-weight: 900; line-height: 1; animation: hs-nudge 1.4s ease-in-out infinite;
+}
+.hs-card__mark::before { content: '↑'; }
+.hs-card[data-state="locked"] { background: var(--accent); color: var(--accent-fg); animation: hs-cast 0.3s ease-out; }
+.hs-card[data-state="locked"] .hs-card__mark { background: var(--accent-fg); color: var(--accent); animation: hs-pop 0.3s ease-out; }
+.hs-card[data-state="locked"] .hs-card__mark::before { content: '✓'; }
+/* The avatar draws its ears and hat above its box, so the gap above it is theirs. */
+.hs-card__avatar { height: min(11rem, 28vh); margin-top: min(3rem, 7vh); }
+.hs-card__name { font-size: 2.8rem; font-weight: 900; line-height: 1.1; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hs-card__dots { display: flex; gap: 0.6rem; }
+.hs-card__dots i { width: 0.7rem; height: 0.7rem; border-radius: 50%; background: currentColor; opacity: 0.35; }
 .hs-card__dots i.on { opacity: 1; transform: scale(1.5); }
-.hs-card--locked .hs-card__dots { visibility: hidden; }
-.hs-pad__vote {
-  min-height: 60px; border: 0; border-radius: var(--radius); background: var(--accent); color: var(--accent-fg);
-  font: inherit; font-size: 1.25rem; font-weight: 900; touch-action: manipulation;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 1rem;
+.hs-card[data-state="locked"] .hs-card__dots { visibility: hidden; }
+.hs-pad__result {
+  display: grid; place-items: center; font-size: 9rem; font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums;
+  color: var(--text-muted); animation: hs-pop 0.35s ease-out;
 }
-.hs-pad__status { text-align: center; font-size: 1.2rem; font-weight: 800; color: var(--text-muted); min-height: 1.6em; font-variant-numeric: tabular-nums; }
-.hs-pad__result { display: flex; flex-direction: column; gap: 0.8rem; padding: 1.4rem 1rem; border-radius: var(--radius); background: var(--surface); text-align: center; }
-.hs-pad__verdict { font-size: 1.5rem; font-weight: 900; line-height: 1.2; }
-.hs-pad__gain { font-size: 1.2rem; font-weight: 800; color: var(--text-muted); }
-.hs-pad__gain--yes { color: var(--text); }
+.hs-pad__result--yes { background: var(--accent); color: var(--accent-fg); }
+
+@keyframes hs-nudge { 50% { transform: translateY(-0.5rem); } }
+@keyframes hs-cast { from { transform: translateY(1.5rem); } }
+@media (prefers-reduced-motion: reduce) { .hs-card__mark { animation: none; } }
+/* A phone on its side: the card tightens so End game stays on screen under it. */
+@media (max-height: 420px) {
+  .hs-card { gap: 0.3rem; padding: 0.4rem; }
+  .hs-card__mark { width: 2rem; height: 2rem; font-size: 1.5rem; }
+  .hs-card__avatar { height: 22vh; margin-top: 6vh; }
+  .hs-card__name { font-size: 2rem; }
+  .hs-pad__result { font-size: 6rem; }
+}
