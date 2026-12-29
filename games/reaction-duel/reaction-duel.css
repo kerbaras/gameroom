@@ -1,8 +1,9 @@
 /* TV: a drag strip seen from above. Every image comes from ./assets (see CREDITS.md); swap a file there to change the art. */
 .rd {
-  --rd-ink: #1d2b36;
+  /* 1% of a 16:9 screen's width. */
+  --u: min(1vw, 1.7778vh); --rd-ink: #1d2b36;
   flex: 1; min-height: 0; display: grid; grid-template-rows: auto 1fr; gap: calc(1.4 * var(--u)); overflow: hidden;
-  border-radius: calc(2.4 * var(--u)); padding: calc(1.4 * var(--u)) 0 calc(1.6 * var(--u));
+  padding: calc(1.4 * var(--u)) 0 calc(1.6 * var(--u));
   background:
     url('./assets/tree.svg') calc(3 * var(--u)) calc(100% - 1.2 * var(--u)) / calc(6.5 * var(--u)) no-repeat,
     url('./assets/tree.svg') calc(11 * var(--u)) calc(100% - 2.4 * var(--u)) / calc(5 * var(--u)) no-repeat,
@@ -67,7 +68,7 @@
 .rd__track::after { top: auto; bottom: 0; }
 .rd.rd[data-state='go'] .rd__track { background: #bff2cf; }
 .rd__track li {
-  flex: 1 1 calc(6.4 * var(--u)); min-height: calc(3.3 * var(--u)); max-height: calc(6.4 * var(--u));
+  flex: 1 1 calc(9 * var(--u)); min-height: calc(3.3 * var(--u)); max-height: calc(9 * var(--u));
   display: grid; grid-template-columns: calc(19 * var(--u)) 1fr calc(12 * var(--u)) calc(4.5 * var(--u)) calc(6 * var(--u));
   align-items: center; gap: calc(1 * var(--u)); padding: 0 calc(1.6 * var(--u));
   font-size: calc(2.4 * var(--u)); font-weight: 900; color: var(--rd-ink);
