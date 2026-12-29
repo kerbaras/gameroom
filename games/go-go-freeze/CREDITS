@@ -1,0 +1,8 @@
+Go Go Freeze art
+
+Everything on screen (sky, hills, lanes, signal, flags and the runners) was
+drawn for this game in ui.tsx and go-go-freeze.css and is part of this
+repository, under the repository's own licence. No third-party art is used.
+
+To swap in pack sprites: put the files in art/ under the slot names listed in
+art.ts, and list each pack with its source URL and licence here.
