@@ -189,8 +189,10 @@ function Scene({ view, players, now }: { view: TvView; players: Map<string, Play
           const fired = mine && view.phase !== 'aim';
           if (m.out === 'drowned') {
             return (
-              <g key={m.id} className="bb__buoy" transform={`translate(${m.x} ${HEIGHT - view.water + 3})`}>
-                <Frame sheet={FIXTURES.buoy} frame={sway + m.seat} />
+              <g key={m.id} transform={`translate(${m.x} ${HEIGHT - view.water + 3})`} data-testid="bb-buoy">
+                <g className="bb__buoy">
+                  <Frame sheet={FIXTURES.buoy} frame={sway + m.seat} />
+                </g>
               </g>
             );
           }
