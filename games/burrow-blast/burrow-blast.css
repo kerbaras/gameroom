@@ -44,7 +44,7 @@
 .bb__burst--hot { fill: #ffe27a; stroke-width: 1; }
 .bb__splash { fill: none; stroke: #eaffff; stroke-width: 2.4; stroke-linecap: round; }
 .bb__ring { stroke: var(--ink); stroke-width: 0.9; }
-.bb__frame { opacity: 0; animation: bb-frame steps(1) both; }
+.bb__frame { opacity: 0; animation: bb-frame steps(1) forwards; }
 .bb__world--shake { animation: bb-shake 0.45s linear both; }
 
 /* The heads-up display sits on the sky and scales with the stage (cqw), not the window. */
