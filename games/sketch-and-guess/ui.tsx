@@ -1,7 +1,7 @@
 import { memo, useEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
 import type { GameUi } from '../../shared/game-sdk';
 import { useTicker } from '../../client/clock';
-import { COLORS, GRID, MAX_POINTS, encodePoint, inkOps, pointAt, pointCount, svgPoints, type Stroke } from './ink';
+import { COLORS, GRID, MAX_POINTS, MAX_STROKES, encodePoint, inkOps, pointAt, pointCount, svgPoints, type Stroke } from './ink';
 import type { sketchAndGuess } from './logic';
 import './sketch-and-guess.css';
 
@@ -130,7 +130,7 @@ function Sketchpad({ view, send, now }: { view: PadView; send: Send; now: () => 
   useEffect(() => () => clearTimeout(held.current), []);
 
   const used = pointCount(strokes);
-  const dry = used >= MAX_POINTS;
+  const dry = used >= MAX_POINTS || strokes.length >= MAX_STROKES;
   const swipe = useSwipe((step) => setColor((c) => wrap(c + step, COLORS.length)));
 
   const pointOf = (e: PointerEvent<HTMLElement>): [number, number] => {
