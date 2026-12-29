@@ -1,0 +1,8 @@
+Tap Derby art
+
+The SVG images in assets/ were drawn for this game and are part of this
+repository, under the repository's own licence. No third-party art is used.
+
+To swap in pack sprites (e.g. Kenney, CC0): put the files in assets/, point the
+--td-* image variables at the top of tap-derby.css at them, and list each pack
+with its source URL and licence here.
