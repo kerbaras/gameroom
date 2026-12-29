@@ -195,21 +195,23 @@ test('each Tap Derby rider is drawn inside their own lane', async ({ browser }) 
   }
 });
 
-test('Memory Match is played by swiping to a card and tapping, with no card buttons', async ({ browser }) => {
+test('Memory Match is played by swiping the TV cursor to a card and tapping, with no cards on the phone', async ({ browser }) => {
   const { tv, ann, bob } = await room(browser);
   await chooseGame(ann, 'Memory Match');
   await gesture(ann.getByTestId('gesture'));
   await expect(tv.getByTestId('stage')).toHaveAttribute('data-game', 'memory-match');
 
-  const turn = (await ann.getByTestId('mm-pad-status').innerText()).startsWith('Your turn') ? ann : bob;
-  await expect(turn.getByTestId('mm-pad-status')).toContainText('swipe to a card, tap to flip');
+  const [turn, other] = (await ann.locator('.mm-pad').getAttribute('data-state')) === 'go' ? [ann, bob] : [bob, ann];
+  await expect(turn.locator('.mm-pad')).toHaveText('Your turnSwipe to a card, tap to flip');
   expect(await buttonCount(turn)).toBe(turn === ann ? 1 : 0);
 
+  // The phone waiting for its turn moves nothing.
+  await gesture(other.getByTestId('gesture'), 'down');
   const board = turn.getByTestId('gesture');
   await gesture(board, 'right');
   await gesture(board, 'down');
   // One right and one down from the first card is the sixth card on a board four wide.
-  await expect(turn.getByTestId('mm-key').nth(5)).toHaveClass(/mm-key--cursor/);
+  await expect(tv.locator('.mm-card').nth(5)).toHaveClass(/mm-card--cursor/);
   await gesture(board);
   await expect(tv.locator('.mm-card').nth(5)).toHaveClass(/mm-card--up/);
 });
@@ -267,7 +269,7 @@ test('a screen reader activating the surface flips the card under the cursor', a
   const { tv, ann, bob } = await room(browser);
   await chooseGame(ann, 'Memory Match');
   await gesture(ann.getByTestId('gesture'));
-  const turn = (await ann.getByTestId('mm-pad-status').innerText()).startsWith('Your turn') ? ann : bob;
+  const turn = (await ann.locator('.mm-pad').getAttribute('data-state')) === 'go' ? ann : bob;
   // Assistive technology activates with a click that no pointer made.
   await turn.getByTestId('gesture').evaluate((el) => (el as HTMLElement).click());
   await expect(tv.locator('.mm-card').first()).toHaveClass(/mm-card--up/);

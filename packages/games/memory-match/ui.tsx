@@ -3,15 +3,13 @@ import type { GameUi, Player } from '../../engine/game-sdk';
 import { AvatarSprite } from '../../engine/client/avatar';
 import { useTicker } from '../../engine/client/clock';
 import { GestureSurface, type SwipeDir } from '../../engine/client/gestures';
-import { ROWS, type memoryMatch } from './logic';
+import { ROWS, step, type memoryMatch } from './logic';
 import { sprite } from './art';
 import './memory-match.css';
 
 type TvView = ReturnType<typeof memoryMatch.tvView>;
 type PadView = ReturnType<typeof memoryMatch.padView>;
 type Input = { card: number } | { cursor: number };
-
-const STEP: Record<SwipeDir, [column: number, row: number]> = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] };
 
 /** How long the player in turn cheers on the TV after finding a pair. */
 const CHEER_MS = 1600;
@@ -110,7 +108,7 @@ export const memoryMatchUi: GameUi<Input, TvView, PadView> = {
               ) : (
                 <>
                   <b>{current?.name}</b>
-                  {view.phase === 'miss' ? 'missed. Remember these!' : 'flip a card'}
+                  {view.phase === 'miss' ? 'missed. Remember these!' : 'swipe, then tap to flip'}
                 </>
               )}
             </p>
@@ -139,67 +137,49 @@ export const memoryMatchUi: GameUi<Input, TvView, PadView> = {
     );
   },
 
-  Pad({ view, send, now }) {
-    useTicker(250);
-    // The card just tapped, lit until the server's view shows it.
-    const [tapped, setTapped] = useState<number | null>(null);
-    useEffect(() => setTapped(null), [view]);
-
+  Pad({ view, send }) {
     const canFlip = view.myTurn && view.phase === 'pick';
-    // The card a tap would flip. Swipes move it one card at a time and stop at the edges.
+    // The card a tap would flip. It moves here first, so a slow link never makes a swipe feel lost;
+    // the TV shows where it is.
     const [cursor, setCursor] = useState(view.cursor);
-    const columns = view.cards.length / ROWS;
+    // A buzz says "your turn", so nobody has to watch the phone for it.
+    useEffect(() => {
+      if (canFlip) navigator.vibrate?.([30, 60, 30]);
+    }, [canFlip]);
+
     const move = (dir: SwipeDir) => {
-      const column = (cursor % columns) + STEP[dir][0];
-      const next = cursor + STEP[dir][0] + STEP[dir][1] * columns;
-      if (column < 0 || column >= columns || next < 0 || next >= view.cards.length) return;
+      const next = step(view.open, cursor, dir);
+      if (next === cursor) return;
       setCursor(next);
       send({ cursor: next });
       navigator.vibrate?.(5);
     };
     const flip = () => {
-      if (!canFlip || view.cards[cursor]?.face !== null) return;
-      setTapped(cursor);
+      if (!view.open[cursor]) return;
       send({ card: cursor });
       navigator.vibrate?.(8);
     };
-    const status =
+    const [title, hint] =
       view.phase === 'done'
-        ? 'All pairs found!'
+        ? ['All pairs found!', '']
         : view.phase === 'miss'
-          ? view.myTurn
-            ? 'No match. Remember them!'
-            : `${view.turnName} missed. Remember them!`
+          ? ['No match', 'Remember them!']
           : view.myTurn
-            ? `Your turn: swipe to a card, tap to flip · ${secondsLeft(view.deadline, now())}`
-            : `${view.turnName}'s turn. Watch the TV.`;
+            ? ['Your turn', 'Swipe to a card, tap to flip']
+            : [`${view.turnName}'s turn`, 'Watch the TV']; 
 
     return (
-      <div className="mm-pad">
-        <p className={canFlip ? 'mm-pad__status mm-pad__status--go' : 'mm-pad__status'} data-testid="mm-pad-status">
-          {status}
-        </p>
-        <GestureSurface
-          className="mm-pad__board"
-          style={{ '--columns': columns } as CSSProperties}
-          aria-label={`Card ${cursor + 1} selected. Swipe to move, tap to flip.`}
-          onSwipe={move}
-          onTap={flip}
-        >
-          {view.cards.map((card, i) => (
-            <span
-              key={i}
-              className={`mm-key${canFlip && card.face === null ? '' : ' mm-key--off'}${card.face ? ' mm-key--up' : ''}${card.owner ? ' mm-key--won' : ''}${tapped === i ? ' mm-key--tapped' : ''}${cursor === i ? ' mm-key--cursor' : ''}`}
-              data-testid="mm-key"
-            >
-              {card.face ?? i + 1}
-            </span>
-          ))}
-        </GestureSurface>
-        <p className="mm-pad__score">
-          Your pairs: <b>{view.score}</b>
-        </p>
-      </div>
+      <GestureSurface
+        className="mm-pad"
+        data-state={canFlip ? 'go' : 'wait'}
+        aria-label={canFlip ? 'Swipe to a card, tap to flip' : title}
+        disabled={!canFlip}
+        onSwipe={move}
+        onTap={flip}
+      >
+        <span className="mm-pad__title">{title}</span>
+        <span className="mm-pad__hint">{hint}</span>
+      </GestureSurface>
     );
   },
 };
