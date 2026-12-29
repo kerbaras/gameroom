@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import type { GameUi } from '../../shared/game-sdk';
+import type { Action } from '../../shared/avatar';
+import { AvatarSprite } from '../../client/avatar';
 import { useTicker } from '../../client/clock';
 import { GestureSurface, SHAKE_MIN, useMotionAccess, useShake } from '../../client/gestures';
-import { Crown, Jar, type Mood } from './art';
+import { Crown, Jar } from './art';
 import './butter-churn.css';
 
 interface TvView {
@@ -64,26 +66,30 @@ export const butterChurnUi: GameUi<Input, TvView, PadView> = {
           {waiting ? secondsLeft(view.startsAt, t) : secondsLeft(view.endsAt, t)}
         </p>
         <p className="bc__headline">{headline}</p>
-        <ul className="bc__table" style={{ '--jars': churners.length } as CSSProperties}>
+        <ul className="bc__table" style={{ '--seats': churners.length } as CSSProperties}>
           {churners.map((p) => {
             const grams = view.butter[p.id]!;
             const rate = over ? 0 : (rates[p.id] ?? 0);
             const leads = best > 0 && grams === best;
-            const mood: Mood = over && leads ? 'proud' : rate >= WILD_RATE ? 'wild' : rate > 0 ? 'churning' : 'calm';
+            const pace = rate >= WILD_RATE ? 'wild' : rate > 0 ? 'churning' : 'calm';
+            const action: Action = waiting ? 'ready' : over ? (leads ? 'win' : 'lose') : rate > 0 ? 'shake' : 'idle';
             return (
               <li
                 key={p.id}
-                className={`bc__seat bc__seat--${mood}`}
+                className={`bc__seat bc__seat--${pace}`}
                 style={{ '--player': p.color } as CSSProperties}
                 data-testid="bc-seat"
                 data-grams={grams}
               >
-                <span className="bc__jar">
+                <span className="bc__pair">
                   <span className="bc__score">
                     <Crown on={leads} />
                     <span className="bc__grams">{grams} g</span>
                   </span>
-                  <Jar butter={grams / FULL_JAR} mood={mood} />
+                  <AvatarSprite className="bc__avatar" avatar={p.avatar} action={action} play label={p.name} />
+                  <span className="bc__jar">
+                    <Jar butter={grams / FULL_JAR} />
+                  </span>
                 </span>
                 <span className="bc__name">
                   {p.glyph} {p.name}

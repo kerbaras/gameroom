@@ -2,6 +2,7 @@ Butter Churn art
 
 art/farm.svg      Original art drawn for this game: the sky, sun, barn, fence and cow behind the table.
 art.tsx           Original art drawn for this game: the jar and the crown, drawn in code so the jar can fill.
+Players           The console's avatars (shared/avatar), drawn by the framework; none of this game's own.
 lilita-one.woff2  Lilita One by Juan Montoreano, SIL Open Font License 1.1.
 
 No third-party pack art is used.
