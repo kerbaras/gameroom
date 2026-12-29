@@ -272,14 +272,16 @@ describe('Memory Match', () => {
     /** A 4 by 4 table from four rows of text: `o` is a card still face down, `.` one already turned. */
     const table = (...rows: string[]) => [...rows.join('')].map((c) => c === 'o');
 
-    it('moves one card over on a full table and stops at the edges', () => {
+    it('moves one card over on a full table, running on into the next row at a side edge', () => {
       const open = table('oooo', 'oooo', 'oooo', 'oooo');
       expect(step(open, 5, 'right')).toBe(6);
       expect(step(open, 5, 'left')).toBe(4);
       expect(step(open, 5, 'up')).toBe(1);
       expect(step(open, 5, 'down')).toBe(9);
-      expect(step(open, 3, 'right')).toBe(3);
-      expect(step(open, 4, 'left')).toBe(4);
+      expect(step(open, 3, 'right')).toBe(4);
+      expect(step(open, 4, 'left')).toBe(3);
+      expect(step(open, 15, 'right')).toBe(15);
+      expect(step(open, 0, 'left')).toBe(0);
       expect(step(open, 2, 'up')).toBe(2);
       expect(step(open, 14, 'down')).toBe(14);
     });
@@ -304,17 +306,31 @@ describe('Memory Match', () => {
       expect(step(open, 15, 'up')).toBe(11);
     });
 
+    it('reaches a card boxed in by the four corners', () => {
+      const open = table('o..o', '.o..', '....', 'o..o');
+      expect(step(open, 0, 'right')).toBe(3);
+      expect(step(open, 3, 'right')).toBe(5);
+      expect(step(open, 12, 'left')).toBe(5);
+    });
+
     it('can reach every card still face down from anywhere, whatever is left', () => {
       const dirs = ['left', 'right', 'up', 'down'] as const;
-      let seed = 7;
-      const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-      for (const size of [16, 20, 24]) {
-        for (let round = 0; round < 200; round++) {
-          const open = Array.from({ length: size }, () => random() < 0.4);
-          const start = Math.floor(random() * size);
+      const stranded = (open: boolean[]) =>
+        open.some((_, start) => {
           const reached = new Set([start]);
           for (const from of reached) for (const dir of dirs) reached.add(step(open, from, dir));
-          expect(open.every((isOpen, i) => !isOpen || reached.has(i))).toBe(true);
+          return open.some((isOpen, i) => isOpen && !reached.has(i));
+        });
+      // Every table of 16 there can be.
+      for (let left = 1; left < 1 << 16; left++) {
+        if (stranded(Array.from({ length: 16 }, (_, i) => Boolean((left >> i) & 1)))) throw new Error(`stranded on ${left.toString(2)}`);
+      }
+      let seed = 7;
+      const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+      for (const size of [20, 24]) {
+        for (let round = 0; round < 2000; round++) {
+          const share = random();
+          expect(stranded(Array.from({ length: size }, () => random() < share))).toBe(false);
         }
       }
     });
