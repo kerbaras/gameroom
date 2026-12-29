@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { gameById } from '../../games';
 import { NAME_MAX, cleanName, clipName } from '../../shared/protocol';
 import { AvatarSprite } from '../avatar';
@@ -17,6 +17,46 @@ import { Wardrobe, storeAvatar, storedAvatar } from './Wardrobe';
 const NAME = 'gameroom.name';
 const UNSEEN_NAME = 'That name would not show on the TV. Use letters, numbers or emoji.';
 const tokenKey = (code: string) => `gameroom.pad.${code}`;
+
+const END_HOLD_MS = 800;
+
+/**
+ * The host's way out of a game. It ends the round for the whole room, so a thumb that strays onto it
+ * while its owner watches the TV must not set it off: it takes a hold, and sits away from the play surface.
+ */
+function EndGame({ onEnd }: { onEnd: () => void }) {
+  const [holding, setHolding] = useState(false);
+  const timer = useRef(0);
+  const stop = () => {
+    clearTimeout(timer.current);
+    setHolding(false);
+  };
+  useEffect(() => stop, []);
+  return (
+    <button
+      className={`end${holding ? ' end--holding' : ''}`}
+      style={{ '--hold': `${END_HOLD_MS}ms` } as CSSProperties}
+      data-testid="end-game"
+      aria-label="End game"
+      onPointerDown={() => {
+        stop();
+        setHolding(true);
+        timer.current = window.setTimeout(() => {
+          navigator.vibrate?.(30);
+          onEnd();
+        }, END_HOLD_MS);
+      }}
+      onPointerUp={stop}
+      onPointerLeave={stop}
+      onPointerCancel={stop}
+      onContextMenu={(e) => e.preventDefault()}
+      // A keyboard or screen reader activates it with a click that no pointer made.
+      onClick={(e) => e.detail === 0 && onEnd()}
+    >
+      Hold to end
+    </button>
+  );
+}
 
 export function Pad({ code }: { code: string }) {
   const [name, setName] = useState(() => storage.get(NAME) ?? '');
@@ -182,6 +222,7 @@ export function Pad({ code }: { code: string }) {
     const Game = GAME_UI[room!.gameId ?? '']?.Pad;
     return (
       <main className="pad pad--game" style={style}>
+        {isHost && <EndGame onEnd={() => menu({ action: 'end' })} />}
         {Game && view !== null ? (
           <div className="pad__game" data-game={room!.gameId}>
             <Game view={view} me={me} send={(d) => link?.send({ t: 'input', d })} now={serverNow} />
@@ -190,13 +231,6 @@ export function Pad({ code }: { code: string }) {
           <p className="in__sub">
             {sawStart.current ? `Starting ${gameById(room!.gameId ?? '')?.name ?? 'the game'}…` : 'A game is running. You are in the next one.'}
           </p>
-        )}
-        {isHost && (
-          <div className="actions">
-            <button className="action action--quiet" data-testid="action" onClick={() => menu({ action: 'end' })}>
-              End game
-            </button>
-          </div>
         )}
         {notices}
       </main>

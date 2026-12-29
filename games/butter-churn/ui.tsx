@@ -137,8 +137,8 @@ export const butterChurnUi: GameUi<Input, TvView, PadView> = {
       : over
         ? 'Time! Weighing the butter…'
         : canShake
-          ? 'Shake as hard as you can!'
-          : 'Swipe up and down as fast as you can!';
+          ? 'Shake!'
+          : 'Swipe fast!';
     return (
       <GestureSurface
         className="bc-pad"
