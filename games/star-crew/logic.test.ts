@@ -121,8 +121,8 @@ describe('Star Crew', () => {
     expect(passedWithin(0.7, 0.7, 1.4, 0, 0.6)).toBe(-1);
     expect(passedWithin(0.5, 0, 0, 0, 0.6)).toBe(0);
     expect(passedWithin(2, 0, 1, 0, 0.6)).toBe(-1);
-    // Of two foes on the way, the one reached first is further back, however big the other is.
-    expect(passedWithin(1.2, 0, 1.4, 0, 0.3)).toBeGreaterThan(passedWithin(0.9, 0, 1.4, 0, 0.6));
+    // Of two foes on the way, the one whose edge was reached first is further back, wherever their middles are.
+    expect(passedWithin(0.5, 0, 1.4, 0, 0.6)).toBeGreaterThan(passedWithin(0.6, 0, 1.4, 0, 0.1));
   });
 
   it('keeps the cannon inside its arc', () => {
