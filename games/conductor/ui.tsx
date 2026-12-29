@@ -340,12 +340,14 @@ function Pad({ view, me, send, now }: { view: PadView; me: Player; send: (input:
         </span>
       </p>
       <Lane cues={playing ? cues : []} grades={grades} t={t} />
+      <div className="cnd-pad__line">
+        {call && call.grade !== 'stray' && playing && <EffectSprite key={`fx${call.n}`} name={call.grade === 'p' ? 'spark' : 'pop'} className="cnd-pad__hit" />}
+      </div>
       {call && playing && (
         <b key={call.n} className="cnd-pad__call" data-grade={call.grade}>
           {call.grade === 'stray' ? 'Not yet!' : CALLS[call.grade]}
         </b>
       )}
-      {call && call.grade !== 'stray' && playing && <EffectSprite key={`fx${call.n}`} name={call.grade === 'p' ? 'spark' : 'pop'} className="cnd-pad__hit" />}
       {playing && t < 0 && <CueSprite name="tap" className="cnd-pad__cue" />}
       <p className="cnd-pad__hint" data-testid="conductor-hint">
         {hint}

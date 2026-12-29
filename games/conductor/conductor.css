@@ -159,7 +159,9 @@
 .cnd-seat__spot { bottom: 62%; left: 38%; width: calc(7 * var(--cnd-u)); transform: translateX(-50%); }
 .cnd-seat__confetti { bottom: calc(12 * var(--cnd-u)); width: calc(14 * var(--cnd-u)); transform: translateX(-50%); }
 .cnd-pad__hit, .cnd-pad__cue { position: absolute; left: 50%; pointer-events: none; overflow: visible; }
-.cnd-pad__hit { bottom: 6.4rem; width: 9rem; transform: translate(-50%, 50%); }
+/* Anchored to the foot of the phone's lane, whatever the hint under it measures. */
+.cnd-pad__line { position: relative; flex: none; align-self: stretch; height: 0; margin-top: -0.5rem; }
+.cnd-pad__hit { bottom: 3rem; width: 6rem; transform: translate(-50%, 50%); }
 .cnd-pad__cue { top: 42%; width: 9rem; transform: translate(-50%, -50%); }
 /* The kit's bell sits small in its cell: bring it up to the size of the other instruments. */
 .cnd-seat__instrument[data-sprite='bell'] path, .cnd-pad__instrument[data-sprite='bell'] path { transform: scale(1.7); transform-origin: 50% 60%; }
