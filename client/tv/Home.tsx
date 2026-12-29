@@ -2,6 +2,8 @@ import { GAMES } from '../../games';
 import type { RoomState } from '../../shared/protocol';
 import { focusedGame, playersShort } from '../pad/Remote';
 
+const THUMBNAILS = import.meta.glob<string>('../../games/*/thumbnail.webp', { eager: true, import: 'default' });
+
 /** The console's home screen: every game on a rail, the host's phone moves the selection. */
 export function Home({ room }: { room: RoomState }) {
   const focus = focusedGame(room);
@@ -18,6 +20,7 @@ export function Home({ room }: { room: RoomState }) {
               aria-current={game.id === focus.id || undefined}
               ref={game.id === focus.id ? (el) => el?.scrollIntoView({ inline: 'center', block: 'nearest' }) : undefined}
             >
+              <img className="home__thumb" src={THUMBNAILS[`../../games/${game.id}/thumbnail.webp`]} alt="" />
               <span className="home__title">{game.name}</span>
               <span className="home__meta">
                 {short > 0
@@ -30,7 +33,6 @@ export function Home({ room }: { room: RoomState }) {
           );
         })}
       </ul>
-      <p className="home__hint">{focus.blurb}</p>
     </section>
   );
 }

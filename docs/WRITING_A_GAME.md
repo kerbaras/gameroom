@@ -16,6 +16,7 @@ games/<id>/logic.ts        the GameDef
 games/<id>/logic.test.ts   headless tests
 games/<id>/ui.tsx          Tv and Pad components
 games/<id>/<id>.css        its styles (optional)
+games/<id>/thumbnail.webp  its picture on the home screen
 games/index.ts             one line: add the GameDef to GAMES
 client/games.ts            one line: add the screens to GAME_UI
 ```
@@ -88,6 +89,8 @@ GameRoom is a console: it runs many games, and each one may look nothing like th
 **Keeping styles apart.** Put your CSS in `games/<id>/<id>.css` and import it from `ui.tsx`. Pick a short prefix that no other game uses (`td` for Tap Derby) and start every selector with a class of that prefix: `.td`, `.td__lane`, `.td-pad .td__count`. Do not style `html`, `body`, `main`, `:root`, bare elements or console classes, and define your own custom properties on your root class, not on `:root`. `games/styles.test.ts` fails the build when a game's rule does not start at one of its own classes or two games share a prefix.
 
 **Real game art.** A game's TV screen is drawn with real, colourful 2D game art (sprites, tiles, backgrounds), not flat panels and text. Use [Kenney](https://kenney.nl/assets) packs (CC0) unless you have a reason not to, and list every pack or file you ship, with its author, licence and source link, in `games/<id>/CREDITS`.
+
+**Thumbnail.** The home screen shows `games/<id>/thumbnail.webp` on the game's tile, about a fifth of the TV wide: 640 x 360, under 40 KB, cropped from a TV screenshot of the game being played. Crop to a few big things that say what the game is, and replace it when the game's art changes.
 
 **Assets.** Keep images, fonts and sounds inside `games/<id>/` and nowhere else. Import them from `ui.tsx` (`import horse from './art/horse.png'`, then `<img src={horse} />`) or point at them from your CSS (`url('./art/track.png')`). The build copies each one to `/assets/<name>-<fingerprint>.<ext>` and the server sends it with a one-year cache, so a changed file gets a new address and nothing stale is shown. Do not put files in `client/public` or build URLs by hand: only imported files are served. Keep each file small (aim under 200 KB, sprite sheets over many single images), since phones and TVs fetch everything at page load. Name `@font-face` families and `@keyframes` with your prefix too, since those names are global.
 
