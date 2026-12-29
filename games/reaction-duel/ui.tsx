@@ -130,7 +130,7 @@ export const reactionDuelUi: GameUi<Input, TvView, PadView> = {
           {state === 'slow' && 'Too slow!'}
         </span>
         <span className="rd-pad__hint">
-          {state === 'wait' && 'Tap when it turns green'}
+          {state === 'wait' && 'Tap when the screen flashes'}
           {state === 'done' && !reveal && 'Locked in'}
           {state === 'early' && !reveal && 'You are out this round'}
           {reveal && view.place !== null && `${ORDINALS[view.place - 1]} · +${view.points}`}

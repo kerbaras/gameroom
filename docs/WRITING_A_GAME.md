@@ -7,6 +7,8 @@ A game is two halves that share nothing but JSON views:
 
 Count Up (`games/count-up/`) is the reference: everyone taps for 15 seconds, most taps wins.
 
+What a game may draw, and what belongs to the console, is in [CONSOLE_AND_GAMES.md](CONSOLE_AND_GAMES.md).
+
 ## Files a game touches
 
 ```
@@ -101,11 +103,11 @@ import { GestureSurface, useShake, useTilt, useMotionAccess } from '../../client
 <GestureSurface
   aria-label="Tap to gallop"
   onPress={(press) => ...}   // finger down, at once; press.at is performance.now(). For mashing and reaction time.
+  onRelease={() => ...}       // that finger lifted; with onPress, a hold that starts at once (Updraft climbs while held)
   onTap={() => ...}           // a short touch that did not move
   onSwipe={(dir) => ...}      // 'left' | 'right' | 'up' | 'down', once per touch
   onHoldStart={() => ...}     // finger stayed down without moving
   onHoldEnd={() => ...}
-  onRelease={() => ...}   // the pressing finger lifted: pairs with onPress for press-and-hold
   disabled={!myTurn}
 >
   {/* whatever the player should see: it is your drawing area too */}

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { GAMES } from '../../games';
 import type { RoomState } from '../../shared/protocol';
 import { GestureSurface } from '../gestures';
@@ -9,6 +9,9 @@ export const focusedGame = (room: RoomState) => GAMES.find((g) => g.id === room.
 /** Players still missing before `game` can start; 0 when it can. */
 export const playersShort = (room: RoomState, game: { minPlayers: number }) =>
   Math.max(0, game.minPlayers - room.players.filter((p) => p.connected).length);
+
+/** How long after a swipe the phone keeps its own choice before showing the room's. */
+const SETTLE_MS = 2000;
 
 /** The host's phone on the home screen: swipe moves the TV's selection, tap starts the game. */
 export function Remote({
@@ -24,7 +27,14 @@ export function Remote({
 }) {
   // The selection moves here first, so a slow link never makes a swipe feel lost.
   const [focus, setFocus] = useState(() => focusedGame(room).id);
-  useEffect(() => setFocus(focusedGame(room).id), [room.focus]);
+  // For a moment after a swipe the room's answers are to earlier swipes and would pull the selection
+  // back, so the room's choice is only taken once the swipes have had time to arrive.
+  const swipedAt = useRef(-Infinity);
+  const confirmed = focusedGame(room).id;
+  useEffect(() => {
+    const settle = setTimeout(() => setFocus(confirmed), swipedAt.current + SETTLE_MS - performance.now());
+    return () => clearTimeout(settle);
+  }, [confirmed, focus]);
 
   const index = Math.max(
     0,
@@ -36,6 +46,7 @@ export function Remote({
     const next = GAMES[index + by];
     if (!next) return;
     setFocus(next.id);
+    swipedAt.current = performance.now();
     onFocus(next.id);
     navigator.vibrate?.(8);
   };

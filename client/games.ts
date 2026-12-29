@@ -7,6 +7,7 @@ import { reactionDuelUi } from '../games/reaction-duel/ui';
 import { sketchAndGuessUi } from '../games/sketch-and-guess/ui';
 import { starScoopUi } from '../games/star-scoop/ui';
 import { tapDerbyUi } from '../games/tap-derby/ui';
+import { updraftUi } from '../games/updraft/ui';
 
 /** The screens of every game, by game id. A new game adds one line here and one in `games/index.ts`. */
 export const GAME_UI: Record<string, GameUi> = {
@@ -18,4 +19,5 @@ export const GAME_UI: Record<string, GameUi> = {
   'liars-dice': liarsDiceUi as GameUi,
   'star-scoop': starScoopUi as GameUi,
   'count-up': countUpUi as GameUi,
+  updraft: updraftUi as GameUi,
 };

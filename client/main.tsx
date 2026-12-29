@@ -6,6 +6,8 @@ import { Pad } from './pad/Pad';
 import { appPath, joinPath } from './site';
 import { Tv } from './tv/Tv';
 import { trackVisibleArea } from './viewport';
+import '@fontsource-variable/geist';
+import '@fontsource-variable/geist-mono';
 import './styles.css';
 
 const route = routeFor(appPath(location.pathname));

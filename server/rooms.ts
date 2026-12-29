@@ -11,9 +11,10 @@ import {
   type RoomState,
 } from '../shared/protocol';
 
+/** Flat and light enough that near-black text reads on each: a seated phone fills with its player's colour. */
 export const PLAYER_COLORS = [
-  '#ff5d5d', '#ffa23f', '#ffd93d', '#5fe08a',
-  '#3fd6ff', '#6c8cff', '#c77dff', '#ff7ac6',
+  '#e8564f', '#ee9440', '#e6c33a', '#5cba7d',
+  '#49b5d0', '#6f8df2', '#a97be6', '#e279b4',
 ];
 export const PLAYER_GLYPHS = ['★', '♥', '♦', '♣', '♠', '▲', '●', '■'];
 
