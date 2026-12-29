@@ -6,7 +6,7 @@ The framework owns the look and the cast. A game owns its rules, its stage and i
 
 | | Framework owns | Game owns |
 |---|---|---|
-| **Look** | The tokens, fonts and panel shapes in `client/styles.css` | Its own stage art, in the same style |
+| **Look** | The tokens, fonts and panel shapes in `apps/web/src/styles.css` | Its own stage art, in the same style |
 | **Players** | Name, avatar and colour: chosen on the phone, kept by the room, drawn by `AvatarSprite` | Where each avatar stands and which clip it plays |
 | **Sprites** | The kit's effects, props and gesture cues: `EffectSprite`, `PropSprite`, `CueSprite` | Which ones it uses, when and where |
 | **TV** | Home, lobby, results, the launch card, system overlays (connection lost, room full) | Every pixel of the stage while it runs |
@@ -20,7 +20,7 @@ A player's persona is `player.avatar`, on every `Player` a game receives (`init`
 type Avatar = { animal: number; color: number; outfit: number; accessory: number };
 ```
 
-Each field is an index into a list in `shared/avatar/palette.ts` (8 animals, 8 colours, 6 outfits, 6 extras). The room keeps the avatar with the seat, so it survives a reload, and a player can only change it between games. `player.color` is the avatar's main colour as hex; no two players in a room have the same one, so it is also the colour for anything else that belongs to that player (a lane, a score, a cursor).
+Each field is an index into a list in `packages/engine/avatar/palette.ts` (8 animals, 8 colours, 6 outfits, 6 extras). The room keeps the avatar with the seat, so it survives a reload, and a player can only change it between games. `player.color` is the avatar's main colour as hex; no two players in a room have the same one, so it is also the colour for anything else that belongs to that player (a lane, a score, a cursor).
 
 Draw a player with the framework's renderer, never with art of your own:
 
@@ -32,13 +32,13 @@ import { AvatarSprite } from '../../client/avatar';
 ```
 
 - It is an SVG of square pixels: give it a width or a height in CSS and it stays crisp. Its feet stand on the bottom edge, centred.
-- `action` is one of the clips in `shared/avatar/motion.ts`: `idle`, `wave`, `cheer`, `runLeft`/`runRight`/`runUp`/`runDown`, `walk…`, `jump`, `swim`, `climb`, `push`, `punch`, `hit`, `win`, `lose`, `sleep` and more. `clips[action].frames` gives each frame's length in ms and `frameAt(clip, ms)` the frame showing at a time, for a game that drives animation from its own clock.
+- `action` is one of the clips in `packages/engine/avatar/motion.ts`: `idle`, `wave`, `cheer`, `runLeft`/`runRight`/`runUp`/`runDown`, `walk…`, `jump`, `swim`, `climb`, `push`, `punch`, `hit`, `win`, `lose`, `sleep` and more. `clips[action].frames` gives each frame's length in ms and `frameAt(clip, ms)` the frame showing at a time, for a game that drives animation from its own clock.
 - A game that draws on a canvas uses `avatarCanvas(avatar, action, frame)` from the same file: a cached 72 × 72 canvas for `drawImage`.
-- Game logic never needs the art. `shared/avatar` (no DOM) has the type, the lists and `avatarColor(avatar)`; `playGame` gives its test players avatars.
+- Game logic never needs the art. `packages/engine/avatar` (no DOM) has the type, the lists and `avatarColor(avatar)`; `playGame` gives its test players avatars.
 
 ## Effects, props and cues
 
-The rest of the Sunset Club kit is drawn by the framework too, in the avatars' pixels. The names are the lists in `shared/sprites` (no DOM); the components are in `client/sprites.tsx`:
+The rest of the Sunset Club kit is drawn by the framework too, in the avatars' pixels. The names are the lists in `packages/engine/sprites` (no DOM); the components are in `packages/engine/client/sprites.tsx`:
 
 ```tsx
 import { CueSprite, EffectSprite, PropSprite, useEffects } from '../../client/sprites';
@@ -55,7 +55,7 @@ import { CueSprite, EffectSprite, PropSprite, useEffects } from '../../client/sp
 - Each is centred on its box and laid out by the same square as an avatar: give it the avatar's size and its pixels are the avatar's size. Effects spread past the box.
 - **Holding a prop.** `<AvatarSprite attach={[{ prop: 'flag', socket: 'pawB' }]} />` draws the prop on one of the avatar's sockets and moves it with the pose: `pawB` for one hand, `grip` for both, `chest` with `behind` for wings, `crown` for above the head. Keep the array's identity between renders.
 - **Effects from the animation.** Clips mark their moments: `stepL`/`stepR` in a run, `takeoff`/`land` in a jump, `impact` in a punch, `splash` in a swim. `<AvatarSprite onEvent={(event, at) => …} />` hears them with that frame's sockets; `socketPosition(at.footA)` is the socket as a fraction of the avatar's box. `useEffects()` keeps the list of effects playing. Count Up does this for the dust under its runners.
-- A game on its own clock asks `eventsBetween(clip, from, to)` (in `shared/avatar`) each tick, and a canvas game draws `effectCanvas(name, frame)` and `itemCanvas(name, frame, color)`, 72 × 72 with the pivot at (36, 36).
+- A game on its own clock asks `eventsBetween(clip, from, to)` (in `packages/engine/avatar`) each tick, and a canvas game draws `effectCanvas(name, frame)` and `itemCanvas(name, frame, color)`, 72 × 72 with the pivot at (36, 36).
 
 ## TV: the stage
 
@@ -76,4 +76,4 @@ The phone is one controller for every game. During a game it is filled with its 
 
 ## Changing the console
 
-The tokens and the console's screens live in `client/styles.css`; the fonts (Lilita One, Nunito, both under the SIL Open Font License) and the lobby backdrop are in `client/assets/`, bundled, not fetched. The avatar art is code, in `shared/avatar/`, and the effects, props and cues in `shared/sprites/`: adding an animal, outfit or extra there adds it to the wardrobe and to every game at once. Console blocks are a white or violet panel with a thick ink outline and a hard ink shadow below; no soft shadows, no emoji.
+The tokens and the console's screens live in `apps/web/src/styles.css`; the fonts (Lilita One, Nunito, both under the SIL Open Font License) and the lobby backdrop are in `apps/web/src/assets/`, bundled, not fetched. The avatar art is code, in `packages/engine/avatar/`, and the effects, props and cues in `packages/engine/sprites/`: adding an animal, outfit or extra there adds it to the wardrobe and to every game at once. Console blocks are a white or violet panel with a thick ink outline and a hard ink shadow below; no soft shadows, no emoji.

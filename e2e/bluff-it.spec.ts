@@ -1,6 +1,6 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
-import { QUESTIONS } from '../games/bluff-it/questions';
-import { ROUNDS } from '../games/bluff-it/logic';
+import { QUESTIONS } from '../packages/games/bluff-it/questions';
+import { ROUNDS } from '../packages/games/bluff-it/logic';
 import { PHONE, buttonCount, chooseGame, expectSeats, gesture, openTv } from './harness';
 
 type Look = { animal: number; color: number; outfit: number; accessory: number };

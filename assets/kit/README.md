@@ -9,8 +9,8 @@ npm run assets -- Gear Terrain    # only these folders
 
 | Folder in `dist/kit` | What it holds | Drawn by |
 | --- | --- | --- |
-| `Cast`, `Wardrobe` | The eight avatars with all 51 actions; every outfit and accessory | `shared/avatar/` |
-| `Effects`, `Props`, `Controls` | 24 effects, 24 props, 12 phone gesture cues | `shared/sprites/` |
+| `Cast`, `Wardrobe` | The eight avatars with all 51 actions; every outfit and accessory | `packages/engine/avatar/` |
+| `Effects`, `Props`, `Controls` | 24 effects, 24 props, 12 phone gesture cues | `packages/engine/sprites/` |
 | `Life` | Creatures, pets, obstacles and traps | `worlds/life.js` |
 | `Gear` | Tools and weapons: in hand, in flight, worn | `worlds/gear.js` |
 | `Garage` | Vehicles, in layers that seat avatars, in four team paints | `worlds/vehicles.js` |

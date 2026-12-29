@@ -8,16 +8,16 @@
   },
   "scripts": {
     "assets": "tsx assets/kit/build.ts",
-    "dev": "concurrently -k -n server,client \"tsx watch server/index.ts\" \"vite\"",
-    "build": "vite build && esbuild server/index.ts --bundle --platform=node --format=esm --packages=external --target=node22 --outfile=dist/server/index.js",
+    "dev": "concurrently -k -n server,client \"tsx watch apps/api/src/index.ts\" \"vite apps/web\"",
+    "build": "vite build apps/web && esbuild apps/api/src/index.ts --bundle --platform=node --format=esm --packages=external --target=node22 --outfile=dist/server/index.js",
     "start": "node dist/server/index.js",
-    "build:worker": "vite build",
-    "dev:worker": "vite build && wrangler dev",
-    "deploy:worker": "vite build && wrangler deploy",
-    "typecheck": "tsc --noEmit && tsc --noEmit -p worker",
+    "build:worker": "vite build apps/web",
+    "dev:worker": "vite build apps/web && wrangler dev -c apps/api/wrangler.jsonc",
+    "deploy:worker": "vite build apps/web && wrangler deploy -c apps/api/wrangler.jsonc",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p apps/api/worker",
     "test": "vitest run",
     "e2e": "playwright test",
-    "e2e:worker": "vite build && playwright test -c playwright.worker.config.ts"
+    "e2e:worker": "vite build apps/web && playwright test -c playwright.worker.config.ts"
   },
   "dependencies": {
     "@fastify/static": "^11.0.0",

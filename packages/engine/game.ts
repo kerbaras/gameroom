@@ -1,4 +1,4 @@
-import { defineGame, type Ctx, type GameDef } from '../../shared/game-sdk';
+import { defineGame, type Ctx, type GameDef } from './game-sdk';
 import { controlInput, MAX_CONTROLS, type Control, type ControlInput, type Controls, type ControlValues } from './controls';
 
 /** How often the TV and the phones get a new view while the world moves. */

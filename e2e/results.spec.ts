@@ -1,5 +1,5 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
-import type { RoomState, ServerMsg } from '../shared/protocol';
+import type { RoomState, ServerMsg } from '../packages/shared/protocol';
 import { chooseGame, expectSeats, gesture, openPhone, openTv } from './harness';
 
 /** Plays Count Up with `names`, the first as host; `taps` phones each tap once, in order. */

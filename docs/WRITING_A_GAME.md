@@ -2,23 +2,23 @@
 
 A game is two halves that share nothing but JSON views:
 
-- **Logic** (`games/<id>/logic.ts`): pure TypeScript run by the server. It owns the state.
-- **Screens** (`games/<id>/ui.tsx`): two React components, one for the TV and one for each phone. They only render the view they are given and send input.
+- **Logic** (`packages/games/<id>/logic.ts`): pure TypeScript run by the server. It owns the state.
+- **Screens** (`packages/games/<id>/ui.tsx`): two React components, one for the TV and one for each phone. They only render the view they are given and send input.
 
-Count Up (`games/count-up/`) is the reference: everyone taps for 15 seconds, most taps wins.
+Count Up (`packages/games/count-up/`) is the reference: everyone taps for 15 seconds, most taps wins.
 
 What a game may draw, and what belongs to the console, is in [CONSOLE_AND_GAMES.md](CONSOLE_AND_GAMES.md).
 
 ## Files a game touches
 
 ```
-games/<id>/logic.ts        the GameDef
-games/<id>/logic.test.ts   headless tests
-games/<id>/ui.tsx          Tv and Pad components (no Pad with the engine)
-games/<id>/<id>.css        its styles (optional)
-games/<id>/thumbnail.webp  its picture on the home screen
-games/index.ts             one line: add the GameDef to GAMES
-client/games.ts            one line: add the screens to GAME_UI
+packages/games/<id>/logic.ts        the GameDef
+packages/games/<id>/logic.test.ts   headless tests
+packages/games/<id>/ui.tsx          Tv and Pad components (no Pad with the engine)
+packages/games/<id>/<id>.css        its styles (optional)
+packages/games/<id>/thumbnail.webp  its picture on the home screen
+packages/games/index.ts             one line: add the GameDef to GAMES
+apps/web/src/games.ts            one line: add the screens to GAME_UI
 ```
 
 Nothing else. If a game needs the framework to change, raise that separately instead of patching it in the game.
@@ -42,11 +42,11 @@ export const updraft = game({ id: 'updraft', name: 'Updraft', blurb: '…', play
 - **Controls** are `hold(label, heldLabel)`, `tap(label)` and `swipe(label)`, one or two per game. The phone draws one touch area for each; leave `Pad` out of the game's `GameUi`.
 - **The engine takes care of** the countdown, stepping the physics by the server clock, input that arrives out of order, letting go for a phone that dropped or reloaded, players who leave, and ending the round.
 - **The game keeps** its map, physics, scoring and TV screen. A step must only use `world` and `t`, so the TV can run the same step between views.
-- `build` returns a `GameDef`, so everything below holds and the game is registered and tested like any other. Updraft (`games/updraft/`) is the reference. Turn-based and hidden-information games still use `defineGame`.
+- `build` returns a `GameDef`, so everything below holds and the game is registered and tested like any other. Updraft (`packages/games/updraft/`) is the reference. Turn-based and hidden-information games still use `defineGame`.
 
 ## The logic: `GameDef`
 
-The contract is in `shared/game-sdk.ts`. Wrap the object in `defineGame` so the types of your state, input and views are inferred:
+The contract is in `packages/engine/game-sdk.ts`. Wrap the object in `defineGame` so the types of your state, input and views are inferred:
 
 ```ts
 export const countUp = defineGame({
@@ -93,7 +93,7 @@ export const countUpUi: GameUi<Input, TvView, PadView> = {
 ```
 
 - `view` is the latest value of `tvView` / `padView`. Treat it as the truth; keep local state only for what has not reached the server yet (Count Up keeps unsent taps).
-- `now()` is the **server** clock, corrected for this device. Compare it with deadlines from the view; call `useTicker()` from `client/clock` to re-render while counting down.
+- `now()` is the **server** clock, corrected for this device. Compare it with deadlines from the view; call `useTicker()` from `packages/engine/client/clock` to re-render while counting down.
 - `send(input)` goes to `onInput`. Anything that fails the `input` schema is dropped, so send exactly that shape. On a slow link, batch (Count Up sends taps every 150 ms).
 - TV text is sized in `vw` and never smaller than 2.2vw. Show each player as their avatar (`<AvatarSprite avatar={player.avatar} />`, see [CONSOLE_AND_GAMES.md](CONSOLE_AND_GAMES.md#avatars)) and use their color, `player.color`, for whatever else is theirs.
 - The TV screen and the phone controls each have rules of their own: see the next two sections.
@@ -108,19 +108,19 @@ TapUp is a console: it runs many games, and they share its look and its cast. Ea
 
 **What your game owns on the phone.** The area inside `<div class="pad__game" data-game="<id>">`. The phone is the console's controller, so it keeps the console look: use the console tokens (`--bg`, `--surface`, `--surface-2`, `--border`, `--text`, `--text-muted`, `--accent`, `--accent-fg`, `--danger`, `--radius`, `--player`) there rather than your TV art.
 
-**Keeping styles apart.** Put your CSS in `games/<id>/<id>.css` and import it from `ui.tsx`. Pick a short prefix that no other game uses (`td` for Tap Derby) and start every selector with a class of that prefix: `.td`, `.td__lane`, `.td-pad .td__count`. Do not style `html`, `body`, `main`, `:root`, bare elements or console classes, and define your own custom properties on your root class, not on `:root`. `games/styles.test.ts` fails the build when a game's rule does not start at one of its own classes or two games share a prefix.
+**Keeping styles apart.** Put your CSS in `packages/games/<id>/<id>.css` and import it from `ui.tsx`. Pick a short prefix that no other game uses (`td` for Tap Derby) and start every selector with a class of that prefix: `.td`, `.td__lane`, `.td-pad .td__count`. Do not style `html`, `body`, `main`, `:root`, bare elements or console classes, and define your own custom properties on your root class, not on `:root`. `packages/games/styles.test.ts` fails the build when a game's rule does not start at one of its own classes or two games share a prefix.
 
-**Game art.** A game's TV screen is drawn with real, colourful pixel art in the console's Sunset Club style (sprites, tiles, backgrounds), not flat panels and text, and its players are the framework's avatars, never characters of the game's own. List every pack or file you ship, with its author, licence and source link, in `games/<id>/CREDITS`. Look in the supplied kit first: `npm run assets` builds every sheet of it into `dist/kit` (see [assets/kit](../assets/kit/README.md)).
+**Game art.** A game's TV screen is drawn with real, colourful pixel art in the console's Sunset Club style (sprites, tiles, backgrounds), not flat panels and text, and its players are the framework's avatars, never characters of the game's own. List every pack or file you ship, with its author, licence and source link, in `packages/games/<id>/CREDITS`. Look in the supplied kit first: `npm run assets` builds every sheet of it into `dist/kit` (see [assets/kit](../assets/kit/README.md)).
 
-**Thumbnail.** The home screen shows `games/<id>/thumbnail.webp` on the game's tile, about a fifth of the TV wide: 640 x 360, under 40 KB, cropped from a TV screenshot of the game being played. Crop to a few big things that say what the game is, and replace it when the game's art changes.
+**Thumbnail.** The home screen shows `packages/games/<id>/thumbnail.webp` on the game's tile, about a fifth of the TV wide: 640 x 360, under 40 KB, cropped from a TV screenshot of the game being played. Crop to a few big things that say what the game is, and replace it when the game's art changes.
 
-**Assets.** Keep images, fonts and sounds inside `games/<id>/` and nowhere else. Import them from `ui.tsx` (`import horse from './art/horse.png'`, then `<img src={horse} />`) or point at them from your CSS (`url('./art/track.png')`). The build copies each one to `/assets/<name>-<fingerprint>.<ext>` and the server sends it with a one-year cache, so a changed file gets a new address and nothing stale is shown. Do not put files in `client/public` or build URLs by hand: only imported files are served. Keep each file small (aim under 200 KB, sprite sheets over many single images), since phones and TVs fetch everything at page load. Name `@font-face` families and `@keyframes` with your prefix too, since those names are global.
+**Assets.** Keep images, fonts and sounds inside `packages/games/<id>/` and nowhere else. Import them from `ui.tsx` (`import horse from './art/horse.png'`, then `<img src={horse} />`) or point at them from your CSS (`url('./art/track.png')`). The build copies each one to `/assets/<name>-<fingerprint>.<ext>` and the server sends it with a one-year cache, so a changed file gets a new address and nothing stale is shown. Do not put files in `apps/web/src/public` or build URLs by hand: only imported files are served. Keep each file small (aim under 200 KB, sprite sheets over many single images), since phones and TVs fetch everything at page load. Name `@font-face` families and `@keyframes` with your prefix too, since those names are global.
 
 ## Phone controls: gestures first
 
 A phone in someone's hand on a couch is looked at rarely. Controls are gestures on one big surface, and **a phone screen never shows more than two buttons**, counting the console's own (the host has End game during a game, so a game gets at most one button of its own, and should aim for none).
 
-Everything comes from `client/gestures`:
+Everything comes from `packages/engine/client/gestures`:
 
 ```tsx
 import { GestureSurface, useShake, useTilt, useMotionAccess } from '../../client/gestures';
@@ -157,7 +157,7 @@ The console asks for motion access once, on the Join tap (an iPhone only allows 
 
 ## Tests
 
-`playGame` from `shared/testing` runs the logic with a fake clock and no server:
+`playGame` from `packages/engine/testing` runs the logic with a fake clock and no server:
 
 ```ts
 const game = playGame(countUp, ['Ann', 'Bob'], (g) => {
