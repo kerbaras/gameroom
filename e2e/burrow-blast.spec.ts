@@ -1,5 +1,5 @@
-import { expect, test } from '@playwright/test';
-import { PHONE, buttonCount, chooseGame, expectSeats, gesture, openTv } from './harness';
+import { expect, test, type Browser, type Page } from '@playwright/test';
+import { PHONE, buttonCount, chooseGame, expectSeats, gesture, openPhone, openTv } from './harness';
 
 const CAST = [
   { name: 'Ann', avatar: { animal: 0, color: 0, outfit: 1, accessory: 2 } },
@@ -35,7 +35,103 @@ test('Burrow Blast: each player is the character they built, on the TV and on th
     expect(box.width).toBeGreaterThan(60);
     expect(box.width).toBeLessThan(120);
     await expect(tv.locator('.bb__chip').nth(i).locator('.avatar')).toHaveAttribute('data-avatar', look(avatar));
-    await expect(phones[i]!.getByTestId('bb-dial').locator('.avatar')).toHaveAttribute('data-avatar', look(avatar));
+    await expect(phones[i]!.getByTestId('bb-pad').locator('.avatar')).toHaveAttribute('data-avatar', look(avatar));
     expect(await buttonCount(phones[i]!)).toBeLessThanOrEqual(2);
   }
+});
+
+async function startMatch(browser: Browser) {
+  const { tv, joinUrl } = await openTv(browser);
+  const phones = [await openPhone(browser, joinUrl, 'Ann'), await openPhone(browser, joinUrl, 'Bob')];
+  await expectSeats(tv, ['Ann', 'Bob']);
+  await chooseGame(phones[0]!, 'Burrow Blast');
+  await gesture(phones[0]!.getByTestId('gesture'));
+  await expect(tv.getByTestId('stage')).toHaveAttribute('data-game', 'burrow-blast');
+  return { tv, phones };
+}
+
+/** Puts a finger on the middle of the phone. `to` moves it (dx, dy) px from there, y up, and `lift` takes it off. */
+async function touch(phone: Page) {
+  const pad = phone.getByTestId('bb-pad');
+  const box = (await pad.boundingBox())!;
+  const pointer = { pointerId: 1, pointerType: 'touch', isPrimary: true, bubbles: true };
+  const from = { clientX: box.x + box.width / 2, clientY: box.y + box.height / 2 };
+  let at = from;
+  await pad.dispatchEvent('pointerdown', { ...pointer, ...from });
+  return {
+    async to(dx: number, dy: number) {
+      at = { clientX: from.clientX + dx, clientY: from.clientY - dy };
+      await pad.dispatchEvent('pointermove', { ...pointer, ...at });
+    },
+    lift: () => pad.dispatchEvent('pointerup', { ...pointer, ...at }),
+  };
+}
+
+const state = (phone: Page) => phone.getByTestId('bb-pad').getAttribute('data-state');
+
+/** The phone whose turn it is once a turn is open, or null once the match is over. */
+async function aimer(tv: Page, phones: Page[]): Promise<Page | null> {
+  let found: Page | null | undefined;
+  await expect
+    .poll(async () => {
+      if (await tv.getByTestId('results').isVisible()) found = null;
+      else for (const phone of phones) if ((await state(phone)) === 'aim') found = phone;
+      return found !== undefined;
+    }, { timeout: 20_000 })
+    .toBe(true);
+  return found!;
+}
+
+test('Burrow Blast: one drag aims on the TV and letting go throws', async ({ browser }) => {
+  const { tv, phones } = await startMatch(browser);
+  const phone = (await aimer(tv, phones))!;
+  const waiting = phones.find((p) => p !== phone)!;
+  /** Where the far end of the barrel on the TV is from its player, in whole world units, y up. */
+  const barrel = () =>
+    tv
+      .locator('.bb__aim')
+      .last()
+      .evaluate((dot) => ['cx', 'cy'].map((at) => Math.round(Number(dot.getAttribute(at)))) as [number, number])
+      .then(([x, y]) => ({ x, y: -y }));
+
+  // The phone is one surface with one line on it: nothing to read, and no button but the host's End game.
+  for (const p of phones) {
+    await expect(p.locator('.pad__game')).toHaveText(p === phone ? 'Drag, let go!' : 'Watch the TV');
+    expect(await buttonCount(p)).toBe(p === phones[0] ? 1 : 0);
+  }
+
+  // A thumb that only taps throws nothing, and neither does the player whose turn it is not.
+  await (await touch(phone)).lift();
+  const idle = await touch(waiting);
+  await idle.to(60, 120);
+  await idle.lift();
+  await expect(tv.getByTestId('bb-turnip')).toHaveCount(0);
+  expect(await state(phone)).toBe('aim');
+
+  // The barrel on the TV follows the finger while it is down: flat to the right, then straight up.
+  const finger = await touch(phone);
+  await finger.to(150, 0);
+  await expect.poll(barrel).toMatchObject({ x: expect.any(Number), y: 8 });
+  const flat = await barrel();
+  expect(flat.x).toBeGreaterThan(20);
+  await finger.to(0, 150);
+  await expect.poll(barrel).toEqual({ x: 0, y: flat.x + flat.y });
+  await expect(tv.getByTestId('bb-turnip')).toHaveCount(0);
+
+  await finger.lift();
+  await expect(tv.getByTestId('bb-turnip')).toBeVisible();
+  await expect(phone.getByTestId('bb-pad')).toHaveAttribute('data-state', 'wait');
+});
+
+test('Burrow Blast: a whole match is played with drags alone', async ({ browser }) => {
+  test.setTimeout(90_000);
+  const { tv, phones } = await startMatch(browser);
+  // Each short drag straight up drops the turnip back on its thrower, so the match ends in a few turns.
+  for (let turn = await aimer(tv, phones); turn; turn = await aimer(tv, phones)) {
+    const finger = await touch(turn);
+    await finger.to(0, 30);
+    await finger.lift();
+    await expect(turn.getByTestId('bb-pad')).toHaveAttribute('data-state', 'wait');
+  }
+  await expect(tv.getByTestId('result')).toHaveCount(2);
 });
