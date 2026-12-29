@@ -1,0 +1,8 @@
+Updraft art
+
+Everything on the TV is drawn in code by scene.ts for this game and is part of
+this repository, under the repository's own licence. No third-party art is used.
+
+To swap in pack sprites (e.g. Kenney "Tappy Plane", CC0): put the PNGs named in
+art/README.md into art/, and list each pack with its author, source URL and
+licence here.

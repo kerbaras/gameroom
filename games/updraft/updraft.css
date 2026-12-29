@@ -1,0 +1,42 @@
+.ud { flex: 1; position: relative; overflow: hidden; background: #1e9bff; color: #fff; font-family: ui-rounded, "Arial Rounded MT Bold", "Trebuchet MS", system-ui, sans-serif; }
+.ud__sky { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.ud__board { position: absolute; top: 2.2vh; left: 1.5vw; right: 1.5vw; list-style: none; display: flex; flex-wrap: wrap; justify-content: center; gap: 0.8vw; }
+.ud__flyer {
+  display: flex; align-items: baseline; gap: 0.8vw; padding: 0.6vh 1.1vw; border-radius: 99rem;
+  background: var(--player); color: #2b1b4a; border: 0.35vh solid #2b1b4a; box-shadow: 0 0.5vh 0 #2b1b4a;
+  font-size: 1.9vw; font-weight: 900; max-width: 23vw;
+}
+.ud__name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ud__score { font-variant-numeric: tabular-nums; }
+.ud__route { position: absolute; left: 0; right: 0; bottom: 0; height: 1.4vh; background: rgb(43 27 74 / 0.55); }
+.ud__flown { display: block; height: 100%; background: #fff36b; transition: width 0.1s linear; }
+.ud__banner {
+  position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none;
+  font-size: 22vh; font-weight: 900; line-height: 1; color: #fff36b;
+  -webkit-text-stroke: 1.2vh #2b1b4a; paint-order: stroke fill;
+  animation: ud-pop 0.45s cubic-bezier(0.2, 1.6, 0.4, 1) both;
+}
+.ud__how {
+  position: absolute; left: 0; right: 0; bottom: 16vh; text-align: center;
+  font-size: 4.4vh; font-weight: 900; -webkit-text-stroke: 0.7vh #2b1b4a; paint-order: stroke fill;
+}
+@keyframes ud-pop {
+  from { transform: scale(0.4); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ud__banner { animation: none; }
+}
+
+.ud-pad {
+  flex: 1; width: 100%; min-height: 60vh; border: 3px solid transparent; border-radius: var(--radius);
+  background: var(--surface); color: var(--text);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.75rem; padding: 1.5rem;
+  transition: background-color 0.08s linear;
+}
+.ud-pad--up { background: var(--player); color: #14162a; }
+.ud-pad[aria-disabled] { color: var(--text-muted); }
+.ud-pad__arrow { font-size: 3rem; line-height: 1; color: var(--player); }
+.ud-pad--up .ud-pad__arrow { color: inherit; }
+.ud-pad__big { font-size: 6rem; font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; }
+.ud-pad__hint { font-size: 1.4rem; font-weight: 800; text-align: center; }

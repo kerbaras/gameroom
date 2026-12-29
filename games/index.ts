@@ -6,6 +6,7 @@ import { reactionDuel } from './reaction-duel/logic';
 import { sketchAndGuess } from './sketch-and-guess/logic';
 import { starScoop } from './star-scoop/logic';
 import { tapDerby } from './tap-derby/logic';
+import { updraft } from './updraft/logic';
 
 /** Every game the server can run, in menu order. A new game adds one line here and one in `client/games.ts`. */
 export const GAMES: readonly GameDef[] = [
@@ -16,6 +17,7 @@ export const GAMES: readonly GameDef[] = [
   liarsDice as GameDef,
   starScoop as GameDef,
   countUp as GameDef,
+  updraft as GameDef,
 ];
 
 export const gameById = (id: string): GameDef | undefined => GAMES.find((g) => g.id === id);

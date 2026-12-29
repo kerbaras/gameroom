@@ -29,6 +29,8 @@ const KEY_DIRS: Record<string, SwipeDir> = {
 export interface GestureSurfaceProps {
   /** The finger touched down. Fires at once: use it where speed counts (mashing, reaction time). */
   onPress?: (press: Press) => void;
+  /** The finger that touched down first lifted, however long it stayed. With `onPress`, a hold with no wait. */
+  onRelease?: () => void;
   /** A short touch that did not move. */
   onTap?: () => void;
   /** The finger moved far enough in one direction; fires once per touch. */
@@ -59,7 +61,10 @@ export function GestureSurface(props: GestureSurfaceProps) {
     });
   };
   const release = () => {
-    if (touch.current) clearTimeout(touch.current.hold);
+    if (touch.current) {
+      clearTimeout(touch.current.hold);
+      latest.current.onRelease?.();
+    }
     touch.current = null;
     endHold();
   };
@@ -136,6 +141,9 @@ export function GestureSurface(props: GestureSurfaceProps) {
           props.onTap?.();
         } else return;
         e.preventDefault();
+      }}
+      onKeyUp={(e) => {
+        if (!props.disabled && (e.key === 'Enter' || e.key === ' ')) props.onRelease?.();
       }}
     >
       {props.children}
