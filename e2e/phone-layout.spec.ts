@@ -30,6 +30,13 @@ const openKeyboard = (phone: Page, keyboard: number) =>
     viewport.dispatchEvent(new Event('resize'));
   }, keyboard);
 
+const scale = (phone: Page) => phone.evaluate(() => window.visualViewport!.scale);
+
+async function pinch(phone: Page) {
+  const cdp = await phone.context().newCDPSession(phone);
+  await cdp.send('Input.synthesizePinchGesture', { x: 180, y: 300, scaleFactor: 2 });
+}
+
 const bottom = (target: Locator) => target.evaluate((el) => el.getBoundingClientRect().bottom);
 
 for (const [device, size] of Object.entries(SIZES)) {
@@ -113,17 +120,31 @@ test('a phone can pinch to zoom, and a game starts back at 1x and stays there', 
   await join(host, joinUrl, 'Ann');
   await join(await newPhone(browser, SIZES['small Android']), joinUrl, 'Bob');
 
-  const scale = () => host.evaluate(() => window.visualViewport!.scale);
-  const pinch = async () => {
-    const cdp = await host.context().newCDPSession(host);
-    await cdp.send('Input.synthesizePinchGesture', { x: 180, y: 300, scaleFactor: 2 });
-  };
-  await pinch();
-  await expect.poll(scale).toBeGreaterThan(1.5);
+  await pinch(host);
+  await expect.poll(() => scale(host)).toBeGreaterThan(1.5);
 
   await host.getByRole('button', { name: 'Start Count Up' }).dispatchEvent('click');
   await expect(host.getByRole('button', { name: 'End game' })).toBeVisible();
-  await expect.poll(scale).toBe(1);
-  await pinch();
-  expect(await scale()).toBe(1);
+  await expect.poll(() => scale(host)).toBe(1);
+  await pinch(host);
+  expect(await scale(host)).toBe(1);
+});
+
+test('a room that closes during a game leaves the code form free to zoom', async ({ browser }) => {
+  const { joinUrl } = await openTv(browser);
+  const host = await newPhone(browser, SIZES['small Android']);
+  let closeRoom = () => {};
+  await host.routeWebSocket(/./, (socket) => {
+    socket.connectToServer();
+    closeRoom = () => socket.send(JSON.stringify({ t: 'error', d: { code: 'room_closed' } }));
+  });
+  await join(host, joinUrl, 'Ann');
+  await join(await newPhone(browser, SIZES['small Android']), joinUrl, 'Bob');
+  await host.getByRole('button', { name: 'Start Count Up' }).tap();
+  await expect(host.getByRole('button', { name: 'End game' })).toBeVisible();
+
+  closeRoom();
+  await expect(host.getByLabel('Room code')).toBeVisible();
+  await pinch(host);
+  await expect.poll(() => scale(host)).toBeGreaterThan(1.5);
 });

@@ -27,9 +27,10 @@ export function Pad({ code }: { code: string }) {
   useEffect(() => setJoining(false), [errors, status]);
 
   const [hadSeat] = useState(() => storage.get(tokenKey(code)) !== undefined);
-  useZoomLock(room?.phase === 'playing');
+  const roomGone = error === 'room_not_found' || error === 'room_closed';
+  useZoomLock(room?.phase === 'playing' && !roomGone);
 
-  if (error === 'room_not_found' || error === 'room_closed') {
+  if (roomGone) {
     return (
       <EnterCode
         message={error === 'room_closed' ? `Room ${code} has closed.` : `Room ${code} was not found. Check the TV.`}
