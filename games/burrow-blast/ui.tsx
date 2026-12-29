@@ -181,7 +181,7 @@ function Scene({ view, players, now }: { view: TvView; players: Map<string, Play
           const color = player?.color ?? '#fff';
           const hasTurn = view.turn === m.id && view.phase !== 'boom';
           const mine = view.turn === m.id;
-          const aim = (mine && view.aim?.angle) || (m.x < WIDTH / 2 ? 20 : 160);
+          const aim = mine && view.aim ? view.aim.angle : m.x < WIDTH / 2 ? 20 : 160;
           const top = HEIGHT - m.y;
           const damage = hits.get(m.id);
           const gear = gearOf(m.seat);
