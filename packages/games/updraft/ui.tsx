@@ -1,0 +1,61 @@
+import { useEffect, useRef, type CSSProperties } from 'react';
+import type { GameUi } from '../../engine/game-sdk';
+import { AvatarSprite } from '../../engine/client/avatar';
+import { useTicker } from '../../engine/client/clock';
+import { createScene, type SceneView } from './scene';
+import './updraft.css';
+
+interface TvView extends SceneView {
+  endsAt: number;
+}
+const secondsLeft = (until: number, now: number) => Math.max(0, Math.ceil((until - now) / 1000));
+
+export const updraftUi: GameUi<never, TvView> = {
+  Tv({ view, players, now }) {
+    useTicker();
+    const canvas = useRef<HTMLCanvasElement>(null);
+    // The canvas draws every frame from whatever the newest view and player list are.
+    const latest = useRef({ view, players, now });
+    latest.current = { view, players, now };
+    useEffect(() => {
+      const scene = createScene(canvas.current!);
+      let frame = requestAnimationFrame(function draw() {
+        const { view, players, now } = latest.current;
+        scene.draw(view, players, now());
+        frame = requestAnimationFrame(draw);
+      });
+      return () => cancelAnimationFrame(frame);
+    }, []);
+
+    const t = now();
+    const flown = Math.min(1, Math.max(0, (t - view.startsAt) / view.runMs));
+    const banner =
+      t < view.startsAt ? `${secondsLeft(view.startsAt, t)}` : t < view.startsAt + 900 ? 'Go!' : flown >= 1 ? 'Finish!' : '';
+    const board = players.filter((p) => p.id in view.flyers).sort((a, b) => view.flyers[b.id]!.score - view.flyers[a.id]!.score);
+    return (
+      <div className="ud">
+        <canvas ref={canvas} className="ud__sky" data-testid="ud-sky" />
+        <ol className="ud__board">
+          {board.map((p) => (
+            <li key={p.id} className="ud__flyer" data-testid="ud-flyer" style={{ '--player': p.color } as CSSProperties}>
+              <AvatarSprite className="ud__face" avatar={p.avatar} label="" />
+              <span className="ud__name">{p.name}</span>
+              <span className="ud__score" data-testid="ud-score">
+                {view.flyers[p.id]!.score}
+              </span>
+            </li>
+          ))}
+        </ol>
+        <div className="ud__route" role="progressbar" aria-label="Distance flown" aria-valuenow={Math.round(flown * 100)}>
+          <span className="ud__flown" style={{ width: `${flown * 100}%` }} />
+        </div>
+        {banner && (
+          <p key={banner} className="ud__banner" data-testid="ud-banner">
+            {banner}
+          </p>
+        )}
+        {t < view.startsAt && <p className="ud__how">Hold your phone to climb. Let go to sink.</p>}
+      </div>
+    );
+  },
+};

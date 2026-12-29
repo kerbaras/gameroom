@@ -25,6 +25,10 @@ const moved = (path) => {
 // Relative paths in imports, import.meta.glob, vi.mock, CSS url() and Markdown links.
 const REFERENCE = /((?:from|import|import\(|mock\(|glob(?:<[^>]*>)?\(|url\()\s*['"]?|\]\()(\.\.?(?:\/[^'")\s#?]*)?)/g;
 
+// Paths from the repository root named in prose: anywhere in Markdown, between backticks in code comments.
+const IN_MARKDOWN = /(?<![\w./@-])(?:client|server|shared|games|worker|public)\/[\w<>./-]*/g;
+const IN_COMMENT = /(?<=`)(?:client|server|shared|games|worker|public)\/[\w<>./-]*(?=`)/g;
+
 const files = execFileSync('git', ['ls-files', '-z'], { encoding: 'utf8' }).split('\0').filter(Boolean);
 for (const file of files) {
   const to = moved(file);
@@ -36,7 +40,8 @@ for (const file of files) {
       const next = posix.relative(posix.dirname(to), moved(target)) || '.';
       return lead + (next.startsWith('.') ? next : `./${next}`);
     });
-    if (after !== before) writeFileSync(file, after);
+    const named = after.replace(file.endsWith('.md') ? IN_MARKDOWN : IN_COMMENT, moved);
+    if (named !== before) writeFileSync(file, named);
   }
   if (to !== file) {
     mkdirSync(dirname(to), { recursive: true });
