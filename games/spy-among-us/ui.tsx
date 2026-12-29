@@ -146,6 +146,10 @@ export const spyAmongUsUi: GameUi<Input, TvView, PadView> = {
     const setCast = (value: string) => setSent({ step, value });
     useEffect(() => setShown(0), [step]);
     useEffect(() => setSaid(-1), [step]);
+    // A redeal (the spy left) replays the round's phases: what this phone sent before it no longer counts.
+    useEffect(() => {
+      if (view.phase === 'deal') setSent(null);
+    }, [view.phase]);
     // Votes for a player who left are handed back by the server: forget the one this phone sent.
     useEffect(() => {
       if (view.phase === 'vote' && view.pick === null && view.suspects.every((p) => p.id !== sent?.value)) setSent(null);
