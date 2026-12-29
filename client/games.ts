@@ -9,6 +9,7 @@ import { daydreamUi } from '../games/daydream/ui';
 import { fizzShakeUi } from '../games/fizz-shake/ui';
 import { goGoFreezeUi } from '../games/go-go-freeze/ui';
 import { jetskiDashUi } from '../games/jetski-dash/ui';
+import { paperPlanesUi } from '../games/paper-planes/ui';
 import { licenseToCrashUi } from '../games/license-to-crash/ui';
 import { liarsDiceUi } from '../games/liars-dice/ui';
 import { hotSeatPollsUi } from '../games/hot-seat-polls/ui';
@@ -51,6 +52,7 @@ export const GAME_UI: Record<string, GameUi> = {
   'license-to-crash': licenseToCrashUi as GameUi,
   'bumper-buddies': bumperBuddiesUi as GameUi,
   'jetski-dash': jetskiDashUi as GameUi,
+  'paper-planes': paperPlanesUi as GameUi,
   'boardwalk-bowl': boardwalkBowlUi as GameUi,
   'thin-ice': thinIceUi as GameUi,
   'star-crew': starCrewUi as GameUi,

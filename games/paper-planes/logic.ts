@@ -1,0 +1,257 @@
+import { z } from 'zod';
+import { placeOf } from '../../shared/results';
+import { defineGame } from '../../shared/game-sdk';
+
+/**
+ * Paper Planes: everyone is thrown off the same hilltop at the same moment and gets one glide.
+ * A plane only ever trades height for speed: nose up climbs and slows, nose down dives and
+ * speeds up, and too slow a plane stalls and drops. Rings along the way give a push, storm
+ * clouds take one away. A plane that touches the lake is down for good; the score is how far it flew.
+ *
+ * Distances and heights are metres, speeds metres per second. The flight is simulated in fixed
+ * steps so the TV can run the same `stepPlane` between views and draw every frame without waiting
+ * for the server.
+ */
+
+export const STEP_MS = 20;
+const READY_MS = 4_000;
+const TICK_MS = 100;
+/** Lets the last splash play on the TV before the results. */
+const PHOTO_MS = 2_500;
+/** A flight nobody has ended by now is called off. */
+const CAP_MS = 120_000;
+
+export const CEILING = 100;
+const START_HEIGHT = 62;
+const START_SPEED = 22;
+const MIN_SPEED = 8;
+export const MAX_SPEED = 34;
+/** Below this the wings stop lifting: the nose will not come up and the plane sinks faster. */
+export const STALL_SPEED = 13;
+/** What a level plane loses in height each second. */
+const SINK = 3.5;
+/** Height gained per metre flown with the nose all the way up. */
+const CLIMB = 0.45;
+/** Speed lost per second of full climb, and won per second of full dive. */
+const TRADE = 3.5;
+/** How fast the nose follows the phone, in full swings per second. */
+const PITCH_RATE = 3.5;
+
+export const RINGS = 60;
+/** Half the height of a ring's opening. */
+export const RING_R = 7.5;
+const RING_PUSH = 4.5;
+/** How near its middle a plane must pass a cloud to be caught. */
+export const STORM_R = 6.5;
+const STORM_DRAG = 7;
+const FIRST_RING = 70;
+/** The most one ring sits above the last. */
+export const MAX_RISE = 3;
+/** Steering nobody has confirmed for this long levels out: the phone dropped off or fell asleep. */
+export const STALE_MS = 1_500;
+
+/** Something on the course: a ring to fly through or a storm cloud to miss, `x` metres out and `y` up. */
+export interface Mark {
+  x: number;
+  y: number;
+  storm: boolean;
+}
+
+export interface Plane {
+  x: number;
+  y: number;
+  /** Speed along the course. */
+  v: number;
+  /** Where the nose points, -1 (full dive) to 1 (full climb). */
+  pitch: number;
+  /** What the phone last asked for, -1 to 1. */
+  steer: number;
+  /** When the phone asked, on its own clock; orders the asks. */
+  steerAt: number;
+  /** Flight ms when the server heard it. */
+  heard: number;
+  /** The next mark this plane has not reached. */
+  next: number;
+  rings: number;
+  storms: number;
+  /** Flight ms at which it touched the lake, or -1 while it flies. */
+  downAt: number;
+}
+
+interface State {
+  startsAt: number;
+  /** Flight ms simulated so far; a multiple of STEP_MS. */
+  t: number;
+  seed: number;
+  course: Mark[];
+  planes: Record<string, Plane>;
+  /** Set once every plane is down. */
+  over: boolean;
+}
+
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+
+/** A small seeded generator, so the TV can lay out the same course from the seed alone. */
+function seeded(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let n = Math.imul(a ^ (a >>> 15), 1 | a);
+    n = (n + Math.imul(n ^ (n >>> 7), 61 | n)) ^ n;
+    return ((n ^ (n >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/**
+ * A wandering line of rings that drifts down toward the lake as a glide does, with a storm cloud
+ * between some of them, always off the straight line from one ring to the next.
+ */
+export function buildCourse(seed: number): Mark[] {
+  const rng = seeded(seed);
+  const course: Mark[] = [];
+  let x = FIRST_RING;
+  let y = START_HEIGHT - 11;
+  for (let i = 0; i < RINGS; i++) {
+    // The line of rings sinks from the hilltop to just over the water, then stays there.
+    const middle = Math.max(26, START_HEIGHT - 11 - i * 4);
+    const last = { x, y };
+    // Rings come further apart the longer the flight lasts.
+    if (i) x += 46 + i * 1.5 + rng() * 20;
+    // The first ring is where a level plane arrives anyway: it shows what a ring does. No ring is far above the one before it: climbing is dear.
+    if (i) y = Math.min(y + MAX_RISE, middle + (rng() * 2 - 1) * 9);
+    if (i > 1 && rng() < 0.45) {
+      const line = (last.y + y) / 2;
+      const off = (rng() < 0.5 ? -1 : 1) * (STORM_R + 3 + rng() * 5);
+      // A cloud that would leave the sky goes to the other side of the line.
+      const at = line + off > CEILING - STORM_R - 1 || line + off < STORM_R + 1 ? line - off : line + off;
+      course.push({ x: (last.x + x) / 2, y: at, storm: true });
+    }
+    course.push({ x, y, storm: false });
+  }
+  return course;
+}
+
+/** How much of their lift the wings still have: 1 at flying speed, 0 at a crawl. */
+const liftOf = (p: Plane) => clamp((p.v - MIN_SPEED) / (STALL_SPEED - MIN_SPEED), 0, 1);
+/** Where the nose really points: a stalling plane cannot hold it up. */
+const noseOf = (p: Plane) => (p.pitch > 0 ? p.pitch * liftOf(p) : p.pitch);
+/** How fast the plane is gaining height, in metres per second. */
+export const climbOf = (p: Plane) => noseOf(p) * p.v * CLIMB - SINK * (2 - liftOf(p));
+
+/** Moves one plane from flight time `t` to `t + STEP_MS`. A plane that is down stays where it is. */
+export function stepPlane(p: Plane, course: readonly Mark[], t: number): void {
+  if (p.downAt >= 0) return;
+  const dt = STEP_MS / 1000;
+  const want = t - p.heard > STALE_MS ? 0 : p.steer;
+  p.pitch += clamp(want - p.pitch, -PITCH_RATE * dt, PITCH_RATE * dt);
+  const nose = noseOf(p);
+  const rise = climbOf(p) * dt;
+  // The faster it goes the more the air holds it back.
+  p.v = clamp(p.v - (0.3 + 0.0012 * p.v * p.v + nose * TRADE) * dt, MIN_SPEED, MAX_SPEED);
+  const run = p.v * dt;
+  p.x += run;
+  p.y = Math.min(CEILING, p.y + rise);
+  for (let mark = course[p.next]; mark && mark.x <= p.x; mark = course[++p.next]) {
+    // Where the plane was as it passed the mark, not where the step ended.
+    const y = p.y - ((p.x - mark.x) / run) * rise;
+    if (Math.abs(y - mark.y) > (mark.storm ? STORM_R : RING_R)) continue;
+    if (mark.storm) {
+      p.storms++;
+      p.v = Math.max(MIN_SPEED, p.v - STORM_DRAG);
+    } else {
+      p.rings++;
+      p.v = Math.min(MAX_SPEED, p.v + RING_PUSH);
+    }
+  }
+  if (p.y <= 0) {
+    p.y = 0;
+    p.downAt = t + STEP_MS;
+  }
+}
+
+/** A plane's score, to the tenth of a metre. */
+export const metres = (p: Plane) => Math.round(p.x * 10) / 10;
+
+const scores = (s: State) => Object.fromEntries(Object.entries(s.planes).map(([id, p]) => [id, metres(p)]));
+
+/** Flies everyone up to `now`. True the moment the last plane comes down. */
+function fly(s: State, now: number): boolean {
+  if (s.over) return false;
+  while (s.t + STEP_MS <= now - s.startsAt) {
+    for (const p of Object.values(s.planes)) stepPlane(p, s.course, s.t);
+    s.t += STEP_MS;
+    if (Object.values(s.planes).every((p) => p.downAt >= 0)) return (s.over = true);
+  }
+  return false;
+}
+
+export const paperPlanes = defineGame({
+  id: 'paper-planes',
+  name: 'Paper Planes',
+  blurb: 'Tilt to steer one long glide through the rings. The furthest flight wins.',
+  minPlayers: 1,
+  maxPlayers: 8,
+  input: z.object({ steer: z.number().min(-1).max(1), at: z.number().int().nonnegative() }),
+
+  init(ctx, players): State {
+    const startsAt = ctx.now() + READY_MS;
+    ctx.setTimer('tick', READY_MS + TICK_MS);
+    ctx.setTimer('end', READY_MS + CAP_MS);
+    const seed = Math.floor(ctx.rng() * 0x7fffffff);
+    return {
+      startsAt,
+      t: 0,
+      seed,
+      course: buildCourse(seed),
+      planes: Object.fromEntries(
+        players.map((p): [string, Plane] => [
+          p.id,
+          { x: 0, y: START_HEIGHT, v: START_SPEED, pitch: 0, steer: 0, steerAt: -1, heard: 0, next: 0, rings: 0, storms: 0, downAt: -1 },
+        ]),
+      ),
+      over: false,
+    };
+  },
+
+  onInput(s, ctx, playerId, input) {
+    const p = s.planes[playerId];
+    // The SSE fallback posts each input on its own request, so an older tilt can arrive after a newer one.
+    if (!p || input.at <= p.steerAt) return;
+    if (fly(s, ctx.now())) ctx.setTimer('end', PHOTO_MS);
+    p.steerAt = input.at;
+    p.steer = input.steer;
+    p.heard = Math.max(0, ctx.now() - s.startsAt);
+  },
+
+  onTimer(s, ctx, name) {
+    if (fly(s, ctx.now())) ctx.setTimer('end', PHOTO_MS);
+    if (name === 'tick') ctx.setTimer('tick', TICK_MS);
+    else if (name === 'end') ctx.end(scores(s));
+  },
+
+  onLeave(s, ctx, playerId) {
+    delete s.planes[playerId];
+    // The planes still up may all be down already: the one that left was the last in the air.
+    if (!s.over && Object.values(s.planes).every((p) => p.downAt >= 0)) {
+      s.over = true;
+      ctx.setTimer('end', Object.keys(s.planes).length ? PHOTO_MS : 0);
+    }
+  },
+
+  tvView: (s) => ({ startsAt: s.startsAt, t: s.t, seed: s.seed, planes: s.planes, over: s.over }),
+  padView: (s, playerId) => {
+    const p = s.planes[playerId];
+    const all = scores(s);
+    return {
+      startsAt: s.startsAt,
+      place: p ? placeOf(all, playerId) : 1,
+      of: Object.keys(s.planes).length,
+      metres: p ? Math.round(p.x) : 0,
+      rings: p?.rings ?? 0,
+      steer: p?.steer ?? 0,
+      stalling: p ? p.downAt < 0 && s.t > 0 && p.v < STALL_SPEED : false,
+      down: p ? p.downAt >= 0 : true,
+      over: s.over,
+    };
+  },
+});
