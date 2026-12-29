@@ -5,7 +5,7 @@ import { playGame, type Played } from '../../shared/testing';
 import { DONE_MS, HAND_MAX, HAND_START, HOME, STARS_TO_WIN, TOYS, TURN_MS, toyboxTussle } from './logic';
 
 type Game = Parameters<Parameters<typeof playGame<unknown, Input, Tv, Pad>>[2]>[0];
-type Input = { place: { toy: number; node: number } } | { draw: true } | { cursor: { toy: number; node: number } | null };
+type Input = { place: { toy: number; node: number } } | { draw: true } | { cursor: 'bag' | { toy: number; node: number | null } };
 type Tv = ReturnType<typeof toyboxTussle.tvView>;
 type Pad = ReturnType<typeof toyboxTussle.padView>;
 
@@ -58,16 +58,18 @@ describe('Toybox Tussle', () => {
       expect(g.tv()).toMatchObject({ held: toy, cursor: 3 });
       expect(new Set(g.tv().open)).toEqual(new Set([1, 2, 3]));
 
-      // A spot the toy cannot reach, a toy that is not in the hand and the bag all leave nothing held.
+      // A spot the toy cannot reach, or no spot for a toy that has some, leaves nothing held.
       g.input(0, { cursor: { toy, node: 6 } });
       expect(g.tv()).toMatchObject({ held: null, cursor: null, open: [] });
-      g.input(0, { cursor: { toy, node: 3 } });
-      g.input(0, { cursor: null });
+      g.input(0, { cursor: { toy, node: null } });
       expect(g.tv().held).toBeNull();
+      // The bag is held like a toy, with nowhere to point.
+      g.input(0, { cursor: 'bag' });
+      expect(g.tv()).toMatchObject({ held: 'bag', cursor: null, open: [] });
 
       // A waiting player's aim is not shown, and a dropped toy is no longer held.
       g.input(1, { cursor: { toy: g.pad(1).hand[0]!, node: 9 } });
-      expect(g.tv().held).toBeNull();
+      expect(g.tv().held).toBe('bag');
       g.input(0, { cursor: { toy, node: 3 } });
       g.input(0, { place: { toy, node: 3 } });
       if (g.tv().turn === 'p1') expect(g.tv().held).toBeNull();

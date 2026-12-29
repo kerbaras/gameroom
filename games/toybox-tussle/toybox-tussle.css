@@ -51,15 +51,16 @@
 }
 .tt__mate--turn { border-color: #fff; box-shadow: 0 calc(0.35 * var(--u)) 0 var(--tt-ink), 0 0 calc(1.6 * var(--u)) var(--tt-sun); }
 
-.tt__middle { text-align: center; display: grid; grid-template-columns: 1fr auto; grid-template-areas: 'title clock' 'news clock' 'how clock'; column-gap: calc(1.6 * var(--u)); align-items: center; min-width: calc(40 * var(--u)); }
+.tt__middle { text-align: center; display: grid; grid-template-columns: 1fr auto; grid-template-areas: 'title clock' 'news clock'; column-gap: calc(1.6 * var(--u)); align-items: center; min-width: calc(40 * var(--u)); }
 .tt__title {
   grid-area: title; margin: 0; font-size: calc(4 * var(--u)); font-weight: 900; line-height: 1; letter-spacing: -0.01em; color: var(--tt-sun);
   -webkit-text-stroke: calc(0.25 * var(--u)) var(--tt-ink); paint-order: stroke fill; text-shadow: 0 calc(0.5 * var(--u)) 0 var(--tt-ink);
 }
 .tt__news { grid-area: news; margin: calc(0.5 * var(--u)) 0 0; font-size: calc(1.9 * var(--u)); font-weight: 700; }
 .tt__news b { color: var(--tt-sun); }
-.tt__how { grid-area: how; margin: calc(0.6 * var(--u)) 0 0; display: flex; justify-content: center; gap: calc(1.6 * var(--u)); font-size: calc(1.5 * var(--u)); font-weight: 700; white-space: nowrap; }
-.tt__how span { display: flex; align-items: center; gap: calc(0.5 * var(--u)); }
+/* The four gestures, in the corner the title leaves free. */
+.tt__how { position: absolute; left: calc(3 * var(--u)); top: calc(1.8 * var(--u)); margin: 0; display: grid; grid-template-columns: auto auto; justify-items: start; gap: calc(0.7 * var(--u)); font-size: calc(1.3 * var(--u)); font-weight: 700; white-space: nowrap; }
+.tt__how span { display: flex; align-items: center; gap: calc(0.6 * var(--u)); padding: calc(0.3 * var(--u)) calc(1 * var(--u)) calc(0.3 * var(--u)) calc(0.4 * var(--u)); border-radius: 99em; background: rgb(30 8 80 / 0.55); }
 .tt__how kbd {
   min-width: calc(2.6 * var(--u)); padding: 0 calc(0.6 * var(--u)); border-radius: calc(0.7 * var(--u)); text-align: center;
   background: var(--tt-paper); color: var(--tt-ink); font: inherit; font-weight: 900; line-height: calc(2.3 * var(--u));
@@ -73,7 +74,8 @@
 .tt__clock--low { background: var(--tt-red); color: #fff; animation: tt-bob 0.5s ease-in-out infinite; }
 
 .tt__mat {
-  grid-area: mat; position: relative; justify-self: center; align-self: center; width: 100%; aspect-ratio: 100 / 64; min-height: 0;
+  /* The top margin is where a mover standing on a top-row toy fits, clear of the news line. */
+  grid-area: mat; position: relative; justify-self: center; align-self: center; margin-top: calc(2 * var(--u)); width: 100%; aspect-ratio: 100 / 64; min-height: 0;
   border-radius: calc(3 * var(--u)); border: calc(0.7 * var(--u)) dashed var(--tt-paper);
   outline: calc(1 * var(--u)) solid #19b36b; outline-offset: calc(-0.2 * var(--u));
   background:
@@ -120,7 +122,8 @@
 .tt__box-label { font-size: calc(1.9 * var(--u)); font-weight: 900; letter-spacing: 0.06em; color: #fff; text-shadow: 0 calc(0.25 * var(--u)) 0 var(--tt-ink); transform: rotate(-6deg); }
 
 .tt-toy {
-  position: absolute; inset: calc(-0.9 * var(--u)); display: grid; place-items: center; border-radius: 50%;
+  /* Above the aim rings, which would otherwise cross the strength badge. */
+  position: absolute; z-index: 1; inset: calc(-0.9 * var(--u)); display: grid; place-items: center; border-radius: 50%;
   border: calc(0.6 * var(--u)) solid #fff; box-shadow: 0 calc(0.6 * var(--u)) 0 var(--tt-ink);
   animation: tt-drop 0.45s cubic-bezier(0.3, 1.5, 0.5, 1);
 }
@@ -136,7 +139,7 @@
 /* The player whose turn it is, feet just behind the spot they point at. */
 .tt__walker {
   --lift: calc(2.3 * var(--u));
-  position: absolute; z-index: 1; width: calc(5 * var(--u)); transform: translate(-50%, calc(-100% - var(--lift))); pointer-events: none;
+  position: absolute; z-index: 2; width: calc(5 * var(--u)); transform: translate(-50%, calc(-100% - var(--lift))); pointer-events: none;
   transition: left 0.25s ease-out, top 0.25s ease-out;
   filter: drop-shadow(0 calc(0.3 * var(--u)) 0 rgb(27 13 60 / 0.45));
   animation: tt-arrive 0.35s cubic-bezier(0.3, 1.5, 0.5, 1);
@@ -148,6 +151,14 @@
 }
 .tt__held .tt-toy { inset: 0; animation: none; border-width: calc(0.35 * var(--u)); box-shadow: 0 calc(0.35 * var(--u)) 0 var(--tt-ink); }
 .tt__held .tt-toy__rank { right: calc(-0.9 * var(--u)); bottom: calc(-0.9 * var(--u)); width: calc(2.2 * var(--u)); height: calc(2.2 * var(--u)); font-size: calc(1.4 * var(--u)); border-width: calc(0.25 * var(--u)); }
+/* A toy with nowhere to go, and the bag: the two cards that leave the mover at their toy box. */
+.tt__held--stuck .tt-toy { border-style: dashed; }
+.tt__held--stuck .tt-toy__face { filter: grayscale(1) opacity(0.55); }
+.tt__held-bag {
+  position: absolute; inset: 0; display: grid; place-items: center; border-radius: calc(0.8 * var(--u));
+  border: calc(0.35 * var(--u)) solid #fff; box-shadow: 0 calc(0.35 * var(--u)) 0 var(--tt-ink);
+  font-size: calc(1.7 * var(--u)); font-weight: 900; color: #fff; text-shadow: 0 calc(0.2 * var(--u)) 0 var(--tt-ink);
+}
 .tt__walker--toy { --lift: calc(3.2 * var(--u)); }
 .tt__walker--box { --lift: calc(3.9 * var(--u)); }
 

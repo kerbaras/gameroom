@@ -67,10 +67,8 @@ interface Piece {
   toy: number;
 }
 
-interface Aim {
-  toy: number;
-  node: number;
-}
+/** What a player's phone shows: the bag, or a toy and the spot it points at (none when the toy has nowhere to go). */
+type Aim = 'bag' | { toy: number; node: number | null };
 
 interface State {
   /** The toy on top of each node; the two toy boxes stay null. */
@@ -200,11 +198,14 @@ function claimPatches(s: State, team: Team): number {
 }
 
 /** What the player whose turn it is holds over the mat, once their phone has said so and while it is still a legal drop. */
-function aimOf(s: State, playerId: string | null): { held: number; cursor: number; open: number[] } | null {
+function aimOf(s: State, playerId: string | null): { held: number | 'bag'; cursor: number | null; open: number[] } | null {
   const aim = playerId === null ? undefined : s.cursors[playerId];
-  if (!aim || !s.hands[playerId!]!.includes(aim.toy)) return null;
-  const open = targets(s, teamOf(s, playerId!)!, aim.toy);
-  return open.includes(aim.node) ? { held: aim.toy, cursor: aim.node, open } : null;
+  if (playerId === null || !aim) return null;
+  if (aim === 'bag') return canDraw(s, playerId) ? { held: 'bag', cursor: null, open: [] } : null;
+  if (!s.hands[playerId]?.includes(aim.toy)) return null;
+  const open = targets(s, teamOf(s, playerId)!, aim.toy);
+  const pointsRight = aim.node === null ? open.length === 0 : open.includes(aim.node);
+  return pointsRight ? { held: aim.toy, cursor: aim.node, open } : null;
 }
 
 function publicView(s: State) {
@@ -219,7 +220,7 @@ function publicView(s: State) {
     hands: Object.fromEntries(Object.entries(s.hands).map(([id, hand]) => [id, hand.length])),
     turn,
     turnTeam: s.team,
-    /** The toy the player whose turn it is holds, the spot they point at and every spot it may go, so the room and the player watch the TV choose. Null while they point at the bag. */
+    /** The toy the player whose turn it is holds, the spot they point at and every spot it may go, so the room and the player watch the TV choose. A held toy with no cursor has nowhere to go. */
     held: aim?.held ?? null,
     cursor: aim?.cursor ?? null,
     open: aim?.open ?? [],
@@ -243,7 +244,7 @@ export const toyboxTussle = defineGame({
   input: z.union([
     z.object({ place: z.object({ toy: TOY, node: NODE }).strict() }).strict(),
     z.object({ draw: z.literal(true) }).strict(),
-    z.object({ cursor: z.object({ toy: TOY, node: NODE }).strict().nullable() }).strict(),
+    z.object({ cursor: z.union([z.literal('bag'), z.object({ toy: TOY, node: NODE.nullable() }).strict()]) }).strict(),
   ]),
 
   init(ctx, players: Player[]): State {
@@ -277,8 +278,7 @@ export const toyboxTussle = defineGame({
     const team = teamOf(s, playerId);
     if (team === null) return;
     if ('cursor' in input) {
-      if (input.cursor) s.cursors[playerId] = input.cursor;
-      else delete s.cursors[playerId];
+      s.cursors[playerId] = input.cursor;
       return;
     }
     if (s.phase !== 'play' || current(s) !== playerId) return;
@@ -379,6 +379,8 @@ export const toyboxTussle = defineGame({
       phase: view.phase,
       team,
       myTurn,
+      /** What lies on each spot, which the phone only reads out. */
+      spots: view.spots,
       hand,
       /** For each toy in the hand, the nodes it may be dropped on now. */
       targets: hand.map((toy) => (myTurn && team !== null ? targets(s, team, toy) : [])),

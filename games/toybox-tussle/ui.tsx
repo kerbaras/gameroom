@@ -8,7 +8,7 @@ import './toybox-tussle.css';
 
 type TvView = ReturnType<typeof toyboxTussle.tvView>;
 type PadView = ReturnType<typeof toyboxTussle.padView>;
-type Input = { place: { toy: number; node: number } } | { draw: true } | { cursor: { toy: number; node: number } | null };
+type Input = { place: { toy: number; node: number } } | { draw: true } | { cursor: 'bag' | { toy: number; node: number | null } };
 
 /** The card that draws toys instead of dropping one. */
 const BAG = 'bag';
@@ -30,6 +30,14 @@ function Toy({ toy, team }: { toy: number; team: Team }) {
       <b className="tt-toy__rank">{toy}</b>
     </span>
   );
+}
+
+/** A spot in words, for screen readers. */
+function spotName(view: PadView, node: number): string {
+  if (HOME.includes(node)) return 'the other toy box';
+  const top = view.spots[node];
+  if (!top) return 'an empty spot';
+  return `${top.team === view.team ? 'your' : 'their'} ${TOYS[top.toy - 1]!.name}`;
 }
 
 function ending(view: TvView): string {
@@ -78,14 +86,6 @@ export const toyboxTussleUi: GameUi<Input, TvView, PadView> = {
               {view.phase === 'done' ? ending(view) : news}
               {view.phase === 'play' && view.last?.stars ? <b> +{view.last.stars}★</b> : null}
             </p>
-            {view.phase === 'play' && (
-              <p className="tt__how" data-testid="tt-how">
-                <span><kbd>↔</kbd> pick a toy</span>
-                <span><kbd>↕</kbd> pick a spot</span>
-                <span><kbd>tap</kbd> drop it</span>
-                <span><kbd>+{DRAW}</kbd> the last card draws</span>
-              </p>
-            )}
             {view.phase === 'play' && (
               <p className={`tt__clock${seconds <= 5 ? ' tt__clock--low' : ''}`} data-testid="tt-clock">
                 {seconds}
@@ -175,14 +175,27 @@ export const toyboxTussleUi: GameUi<Input, TvView, PadView> = {
             >
               <AvatarSprite avatar={walker.avatar} label={walker.name} action={view.phase === 'done' ? 'win' : 'idle'} play />
               {view.held !== null && (
-                <span key={view.held} className="tt__held" data-testid="tt-held" data-toy={view.held}>
-                  <Toy toy={view.held} team={view.turnTeam} />
+                <span
+                  key={view.held}
+                  className={`tt__held${view.held !== 'bag' && view.cursor === null ? ' tt__held--stuck' : ''}`}
+                  data-testid="tt-held"
+                  data-toy={view.held}
+                >
+                  {view.held === 'bag' ? <b className={`tt__held-bag tt__node--box${view.turnTeam}`}>+{DRAW}</b> : <Toy toy={view.held} team={view.turnTeam} />}
                 </span>
               )}
             </div>
           )}
         </div>
 
+        {view.phase === 'play' && (
+          <p className="tt__how" data-testid="tt-how">
+            <span><kbd>↔</kbd> pick a toy</span>
+            <span><kbd>↕</kbd> pick a spot</span>
+            <span><kbd>tap</kbd> drop it</span>
+            <span><kbd>+{DRAW}</kbd> draw toys</span>
+          </p>
+        )}
         <footer className="tt__legend">
           {TOYS.map((toy, i) => (
             <span key={toy.id} className="tt__legend-toy">
@@ -216,7 +229,8 @@ export const toyboxTussleUi: GameUi<Input, TvView, PadView> = {
       if (!view.myTurn) return;
       navigator.vibrate?.([30, 50, 30]);
       if (!usable(held)) setPick(null);
-    }, [view.myTurn]);
+      // The hand changes with every move, so a Rabbit's second go opens like a turn does.
+    }, [view.myTurn, view.hand.length]);
 
     // Spots run top to bottom the way the TV shows them, and the aim opens on the one closest to the other toy box.
     const spots = held === BAG ? [] : [...spotsOf(held)].sort((a, b) => NODES[a]![1] - NODES[b]![1] || NODES[a]![0] - NODES[b]![0]);
@@ -225,7 +239,7 @@ export const toyboxTussleUi: GameUi<Input, TvView, PadView> = {
     const node = aim !== null && spots.includes(aim) ? aim : (spots.reduce<number | null>((best, n) => (best === null || reach(n) < reach(best) ? n : best), null));
 
     useEffect(() => {
-      if (live) send({ cursor: held !== BAG && node !== null ? { toy: held, node } : null });
+      if (live) send({ cursor: held === BAG ? BAG : { toy: held, node } });
     }, [live, held, node]);
 
     const swipe = (dir: SwipeDir) => {
@@ -264,7 +278,7 @@ export const toyboxTussleUi: GameUi<Input, TvView, PadView> = {
           : 'Nothing to draw.'
         : node === null
           ? 'Nowhere to drop it.'
-          : `Aimed at spot ${spots.indexOf(node) + 1} of ${spots.length}. Swipe up or down to pick a spot, tap to drop it.`;
+          : `Aimed at ${spotName(view, node)}, spot ${spots.indexOf(node) + 1} of ${spots.length}. Swipe up or down to pick a spot, tap to drop it.`;
 
     return (
       <GestureSurface

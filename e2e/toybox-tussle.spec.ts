@@ -70,7 +70,8 @@ test('Toybox Tussle: teams take turns dropping toys by swipe and tap, or drawing
   const dots = await ann.getByTestId('tt-pad-dot').count();
   for (let i = 1; i < dots; i++) await gesture(surface(ann), 'right');
   await expect(card).toHaveAttribute('data-card', 'bag');
-  await expect(tv.getByTestId('tt-held')).toHaveCount(0);
+  await expect(tv.getByTestId('tt-held')).toHaveAttribute('data-toy', 'bag');
+  await expect(tv.getByTestId('tt-held')).toHaveText('+2');
   await expect(tv.getByTestId('tt-walker')).toHaveAttribute('data-node', '0');
   await gesture(surface(ann), 'right');
   await expect(card).toHaveAttribute('data-card', held);
