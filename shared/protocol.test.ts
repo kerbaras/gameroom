@@ -83,8 +83,19 @@ describe('invisible code points riding on a character', () => {
     expect(cleanName('🇦🇷')).toBe('🇦🇷');
   });
 
-  it('gives an emoji with a stray joiner the same key as the emoji alone', () => {
-    expect(nameKey('😀\u200d')).toBe(nameKey('😀'));
+  it('drops a joiner an emoji does not use, so it is the same name as the emoji alone', () => {
+    expect(cleanName('😀\u200d')).toBe('😀');
+    expect(cleanName('😀\u200dA')).toBe('😀A');
+  });
+
+  it('keeps the non-joiner that shapes Persian letters', () => {
+    expect(cleanName('علی\u200cرضا')).toBe('علی\u200cرضا');
+    expect(cleanName('علی\u200c')).toBe('علی');
+    expect(cleanName('می\u200cخواهم\u200cرفت')).toBe('می\u200cخواهم\u200cرفت');
+  });
+
+  it('tells an emoji sequence from its two halves', () => {
+    expect(nameKey(cleanName('👩\u200d💻'))).not.toBe(nameKey(cleanName('👩💻')));
   });
 });
 
