@@ -64,9 +64,9 @@
 .wb__burst i::before, .wb__burst i::after { content: ''; position: absolute; inset: 0; background: center / contain no-repeat; }
 .wb[data-phase='boom'] .wb__burst i::before { background-image: url('./art/fireball.svg'); animation: wb-boom 0.45s cubic-bezier(0.2, 1.7, 0.4, 1), wb-pulse 0.6s 0.45s ease-in-out infinite alternate; }
 /* The winner jumps between two stars. */
-.wb[data-phase='done'] .wb__burst i::before { background-image: var(--jump); filter: hue-rotate(var(--hue, 0deg)); animation: wb-hop 0.6s ease-in-out infinite alternate; }
+.wb[data-phase='done'] .wb__burst i::before { inset: -20% 0 12%; background-image: var(--jump); filter: hue-rotate(var(--hue, 0deg)); animation: wb-cheer 0.5s steps(1) infinite, wb-hop 0.25s ease-in-out infinite alternate; }
 .wb[data-phase='done'] .wb__burst i::after {
-  background: url('./art/star.svg') 4% 30% / 26% no-repeat, url('./art/star.svg') 96% 30% / 26% no-repeat; animation: wb-pulse 0.5s ease-in-out infinite alternate;
+  background: url('./art/star.svg') 0 20% / 34% no-repeat, url('./art/star.svg') 100% 20% / 34% no-repeat; animation: wb-pulse 0.5s ease-in-out infinite alternate;
 }
 .wb__burst span {
   position: relative; font-size: calc(var(--size) * 0.42); line-height: 1; color: var(--yellow); -webkit-text-stroke: 0.16em var(--ink); paint-order: stroke fill;
@@ -128,6 +128,7 @@
 @keyframes wb-spark { to { transform: rotate(360deg); } }
 @keyframes wb-drift { to { background-position-x: -460vh; } }
 @keyframes wb-walk { 0% { background-image: var(--walk-a); } 50% { background-image: var(--walk-b); } }
+@keyframes wb-cheer { 0% { background-image: var(--jump); } 50% { background-image: var(--walk-a); } }
 @keyframes wb-hop { to { translate: 0 -1.6vh; } }
 @keyframes wb-pulse { to { transform: scale(1.08); } }
 @keyframes wb-boom { from { transform: scale(0.3) rotate(-20deg); } }
