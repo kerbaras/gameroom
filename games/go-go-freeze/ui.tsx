@@ -105,9 +105,9 @@ export const goGoFreezeUi: GameUi<Input, TvView, PadView> = {
     const light = waiting ? 'red' : lightAt(view, t);
     const racers = players.filter((p) => p.id in view.runners);
     const headline = waiting
-      ? `On your marks… ${secondsLeft(view.startsAt, t)}`
+      ? `Ready… ${secondsLeft(view.startsAt, t)}`
       : view.finished.length === racers.length
-        ? 'Everybody home!'
+        ? 'All home!'
         : light === 'red'
           ? 'Freeze!'
           : light === 'amber'
@@ -168,6 +168,9 @@ export const goGoFreezeUi: GameUi<Input, TvView, PadView> = {
     useTicker(50);
     const [held, setHeld] = useState(false);
     const heldRef = useRef(false);
+    // A thumb that was down when its runner was caught does nothing until it is lifted and pressed again.
+    const spent = useRef(false);
+    if (view.out && heldRef.current) spent.current = true;
     const t = now();
     const waiting = t < view.startsAt;
     const home = view.place > 0;
@@ -177,6 +180,7 @@ export const goGoFreezeUi: GameUi<Input, TvView, PadView> = {
     const thumb = (run: boolean) => {
       if (heldRef.current === run) return;
       heldRef.current = run;
+      spent.current = false;
       setHeld(run);
       send({ run, at: now() });
       navigator.vibrate?.(run ? 8 : 4);
@@ -210,8 +214,10 @@ export const goGoFreezeUi: GameUi<Input, TvView, PadView> = {
                 : 'Do not touch.'
               : light === 'amber'
                 ? 'Red is coming. Let go!'
-                : held
-                  ? 'Running. Let go before red.'
+                : spent.current
+                  ? 'Lift your thumb, then hold again.'
+                  : held
+                    ? 'Running. Let go before red.'
                   : 'Hold anywhere to run.';
     return (
       <GestureSurface
