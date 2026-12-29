@@ -37,6 +37,24 @@ const SPREAD = { back: 17, up: 5 };
 const POP_MS = 900;
 /** How long the speed lines trail a plane out of a ring. */
 const BOOST_MS = 650;
+/**
+ * The launch hill, in terrain tiles of `tile` metres: it ends `edge` metres out, in ledges that step down to the lake
+ * under the line a diving plane takes. `drops` is how many tiles below the hilltop each column starts, from the lake
+ * inland. Props are [row of `hilltop.png`, metres out, tiles below the hilltop].
+ */
+const HILL = {
+  top: 54,
+  edge: 27,
+  tile: 9,
+  drops: [3, 1],
+  props: [
+    [0, -118, 0], [1, -84, 0], [2, -70, 0], [0, -52, 0], [2, -33, 0], [1, -21, 0], [2, -6, 0], [2, 5, 0],
+    [4, 13.5, 1], [1, 20, 3], [3, 24.5, 3], [5, 31, 6], [6, 38, 6],
+  ] as const,
+};
+/** One terrain tile of `cliff.png`, and one cell of `hilltop.png` with the point that stands on the ground. */
+const TILE = 32;
+const PROP = { w: 80, h: 96, x: 40, y: 80 };
 const INK = '#1b0d3c';
 const GOLD = '#ffd23f';
 const TAU = Math.PI * 2;
@@ -235,30 +253,31 @@ export function createScene(canvas: HTMLCanvasElement) {
         g.fillRect(Math.round(x), Math.round(h * (WATER + 0.02 + row * 0.027)), Math.round((3 + noise(i * 6.1) * 5) * m), Math.max(2, Math.round(h * 0.006)));
       }
 
-      // The hill everyone is thrown from.
-      if (toX(16) > 0) {
-        g.beginPath();
-        g.moveTo(toX(-400), toY(-20));
-        g.lineTo(toX(-400), toY(54));
-        g.lineTo(toX(2), toY(54));
-        g.quadraticCurveTo(toX(9), toY(52), toX(10), toY(40));
-        g.lineTo(toX(15), toY(-20));
-        g.closePath();
-        g.fillStyle = '#3d2a78';
-        g.fill();
-        g.lineJoin = 'round';
-        g.lineWidth = h * 0.007;
-        g.strokeStyle = INK;
-        g.stroke();
-        g.beginPath();
-        g.moveTo(toX(-400), toY(54));
-        g.lineTo(toX(2), toY(54));
-        g.quadraticCurveTo(toX(9), toY(52), toX(10), toY(44));
-        g.lineTo(toX(-400), toY(48));
-        g.closePath();
-        g.fillStyle = '#9af204';
-        g.fill();
-        g.stroke();
+      // The hill everyone is thrown from: the kit's meadow, laid tile by tile down into the lake.
+      const cliff = sprite('cliff');
+      const side = Math.round(HILL.tile * m);
+      const edge = Math.round(toX(HILL.edge));
+      const brow = Math.round(toY(HILL.top));
+      if (cliff && edge > 0) {
+        g.imageSmoothingEnabled = false;
+        const dropOf = (col: number) => HILL.drops[col] ?? 0;
+        for (let col = 0; edge - col * side > 0; col++) {
+          for (let row = dropOf(col); brow + row * side < h; row++) {
+            // The kit's autotile mask: which sides have more ground (north 1, east 2, south 4, west 8).
+            const mask = (row > dropOf(col) ? 1 : 0) + (col && row >= dropOf(col - 1) ? 2 : 0) + 4 + 8;
+            const variant = Math.floor(noise(col * 5.3 + row * 9.7) * 4);
+            g.drawImage(cliff, mask * TILE, variant * TILE, TILE, TILE, edge - (col + 1) * side, brow + row * side, side, side);
+          }
+        }
+        const props = sprite('hilltop');
+        if (props) {
+          const scale = side / TILE;
+          for (const [row, x, drop] of HILL.props) {
+            const frame = Math.floor(now / 130 + x) % 8;
+            g.drawImage(props, frame * PROP.w, row * PROP.h, PROP.w, PROP.h, Math.round(toX(x) - PROP.x * scale), brow + drop * side - Math.round(PROP.y * scale), PROP.w * scale, PROP.h * scale);
+          }
+        }
+        g.imageSmoothingEnabled = true;
       }
 
       // A flag in the lake every hundred metres.
@@ -292,6 +311,8 @@ export function createScene(canvas: HTMLCanvasElement) {
       }
 
       const pinned: Array<{ text: string; color: string; y: number }> = [];
+      /** Heights of the planes drawn where the markers go. */
+      const beside: number[] = [];
       const drawn: Array<{ x: number; y: number }> = [];
       const live = new Set<string>();
       for (const [seat, [id, p]] of planes.entries()) {
@@ -321,12 +342,10 @@ export function createScene(canvas: HTMLCanvasElement) {
         x -= wing * SPREAD.back * m;
         if (!down) y -= wing * SPREAD.up * m;
         if (x < (down ? 14 : 5) * m) {
-          // Markers that would land on each other stack upward.
-          let at = Math.min(y, h * (WATER - 0.03));
-          while (pinned.some((pin) => Math.abs(pin.y - at) < h * 0.045)) at -= h * 0.045;
-          pinned.push({ text: down ? `${player.name} ${Math.round(p.x)} m` : player.name, color: player.color, y: at });
+          pinned.push({ text: down ? `${player.name} ${Math.round(p.x)} m` : player.name, color: player.color, y: Math.min(y, h * (WATER - 0.03)) });
           continue;
         }
+        if (x < h * 0.32) beside.push(y);
         const stalling = !down && t > 0 && p.v < STALL_SPEED;
         // The nose follows the path through the air; a stalling plane shudders, one in the lake lies flat.
         const tip = down || t === 0 ? 0 : -Math.atan2(climbOf(p), p.v) + (stalling ? Math.sin(now / 45) * 0.09 : 0);
@@ -362,6 +381,13 @@ export function createScene(canvas: HTMLCanvasElement) {
       }
 
       // Whoever the leader has flown out of shot keeps a marker on the left edge, at their height.
+      // Markers stack upward, clear of each other and of a plane still in shot beside the edge.
+      const taken: Array<[top: number, bottom: number]> = beside.map((y) => [y - 28 * m, y + 6 * m]);
+      for (const pin of pinned) {
+        const gap = h * 0.0225;
+        for (let hit; (hit = taken.find(([top, bottom]) => pin.y > top - gap && pin.y < bottom + gap)); ) pin.y = hit[0] - gap;
+        taken.push([pin.y - gap, pin.y + gap]);
+      }
       for (const { text, color, y } of pinned) {
         g.beginPath();
         g.moveTo(h * 0.012, y);
