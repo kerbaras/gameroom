@@ -164,10 +164,6 @@ export const bumperBuddiesUi: GameUi<Input, TvView, PadView> = {
           <span className="bump-pad__hint" data-testid="bump-hint">
             {hint}
           </span>
-          <span className="bump-pad__sub">
-            Round {view.round}/{ROUNDS}
-            {view.phase === 'play' && ` · ${view.left} afloat`}
-          </span>
         </GestureSurface>
       </div>
     );

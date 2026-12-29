@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { buttonCount, chooseGame, expectSeats, gesture, openPhone, openTv, type Transport } from './harness';
+import { buttonCount, chooseGame, endGame, expectSeats, gesture, openPhone, openTv, type Transport } from './harness';
 
 const finger = { pointerId: 1, pointerType: 'touch', isPrimary: true, bubbles: true };
 /** Puts a finger on the pad `across` of the way from its left edge. */
@@ -71,7 +71,7 @@ for (const transport of ['ws', 'sse'] as const) {
     const annPad = ann.getByTestId('gesture');
     const bobPad = bob.getByTestId('gesture');
     await expect(ann.getByTestId('jd-pad-control')).toHaveAttribute('data-control', 'touch');
-    await expect(annPad).toContainText('Hold the left or right side to steer');
+    await expect(annPad).toContainText('Hold a side to steer');
     await expect(tv.getByTestId('jd-banner')).toHaveText('Go!', { timeout: 10_000 });
     const [annStart, bobStart] = (await ridersAcross(tv, ['Ann', 'Bob'])) as [number, number];
 
@@ -90,7 +90,7 @@ for (const transport of ['ws', 'sse'] as const) {
     await lean(bob, 30);
     await expect(bob.getByTestId('jd-pad-control')).toHaveAttribute('data-control', 'tilt');
     await expect(bobPad).toHaveAttribute('data-state', 'right');
-    await expect(bobPad).toContainText('Tilt left and right to steer');
+    await expect(bobPad).toContainText('Tilt to steer');
     await expect.poll(async () => (await ridersAcross(tv, ['Bob']))[0], { timeout: 5_000 }).toBeGreaterThan(bobStart + 0.1);
     await lean(bob, 1);
     await expect(bobPad).toHaveAttribute('data-state', 'straight');
@@ -107,7 +107,7 @@ for (const transport of ['ws', 'sse'] as const) {
     await expect(bobPad).toHaveAttribute('data-state', 'straight');
 
     if (transport === 'sse') {
-      await ann.getByRole('button', { name: 'End game' }).tap();
+      await endGame(ann);
       await expect(tv.getByTestId('stage')).toHaveCount(0);
       return;
     }

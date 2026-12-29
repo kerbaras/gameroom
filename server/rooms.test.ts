@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { avatarColor } from '../shared/avatar';
 import { MAX_PLAYERS, RoomCode } from '../shared/protocol';
-import { EMPTY_ROOM_GONE_MS, RoomStore, SEAT_GRACE_MS, TV_GONE_MS } from './rooms';
+import { EMPTY_ROOM_GONE_MS, HOST_GRACE_MS, RoomStore, SEAT_GRACE_MS, TV_GONE_MS } from './rooms';
 
 function setup() {
   let t = 1_000;
@@ -130,6 +130,84 @@ describe('RoomStore', () => {
     expect(room.hostId).toBe(bob.seat.id);
   });
 
+  describe('host handover', () => {
+    function room3() {
+      const ctx = setup();
+      const room = ctx.store.openForTv()!;
+      const [ann, bob, cleo] = ['Ann', 'Bob', 'Cleo'].map((name) => {
+        const joined = ctx.store.join(room.code, { name });
+        if (!joined.ok) throw new Error('join failed');
+        return joined.seat;
+      });
+      return { ...ctx, room, ann: ann!, bob: bob!, cleo: cleo! };
+    }
+
+    it('keeps the host through a short drop, then hands the room to the next player who is here', () => {
+      const { store, advance, room, ann, bob } = room3();
+      store.padLeft(room, ann.id);
+      advance(HOST_GRACE_MS - 1);
+      expect(store.settleHost(room)).toBe(false);
+      expect(room.hostId).toBe(ann.id);
+      advance(1);
+      expect(store.settleHost(room)).toBe(true);
+      expect(room.hostId).toBe(bob.id);
+      expect(room.seats.map((s) => s.name)).toEqual(['Ann', 'Bob', 'Cleo']);
+    });
+
+    it('skips players who are away too, and leaves the host alone when nobody is here', () => {
+      const { store, advance, room, ann, bob, cleo } = room3();
+      store.padLeft(room, ann.id);
+      store.padLeft(room, bob.id);
+      advance(HOST_GRACE_MS);
+      store.settleHost(room);
+      expect(room.hostId).toBe(cleo.id);
+
+      store.padLeft(room, cleo.id);
+      advance(HOST_GRACE_MS);
+      expect(store.settleHost(room)).toBe(false);
+      expect(room.hostId).toBe(cleo.id);
+    });
+
+    it('does not hand the room to a guest who dropped after the host', () => {
+      const { store, advance, room, ann, bob, cleo } = room3();
+      store.padLeft(room, ann.id);
+      advance(HOST_GRACE_MS - 1);
+      store.padLeft(room, bob.id);
+      advance(1);
+      store.settleHost(room);
+      expect(room.hostId).toBe(cleo.id);
+    });
+
+    it('makes a newcomer the host of a room whose players are all away', () => {
+      const { store, advance, room, ann, bob, cleo } = room3();
+      for (const seat of [ann, bob, cleo]) store.padLeft(room, seat.id);
+      advance(HOST_GRACE_MS);
+      const dan = store.join(room.code, { name: 'Dan' });
+      expect(dan.ok && room.hostId === dan.seat.id).toBe(true);
+    });
+
+    it('gives the room back to the first host when they return', () => {
+      const { store, advance, room, ann, bob } = room3();
+      store.padLeft(room, ann.id);
+      advance(HOST_GRACE_MS);
+      store.settleHost(room);
+      expect(room.hostId).toBe(bob.id);
+      store.join(room.code, { playerToken: ann.token });
+      expect(room.hostId).toBe(ann.id);
+    });
+
+    it('passes an expired host seat to a player who is here, not to one who is away', () => {
+      const { store, advance, room, ann, bob, cleo } = room3();
+      store.padLeft(room, ann.id);
+      advance(SEAT_GRACE_MS - HOST_GRACE_MS);
+      store.padLeft(room, bob.id);
+      advance(HOST_GRACE_MS);
+      store.sweep();
+      expect(room.seats.map((s) => s.name)).toEqual(['Bob', 'Cleo']);
+      expect(room.hostId).toBe(cleo.id);
+    });
+  });
+
   it('closes a room with players 10 minutes after its TV leaves', () => {
     const { store, advance } = setup();
     const room = store.openForTv()!;
@@ -177,5 +255,38 @@ describe('RoomStore', () => {
     expect(store.sweep().closed).toEqual([]);
     expect(store.sweep().closed).toEqual([]);
     expect(store.openForTv(room.tvToken)).toBe(room);
+  });
+
+  it('says when it next has something to sweep, so a server that sleeps can wake for it', () => {
+    const { store, advance } = setup();
+    expect(store.nextSweepAt()).toBeNull();
+    const room = store.openForTv()!;
+    const ttl = store.nextSweepAt()!;
+    const joined = store.join(room.code, { name: 'Ann' });
+    if (!joined.ok) throw new Error('not seated');
+    advance(5_000);
+    store.padLeft(room, joined.seat.id);
+    expect(store.nextSweepAt()).toBe(6_000 + SEAT_GRACE_MS);
+    store.tvLeft(room);
+    expect(store.nextSweepAt()).toBe(6_000 + SEAT_GRACE_MS);
+    advance(SEAT_GRACE_MS);
+    expect(store.sweep().left).toHaveLength(1);
+    expect(store.nextSweepAt()).toBe(6_000 + TV_GONE_MS);
+    expect(ttl).toBeGreaterThan(6_000 + TV_GONE_MS);
+    advance(TV_GONE_MS);
+    store.sweep();
+    expect(store.nextSweepAt()).toBeNull();
+  });
+
+  it('takes back a room saved elsewhere, for its TV and its players', () => {
+    const { store } = setup();
+    const room = store.openForTv()!;
+    const joined = store.join(room.code, { name: 'Ann' });
+    if (!joined.ok) throw new Error('not seated');
+    const { store: fresh } = setup();
+    const copy = JSON.parse(JSON.stringify(room)) as typeof room;
+    fresh.adopt(copy);
+    expect(fresh.openForTv(room.tvToken)).toBe(copy);
+    expect(fresh.join(room.code, { playerToken: joined.seat.token })).toMatchObject({ ok: true, seat: { name: 'Ann' } });
   });
 });

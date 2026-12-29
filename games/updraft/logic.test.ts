@@ -1,14 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { playGame } from '../../shared/testing';
+import type { ControlInput } from '../../packages/engine';
 import { GATES, RUN_MS, STEP_MS, stepFlyer, updraft, type Flyer, type Mark } from './logic';
 
-type Game = Parameters<Parameters<typeof playGame<unknown, { hold: boolean; at: number }, TvView, unknown>>[2]>[0];
+type Game = Parameters<Parameters<typeof playGame<unknown, ControlInput, TvView, unknown>>[2]>[0];
 interface TvView {
   startsAt: number;
   t: number;
   course: Mark[];
   flyers: Record<string, Flyer>;
 }
+
+const climb = (hold: boolean, at: number): ControlInput => ({ control: 'climb', value: hold, at });
 
 const READY = 4_000;
 const WHOLE_RUN = READY + RUN_MS + 2_500;
@@ -29,7 +32,7 @@ function autopilot(g: Game, i: number, everyMs: number, lagMs = 0) {
     }
     while (pending[0] && pending[0].due <= g.now()) {
       const { hold, at } = pending.shift()!;
-      g.input(i, { hold, at });
+      g.input(i, climb(hold, at));
     }
     g.advance(everyMs);
   };
@@ -51,16 +54,16 @@ function flyWith(seed: number, lagMs: number, players = 2) {
 describe('Updraft', () => {
   it('holding climbs, letting go sinks, and nothing moves before take-off', () => {
     playGame(updraft, 2, (g) => {
-      g.input(0, { hold: true, at: 1 });
+      g.input(0, climb(true, 1));
       g.advance(READY - 100);
       expect(g.tv().flyers.p1!.y).toBe(0.5);
       g.advance(100 + 1_000);
       const up = g.tv().flyers.p1!.y;
       expect(up).toBeGreaterThan(0.6);
       expect(g.tv().flyers.p2!.y).toBeLessThan(0.4);
-      expect(g.pad(0)).toMatchObject({ hold: true });
+      expect(g.pad(0)).toMatchObject({ held: ['climb'] });
 
-      g.input(0, { hold: false, at: 2 });
+      g.input(0, climb(false, 2));
       g.advance(1_500);
       expect(g.tv().flyers.p1!.y).toBeLessThan(up);
     });
@@ -68,7 +71,7 @@ describe('Updraft', () => {
 
   it('planes stop at the floor and the ceiling', () => {
     playGame(updraft, 2, (g) => {
-      g.input(0, { hold: true, at: 1 });
+      g.input(0, climb(true, 1));
       g.advance(READY + 2_900);
       expect(g.tv().flyers.p1).toMatchObject({ y: 0.96, v: 0 });
       expect(g.tv().flyers.p2).toMatchObject({ y: 0.04, v: 0 });
@@ -78,11 +81,11 @@ describe('Updraft', () => {
   it('a hold change that arrives after a newer one is dropped', () => {
     playGame(updraft, 2, (g) => {
       g.advance(READY);
-      g.input(0, { hold: false, at: 20 }); // the release, sent second
-      g.input(0, { hold: true, at: 10 }); // the press, sent first, overtaken on the way
-      expect(g.pad(0)).toMatchObject({ hold: false });
-      g.input(0, { hold: true, at: 30 });
-      expect(g.pad(0)).toMatchObject({ hold: true });
+      g.input(0, climb(false, 20)); // the release, sent second
+      g.input(0, climb(true, 10)); // the press, sent first, overtaken on the way
+      expect(g.pad(0)).toMatchObject({ held: [] });
+      g.input(0, climb(true, 30));
+      expect(g.pad(0)).toMatchObject({ held: ['climb'] });
     });
   });
 
@@ -110,13 +113,13 @@ describe('Updraft', () => {
       const before = g.tv().flyers.p1!;
       expect(before.bumps).toBe(0);
       // Dive to the floor and stay there through the next gate.
-      g.input(0, { hold: false, at: 1_000_000 });
+      g.input(0, climb(false, 1_000_000));
       const nextGate = gates[before.streak]!;
       g.advance(g.tv().startsAt + nextGate.at + 200 - g.now());
       const after = g.tv().flyers.p1!;
       expect(after).toMatchObject({ streak: 0, bumps: 1 });
       expect(after.score).toBeGreaterThanOrEqual(before.score);
-      expect(g.pad(0)).toMatchObject({ bumps: 1, streak: 0 });
+      expect(g.pad(0)).toMatchObject({ big: String(after.score), note: undefined });
     });
   });
 
@@ -143,7 +146,7 @@ describe('Updraft', () => {
       2,
       (g) => {
         g.advance(READY + 1_000);
-        g.input(0, { hold: true, at: 1 });
+        g.input(0, climb(true, 1));
         const from = g.tv();
         const mine: Flyer = { ...from.flyers.p1! };
         g.advance(5_000);
@@ -160,20 +163,39 @@ describe('Updraft', () => {
       g.advance(READY + 5_000);
       g.leave(1);
       expect(Object.keys(g.tv().flyers)).toEqual(['p1', 'p3']);
-      g.input(1, { hold: true, at: 5 });
+      g.input(1, climb(true, 5));
       g.advance(RUN_MS);
       expect(g.scores).not.toBeNull();
     });
     expect(Object.keys(game.scores!)).toEqual(['p1', 'p3']);
   });
 
+  it('a flyer whose phone dropped mid-hold lets go and sinks, and climbs again once the phone is back', () => {
+    playGame(updraft, 2, (g) => {
+      g.advance(READY + 1_000);
+      g.input(1, climb(true, 1));
+      g.advance(500);
+      const high = g.tv().flyers.p2!.y;
+      g.connection(1, false);
+      expect(g.tv().flyers.p2!.hold).toBe(false);
+      g.advance(3_000);
+      expect(g.tv().flyers.p2!.y).toBeLessThan(high);
+
+      g.connection(1, true);
+      expect(g.pad(1)).toMatchObject({ held: [] });
+      g.input(1, climb(true, 2));
+      expect(g.tv().flyers.p2!.hold).toBe(true);
+    });
+  });
+
   it('drops input that fails the schema', () => {
     playGame(updraft, 2, (g) => {
-      g.rawInput(0, { hold: 'yes', at: 1 });
-      g.rawInput(0, { hold: true });
-      g.rawInput(0, { hold: true, at: -4 });
+      g.rawInput(0, { control: 'climb', value: 'yes', at: 1 });
+      g.rawInput(0, { control: 'climb', value: true });
+      g.rawInput(0, { control: 'dive', value: true, at: 1 });
+      g.rawInput(0, { control: 'climb', value: true, at: -4 });
       g.rawInput(0, null);
-      expect(g.pad(0)).toMatchObject({ hold: false });
+      expect(g.pad(0)).toMatchObject({ held: [] });
     });
   });
 });

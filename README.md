@@ -19,24 +19,35 @@ npm run build && npm start     # http://localhost:3000  (TV)   /j  (phone)
 | `npm start` | Production server (one process, one port) |
 | `npm run typecheck` | `tsc --noEmit` over everything |
 | `npm test` | Vitest unit tests (room logic) |
+| `npm run dev:worker` | The Cloudflare Worker, run locally by `wrangler dev` on http://localhost:8787 |
+| `npm run e2e:worker` | The same Playwright suite against the local Worker |
 | `npm run e2e` | Playwright: 1 TV + phones against the production build (`npx playwright install chromium` once) |
 
 Config: `PORT` (default 3000), `ROOM_TTL_MIN` (idle room lifetime, default 180), `LOG_LEVEL`.
 
-## GitHub Pages
+## Cloudflare Workers
 
-The client is also published at https://kerbaras.github.io/gameroom/ by `.github/workflows/pages.yml` on every push to `main`. Pages serves static files only, so that copy connects to the room server named in `.env.pages` (`VITE_SERVER_URL`) over WebSocket; there is no SSE fallback across origins. `npm run build:pages` builds it into `dist/pages` (apart from `dist/client`, which the server serves) under `/gameroom/` and copies `index.html` to `404.html`, which is how Pages serves `/gameroom/j/<CODE>`.
+`worker/` runs the same room server on Cloudflare, so a room lives near the people playing in it instead of on one machine. `wrangler.jsonc` configures it for `tapup.tv` and `www.tapup.tv`.
 
-When the room server's address changes (a restarted Cloudflare quick tunnel gets a new one), the Pages copy stays on "Connecting…" until `VITE_SERVER_URL` is updated on `main` and the workflow has redeployed.
+- `worker/index.ts` is the Worker. Cloudflare serves the built client (`dist/client`) itself, without running the Worker; the Worker answers `/ws`, `/healthz` and the client-side routes (`/j/<CODE>`).
+- `worker/room.ts` is a Durable Object, one per room, named by the room code. It is created in the Cloudflare location nearest the TV that opens the room and stays there; every phone connects through its own nearest location. It wraps the same `Hub` and `RoomStore` the Node server uses, so rooms, seats and games behave the same.
+- The client names its room on the socket (`/ws?room=CODE`), which is how the Worker finds the object. A TV with no room yet sends none and is given a free code.
+- The lobby is saved to the object's storage whenever it changes, and an alarm replaces the 5 s sweep, so a room nobody is touching is dropped from memory with its sockets left open (hibernation) and comes back as it was. A running game is in memory only: the room stays awake while it plays, and if Cloudflare restarts the object mid-game (a deploy does) the room returns to the lobby with everyone still seated.
+- WebSocket only: there is no SSE fallback on the Worker.
+
+Deploying: `.github/workflows/worker.yml` checks, builds and runs `wrangler deploy` on every push to `main`, once the repository has the secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`; without them it stops after the build. The token is Cloudflare's **Edit Cloudflare Workers** template, limited to the one account and the `tapup.tv` zone. The deploy attaches both hostnames as custom domains of the Worker, which creates their DNS records. A hostname that already has a CNAME must have it deleted first: Cloudflare refused to attach `www.tapup.tv` over one. `npm run deploy:worker` does the same by hand with those two in the environment.
+
+Free plan: the Worker bundle (about 620 KB gzipped of 3 MB) and the static files fit, and static files are not counted. What is counted per day: 100,000 Worker requests (one per socket opened or page route), 100,000 Durable Object requests (one per socket, per alarm, and per 20 messages from a TV or phone), and 13,000 GB-s of Durable Object time, which is about 28 hours a day of rooms held in memory, summed over all rooms. A room is in memory while a game runs and, in practice, while anyone is connected: every TV and phone pings each 15 s for clock sync, and an object needs about 10 s of quiet to hibernate, so only a room with nobody connected costs nothing. Past a limit, rooms fail until midnight UTC.
 
 ## How it works
 
 - `/` is the TV. It opens a room with a 4-letter code and shows a QR code for `<origin>/j/<CODE>`. The TV keeps a token in `localStorage`, so reloading it returns to the same room.
 - `/j/<CODE>` is the phone. Enter a name (12 characters max) to take a seat; `/j` asks for the code for people who cannot scan. The phone keeps a per-room token, so a reload or a screen lock returns to the same seat.
-- Up to 8 players; the first one in is the host. A phone that disconnects keeps its seat for 60 s. A room closes 10 minutes after its TV leaves.
-- State is in memory only: restarting the server closes every room.
+- Up to 8 players; the first one in is the host. A phone that disconnects keeps its seat for 60 s; when it is the host's, the next player who is connected becomes host after 5 s, and the first host gets the room back on return. A room closes 10 minutes after its TV leaves.
+- On the Node server state is in memory only: restarting it closes every room.
 
 ```
+worker/   index.ts (Cloudflare Worker)  room.ts (one Durable Object per room)
 server/   index.ts (Fastify)  rooms.ts (pure room logic)  hub.ts (connections <-> rooms)  transport/{ws,sse}.ts
 shared/   protocol.ts (zod schemas for every message, used by both sides)
 client/   tv/  pad/  net.ts (transport, reconnect)  useRoom.ts

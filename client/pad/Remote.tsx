@@ -31,10 +31,23 @@ export function Remote({
   // For a moment after a swipe the room's answers are to earlier swipes and would pull the selection
   // back, so the room's choice is only taken once the swipes have had time to arrive.
   const swipedAt = useRef(-Infinity);
+  // The game the host swiped to, until the room agrees. Only the host moves the selection, so a room
+  // that still disagrees after that moment never heard the swipe: it is sent again, not given up.
+  const chosen = useRef<string | null>(null);
   const confirmed = focusedGame(room).id;
   useEffect(() => {
-    const settle = setTimeout(() => setFocus(confirmed), swipedAt.current + SETTLE_MS - performance.now());
-    return () => clearTimeout(settle);
+    let timer: ReturnType<typeof setTimeout>;
+    const settle = () => {
+      if (chosen.current === null || chosen.current === confirmed) {
+        chosen.current = null;
+        setFocus(confirmed);
+        return;
+      }
+      onFocus(chosen.current);
+      timer = setTimeout(settle, SETTLE_MS);
+    };
+    timer = setTimeout(settle, swipedAt.current + SETTLE_MS - performance.now());
+    return () => clearTimeout(timer);
   }, [confirmed, focus]);
 
   const index = Math.max(
@@ -47,6 +60,7 @@ export function Remote({
     const next = GAMES[index + by];
     if (!next) return;
     setFocus(next.id);
+    chosen.current = next.id;
     swipedAt.current = performance.now();
     onFocus(next.id);
     navigator.vibrate?.(8);

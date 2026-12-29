@@ -1,3 +1,4 @@
+import type { Controls } from '../packages/engine/controls';
 import type { FC } from 'react';
 import type { z } from 'zod';
 import type { Player } from './protocol';
@@ -13,6 +14,8 @@ export interface Ctx {
   /** Starts (or restarts) a named timer; returns its deadline in server epoch ms. */
   setTimer(name: string, ms: number): number;
   clearTimer(name: string): void;
+  /** False while a player's phone is away, and once their seat is lost. */
+  connected(playerId: string): boolean;
   /** One-shot event (sound, buzz) to the TV, everyone, or one player id. */
   fx(to: 'tv' | 'all' | string, name: string, d?: unknown): void;
   /** Ends the game; the framework shows the results. */
@@ -28,9 +31,16 @@ export interface GameDef<S = unknown, In = unknown, TvV = unknown, PadV = unknow
   maxPlayers: number;
   /** Validated before `onInput` is called. */
   input: z.ZodType<In>;
+  /** Declared by games made with the engine: the phone draws itself from these. */
+  controls?: Controls;
   init(ctx: Ctx, players: Player[]): S;
   onInput(s: S, ctx: Ctx, playerId: string, input: In): void;
   onTimer?(s: S, ctx: Ctx, name: string): void;
+  /**
+   * A player's phone dropped (`connected` false) or came back. They keep their seat and stay in the game: let go of
+   * anything they were holding and stop waiting on them.
+   */
+  onConnection?(s: S, ctx: Ctx, playerId: string, connected: boolean): void;
   /** A player's seat was lost after the grace period. */
   onLeave?(s: S, ctx: Ctx, playerId: string): void;
   /** Public: shown on the TV. Never put secrets here. */
@@ -47,5 +57,6 @@ export function defineGame<S, In, TvV, PadV>(def: GameDef<S, In, TvV, PadV>): Ga
 /** The client half of a game. `now()` is the server clock, for countdowns. */
 export interface GameUi<In = unknown, TvV = unknown, PadV = unknown> {
   Tv: FC<{ view: TvV; players: Player[]; now: () => number }>;
-  Pad: FC<{ view: PadV; me: Player; send: (input: In) => void; now: () => number }>;
+  /** Left out by a game that declares `controls`. */
+  Pad?: FC<{ view: PadV; me: Player; send: (input: In) => void; now: () => number }>;
 }

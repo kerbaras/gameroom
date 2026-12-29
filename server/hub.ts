@@ -1,6 +1,6 @@
 import { ClientMsg, LAUNCH_MS, RoomCode, type Avatar, type ErrorCode, type ServerMsg } from '../shared/protocol';
 import { gameById } from '../games';
-import type { GameDef } from '../shared/game-sdk';
+import type { GameDef, Player } from '../shared/game-sdk';
 import { GameRuntime } from './runtime';
 import { RoomStore, type Room } from './rooms';
 
@@ -11,7 +11,7 @@ export interface Conn {
   close(): void;
 }
 
-type Binding = { role: 'tv'; code: string } | { role: 'pad'; code: string; seatId: string };
+export type Binding = { role: 'tv'; code: string } | { role: 'pad'; code: string; seatId: string };
 
 interface Links {
   tv: Conn | null;
@@ -24,7 +24,7 @@ export class Hub {
   private readonly links = new Map<string, Links>();
   private readonly games = new Map<string, GameRuntime>();
   /** Rooms whose TV is naming the game about to begin. */
-  private readonly launches = new Map<string, NodeJS.Timeout>();
+  private readonly launches = new Map<string, ReturnType<typeof setTimeout>>();
   /** A connection is a TV or a phone for its whole life, so it cannot trade one room for another. */
   private readonly roles = new WeakMap<Conn, Binding['role']>();
 
@@ -32,6 +32,20 @@ export class Hub {
     readonly store: RoomStore,
     private readonly log: (msg: string, extra?: unknown) => void = () => {},
   ) {}
+
+  /** What a connection holds: nothing until its hello is accepted. */
+  bindingOf(conn: Conn): Binding | undefined {
+    return this.bindings.get(conn);
+  }
+
+  /** Takes back a connection that outlived this hub's memory, as the TV or the seat it was. */
+  adopt(conn: Conn, binding: Binding): void {
+    this.roles.set(conn, binding.role);
+    this.bindings.set(conn, binding);
+    const links = this.linksFor(binding.code);
+    if (binding.role === 'tv') links.tv = conn;
+    else links.pads.set(binding.seatId, conn);
+  }
 
   handle(conn: Conn, raw: unknown): void {
     const parsed = ClientMsg.safeParse(raw);
@@ -81,9 +95,7 @@ export class Hub {
 
   private start(room: Room, gameId: string): boolean {
     const def = gameById(gameId);
-    const players = this.store.snapshot(room).players.filter((p) => p.connected);
-    if (!def || room.phase === 'playing') return false;
-    if (players.length < def.minPlayers || players.length > def.maxPlayers) return false;
+    if (!def || room.phase === 'playing' || !this.dealtIn(room, def)) return false;
 
     room.phase = 'playing';
     room.gameId = def.id;
@@ -95,18 +107,28 @@ export class Hub {
     return true;
   }
 
+  /**
+   * Who plays: everyone holding a seat, also a phone that is offline inside its seat grace, which catches up
+   * when it is back. Null when too few are present to play or too many are seated.
+   */
+  private dealtIn(room: Room, def: GameDef): Player[] | null {
+    const { players } = this.store.snapshot(room);
+    const present = players.filter((p) => p.connected).length;
+    return present >= def.minPlayers && players.length <= def.maxPlayers ? players : null;
+  }
+
   private begin(room: Room, def: GameDef): void {
     const code = room.code;
     this.launches.delete(code);
-    const players = this.store.snapshot(room).players.filter((p) => p.connected);
+    const players = this.dealtIn(room, def);
     // Someone left or joined while the game was being named.
-    if (players.length < def.minPlayers || players.length > def.maxPlayers) return this.toLobby(room);
+    if (!players) return this.toLobby(room);
     this.games.set(
       code,
       new GameRuntime(def, players, {
         now: Date.now,
         setTimeout: (fn, ms) => setTimeout(fn, ms),
-        clearTimeout: (handle) => clearTimeout(handle as NodeJS.Timeout),
+        clearTimeout: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
         sendTv: (v, rev) => this.links.get(code)?.tv?.send({ t: 'view', d: { v, rev } }),
         sendPad: (id, v, rev) => this.links.get(code)?.pads.get(id)?.send({ t: 'view', d: { v, rev } }),
         fx: (to, name, fx) => {
@@ -210,7 +232,9 @@ export class Hub {
     });
     this.log(`pad seated in room ${room.code} over ${conn.transport}`);
     this.broadcast(room);
-    this.games.get(room.code)?.resendPad(result.seat.id);
+    const game = this.games.get(room.code);
+    game?.connection(result.seat.id, true);
+    game?.resendPad(result.seat.id);
   }
 
   private padLook(conn: Conn, avatar: Avatar): void {
@@ -223,8 +247,25 @@ export class Hub {
 
   /** Call when a transport loses its connection. */
   disconnected(conn: Conn): void {
+    const binding = this.bindings.get(conn);
     const room = this.unbind(conn);
-    if (room) this.broadcast(room);
+    if (!room) return;
+    const wait = this.store.hostGraceLeft(room);
+    if (wait > 0) this.passHostLater(room.code, wait);
+    else this.store.settleHost(room);
+    this.broadcast(room);
+    if (binding?.role === 'pad') this.games.get(room.code)?.connection(binding.seatId, false);
+  }
+
+  /** A host who stays away past the host grace hands the room to a player who is connected. */
+  private passHostLater(code: string, delayMs: number): void {
+    setTimeout(() => {
+      const room = this.store.get(code);
+      if (!room) return;
+      const wait = this.store.hostGraceLeft(room);
+      if (wait > 0) this.passHostLater(code, wait);
+      else if (this.store.settleHost(room)) this.broadcast(room);
+    }, delayMs).unref();
   }
 
   /** A connection that says hello again gives up what it held: a phone frees its seat at once. */
@@ -234,9 +275,15 @@ export class Hub {
     if (!room) return;
     if (binding?.role === 'pad') {
       this.store.leave(room, binding.seatId);
-      this.games.get(room.code)?.leave(binding.seatId);
+      if (room.seats.length) this.games.get(room.code)?.leave(binding.seatId);
     }
-    this.broadcast(room);
+    this.seatsChanged(room);
+  }
+
+  /** Tells a room its seats changed. With nobody seated there is no one to play or to pick what is next, so it waits in the lobby. */
+  private seatsChanged(room: Room): void {
+    if (!room.seats.length && room.phase !== 'lobby') this.toLobby(room);
+    else this.broadcast(room);
   }
 
   private unbind(conn: Conn): Room | undefined {
@@ -272,8 +319,8 @@ export class Hub {
 
   sweep(): void {
     const { changed, closed, left } = this.store.sweep();
-    for (const { room, seatId } of left) this.games.get(room.code)?.leave(seatId);
-    for (const room of changed) this.broadcast(room);
+    for (const { room, seatId } of left) if (room.seats.length) this.games.get(room.code)?.leave(seatId);
+    for (const room of changed) this.seatsChanged(room);
     for (const room of closed) {
       this.stopGame(room.code);
       const links = this.links.get(room.code);

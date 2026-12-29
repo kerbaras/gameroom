@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { buttonCount, chooseGame, expectSeats, gesture, openPhone, openTv, type Transport } from './harness';
+import { buttonCount, chooseGame, endGame, expectSeats, gesture, openPhone, openTv, type Transport } from './harness';
 
 const finger = { pointerId: 1, pointerType: 'touch', isPrimary: true, bubbles: true };
 const touchDown = (pad: Locator) => pad.dispatchEvent('pointerdown', finger);
@@ -40,7 +40,7 @@ for (const transport of ['ws', 'sse'] as const) {
     expect(await buttonCount(bob)).toBe(0);
 
     const pad = bob.getByTestId('gesture');
-    await expect(pad).toHaveAttribute('data-state', 'sinking');
+    await expect(pad).toHaveAttribute('data-state', 'off');
     await expect(tv.getByTestId('ud-banner')).toHaveText('Go!', { timeout: 10_000 });
 
     // A bird nobody holds sinks to the floor; Bob holding his climbs away from it, and the TV shows the two apart.
@@ -59,23 +59,36 @@ for (const transport of ['ws', 'sse'] as const) {
         }
         return { top: Math.min(...rows) / height, bottom: Math.max(...rows) / height };
       }, tags);
+    // The phone's very edges are part of the control, upright and on its side, so a thumb needs no aim.
+    for (const [width, height] of [[844, 390], [390, 844]] as const) {
+      await bob.setViewportSize({ width, height });
+      const reached = () => bob.evaluate(() => {
+        const { innerWidth: w, innerHeight: h } = window;
+        const spots: [number, number][] = [[1, h / 2], [w - 2, h / 2], [w / 2, 80]];
+        return spots.map(([x, y]) => !!document.elementFromPoint(x, y)?.closest('.gesture'));
+      });
+      // A resized page takes a frame to settle.
+      await expect.poll(reached).toEqual([true, true, true]);
+      expect(await bob.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    }
+    expect(await bob.evaluate(() => !!document.elementFromPoint(195, 838)?.closest('.gesture'))).toBe(true);
     await touchDown(pad);
-    await expect(pad).toHaveAttribute('data-state', 'climbing');
+    await expect(pad).toHaveAttribute('data-state', 'on');
     await expect.poll(async () => (await planeRows()).top, { timeout: 5_000 }).toBeLessThan(0.3);
     expect((await planeRows()).bottom).toBeGreaterThan(0.75);
 
     await lift(pad);
-    await expect(pad).toHaveAttribute('data-state', 'sinking');
+    await expect(pad).toHaveAttribute('data-state', 'off');
     await expect.poll(async () => (await planeRows()).top, { timeout: 5_000 }).toBeGreaterThan(0.75);
 
     // A phone reloaded mid-climb comes back with no finger on it: the plane must not stay stuck climbing.
     await touchDown(pad);
     await expect.poll(async () => (await planeRows()).top, { timeout: 5_000 }).toBeLessThan(0.3);
     await bob.reload();
-    await expect(bob.getByTestId('gesture')).toHaveAttribute('data-state', 'sinking');
+    await expect(bob.getByTestId('gesture')).toHaveAttribute('data-state', 'off');
     await expect.poll(async () => (await planeRows()).top, { timeout: 8_000 }).toBeGreaterThan(0.75);
 
-    await ann.getByRole('button', { name: 'End game' }).tap();
+    await endGame(ann);
     await expect(tv.getByTestId('stage')).toHaveCount(0);
   });
 }

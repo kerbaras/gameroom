@@ -1,21 +1,33 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import net from 'node:net';
 import { expect, test } from '@playwright/test';
-import { PHONE } from './harness';
+import { PHONE, chooseGame, expectSeats, gesture, openPhone } from './harness';
 
 /** These tests need seats and rooms that expire in seconds, so each starts its own server. */
 const servers: ChildProcess[] = [];
 async function startServer(port: number, env: Record<string, string>): Promise<string> {
-  const server = spawn('node', ['dist/server/index.js'], {
-    env: { ...process.env, PORT: String(port), LOG_LEVEL: 'warn', ...env },
-    stdio: 'ignore',
-  });
+  // The suite also runs against the Cloudflare Worker (playwright.worker.config.ts), where the same settings are Worker variables.
+  const server =
+    process.env.E2E_SERVER === 'worker'
+      ? spawn(
+          'node_modules/.bin/wrangler',
+          ['dev', '--port', String(port), '--inspector-port', String(port + 6000), '--persist-to', `.wrangler/e2e-${port}`]
+            .concat(Object.entries(env).flatMap(([name, value]) => ['--var', `${name}:${value}`])),
+          // wrangler runs the server in a child of its own: a group of its own lets both be stopped.
+          { stdio: 'ignore', detached: true },
+        )
+      : spawn('node', ['dist/server/index.js'], {
+          env: { ...process.env, PORT: String(port), LOG_LEVEL: 'warn', ...env },
+          stdio: 'ignore',
+        });
   servers.push(server);
   const base = `http://localhost:${port}`;
-  await expect.poll(() => fetch(`${base}/healthz`).then((r) => r.ok, () => false)).toBe(true);
+  await expect.poll(() => fetch(`${base}/healthz`).then((r) => r.ok, () => false), { timeout: 30_000 }).toBe(true);
   return base;
 }
-test.afterAll(() => servers.forEach((server) => server.kill()));
+test.afterAll(() =>
+  servers.forEach((server) => (server.spawnargs.includes('dev') && server.pid ? process.kill(-server.pid) : server.kill())),
+);
 
 /** A TCP relay in front of the server whose link can be cut, the way a phone loses its network. */
 async function startRelay(port: number, target: number) {
@@ -121,5 +133,72 @@ test('a phone with storage blocked keeps its seat through a reconnect', async ({
   await expect(tv.locator('.seat--away')).toHaveCount(0, { timeout: 20_000 });
   await expect(phone.getByRole('heading', { name: "You're in, Ana!" })).toBeVisible();
   await expect(tv.getByTestId('seat')).toHaveCount(1);
+  relay.close();
+});
+
+test('a seated player whose phone is offline when the host starts is in the game and gets the controller once back', async ({ browser }) => {
+  const base = await startServer(3198, {});
+  const relay = await startRelay(3199, 3198);
+  const { tv, phone: ana, code } = await tvAndPhone(browser, base);
+  await openPhone(browser, `${base}/j/${code}`, 'Bob');
+  const cat = await openPhone(browser, `${relay.base}/j/${code}`, 'Cat');
+  await expectSeats(tv, ['Ana', 'Bob', 'Cat']);
+
+  relay.cut();
+  await expect(tv.locator('.seat--away')).toHaveCount(1);
+  await chooseGame(ana, 'Star Scoop');
+  await gesture(ana.getByTestId('gesture'));
+  await expect(tv.locator('.ss__ship')).toHaveCount(3);
+  relay.restore();
+
+  await expect(cat.getByTestId('ss-lane')).toBeVisible({ timeout: 20_000 });
+  await expect(cat.getByText('Starting Star Scoop…')).toBeHidden();
+  relay.close();
+});
+
+test('a game everyone walked away from stops, and the TV goes back to the lobby with its QR code', async ({ browser }) => {
+  const base = await startServer(3200, { SEAT_GRACE_SEC: '2' });
+  const { tv, phone, context, code } = await tvAndPhone(browser, base);
+  const guest = await openPhone(browser, `${base}/j/${code}`, 'Bob');
+  await chooseGame(phone, 'Count Up');
+  await gesture(phone.getByTestId('gesture'));
+  await expect(tv.getByTestId('stage')).toBeVisible();
+
+  await Promise.all([context.close(), guest.context().close()]);
+
+  // Count Up runs for longer than this: the game is ended for the empty room, not played out.
+  await expect(tv.getByTestId('hint')).toHaveText('Waiting for players', { timeout: 8_000 });
+  await expect(tv.getByTestId('results')).toBeHidden();
+  await expect(tv.getByTestId('qr')).toHaveAttribute('data-url', `${base}/j/${code}`);
+  await expect(tv.getByTestId('seat')).toHaveCount(0);
+});
+
+test('a player whose phone drops mid-game is shown away on the TV until it is back', async ({ browser }) => {
+  const base = await startServer(3196, {});
+  const relay = await startRelay(3197, 3196);
+  const { tv, phone: ana, code } = await tvAndPhone(browser, base);
+  const bob = await (await browser.newContext(PHONE)).newPage();
+  await bob.goto(`${relay.base}/j/${code}`);
+  await bob.getByLabel('Your name').fill('Bob');
+  await bob.getByRole('button', { name: 'Join' }).tap();
+  await expect(bob.getByRole('heading', { name: "You're in, Bob!" })).toBeVisible();
+
+  await chooseGame(ana, 'Updraft');
+  await gesture(ana.getByTestId('gesture'));
+  await expect(tv.getByTestId('ud-banner')).toHaveText('Go!', { timeout: 15_000 });
+  const faces = tv.locator('[data-testid="ud-flyer"] .avatar');
+  await expect(faces).toHaveCount(2);
+  await expect(tv.locator('.avatar[data-away]')).toHaveCount(0);
+
+  const pad = bob.getByTestId('gesture');
+  await pad.dispatchEvent('pointerdown', { pointerId: 1, pointerType: 'touch', isPrimary: true, bubbles: true });
+  await expect(pad).toHaveAttribute('data-state', 'on');
+
+  relay.cut();
+  await expect(tv.locator('[data-testid="ud-flyer"] .avatar[data-away]')).toHaveCount(1, { timeout: 20_000 });
+  if (process.env.AWAY_SHOT) await tv.screenshot({ path: process.env.AWAY_SHOT });
+
+  relay.restore();
+  await expect(tv.locator('.avatar[data-away]')).toHaveCount(0, { timeout: 20_000 });
   relay.close();
 });

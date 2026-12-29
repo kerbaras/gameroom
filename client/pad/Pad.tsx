@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { gameById } from '../../games';
 import { NAME_MAX, cleanName, clipName } from '../../shared/protocol';
 import { AvatarSprite } from '../avatar';
@@ -9,6 +9,8 @@ import { requestMotion } from '../gestures';
 import { storage } from '../storage';
 import { useRoom } from '../useRoom';
 import { hasWinner, placeOf } from '../../shared/results';
+import { Controller } from '../../packages/engine/Controller';
+import type { PhoneView } from '../../packages/engine';
 import { useZoomLock } from '../viewport';
 import { EnterCode } from './EnterCode';
 import { Remote, focusedGame, playersShort } from './Remote';
@@ -18,11 +20,57 @@ const NAME = 'gameroom.name';
 const UNSEEN_NAME = 'That name would not show on the TV. Use letters, numbers or emoji.';
 const tokenKey = (code: string) => `gameroom.pad.${code}`;
 
+const END_HOLD_MS = 800;
+
+/**
+ * The host's way out of a game. It ends the round for the whole room, so a thumb that strays onto it
+ * while its owner watches the TV must not set it off: it takes a hold, and sits away from the play surface.
+ */
+function EndGame({ onEnd }: { onEnd: () => void }) {
+  const [holding, setHolding] = useState(false);
+  const timer = useRef(0);
+  const stop = () => {
+    clearTimeout(timer.current);
+    setHolding(false);
+  };
+  useEffect(() => stop, []);
+  return (
+    <button
+      className={`end${holding ? ' end--holding' : ''}`}
+      style={{ '--hold': `${END_HOLD_MS}ms` } as CSSProperties}
+      data-testid="end-game"
+      aria-label="End game"
+      onPointerDown={() => {
+        stop();
+        setHolding(true);
+        timer.current = window.setTimeout(() => {
+          navigator.vibrate?.(30);
+          onEnd();
+        }, END_HOLD_MS);
+      }}
+      // A touch stays this button's wherever the thumb slides, so leaving it is read from where the thumb is.
+      onPointerMove={(e) => {
+        const box = e.currentTarget.getBoundingClientRect();
+        if (e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom) stop();
+      }}
+      onPointerUp={stop}
+      onPointerLeave={stop}
+      onPointerCancel={stop}
+      onContextMenu={(e) => e.preventDefault()}
+      // A keyboard or screen reader activates it with a click that no pointer made.
+      onClick={(e) => e.detail === 0 && onEnd()}
+    >
+      Hold to end
+    </button>
+  );
+}
+
 export function Pad({ code }: { code: string }) {
   const [name, setName] = useState(() => storage.get(NAME) ?? '');
   const [avatar, setAvatar] = useState(storedAvatar);
-  const { room, welcome, error, errors, status, link, view } = useRoom((l) =>
-    l.send({ t: 'pad.hello', d: { code, playerToken: storage.get(tokenKey(code)) } }),
+  const { room, welcome, error, errors, status, link, view } = useRoom(
+    (l) => l.send({ t: 'pad.hello', d: { code, playerToken: storage.get(tokenKey(code)) } }),
+    () => code,
   );
 
   // True while the name field holds less than was typed or pasted into it.
@@ -180,23 +228,23 @@ export function Pad({ code }: { code: string }) {
 
   if (room!.phase === 'playing') {
     const Game = GAME_UI[room!.gameId ?? '']?.Pad;
+    const controls = gameById(room!.gameId ?? '')?.controls;
+    const send = (d: unknown) => link?.send({ t: 'input', d });
     return (
       <main className="pad pad--game" style={style}>
-        {Game && view !== null ? (
+        {isHost && <EndGame onEnd={() => menu({ action: 'end' })} />}
+        {(Game || controls) && view !== null ? (
           <div className="pad__game" data-game={room!.gameId}>
-            <Game view={view} me={me} send={(d) => link?.send({ t: 'input', d })} now={serverNow} />
+            {Game ? (
+              <Game view={view} me={me} send={send} now={serverNow} />
+            ) : (
+              <Controller controls={controls!} view={view as PhoneView} send={send} now={serverNow} />
+            )}
           </div>
         ) : (
           <p className="in__sub">
             {sawStart.current ? `Starting ${gameById(room!.gameId ?? '')?.name ?? 'the game'}…` : 'A game is running. You are in the next one.'}
           </p>
-        )}
-        {isHost && (
-          <div className="actions">
-            <button className="action action--quiet" data-testid="action" onClick={() => menu({ action: 'end' })}>
-              End game
-            </button>
-          </div>
         )}
         {notices}
       </main>

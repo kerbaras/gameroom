@@ -14,7 +14,7 @@ What a game may draw, and what belongs to the console, is in [CONSOLE_AND_GAMES.
 ```
 games/<id>/logic.ts        the GameDef
 games/<id>/logic.test.ts   headless tests
-games/<id>/ui.tsx          Tv and Pad components
+games/<id>/ui.tsx          Tv and Pad components (no Pad with the engine)
 games/<id>/<id>.css        its styles (optional)
 games/<id>/thumbnail.webp  its picture on the home screen
 games/index.ts             one line: add the GameDef to GAMES
@@ -22,6 +22,27 @@ client/games.ts            one line: add the screens to GAME_UI
 ```
 
 Nothing else. If a game needs the framework to change, raise that separately instead of patching it in the game.
+
+## With the engine
+
+A game that runs on a clock in one shared space can be built with `packages/engine` instead of writing a `GameDef` and a `Pad` by hand. It says what its world is and which controls it listens to:
+
+```ts
+export const updraft = game({ id: 'updraft', name: 'Updraft', blurb: '…', players: [2, 8] })
+  .world({
+    map: (rng) => buildCourse(rng),              // this round's map: generated, or fixed
+    spawn: (index, count) => ({ y: 0.5, … }),    // a player's body
+    physics: { stepMs: 20, step({ map, bodies }, t) { … } },
+  })
+  .round({ readyMs: 4_000, playMs: 46_000, outroMs: 2_500, score: (body) => body.score })
+  .control('climb', hold('Hold to climb', 'Let go to sink'), (body, held) => { body.hold = held; })
+  .build({ tv: ({ map, bodies }, clock) => ({ … }), phone: (body) => ({ big: String(body.score) }) });
+```
+
+- **Controls** are `hold(label, heldLabel)`, `tap(label)` and `swipe(label)`, one or two per game. The phone draws one touch area for each; leave `Pad` out of the game's `GameUi`.
+- **The engine takes care of** the countdown, stepping the physics by the server clock, input that arrives out of order, letting go for a phone that dropped or reloaded, players who leave, and ending the round.
+- **The game keeps** its map, physics, scoring and TV screen. A step must only use `world` and `t`, so the TV can run the same step between views.
+- `build` returns a `GameDef`, so everything below holds and the game is registered and tested like any other. Updraft (`games/updraft/`) is the reference. Turn-based and hidden-information games still use `defineGame`.
 
 ## The logic: `GameDef`
 
@@ -54,6 +75,7 @@ Rules:
 - **Mutate the state in place** in `onInput`, `onTimer` and `onLeave`. After each of them the runtime calls `tvView` and every `padView` and sends only the views that changed, in full. There are no diffs to write and a reconnecting phone gets its view again for free.
 - **Secrets stay out of `tvView`.** Dice, the true answer, who the liar is: only in the state and in the owning player's `padView`.
 - **Deadlines are server epoch ms.** `ctx.setTimer(name, ms)` returns the deadline; put it in the views and let the screens count down.
+- **Notice a phone that is away.** `onConnection` runs when a player's phone drops and when it is back; `ctx.connected(id)` answers at any time. They keep their seat for 60 s, so let go of anything they were holding and stop waiting on them. The console marks their avatar as away on the TV for you.
 - **Survive a player leaving.** `onLeave` runs when a seat is lost for good (60 s after the phone drops). Skip their turn or submit for them; never wait on them.
 - **End with `ctx.end(scores)`**, scores by player id. The framework shows the results and the host returns the room to the lobby. Timers are cleared for you.
 - `ctx.fx(to, name, d)` sends a one-shot event to `'tv'`, `'all'` or one player id. The server delivers it; the screens do not consume `fx` yet.
@@ -88,7 +110,7 @@ TapUp is a console: it runs many games, and they share its look and its cast. Ea
 
 **Keeping styles apart.** Put your CSS in `games/<id>/<id>.css` and import it from `ui.tsx`. Pick a short prefix that no other game uses (`td` for Tap Derby) and start every selector with a class of that prefix: `.td`, `.td__lane`, `.td-pad .td__count`. Do not style `html`, `body`, `main`, `:root`, bare elements or console classes, and define your own custom properties on your root class, not on `:root`. `games/styles.test.ts` fails the build when a game's rule does not start at one of its own classes or two games share a prefix.
 
-**Game art.** A game's TV screen is drawn with real, colourful pixel art in the console's Sunset Club style (sprites, tiles, backgrounds), not flat panels and text, and its players are the framework's avatars, never characters of the game's own. List every pack or file you ship, with its author, licence and source link, in `games/<id>/CREDITS`.
+**Game art.** A game's TV screen is drawn with real, colourful pixel art in the console's Sunset Club style (sprites, tiles, backgrounds), not flat panels and text, and its players are the framework's avatars, never characters of the game's own. List every pack or file you ship, with its author, licence and source link, in `games/<id>/CREDITS`. Look in the supplied kit first: `npm run assets` builds every sheet of it into `dist/kit` (see [assets/kit](../assets/kit/README.md)).
 
 **Thumbnail.** The home screen shows `games/<id>/thumbnail.webp` on the game's tile, about a fifth of the TV wide: 640 x 360, under 40 KB, cropped from a TV screenshot of the game being played. Crop to a few big things that say what the game is, and replace it when the game's art changes.
 
@@ -106,9 +128,10 @@ import { GestureSurface, useShake, useTilt, useMotionAccess } from '../../client
 <GestureSurface
   aria-label="Tap to gallop"
   onPress={(press) => ...}   // finger down, at once; press.at is performance.now(). For mashing and reaction time.
-  onRelease={() => ...}       // that finger lifted; with onPress, a hold that starts at once (Updraft climbs while held)
+  onRelease={() => ...}       // the last finger lifted; with onPress, a hold that starts at once (Updraft climbs while held)
+  onHandover={(press) => ...} // a finger lifted while another stays down: `press` is the one still holding (Jetski Dash steers to its side)
   onTap={() => ...}           // a short touch that did not move
-  onSwipe={(dir) => ...}      // 'left' | 'right' | 'up' | 'down', once per touch; a diagonal stroke is no swipe
+  onSwipe={(dir) => ...}      // 'left' | 'right' | 'up' | 'down', once per touch; a slant of up to 38 degrees still counts, a diagonal does not
   onStroke={() => ...}        // the finger travelled, in any direction, once per touch; for games that count strokes (Butter Churn)
   onHoldStart={() => ...}     // finger stayed down without moving
   onHoldEnd={() => ...}

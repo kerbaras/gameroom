@@ -33,7 +33,7 @@ const leap = (phone: Page, side: 'left' | 'right') =>
     ({ side, pointer }) => {
       const surface = document.querySelector('[data-testid="gesture"]')!;
       const box = surface.getBoundingClientRect();
-      const jump = [...document.querySelectorAll('button')].find((button) => button.textContent?.trim() === 'Jump')!;
+      const jump = document.querySelector('button[aria-label="Jump"]')!;
       jump.dispatchEvent(new PointerEvent('pointerdown', pointer));
       surface.dispatchEvent(
         new PointerEvent('pointerdown', { ...pointer, clientX: box.x + box.width * (side === 'left' ? 0.25 : 0.75), clientY: box.y + box.height / 2 }),
@@ -88,6 +88,11 @@ test('Peak Pals: one player stands on the other to reach the key, and both go th
   expect(seated[0]).not.toBe(seated[1]);
   for (const i of [0, 1]) await expect(tv.getByTestId('pp-pal').nth(i).locator('.avatar')).toHaveAttribute('data-avatar', seated[i]!);
   for (const phone of [ann, bob]) expect(await buttonCount(phone)).toBeLessThanOrEqual(2);
+  // The phone has nothing to read, and the two thumbs get half of it each.
+  await expect(bob.locator('.pad__game')).toHaveText('◀▶▲');
+  const [walk, leapPad] = [(await bob.getByTestId('gesture').boundingBox())!, (await bob.getByRole('button', { name: 'Jump', exact: true }).boundingBox())!];
+  expect(Math.abs(walk.width - leapPad.width)).toBeLessThan(1);
+  expect(walk.height).toBe(leapPad.height);
   const ground = (await where(tv, 0)).y;
   await shot('1-start');
 
@@ -97,6 +102,19 @@ test('Peak Pals: one player stands on the other to reach the key, and both go th
   await bob.keyboard.down('ArrowRight');
   await expect.poll(async () => (await where(tv, 1)).x).toBeGreaterThan(bobStart + 0.5);
   await bob.keyboard.up('ArrowRight');
+
+  // Two thumbs on the walking surface: the newest one leads, and lifting it hands back to the one still down.
+  const surface = bob.getByTestId('gesture');
+  const box = (await surface.boundingBox())!;
+  const at = (side: number) => ({ clientX: box.x + box.width * side, clientY: box.y + box.height / 2 });
+  await surface.dispatchEvent('pointerdown', { ...POINTER, ...at(0.75) });
+  await expect(surface).toHaveAttribute('data-state', 'right');
+  await surface.dispatchEvent('pointerdown', { ...POINTER, pointerId: 2, isPrimary: false, ...at(0.25) });
+  await expect(surface).toHaveAttribute('data-state', 'left');
+  await surface.dispatchEvent('pointerup', { ...POINTER, pointerId: 2, isPrimary: false });
+  await expect(surface).toHaveAttribute('data-state', 'right');
+  await lift(bob);
+  await expect(surface).toHaveAttribute('data-state', 'still');
 
   // Nothing below depends on when an input lands: walls and friends stop the walks, and the one
   // walk that stops in the open has a window to stop in and turns back if it misses.
@@ -119,15 +137,14 @@ test('Peak Pals: one player stands on the other to reach the key, and both go th
 
   // From her head he reaches the ledge, where the key is.
   await leap(bob, 'right');
-  await expect(bob.getByTestId('pp-status')).toContainText('You have the key', { timeout: 10_000 });
-  await expect(ann.getByTestId('pp-status')).toContainText('A friend has the key');
+  await expect(bob.getByTestId('pp-pad')).toHaveAttribute('data-state', 'key', { timeout: 10_000 });
   await shot('3-key');
   await bob.screenshot({ path: testInfo.outputPath('phone-key.png') });
   await ann.screenshot({ path: testInfo.outputPath('phone-waiting.png') });
 
   // The key opens the door, and the level ends when both are through it.
   await expect(tv.getByTestId('pp-door')).toHaveAttribute('data-open', 'true', { timeout: 15_000 });
-  await expect(bob.getByTestId('pp-status')).toContainText('You made it');
+  await expect(bob.getByTestId('pp-pad')).toHaveAttribute('data-state', 'inside');
   await lift(bob);
   await expect(tv.getByTestId('pp-clear')).toHaveCount(0);
   await shot('4-door-open');
