@@ -132,7 +132,7 @@ export const peakPalsUi: GameUi<Input, TvView, PadView> = {
   Pad({ view, me, send, now }) {
     // The phone keeps what its player is doing and repeats it until the server shows it back.
     const [dir, setDir] = useState<Dir>(0);
-    const state = useRef({ dir: 0 as Dir, at: 0, jumps: view.jumps, sentAt: 0, view, send });
+    const state = useRef({ dir: 0 as Dir, at: now(), jumps: view.jumps, sentAt: 0, view, send });
     Object.assign(state.current, { view, send });
     state.current.jumps = Math.max(state.current.jumps, view.jumps);
 
