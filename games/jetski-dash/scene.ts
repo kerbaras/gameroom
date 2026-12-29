@@ -133,7 +133,8 @@ export function createScene(canvas: HTMLCanvasElement) {
         canvas.width = Math.round(w * ratio);
         canvas.height = Math.round(h * ratio);
       }
-      const zoom = Math.max(1, Math.round(h / ROWS_PX));
+      // Whole-number scale, held back in a tall window so the full channel stays in view.
+      const zoom = Math.max(1, Math.min(Math.round(h / ROWS_PX), Math.floor(w / CHANNEL)));
       const vw = Math.ceil(w / zoom);
       const vh = Math.ceil(h / zoom);
       if (stage.width !== vw || stage.height !== vh) {
