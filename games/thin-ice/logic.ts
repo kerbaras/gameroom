@@ -20,6 +20,8 @@ export const BREAK_MS = 900;
  * time on the phone counts even when the internet delivers it late.
  */
 export const LAG_MS = 350;
+/** Falls this close together look like one to the room, so they count as a tie. */
+const TIE_MS = 50;
 export const STOMP_MS = 3_000;
 /** The spring thaw: after this long the ice goes on its own, outside in, so a round always ends. */
 export const THAW_AFTER_MS = 20_000;
@@ -302,10 +304,12 @@ export const thinIce = defineGame({
     if (name === 'thaw') return thaw(s, ctx);
     const [what, id] = name.split(':') as [string, string];
     if (what === 'gone') {
-      const i = Number(id);
-      const under = skaterOn(s, i % s.cols, Math.floor(i / s.cols));
-      if (!under || s.overAt) return;
-      splash(ctx, under[0], under[1], false);
+      if (s.overAt) return;
+      const by = ctx.now() + TIE_MS;
+      for (const [who, k] of dry(s)) {
+        const goneAt = tileAt(s, k.x, k.y)?.goneAt;
+        if (goneAt && goneAt + LAG_MS <= by) splash(ctx, who, k, false);
+      }
       return settle(s, ctx);
     }
     if (what === 'ball') {

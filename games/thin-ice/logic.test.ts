@@ -90,6 +90,15 @@ describe('thin ice', () => {
     });
   });
 
+  it('calls it a tie when the last two go through together', () => {
+    playGame(thinIce, 2, (g) => {
+      start(g);
+      g.advance(CRACKS * STAND_MS + BREAK_MS + LAG_MS);
+      expect(g.tv().overAt).toBe(g.now());
+      for (const player of [0, 1]) expect(skater(g, player)).toMatchObject({ fellAt: g.now(), won: 0, score: 0 });
+    });
+  });
+
   it('counts a hop made before the tile went, even when it arrives late', () => {
     playGame(thinIce, 2, (g) => {
       start(g);
