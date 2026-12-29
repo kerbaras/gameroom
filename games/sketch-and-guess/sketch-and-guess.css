@@ -75,6 +75,8 @@
 .sg__feed {
   list-style: none; margin: 0; padding: 0 0.8vw 0.8vw 0; flex: 1; min-height: 0; overflow: hidden;
   display: flex; flex-direction: column; justify-content: flex-end; align-items: flex-start; gap: 0.9vw;
+  /* Older guesses fade out at the top instead of being cut mid-bubble. */
+  -webkit-mask-image: linear-gradient(transparent, #000 5vw); mask-image: linear-gradient(transparent, #000 5vw);
 }
 .sg__guess {
   max-width: 100%; font-size: 2.1vw; padding: 0.35vw 1.3vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
