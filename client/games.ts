@@ -4,6 +4,7 @@ import { bumperBuddiesUi } from '../games/bumper-buddies/ui';
 import { boardwalkBowlUi } from '../games/boardwalk-bowl/ui';
 import { burrowBlastUi } from '../games/burrow-blast/ui';
 import { butterChurnUi } from '../games/butter-churn/ui';
+import { conductorUi } from '../games/conductor/ui';
 import { countUpUi } from '../games/count-up/ui';
 import { daydreamUi } from '../games/daydream/ui';
 import { fizzShakeUi } from '../games/fizz-shake/ui';
@@ -54,4 +55,5 @@ export const GAME_UI: Record<string, GameUi> = {
   'boardwalk-bowl': boardwalkBowlUi as GameUi,
   'thin-ice': thinIceUi as GameUi,
   'star-crew': starCrewUi as GameUi,
+  conductor: conductorUi as GameUi,
 };
