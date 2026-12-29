@@ -1,0 +1,48 @@
+import { expect, test, type Locator } from '@playwright/test';
+import { buttonCount, chooseGame, expectSeats, gesture, openPhone, openTv } from './harness';
+
+const tileOf = async (skater: Locator) => [Number(await skater.getAttribute('data-x')), Number(await skater.getAttribute('data-y'))];
+
+test('Thin Ice: swipes hop, a tap stomps, standing still sinks, and three rounds reach the results', async ({ browser }) => {
+  test.setTimeout(120_000);
+  const { tv, joinUrl } = await openTv(browser);
+  // Motion access refused: the game is played by touch alone.
+  const ann = await openPhone(browser, joinUrl, 'Ann', undefined, true);
+  const bob = await openPhone(browser, joinUrl, 'Bob', undefined, true);
+  await expectSeats(tv, ['Ann', 'Bob']);
+  const looks = await tv.getByTestId('seat').locator('.avatar').evaluateAll((els) => els.map((el) => el.getAttribute('data-avatar')));
+
+  await chooseGame(ann, 'Thin Ice');
+  await gesture(ann.getByTestId('gesture'));
+  await expect(tv.getByTestId('stage')).toHaveAttribute('data-game', 'thin-ice');
+  const skaters = tv.getByTestId('ti-skater');
+  await expect(skaters).toHaveCount(2);
+  for (const [i, look] of looks.entries()) {
+    await expect(skaters.nth(i).locator('.avatar')).toHaveAttribute('data-avatar', look!);
+    await expect([ann, bob][i]!.locator('.ti-pad__me .avatar')).toHaveAttribute('data-avatar', look!);
+  }
+  for (const phone of [ann, bob]) expect(await buttonCount(phone)).toBeLessThanOrEqual(2);
+
+  const pad = ann.getByTestId('gesture');
+  await expect(pad).toHaveAttribute('data-state', 'skating', { timeout: 10_000 });
+  const [x, y] = await tileOf(skaters.first());
+  await gesture(pad, 'left');
+  await expect.poll(() => tileOf(skaters.first())).toEqual([x! - 1, y]);
+  // The arrow keys hop too.
+  await pad.focus();
+  await ann.keyboard.press('ArrowRight');
+  await expect.poll(() => tileOf(skaters.first())).toEqual([x, y]);
+  const charge = ann.getByTestId('ti-pad-charge');
+  await expect(charge).toHaveAttribute('data-ready', 'true');
+  await gesture(pad);
+  await expect(charge).toHaveAttribute('data-ready', 'false');
+
+  // Ann keeps to fresh ice while Bob never moves, so the ice under him goes first.
+  for (const dir of ['left', 'left', 'left', 'down', 'right', 'right', 'right', 'right'] as const) {
+    await gesture(pad, dir);
+    await ann.waitForTimeout(700);
+  }
+  await expect(skaters.nth(1)).toHaveAttribute('data-wet', 'true', { timeout: 15_000 });
+  await expect(bob.getByTestId('gesture')).toHaveAttribute('data-state', /wet|over/);
+  await expect(tv.getByTestId('results')).toBeVisible({ timeout: 90_000 });
+});
