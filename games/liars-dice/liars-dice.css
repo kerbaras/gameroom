@@ -1,0 +1,130 @@
+/* A die is sized by its font size: 1em square. */
+.ld-die {
+  display: inline-grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr); flex: none;
+  width: 1em; height: 1em; padding: 0.14em; border-radius: 0.2em;
+  background: var(--text); vertical-align: middle;
+}
+.ld-pip { border-radius: 50%; background: var(--accent-fg); transform: scale(0.74); }
+.ld-die--down { background: var(--surface-2); border: 0.06em solid var(--border); }
+.ld-die--hit { background: var(--accent); box-shadow: 0 0 0 0.07em var(--bg), 0 0 0 0.13em var(--accent); }
+
+.ld-bid { display: inline-flex; align-items: center; gap: 0.25em; font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; }
+.ld-bid > span[aria-hidden] { font-size: 0.6em; opacity: 0.7; }
+
+/* The TV is the game's own world: a tavern table at night. The phone keeps the console's look. */
+.ld {
+  --felt: #0e3b31; --felt-deep: #051a15; --wood: #2b180d; --wood-lit: #4a2c17;
+  --paper: #f3e6c4; --paper-edge: #d9c08a; --ink: #24150b; --gold: #e9b949; --blood: #b4231b;
+  position: fixed; inset: 0; z-index: 1; padding: 3vh 4vw 4vh;
+  display: grid; grid-template: auto minmax(0, 1fr) / 5fr 6fr; gap: 2.5vh 3.5vw;
+  font-family: 'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif; color: var(--paper);
+  background:
+    radial-gradient(ellipse at 50% 55%, transparent 55%, rgb(0 0 0 / 0.55) 100%),
+    radial-gradient(ellipse at 30% 40%, #175445 0%, var(--felt) 45%, var(--felt-deep) 100%);
+  box-shadow: inset 0 0 0 1.2vw var(--wood), inset 0 0 0 1.5vw var(--gold), inset 0 0 6vw 2vw rgb(0 0 0 / 0.6);
+}
+.ld__sign { grid-column: 1 / -1; display: flex; align-items: baseline; justify-content: space-between; padding: 0 1vw; }
+.ld__sign h1 {
+  font-size: 4.6vw; font-weight: 900; font-style: italic; letter-spacing: 0.01em; line-height: 1; color: var(--gold);
+  text-shadow: 0 0.25vw 0 var(--wood), 0 0.5vw 1.2vw rgb(0 0 0 / 0.6);
+}
+.ld__round { font-size: 2vw; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: var(--paper-edge); }
+
+.ld__stage {
+  min-width: 0; padding: 3vh 2.5vw; color: var(--ink); text-align: center; transform: rotate(-1.2deg);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.6vh;
+  background: linear-gradient(175deg, #f8eed2 0%, var(--paper) 55%, var(--paper-edge) 100%);
+  border-radius: 0.6vw 2.2vw 0.8vw 2vw; box-shadow: 0 1.2vw 2.6vw rgb(0 0 0 / 0.55), inset 0 0 3vw rgb(120 80 20 / 0.28);
+}
+.ld__who { font-size: 3vw; font-weight: 700; }
+.ld__who b, .ld__turn b, .ld__verdict b {
+  display: inline-block; padding: 0.05em 0.45em; border-radius: 0.3em; background: var(--ink); color: var(--player);
+  font-weight: 900; font-family: var(--font);
+}
+.ld__who em {
+  display: inline-block; margin-left: 0.2em; padding: 0 0.3em; border: 0.14em solid var(--blood); border-radius: 0.15em;
+  font-style: normal; font-weight: 900; letter-spacing: 0.08em; text-transform: uppercase; color: var(--blood);
+  transform: rotate(-5deg); animation: ld-stamp 0.35s cubic-bezier(0.2, 1.6, 0.4, 1) both;
+}
+.ld__who--open { font-size: 4.4vw; font-weight: 900; font-style: italic; line-height: 1.1; }
+.ld__stage .ld-bid { font-size: 11vw; color: var(--ink); }
+.ld__stage[data-phase='reveal'] .ld-bid { font-size: 6vw; }
+.ld__count { font-size: 3.4vw; font-weight: 700; }
+.ld__count b { font-size: 7vw; line-height: 1; color: var(--blood); font-weight: 900; font-variant-numeric: tabular-nums; }
+.ld__verdict { font-size: 3.2vw; font-weight: 900; }
+.ld__turn {
+  margin-top: 1vh; padding-top: 1.6vh; border-top: 0.2vw dashed rgb(36 21 11 / 0.35); align-self: stretch;
+  font-size: 2.2vw; font-weight: 700; font-style: italic; font-variant-numeric: tabular-nums;
+}
+.ld__turn b { font-style: normal; }
+
+.ld .ld-die {
+  background: linear-gradient(145deg, #fffaf0, #e6d6b4);
+  box-shadow: inset 0 -0.07em 0 rgb(0 0 0 / 0.22), 0 0.08em 0.14em rgb(0 0 0 / 0.5);
+}
+.ld .ld-pip { background: var(--ink); }
+.ld .ld-die--down {
+  border: 0; background: linear-gradient(145deg, #8f2a22, #5c1712);
+  box-shadow: inset 0 0 0 0.07em rgb(233 185 73 / 0.55), 0 0.08em 0.14em rgb(0 0 0 / 0.5);
+}
+.ld .ld-die--hit {
+  background: linear-gradient(145deg, #ffe08a, var(--gold)); animation: ld-pop 0.4s cubic-bezier(0.2, 1.6, 0.4, 1) both;
+  box-shadow: 0 0 0 0.06em var(--ink), 0 0 0.5em rgb(233 185 73 / 0.9);
+}
+.ld__stage .ld-die { box-shadow: inset 0 -0.07em 0 rgb(0 0 0 / 0.22), 0 0.06em 0.12em rgb(0 0 0 / 0.45), 0 0 0 0.03em rgb(36 21 11 / 0.5); }
+
+.ld__rows { list-style: none; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 1.1vh; }
+.ld__row {
+  display: grid; grid-template-columns: 1fr auto 7vw; align-items: center; gap: 1.2vw;
+  font-size: 2.4vw; font-weight: 800; padding: 0.8vh 1.4vw; border-radius: 0.5vw;
+  background: linear-gradient(180deg, var(--wood-lit), var(--wood)); border-left: 0.8vw solid var(--player);
+  box-shadow: 0 0.4vw 0.9vw rgb(0 0 0 / 0.45), inset 0 0.12vw 0 rgb(255 255 255 / 0.08);
+  transition: transform 0.2s ease-out;
+}
+.ld__row--turn { transform: translateX(-1.2vw); box-shadow: 0 0 0 0.25vw var(--gold), 0 0.6vw 1.4vw rgb(0 0 0 / 0.55); }
+.ld__name { font-family: var(--font); color: var(--player); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ld__dice { display: flex; gap: 0.5vw; font-size: 3.3vw; }
+.ld__rows[data-roomy='true'] { gap: 2vh; }
+.ld__rows[data-roomy='true'] .ld__row { font-size: 3vw; padding: 1.6vh 1.6vw; }
+.ld__rows[data-roomy='true'] .ld__dice { font-size: 4.4vw; }
+.ld__tally { grid-column: 3; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--gold); }
+.ld__tally em { font-style: normal; color: #ff8a7a; font-size: 2.1vw; }
+.ld__rule { white-space: nowrap; font-size: 2vw; font-style: italic; color: var(--paper-edge); text-align: center; margin-top: 0.8vh; }
+
+@keyframes ld-stamp { from { transform: rotate(-5deg) scale(2.4); opacity: 0; } }
+@keyframes ld-pop { from { transform: scale(0.6); } }
+@media (prefers-reduced-motion: reduce) { .ld__who em, .ld .ld-die--hit { animation: none; } }
+
+.ld-pad { flex: 1; width: 100%; display: flex; flex-direction: column; justify-content: center; gap: 0.9rem; }
+.ld-pad__status { font-size: 1.35rem; font-weight: 800; text-align: center; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.ld-pad__status--go { color: var(--player); }
+.ld-pad__cup {
+  display: flex; flex-direction: column; align-items: center; gap: 0.6rem; padding: 0.9rem 0.75rem;
+  background: var(--surface); border: 2px solid var(--player); border-radius: var(--radius);
+}
+.ld-pad__label { font-size: 0.95rem; color: var(--text-muted); }
+.ld-pad__dice { display: flex; justify-content: center; gap: 0.5rem; font-size: 3.3rem; min-height: 1em; }
+.ld-pad__last, .ld-pad__result { font-size: 1.3rem; font-weight: 800; text-align: center; }
+.ld-pad__last .ld-bid, .ld-pad__result .ld-bid { font-size: 1.7rem; margin-left: 0.3rem; }
+.ld-pad__result { display: flex; flex-direction: column; gap: 0.5rem; }
+.ld-pad__result b { color: var(--accent); font-size: 1.8rem; }
+.ld-pad__verdict { font-size: 1.6rem; font-weight: 900; }
+.ld-pad__verdict--me { color: var(--danger); }
+
+.ld-pad__controls { display: flex; flex-direction: column; gap: 0.6rem; }
+.ld-dial {
+  position: relative; min-height: 13rem; display: grid; place-items: center; border-radius: var(--radius);
+  background: var(--surface-2); border: 2px solid var(--player); outline: none;
+  touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+}
+.ld-dial .ld-bid { font-size: 5rem; }
+.ld-dial__hint { position: absolute; font-size: 1.3rem; line-height: 1; color: var(--player); }
+.ld-dial__hint[data-off='true'] { opacity: 0.15; }
+.ld-dial__hint--up { top: 0.7rem; left: 50%; transform: translateX(-50%); }
+.ld-dial__hint--down { bottom: 2.1rem; left: 50%; transform: translateX(-50%); }
+.ld-dial__hint--left { left: 0.8rem; top: 50%; transform: translateY(-50%); }
+.ld-dial__hint--right { right: 0.8rem; top: 50%; transform: translateY(-50%); }
+.ld-dial__help { position: absolute; bottom: 0.5rem; left: 0; right: 0; text-align: center; font-size: 0.9rem; color: var(--text-muted); }
+.ld-pad__buttons { display: flex; gap: 0.6rem; }
+.ld-pad__buttons .big { flex: 1; }
+.ld-pad__buttons .ld-pad__liar { background: var(--danger); }

@@ -7,7 +7,8 @@ for (const transport of ['ws', 'sse'] satisfies Transport[]) {
       const { tv, joinUrl, code } = await openTv(browser, transport);
       expect(code).toMatch(/^[A-HJ-NP-Z]{4}$/);
       expect(joinUrl).toBe(`${new URL(tv.url()).origin}/j/${code}`);
-      await expect(tv.getByTestId('link')).toHaveText(`Connected · ${transport}`);
+      await expect(tv.getByTestId('link')).toHaveText('Connected');
+      await expect(tv.getByTestId('link')).toHaveAttribute('data-transport', transport);
 
       const phone = await openPhone(browser, joinUrl, 'Ann', transport);
       const tapped = Date.now();
