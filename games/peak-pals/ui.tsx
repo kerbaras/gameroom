@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import type { Action } from '../../shared/avatar';
 import type { GameUi } from '../../shared/game-sdk';
+import { AvatarSprite } from '../../client/avatar';
 import { useTicker } from '../../client/clock';
 import { GestureSurface } from '../../client/gestures';
 import { COLS, LEVELS, PARSED, ROWS } from './levels';
@@ -15,12 +17,12 @@ type Input = { dir: Dir; at: number; jumps: number };
 const ART = import.meta.glob<string>('./art/*.png', { eager: true, import: 'default' });
 const art = (name: string) => ART[`./art/${name}.png`]!;
 
-/** The pack has five explorers; with more players the colours come round again, told apart by their tags. */
-const SUITS = ['green', 'pink', 'yellow', 'purple', 'beige'];
 const BACKDROPS = ['color_hills', 'color_desert', 'color_mushrooms', 'fade_hills'];
 /** A message the server has not shown back after this long is sent again. */
 const RESEND_MS = 500;
-const STRIDE_MS = 130;
+const FLAG_MS = 260;
+/** The apex of the jump clip: a pal holds it for as long as it is rising. */
+const JUMP_APEX = 3;
 
 const vars = (v: Record<string, string | number>) => v as CSSProperties;
 const at = (x: number, y: number) => vars({ '--x': x, '--y': y });
@@ -48,13 +50,18 @@ function Scenery({ level }: { level: number }) {
 
 export const peakPalsUi: GameUi<Input, TvView, PadView> = {
   Tv({ view, players, now }) {
-    useTicker(STRIDE_MS);
+    useTicker(FLAG_MS);
     const t = now();
     const map = PARSED[view.level]!;
     const scenery = useMemo(() => <Scenery level={view.level} />, [view.level]);
     const pals = players.filter((p) => p.id in view.pals);
     const coins = pals.reduce((sum, p) => sum + view.pals[p.id]!.coins, 0);
-    const stride = Math.floor(t / STRIDE_MS) % 2 ? 'walk_a' : 'walk_b';
+    // The view says a pal is in the air, not which way it is going: that is read off its last height.
+    const air = useRef<Record<string, { y: number; falling: boolean }>>({});
+    for (const [id, { y }] of Object.entries(view.pals)) {
+      const was = air.current[id];
+      air.current[id] = { y, falling: was && y !== was.y ? y > was.y : !!was?.falling };
+    }
 
     return (
       <div className={`pp pp--level-${view.level}`} style={vars({ '--cols': COLS, '--rows': ROWS, '--backdrop': `url("${art(`background_${BACKDROPS[view.level]}`)}")` })}>
@@ -85,13 +92,18 @@ export const peakPalsUi: GameUi<Input, TvView, PadView> = {
           {pals.map((p) => {
             const pal = view.pals[p.id]!;
             if (pal.pose === 'inside') return null;
-            const suit = SUITS[players.indexOf(p) % SUITS.length];
+            const carrying = view.holder === p.id;
+            const action: Action =
+              pal.pose === 'walk'
+                ? pal.facing > 0 ? (carrying ? 'carryRun' : 'runRight') : carrying ? 'carryLeft' : 'runLeft'
+                : pal.pose === 'jump' ? (air.current[p.id]!.falling ? 'fall' : 'jump')
+                : carrying ? 'carry' : 'idle';
             // With a friend overhead the name tag drops to the chest, where it does not hide them.
             const under = Object.values(view.pals).some((o) => o.pose !== 'inside' && Math.abs(o.x - pal.x) < 0.7 && pal.y - o.y > 0.5 && pal.y - o.y < 1.4);
             return (
               <div key={p.id} className="pp__body pp__pal" data-testid="pp-pal" data-pose={pal.pose} data-under={under || undefined} style={{ ...at(pal.x, pal.y), ...vars({ '--player': p.color }) }}>
-                {view.holder === p.id && <img className="pp__held" src={art('key_yellow')} alt="" />}
-                <img className="pp__sprite" style={vars({ '--facing': pal.facing })} src={art(`character_${suit}_${pal.pose === 'walk' ? stride : pal.pose}`)} alt="" />
+                {carrying && <img className="pp__held" src={art('key_yellow')} alt="" />}
+                <AvatarSprite className="pp__sprite" avatar={p.avatar} action={action} play={action !== 'jump'} frame={JUMP_APEX} label={p.name} />
                 <span className="pp__tag">{p.glyph}</span>
               </div>
             );
@@ -120,7 +132,7 @@ export const peakPalsUi: GameUi<Input, TvView, PadView> = {
 
         {view.phase === 'clear' && (
           <div className="pp__banner" data-testid="pp-clear">
-            <img src={art(Math.floor(t / 260) % 2 ? 'flag_red_a' : 'flag_red_b')} alt="" />
+            <img src={art(Math.floor(t / FLAG_MS) % 2 ? 'flag_red_a' : 'flag_red_b')} alt="" />
             <p>{view.summit ? 'Summit!' : 'Everyone made it!'}</p>
             <span>{view.summit ? 'You climbed the whole peak together.' : `Next up: ${LEVELS[view.level + 1]!.name}`}</span>
           </div>
