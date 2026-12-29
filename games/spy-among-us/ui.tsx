@@ -207,7 +207,7 @@ export const spyAmongUsUi: GameUi<Input, TvView, PadView> = {
             )}
           </GestureSurface>
           {myTurn && (
-            <button className="spy-pad__go" onClick={done}>
+            <button className="spy-pad__go" onPointerDown={done} onClick={done}>
               I said my clue
             </button>
           )}
@@ -235,6 +235,7 @@ export const spyAmongUsUi: GameUi<Input, TvView, PadView> = {
       const suspect = voting ? ((locked ? view.suspects.find((p) => p.id === pick) : undefined) ?? view.suspects[at]) : undefined;
       const word = voting ? undefined : (pick ?? view.options[at]);
       const label = suspect?.name ?? word ?? '';
+      // The button answers the finger landing as well as the click: a browser can swallow the click of a tap right after a swipe.
       const lock = () => {
         if (locked) return;
         if (suspect) {
@@ -275,7 +276,7 @@ export const spyAmongUsUi: GameUi<Input, TvView, PadView> = {
             <p className="spy-pick__hint">{locked ? ' ' : '← Swipe to change →'}</p>
           </GestureSurface>
           {!locked && (
-            <button className="spy-pad__go" onClick={lock}>
+            <button className="spy-pad__go" onPointerDown={lock} onClick={lock}>
               {voting ? `Accuse ${label}` : `Guess ${label}`}
             </button>
           )}
