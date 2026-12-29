@@ -6,10 +6,11 @@ const server = `http://localhost:${process.env.PORT ?? 3000}`;
 export default defineConfig(({ mode }) => ({
   plugins: [react()],
   // A static host under a sub-path sets VITE_BASE.
-  base: loadEnv(mode, process.cwd()).VITE_BASE ?? '/',
-  build: { outDir: 'dist/client', emptyOutDir: true },
+  base: loadEnv(mode, import.meta.dirname).VITE_BASE ?? '/',
+  build: { outDir: '../../dist/client', emptyOutDir: true },
   server: {
     port: 5173,
+    fs: { allow: ['../..'] },
     proxy: {
       '/ws': { target: server, ws: true },
       '/sse': server,

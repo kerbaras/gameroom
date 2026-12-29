@@ -12,5 +12,5 @@
     "skipLibCheck": true,
     "types": ["node", "vite/client"]
   },
-  "include": ["assets", "packages", "server", "shared", "client", "games", "e2e", "vite.config.ts", "vitest.config.ts", "playwright.config.ts", "playwright.worker.config.ts"]
+  "include": ["apps/web", "apps/api/src", "assets", "packages", "e2e", "vitest.config.ts", "playwright.config.ts", "playwright.worker.config.ts"]
 }

@@ -1,13 +1,13 @@
 // The room server on Cloudflare Workers: static client + one Durable Object per room. See README "Cloudflare Workers".
 {
-  "$schema": "node_modules/wrangler/config-schema.json",
+  "$schema": "../../node_modules/wrangler/config-schema.json",
   "name": "tapup",
   "main": "worker/index.ts",
   "compatibility_date": "2026-12-01",
   // node:crypto, which the room and game code share with the Node server.
   "compatibility_flags": ["nodejs_compat"],
   // Files are served without running the Worker; only what matches no file reaches it.
-  "assets": { "directory": "dist/client", "binding": "ASSETS" },
+  "assets": { "directory": "../../dist/client", "binding": "ASSETS" },
   "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "RoomObject" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RoomObject"] }],
   "routes": [

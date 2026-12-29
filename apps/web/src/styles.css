@@ -424,7 +424,7 @@ h1, h2, p, ul { margin: 0; padding: 0; }
 
 /* ---------- Phone controller ---------- */
 
-/* The phone page fills exactly what the keyboard leaves visible (client/viewport.ts), and lays out by that size. */
+/* The phone page fills exactly what the keyboard leaves visible (viewport.ts), and lays out by that size. */
 #root:has(> .pad) {
   position: fixed;
   top: var(--visible-top, 0);

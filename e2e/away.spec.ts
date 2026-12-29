@@ -11,7 +11,7 @@ async function startServer(port: number, env: Record<string, string>): Promise<s
     process.env.E2E_SERVER === 'worker'
       ? spawn(
           'node_modules/.bin/wrangler',
-          ['dev', '--port', String(port), '--inspector-port', String(port + 6000), '--persist-to', `.wrangler/e2e-${port}`]
+          ['dev', '-c', 'apps/api/wrangler.jsonc', '--port', String(port), '--inspector-port', String(port + 6000), '--persist-to', `.wrangler/e2e-${port}`]
             .concat(Object.entries(env).flatMap(([name, value]) => ['--var', `${name}:${value}`])),
           // wrangler runs the server in a child of its own: a group of its own lets both be stopped.
           { stdio: 'ignore', detached: true },

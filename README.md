@@ -27,7 +27,7 @@ Config: `PORT` (default 3000), `ROOM_TTL_MIN` (idle room lifetime, default 180),
 
 ## Cloudflare Workers
 
-`apps/api/worker/` runs the same room server on Cloudflare, so a room lives near the people playing in it instead of on one machine. `wrangler.jsonc` configures it for `tapup.tv` and `www.tapup.tv`.
+`apps/api/worker/` runs the same room server on Cloudflare, so a room lives near the people playing in it instead of on one machine. `apps/api/wrangler.jsonc` configures it for `tapup.tv` and `www.tapup.tv`.
 
 - `apps/api/worker/index.ts` is the Worker. Cloudflare serves the built client (`dist/client`) itself, without running the Worker; the Worker answers `/ws`, `/healthz` and the client-side routes (`/j/<CODE>`).
 - `apps/api/worker/room.ts` is a Durable Object, one per room, named by the room code. It is created in the Cloudflare location nearest the TV that opens the room and stays there; every phone connects through its own nearest location. It wraps the same `Hub` and `RoomStore` the Node server uses, so rooms, seats and games behave the same.
@@ -47,11 +47,13 @@ Free plan: the Worker bundle (about 620 KB gzipped of 3 MB) and the static files
 - On the Node server state is in memory only: restarting it closes every room.
 
 ```
-apps/api/worker/   index.ts (Cloudflare Worker)  room.ts (one Durable Object per room)
-apps/api/src/   index.ts (Fastify)  rooms.ts (pure room logic)  hub.ts (connections <-> rooms)  transport/{ws,sse}.ts
-packages/shared/   protocol.ts (zod schemas for every message, used by both sides)
-apps/web/src/   tv/  pad/  net.ts (transport, reconnect)  useRoom.ts
-e2e/      harness.ts (TV + phone contexts)  lobby.spec.ts
+apps/web/          the TV and phone pages: src/{tv,pad}/, src/net.ts (transport, reconnect), src/games.ts (every game's screens)
+apps/api/          the room server: src/ on Node (index.ts, hub.ts, rooms.ts, transport/), worker/ on Cloudflare
+packages/engine/   what games run on: the builder, runtime.ts, game-sdk.ts, avatars, sprites, phone gestures
+packages/games/    one folder per game, and index.ts with the list of them
+packages/shared/   what both apps use: protocol.ts (zod schemas for every message), results, join links
+assets/kit/        the source of the sprite kit (`npm run assets`)
+e2e/               harness.ts (TV + phone contexts)  lobby.spec.ts
 ```
 
 ## Protocol
