@@ -116,13 +116,18 @@ export function createScene(canvas: HTMLCanvasElement) {
           const slot = seated.get(tile) ?? 0;
           seated.set(tile, slot + 1);
           const glide = Math.min(1, Math.max(0, (t - at.movedAt) / STEP_MS));
-          const turn = (slot * Math.PI * 2) / Math.max(1, Math.min(sharing.get(tile)! - 1, 6));
-          const reach = slot ? 17 : 0;
+          // Up to four abreast, in rows front to back, so every face shows.
+          const crowd = sharing.get(tile)!;
+          const abreast = crowd <= 4 ? crowd : Math.ceil(crowd / 2);
+          const row = Math.floor(slot / abreast);
+          const inRow = Math.min(abreast, crowd - row * abreast);
+          const dx = ((slot % abreast) - (inRow - 1) / 2) * 34;
+          const dy = (row - (Math.ceil(crowd / abreast) - 1) / 2) * 30;
           return {
             ...actor,
             moving: glide < 1,
-            px: (at.fromX + (at.x - at.fromX) * glide + 0.5) * TILE + Math.cos(turn) * reach,
-            py: (at.fromY + (at.y - at.fromY) * glide + 0.72) * TILE + Math.sin(turn) * reach * 0.6,
+            px: (at.fromX + (at.x - at.fromX) * glide + 0.5) * TILE + dx,
+            py: (at.fromY + (at.y - at.fromY) * glide + 0.72) * TILE + dy,
           };
         })
         .sort((a, b) => a.py - b.py);

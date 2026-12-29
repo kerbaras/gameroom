@@ -3,7 +3,7 @@ import { AvatarSprite } from '../../client/avatar';
 import { useTicker } from '../../client/clock';
 import { GestureSurface, type SwipeDir } from '../../client/gestures';
 import type { GameUi, Player } from '../../shared/game-sdk';
-import { HIDDEN_POINTS, type Dir, type Go, type sardines, type Spot, type Walker } from './logic';
+import { HIDDEN_POINTS, ROWS, type Dir, type Go, type sardines, type Spot, type Walker } from './logic';
 import { createScene, type Actor, type Frame } from './scene';
 import './sardines.css';
 
@@ -111,7 +111,7 @@ export const sardinesUi: GameUi<Input, TvView, PadView> = {
           </p>
         )}
         {banner && (
-          <p key={banner} className="sd__banner" data-testid="sd-banner">
+          <p key={banner} className={`sd__banner${view.pile && view.pile.y < ROWS / 2 ? ' sd__banner--low' : ''}`} data-testid="sd-banner">
             {banner}
           </p>
         )}
