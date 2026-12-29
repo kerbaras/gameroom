@@ -1,7 +1,7 @@
 # Burrow Blast TV sprites
 
 Drop PNGs here to replace the drawn art on the TV. Each slot is optional: a missing file keeps the drawn fallback.
-Record every pack and its licence in `../CREDITS.md`.
+Every pack and its licence is recorded in `../CREDITS.md`; add a row there for any file you add.
 
 | File | Used for | Drawn at (world is 320 x 180) |
 | --- | --- | --- |

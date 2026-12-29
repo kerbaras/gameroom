@@ -181,14 +181,14 @@ function Scene({ view, players, now }: { view: TvView; players: Map<string, Play
               {ART.cannon && <image href={ART.cannon} y={pivot - 1.75} width={11} height={3.5} transform={`rotate(${-aim} 0 ${pivot})`} />}
               {critter ? (
                 <>
-                  {!ART.cannon && <line className="bb-mole__barrel" y1={-7} x2={Math.cos(rad(aim)) * 11} y2={-7 - Math.sin(rad(aim)) * 11} />}
+                  {!ART.cannon && <line className="bb-mole__barrel" y1={-7} x2={Math.cos(rad(aim)) * 13} y2={-7 - Math.sin(rad(aim)) * 13} />}
                   <circle className="bb__ring" cy={-7} r={7.6} fill={color} />
                   <image href={critter} x={-7} y={-14} width={14} height={14} />
                 </>
               ) : (
                 <MoleArt color={color} aim={aim} facing={facing} launcher={!ART.cannon} />
               )}
-              <g transform={critter && 'translate(0 -4.5)'}>
+              <g transform={critter && 'translate(0 -8)'}>
                 <text className="bb__hp" y={-15.5} fill={color}>
                   {player?.glyph} {m.hp}
                 </text>
