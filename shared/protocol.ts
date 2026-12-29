@@ -104,6 +104,11 @@ const NAME_MAX_UNITS = 64;
 /** Code points that draw nothing: controls, direction marks, zero-width characters, fillers, separators. */
 const INVISIBLE = /[\p{C}\p{Z}\p{Default_Ignorable_Code_Point}\u2800]/gu;
 
+/** A character without the invisible code points riding on it; an emoji keeps the joiners and selectors that draw it. */
+function visible(character: string): string {
+  return /\p{Extended_Pictographic}|\p{Regional_Indicator}/u.test(character) ? character : character.replace(INVISIBLE, '');
+}
+
 /** The leading whole characters (an emoji or a letter with its accents counts once) that fit in a name. */
 function fit(characters: string[], max = NAME_MAX): string[] {
   let units = 0;
@@ -123,7 +128,7 @@ export function cleanName(raw: string): string {
     if (/^\s+$/.test(character)) {
       if (shown.length > 0 && shown.at(-1) !== ' ') shown.push(' ');
     } else if (character.replace(INVISIBLE, '') !== '') {
-      shown.push(character.replace(/(\p{M}{3})\p{M}+/gu, '$1'));
+      shown.push(visible(character).replace(/(\p{M}{3})\p{M}+/gu, '$1'));
     }
   }
   return fit(shown).join('').trim();
@@ -131,7 +136,7 @@ export function cleanName(raw: string): string {
 
 /** Names that read the same: "Ana", "ana" and "ＡＮＡ" share a key. */
 export function nameKey(name: string): string {
-  return name.normalize('NFKC').toLowerCase();
+  return name.normalize('NFKC').toLowerCase().replace(/[\p{C}\p{Default_Ignorable_Code_Point}]/gu, '');
 }
 
 /** `name` followed by a number, shortened so the result still fits the name limit: "Ana 2". */

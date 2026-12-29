@@ -71,6 +71,23 @@ describe('telling names apart', () => {
   });
 });
 
+describe('invisible code points riding on a character', () => {
+  it('drops a joiner or selector stuck to a letter, so the name is the one it looks like', () => {
+    expect(cleanName('Ana\u200d')).toBe('Ana');
+    expect(cleanName('A\u200cn\ufe0fa')).toBe('Ana');
+  });
+
+  it('keeps the joiners and selectors that draw an emoji', () => {
+    expect(cleanName('👨‍👩‍👧‍👦')).toBe('👨‍👩‍👧‍👦');
+    expect(cleanName('❤️')).toBe('❤️');
+    expect(cleanName('🇦🇷')).toBe('🇦🇷');
+  });
+
+  it('gives an emoji with a stray joiner the same key as the emoji alone', () => {
+    expect(nameKey('😀\u200d')).toBe(nameKey('😀'));
+  });
+});
+
 describe('without Intl.Segmenter', () => {
   it('still loads and cuts names by code point', async () => {
     vi.resetModules();
