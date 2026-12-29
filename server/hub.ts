@@ -210,7 +210,9 @@ export class Hub {
     });
     this.log(`pad seated in room ${room.code} over ${conn.transport}`);
     this.broadcast(room);
-    this.games.get(room.code)?.resendPad(result.seat.id);
+    const game = this.games.get(room.code);
+    game?.connection(result.seat.id, true);
+    game?.resendPad(result.seat.id);
   }
 
   private padLook(conn: Conn, avatar: Avatar): void {
@@ -223,8 +225,11 @@ export class Hub {
 
   /** Call when a transport loses its connection. */
   disconnected(conn: Conn): void {
+    const binding = this.bindings.get(conn);
     const room = this.unbind(conn);
-    if (room) this.broadcast(room);
+    if (!room) return;
+    this.broadcast(room);
+    if (binding?.role === 'pad') this.games.get(room.code)?.connection(binding.seatId, false);
   }
 
   /** A connection that says hello again gives up what it held: a phone frees its seat at once. */

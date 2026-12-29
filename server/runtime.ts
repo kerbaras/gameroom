@@ -31,6 +31,8 @@ export class GameRuntime<S = unknown, In = unknown> {
   private readonly timers = new Map<string, unknown>();
   private readonly sent = new Map<string, string>();
   private readonly players = new Set<string>();
+  /** Players whose phone is away; they are still in the game. */
+  private readonly away = new Set<string>();
   private rev = 0;
   private over = false;
 
@@ -57,6 +59,7 @@ export class GameRuntime<S = unknown, In = unknown> {
         return host.now() + ms;
       },
       clearTimer: (name) => this.clearTimer(name),
+      connected: (playerId) => this.players.has(playerId) && !this.away.has(playerId),
       fx: (to, name, d) => {
         if (!this.over) host.fx(to, name, d);
       },
@@ -82,8 +85,17 @@ export class GameRuntime<S = unknown, In = unknown> {
     this.step(() => this.def.onInput(this.state, this.ctx, playerId, parsed.data));
   }
 
+  /** A player's phone dropped or came back; the seat is still theirs. */
+  connection(playerId: string, connected: boolean): void {
+    if (this.over || !this.players.has(playerId) || connected !== this.away.has(playerId)) return;
+    if (connected) this.away.delete(playerId);
+    else this.away.add(playerId);
+    this.step(() => this.def.onConnection?.(this.state, this.ctx, playerId, connected));
+  }
+
   leave(playerId: string): void {
     if (this.over || !this.players.delete(playerId)) return;
+    this.away.delete(playerId);
     this.sent.delete(playerId);
     this.step(() => this.def.onLeave?.(this.state, this.ctx, playerId));
   }
