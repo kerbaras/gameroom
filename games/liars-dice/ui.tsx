@@ -125,7 +125,7 @@ export const liarsDiceUi: GameUi<Input, TvView, PadView> = {
     const byId = new Map(players.map((p) => [p.id, p]));
     const name = (id: string | null) => {
       const p = id === null ? undefined : byId.get(id);
-      return p ? `${p.glyph} ${p.name}` : 'Someone';
+      return p ? `${p.glyph} ${p.name}` : ((id !== null && view.names[id]) || 'Someone');
     };
     const { reveal, bid } = view;
     const lead = reveal ? reveal.challenger : (bid?.by ?? view.turn);
@@ -133,10 +133,13 @@ export const liarsDiceUi: GameUi<Input, TvView, PadView> = {
 
     return (
       <div className="ld" style={{ '--player': byId.get(lead ?? '')?.color } as CSSProperties}>
-        <section className="ld__stage" data-phase={view.phase}>
+        <header className="ld__sign">
+          <h1>Liar's Dice</h1>
           <p className="ld__round">
             Round {view.round} · {total} dice in play
           </p>
+        </header>
+        <section className="ld__stage" data-phase={view.phase}>
           {reveal ? (
             <>
               <p className="ld__who">
@@ -168,7 +171,7 @@ export const liarsDiceUi: GameUi<Input, TvView, PadView> = {
           )}
         </section>
 
-        <ul className="ld__rows">
+        <ul className="ld__rows" data-roomy={view.players.length <= 4}>
           {view.players.map((p) => {
             const shown = reveal?.dice[p.id];
             return (

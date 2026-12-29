@@ -196,6 +196,10 @@ describe("Liar's Dice", () => {
       liar(g, (a + 1) % 3);
       g.leave(a);
       expect(g.tv().phase).toBe('reveal');
+      // The reveal still shows the whole challenged table, so the announced count adds up.
+      const { reveal, players } = g.tv();
+      expect(players.map((p) => p.id)).toEqual(g.players.map((p) => p.id));
+      expect(players.reduce((n, p) => n + countFace(reveal!.dice[p.id]!, 6), 0)).toBe(reveal!.count);
       g.advance(REVEAL_MS);
       expect(g.tv()).toMatchObject({ phase: 'bid', round: 2 });
       expect(turn(g)).toBe((a + 1) % 3);

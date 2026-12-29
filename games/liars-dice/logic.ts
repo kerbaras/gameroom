@@ -41,6 +41,9 @@ interface Reveal {
   loser: string;
   /** The loser is out of dice: the game ends after this reveal. */
   final: boolean;
+  /** The table as it was challenged, in seat order, so the count still adds up if someone leaves mid-reveal. */
+  seats: string[];
+  dice: Record<string, number[]>;
 }
 
 interface State {
@@ -96,7 +99,16 @@ function challenge(s: State, ctx: Ctx, challenger: string): void {
   const count = s.order.reduce((n, id) => n + countFace(s.dice[id]!, face), 0);
   const loser = count >= qty ? challenger : by;
   s.counts[loser]! -= 1;
-  s.reveal = { bid: { qty, face }, bidder: by, challenger, count, loser, final: s.counts[loser] === 0 };
+  s.reveal = {
+    bid: { qty, face },
+    bidder: by,
+    challenger,
+    count,
+    loser,
+    final: s.counts[loser] === 0,
+    seats: [...s.order],
+    dice: { ...s.dice },
+  };
   s.starter = loser;
   s.phase = 'reveal';
   s.seq++;
@@ -111,10 +123,11 @@ function publicView(s: State) {
     round: s.round,
     deadline: s.deadline,
     /** Seat order, with the dice each player holds this round. */
-    players: s.order.map((id) => ({ id, dice: s.dice[id]!.length })),
+    players: (s.reveal?.seats ?? s.order).map((id) => ({ id, dice: (s.reveal?.dice ?? s.dice)[id]!.length })),
+    names: s.names,
     turn: s.phase === 'bid' ? (s.order[s.turn] ?? null) : null,
     bid: s.bid,
-    reveal: s.reveal && { ...s.reveal, dice: s.dice },
+    reveal: s.reveal,
   };
 }
 
@@ -202,7 +215,6 @@ export const liarsDice = defineGame({
     return {
       ...publicView(s),
       seq: s.seq,
-      names: s.names,
       /** This player's own roll. */
       mine: s.dice[playerId] ?? [],
       total: totalDice(s),
