@@ -696,7 +696,7 @@ h1, h2, p, ul { margin: 0; padding: 0; }
 }
 
 /* Two thumbs tapping must not read as a pinch. */
-.pad--game { gap: 0.8rem; touch-action: pan-x pan-y; }
+.pad--game { gap: 0.8rem; touch-action: pan-x pan-y; overflow-x: clip; }
 .stack { display: flex; flex-direction: column; gap: 0.6rem; width: 100%; }
 /* A game's phone surface fills the controller between the console's own lines. */
 .pad__game { flex: 1; min-height: 0; display: flex; flex-direction: column; }

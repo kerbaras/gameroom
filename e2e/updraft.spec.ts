@@ -59,10 +59,19 @@ for (const transport of ['ws', 'sse'] as const) {
         }
         return { top: Math.min(...rows) / height, bottom: Math.max(...rows) / height };
       }, tags);
-    // The phone's very edges are part of the control, so a thumb needs no aim.
-    const reaches = (x: number, y: number) => bob.evaluate(([x, y]) => !!document.elementFromPoint(x!, y!)?.closest('.gesture'), [x, y]);
-    expect(await Promise.all([reaches(1, 420), reaches(388, 420), reaches(195, 838), reaches(195, 80)])).toEqual([true, true, true, true]);
-    expect(await bob.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+    // The phone's very edges are part of the control, upright and on its side, so a thumb needs no aim.
+    for (const [width, height] of [[844, 390], [390, 844]] as const) {
+      await bob.setViewportSize({ width, height });
+      const reached = () => bob.evaluate(() => {
+        const { innerWidth: w, innerHeight: h } = window;
+        const spots: [number, number][] = [[1, h / 2], [w - 2, h / 2], [w / 2, 80]];
+        return spots.map(([x, y]) => !!document.elementFromPoint(x, y)?.closest('.gesture'));
+      });
+      // A resized page takes a frame to settle.
+      await expect.poll(reached).toEqual([true, true, true]);
+      expect(await bob.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    }
+    expect(await bob.evaluate(() => !!document.elementFromPoint(195, 838)?.closest('.gesture'))).toBe(true);
     await touchDown(pad);
     await expect(pad).toHaveAttribute('data-state', 'on');
     await expect.poll(async () => (await planeRows()).top, { timeout: 5_000 }).toBeLessThan(0.3);
