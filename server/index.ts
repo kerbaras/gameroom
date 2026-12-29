@@ -20,6 +20,15 @@ attachWebSocket(app.server, hub);
 
 app.get('/healthz', () => ({ ok: true, rooms: store.size }));
 
+// A doubled slash (/j//CODE) is a slip of the thumb, not a file: send it to the path it meant.
+app.addHook('onRequest', async (req, reply) => {
+  const at = req.url.indexOf('?');
+  const path = at === -1 ? req.url : req.url.slice(0, at);
+  if (req.method === 'GET' && path.includes('//')) {
+    return reply.redirect(path.replace(/\/{2,}/g, '/') + req.url.slice(path.length), 308);
+  }
+});
+
 const clientDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../client');
 if (existsSync(clientDir)) {
   await app.register(fastifyStatic, { root: clientDir });

@@ -249,6 +249,7 @@ h1, h2, p, ul { margin: 0; padding: 0; }
 }
 .card label { font-size: 1.4rem; font-weight: 800; }
 .hint { color: var(--text-muted); font-size: 1rem; margin-top: -0.5rem; }
+.hint--note { color: var(--accent); font-weight: 700; }
 
 .room-tag {
   align-self: center;

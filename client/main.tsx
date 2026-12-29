@@ -1,17 +1,20 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { RoomCode } from '../shared/protocol';
+import { routeFor } from '../shared/join-link';
 import { EnterCode } from './pad/EnterCode';
 import { Pad } from './pad/Pad';
 import { Tv } from './tv/Tv';
 import { trackVisibleArea } from './viewport';
 import './styles.css';
 
+const route = routeFor(location.pathname);
+// A near-miss join link (/J/CODE, /join/CODE, /CODE) becomes the real one, so a reload or a share keeps working.
+if (route.page === 'join') history.replaceState(null, '', `/j/${route.code}${location.search}${location.hash}`);
+
 function App() {
-  const [, first, second] = location.pathname.split('/');
-  if (first !== 'j') return <Tv />;
-  const code = RoomCode.safeParse(second ?? '');
-  return code.success ? <Pad code={code.data} /> : <EnterCode invalid={Boolean(second)} />;
+  if (route.page === 'tv') return <Tv />;
+  if (route.page === 'code') return <EnterCode problem={route.invalid ? 'That code does not look right.' : undefined} />;
+  return <Pad code={route.code} />;
 }
 
 trackVisibleArea();

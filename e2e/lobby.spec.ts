@@ -1,5 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
-import { expectSeats, openPhone, openTv, type Transport } from './harness';
+import { expect, test, type Browser, type Page } from '@playwright/test';
+import { PHONE, expectSeats, openPhone, openTv, type Transport } from './harness';
 
 for (const transport of ['ws', 'sse'] satisfies Transport[]) {
   test.describe(`lobby over ${transport}`, () => {
@@ -117,4 +117,106 @@ test('the host starts Count Up with two phones, it is scored, and the room retur
   await ann.getByRole('button', { name: 'Back to lobby' }).click();
   await expect(tv.getByTestId('qr')).toBeVisible();
   await expect(tv.getByTestId('seat')).toHaveCount(2);
+});
+
+const phonePage = async (browser: Browser) => (await browser.newContext(PHONE)).newPage();
+
+test.describe('names', () => {
+  test('a name that would show as nothing is refused, on the phone and on the TV', async ({ browser }) => {
+    const { tv, joinUrl } = await openTv(browser);
+    const phone = await openPhone(browser, joinUrl, 'Ann');
+    await expectSeats(tv, ['Ann']);
+
+    const ghost = await phonePage(browser);
+    await ghost.goto(joinUrl);
+    await ghost.getByLabel('Your name').fill('\u200b\u3164');
+    await expect(ghost.getByRole('button', { name: 'Join' })).toBeDisabled();
+    await expect(ghost.getByRole('status')).toHaveText('That name would not show on the TV. Use letters, numbers or emoji.');
+    await expect(phone.getByText('1 of 8 players')).toBeVisible();
+    await expectSeats(tv, ['Ann']);
+  });
+
+  test('a direction-reversing name joins without its mark', async ({ browser }) => {
+    const { tv, joinUrl } = await openTv(browser);
+    const phone = await openPhone(browser, joinUrl, '\u202eabc');
+    await expect(phone.getByRole('heading')).toHaveText("You're in, abc!");
+    await expectSeats(tv, ['abc']);
+  });
+
+  test('the name field cuts at 12 whole characters and says so', async ({ browser }) => {
+    const { tv, joinUrl } = await openTv(browser);
+    const phone = await phonePage(browser);
+    await phone.goto(joinUrl);
+    await phone.getByLabel('Your name').fill('abcdefghijk😀xyz');
+    await expect(phone.getByLabel('Your name')).toHaveValue('abcdefghijk😀');
+    await expect(phone.getByText('Names stop at 12 characters.')).toBeVisible();
+    await phone.getByRole('button', { name: 'Join' }).tap();
+    await expectSeats(tv, ['abcdefghijk😀']);
+  });
+
+  test('players who pick the same name are numbered', async ({ browser }) => {
+    const { tv, joinUrl } = await openTv(browser);
+    await openPhone(browser, joinUrl, 'Ana');
+    await expectSeats(tv, ['Ana']);
+    const second = await openPhone(browser, joinUrl, 'Ana');
+    await expectSeats(tv, ['Ana', 'Ana 2']);
+    await openPhone(browser, joinUrl, 'ana');
+    await expectSeats(tv, ['Ana', 'Ana 2', 'ana 3']);
+    await expect(second.getByRole('heading')).toHaveText("You're in, Ana 2!");
+  });
+});
+
+test.describe('join links and the code field', () => {
+  for (const path of ['/J/CODE', '/join/CODE', '/CODE', '/j//CODE']) {
+    test(`${path} opens the join form, not a new TV room`, async ({ browser }) => {
+      const { tv, code } = await openTv(browser);
+      const phone = await phonePage(browser);
+      await phone.goto(path.replace('CODE', code.toLowerCase()));
+      await expect(phone.getByText(`Room ${code}`)).toBeVisible();
+      expect(new URL(phone.url()).pathname).toBe(`/j/${code}`);
+      await phone.getByLabel('Your name').fill('Ann');
+      await phone.getByRole('button', { name: 'Join' }).tap();
+      await expectSeats(tv, ['Ann']);
+    });
+  }
+
+  test('the code field says why it leaves a character out', async ({ browser }) => {
+    const phone = await phonePage(browser);
+    await phone.goto('/j');
+    const field = phone.getByLabel('Room code');
+    await expect(phone.getByRole('status')).toHaveText('The 4 letters shown on the TV.');
+
+    await field.pressSequentially('12');
+    await expect(field).toHaveValue('');
+    await expect(phone.getByRole('status')).toHaveText('Codes are letters only.');
+
+    await field.pressSequentially('ab');
+    await expect(phone.getByRole('status')).toHaveText('The 4 letters shown on the TV.');
+    await expect(phone.getByRole('button')).toHaveText('2 more letters');
+    await expect(phone.getByRole('button')).toBeDisabled();
+
+    await field.pressSequentially('o');
+    await expect(field).toHaveValue('AB');
+    await expect(phone.getByRole('status')).toHaveText('Codes never use the letters I or O.');
+  });
+
+  test('a pasted join link fills in its code', async ({ browser }) => {
+    const { tv, joinUrl, code } = await openTv(browser);
+    const phone = await phonePage(browser);
+    await phone.goto('/j');
+    await phone.getByLabel('Room code').fill(joinUrl);
+    await expect(phone.getByLabel('Room code')).toHaveValue(code);
+    await expect(phone.getByRole('status')).toHaveText('Code taken from your link.');
+    await phone.getByRole('button', { name: 'Join room' }).tap();
+    await phone.getByLabel('Your name').fill('Ann');
+    await phone.getByRole('button', { name: 'Join' }).tap();
+    await expectSeats(tv, ['Ann']);
+  });
+
+  test('a wrong code stays in the field to be corrected', async ({ browser }) => {
+    const phone = await phonePage(browser);
+    await phone.goto('/j/zzzz');
+    await expect(phone.getByRole('status')).toHaveText('Room ZZZZ was not found. Check the TV.');
+    await expect(phone.getByLabel('Room code')).toHaveValue('ZZZZ');
+  });
 });

@@ -1,0 +1,72 @@
+import { describe, expect, it } from 'vitest';
+import { cleanName, clipName, nameKey, numberedName } from './protocol';
+
+describe('cleanName', () => {
+  it.each([
+    ['a zero-width space', '\u200b'],
+    ['a Hangul filler', '\u3164'],
+    ['a braille blank', '\u2800'],
+    ['a lone joiner and variation selector', '\u200d\ufe0f'],
+    ['a byte order mark between spaces', ' \ufeff '],
+  ])('refuses a name of only %s', (_, raw) => {
+    expect(cleanName(raw)).toBe('');
+  });
+
+  it('drops direction-reversing marks, so a name cannot flip the text around it', () => {
+    expect(cleanName('\u202eabc')).toBe('abc');
+    expect(cleanName('\u2067a\u200fb\u2069')).toBe('ab');
+  });
+
+  it('drops invisible characters hidden inside a name', () => {
+    expect(cleanName('A\u200bn\u2060a')).toBe('Ana');
+  });
+
+  it('cuts at 12 whole characters, never through an emoji', () => {
+    expect(cleanName('abcdefghijk😀x')).toBe('abcdefghijk😀');
+    expect(cleanName('🇦🇷🇧🇷🇨🇱🇺🇾🇵🇾🇧🇴🇵🇪')).toBe('🇦🇷🇧🇷🇨🇱🇺🇾🇵🇾🇧🇴🇵🇪');
+    expect(cleanName('😀'.repeat(13))).toBe('😀'.repeat(12));
+    expect(cleanName('Bartholomew the Third')).toBe('Bartholomew');
+  });
+
+  it('keeps joined emoji and letters with their marks whole', () => {
+    expect(cleanName('👨‍👩‍👧‍👦 fam')).toBe('👨‍👩‍👧‍👦 fam');
+    expect(cleanName('नमस्ते दुनिया')).toBe('नमस्ते दुनिया');
+    expect(cleanName('e\u0301'.repeat(13))).toBe('é'.repeat(12));
+  });
+
+  it('stays within what pad.hello accepts, cutting between characters', () => {
+    const family = '👨‍👩‍👧‍👦';
+    expect(cleanName(family.repeat(12))).toBe(family.repeat(5));
+  });
+
+  it('trims a pile of stacked accents', () => {
+    expect(cleanName(`a${'\u0301'.repeat(40)}`)).toBe('\u00e1\u0301\u0301\u0301');
+  });
+
+  it('collapses spaces and keeps other scripts', () => {
+    expect(cleanName('  Ana \t María ')).toBe('Ana María');
+    expect(cleanName('عمر')).toBe('عمر');
+    expect(cleanName('小明')).toBe('小明');
+  });
+});
+
+describe('clipName', () => {
+  it('cuts what is typed at 12 whole characters and leaves the rest alone', () => {
+    expect(clipName('abcdefghijk😀x')).toBe('abcdefghijk😀');
+    expect(clipName('Ana ')).toBe('Ana ');
+  });
+});
+
+describe('telling names apart', () => {
+  it('treats case and letter styling as the same name', () => {
+    expect(nameKey('ana')).toBe(nameKey('Ana'));
+    expect(nameKey('ＡＮＡ')).toBe(nameKey('Ana'));
+    expect(nameKey('Ann')).not.toBe(nameKey('Ana'));
+  });
+
+  it('numbers a name inside the 12-character limit', () => {
+    expect(numberedName('Ana', 2)).toBe('Ana 2');
+    expect(numberedName('abcdefghijk😀', 2)).toBe('abcdefghij 2');
+    expect(numberedName('😀'.repeat(12), 3)).toBe(`${'😀'.repeat(10)} 3`);
+  });
+});

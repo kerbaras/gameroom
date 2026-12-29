@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { GAMES, gameById } from '../../games';
-import { NAME_MAX, cleanName } from '../../shared/protocol';
+import { NAME_MAX, cleanName, clipName } from '../../shared/protocol';
 import { serverNow } from '../clock';
 import { GAME_UI } from '../games';
 import { storage } from '../storage';
@@ -9,6 +9,7 @@ import { useZoomLock } from '../viewport';
 import { EnterCode } from './EnterCode';
 
 const NAME = 'gameroom.name';
+const UNSEEN_NAME = 'That name would not show on the TV. Use letters, numbers or emoji.';
 const tokenKey = (code: string) => `gameroom.pad.${code}`;
 
 export function Pad({ code }: { code: string }) {
@@ -16,6 +17,9 @@ export function Pad({ code }: { code: string }) {
   const { room, welcome, error, errors, status, link, view } = useRoom((l) =>
     l.send({ t: 'pad.hello', d: { code, playerToken: storage.get(tokenKey(code)) } }),
   );
+
+  // True while the name field holds less than was typed or pasted into it.
+  const [cut, setCut] = useState(false);
 
   // True from the Join tap until the server answers, so a second tap cannot seat a second player.
   const [joining, setJoining] = useState(false);
@@ -32,7 +36,8 @@ export function Pad({ code }: { code: string }) {
   if (error === 'room_not_found' || error === 'room_closed') {
     return (
       <EnterCode
-        message={error === 'room_closed' ? `Room ${code} has closed.` : `Room ${code} was not found. Check the TV.`}
+        initial={code}
+        problem={error === 'room_closed' ? `Room ${code} has closed.` : `Room ${code} was not found. Check the TV.`}
       />
     );
   }
@@ -76,8 +81,12 @@ export function Pad({ code }: { code: string }) {
             id="name"
             className="field"
             value={name}
-            onChange={(e) => setName(e.target.value.slice(0, NAME_MAX))}
-            maxLength={NAME_MAX}
+            onChange={(e) => {
+              const clipped = clipName(e.target.value);
+              setName(clipped);
+              setCut(clipped !== e.target.value);
+            }}
+            aria-describedby="name-hint"
             autoComplete="off"
             autoCorrect="off"
             spellCheck={false}
@@ -85,6 +94,18 @@ export function Pad({ code }: { code: string }) {
             placeholder="Up to 12 letters"
             autoFocus
           />
+          {cut ? (
+            <p className="hint hint--note" id="name-hint" role="status">
+              Names stop at {NAME_MAX} characters.
+            </p>
+          ) : (
+            name !== '' &&
+            !clean && (
+              <p className="hint hint--note" id="name-hint" role="status">
+                {UNSEEN_NAME}
+              </p>
+            )
+          )}
           {full && (
             <p className="alert" role="alert" data-testid="full">
               This room is full (8 players). Wait for a seat to open, then try again.
@@ -92,7 +113,7 @@ export function Pad({ code }: { code: string }) {
           )}
           {error === 'bad_name' && (
             <p className="alert" role="alert">
-              Pick a name with at least one letter.
+              {UNSEEN_NAME}
             </p>
           )}
           <button className="big" disabled={!clean || offline || error === null || joining}>
