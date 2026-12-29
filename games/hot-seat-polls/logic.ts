@@ -28,8 +28,8 @@ interface State {
   deadline: number;
   /** Voter id to the id of the player they picked. Secret until the reveal. */
   votes: Record<string, string>;
-  /** Who the room put in the hot seat this round: more than one on a tie, none on a split. Set at the reveal. */
-  seat: string[];
+  /** Who the room put in the hot seat this round: more than one on a tie, none on a split. Set at the reveal and kept even if they leave before the next round. */
+  seat: Candidate[];
   /** Points: one for each round a player voted for someone who ended in the hot seat. */
   scores: Record<string, number>;
 }
@@ -51,12 +51,14 @@ function reveal(s: State, ctx: Ctx): void {
   ctx.clearTimer('vote');
   const counts = tally(s);
   const most = Math.max(...Object.values(counts));
-  s.seat = most < MIN_SEAT_VOTES ? [] : s.players.filter((p) => counts[p.id] === most).map((p) => p.id);
-  for (const [voter, pick] of Object.entries(s.votes)) if (s.seat.includes(pick)) s.scores[voter]! += 1;
+  s.seat = most < MIN_SEAT_VOTES ? [] : s.players.filter((p) => counts[p.id] === most);
+  for (const [voter, pick] of Object.entries(s.votes)) if (isSeated(s, pick)) s.scores[voter]! += 1;
   s.phase = 'reveal';
   s.deadline = ctx.setTimer('reveal', REVEAL_MS);
-  ctx.fx('all', 'reveal', { seat: s.seat });
+  ctx.fx('all', 'reveal', { seat: s.seat.map((p) => p.id) });
 }
+
+const isSeated = (s: State, id: string): boolean => s.seat.some((p) => p.id === id);
 
 const allVoted = (s: State): boolean => s.players.every((p) => p.id in s.votes);
 
@@ -132,10 +134,7 @@ export const hotSeatPolls = defineGame({
       ctx.end(s.scores);
       return;
     }
-    if (s.phase === 'reveal') {
-      s.seat = s.seat.filter((id) => id !== playerId);
-      return;
-    }
+    if (s.phase === 'reveal') return;
     // Votes for the player who left are handed back, so those voters can pick again.
     delete s.votes[playerId];
     for (const [voter, pick] of Object.entries(s.votes)) if (pick === playerId) delete s.votes[voter];
@@ -156,7 +155,7 @@ export const hotSeatPolls = defineGame({
       pick,
       waitingFor: s.players.length - Object.keys(s.votes).length,
       seat: s.seat,
-      scored: pick !== null && s.seat.includes(pick),
+      scored: pick !== null && isSeated(s, pick),
       score: s.scores[playerId] ?? 0,
     };
   },
