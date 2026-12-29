@@ -41,11 +41,22 @@ test('players tied on the top score all win', async ({ browser }) => {
   await expect(phones[2]!.locator('.in__title')).toHaveText('You came 3rd');
 });
 
-test('eight players all fit on the results screen of a 720p TV', async ({ browser }) => {
+const TV_SIZES = [[960, 540], [1280, 720], [1920, 1080], [1024, 768], [2560, 1080]] as const;
+
+test('eight players all fit on the TV results screen, clear of the hint under them', async ({ browser }) => {
   const { tv } = await countUp(browser, ['Ann', 'Bob', 'Cy', 'Dee', 'Eli', 'Fay', 'Gus', 'Hal']);
   await expect(tv.getByTestId('result')).toHaveCount(8);
-  for (const part of [tv.getByTestId('result').last(), tv.locator('.results .tv__hint')]) {
-    expect(await part.evaluate((el) => el.getBoundingClientRect().bottom)).toBeLessThanOrEqual(720);
+  const box = (selector: string) => tv.locator(selector).last().evaluate((el) => el.getBoundingClientRect().toJSON());
+  for (const [width, height] of TV_SIZES) {
+    await tv.setViewportSize({ width, height });
+    const size = `${width}x${height}`;
+    const [title, lastRow, hint] = [await box('.results__title'), await box('[data-testid=result]'), await box('.results .tv__hint')];
+    expect(title.top, size).toBeGreaterThanOrEqual(0);
+    expect(lastRow.bottom, size).toBeLessThanOrEqual(hint.top);
+    expect(hint.bottom, size).toBeLessThanOrEqual(height);
+    // Squeezed rows stay readable: a name is never smaller than the hint's own text.
+    const fontSize = (selector: string) =>
+      tv.locator(selector).last().evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+    expect(await fontSize('.results__name'), size).toBeGreaterThanOrEqual(await fontSize('.results .tv__hint'));
   }
-  expect(await tv.locator('.results__title').evaluate((el) => el.getBoundingClientRect().top)).toBeGreaterThanOrEqual(0);
 });
