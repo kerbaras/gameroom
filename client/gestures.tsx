@@ -263,12 +263,8 @@ export function useTilt(onTilt: (tilt: { x: number; y: number }) => void, enable
     let rest: number | null = null;
     const onOrientation = (e: DeviceOrientationEvent) => {
       if (e.beta === null || e.gamma === null) return;
-      // The sensor's axes are fixed to the phone, so on a phone held sideways they swap.
-      const turned = screen.orientation?.angle ?? 0;
-      const [across, along] =
-        turned === 90 ? [e.beta, -e.gamma] : turned === 270 ? [-e.beta, e.gamma] : turned === 180 ? [-e.gamma, -e.beta] : [e.gamma, e.beta];
-      rest ??= along;
-      cb.current({ x: clamp(across / TILT_FULL_DEG), y: clamp((along - rest) / TILT_FULL_DEG) });
+      rest ??= e.beta;
+      cb.current({ x: clamp(e.gamma / TILT_FULL_DEG), y: clamp((e.beta - rest) / TILT_FULL_DEG) });
     };
     window.addEventListener('deviceorientation', onOrientation);
     return () => window.removeEventListener('deviceorientation', onOrientation);
