@@ -39,6 +39,10 @@ interface State {
   names: Record<string, string>;
   /** Blown up, first out first. */
   out: string[];
+  /** How many players each of them outlasted; kept when they leave the room. */
+  outlasted: Record<string, number>;
+  /** How many bombs have gone off. */
+  booms: number;
   /** Who still has this round's deflection. */
   shields: Record<string, boolean>;
   holder: string | null;
@@ -145,6 +149,7 @@ function explode(s: State, ctx: Ctx, id: string): void {
   s.phase = 'boom';
   s.boom = id;
   s.out.push(id);
+  s.outlasted[id] = s.booms++;
   s.holder = null;
   s.flight = null;
   s.swell = false;
@@ -155,8 +160,8 @@ function explode(s: State, ctx: Ctx, id: string): void {
 /** One point for every player outlasted. */
 function scores(s: State): Record<string, number> {
   const result: Record<string, number> = {};
-  s.out.forEach((id, i) => (result[id] = i));
-  for (const id of alive(s)) result[id] = s.out.length;
+  for (const id of s.out) result[id] = s.outlasted[id]!;
+  for (const id of alive(s)) result[id] = s.booms;
   return result;
 }
 
@@ -177,6 +182,8 @@ export const passThePanic = defineGame({
       seats: players.map((p) => p.id),
       names: Object.fromEntries(players.map((p) => [p.id, p.name])),
       out: [],
+      outlasted: {},
+      booms: 0,
       shields: {},
       holder: null,
       cameFrom: null,
@@ -207,7 +214,7 @@ export const passThePanic = defineGame({
       if (s.flight?.to === playerId && !s.guard) {
         s.guard = true;
         s.shields[playerId] = false;
-      } else if (s.holder === playerId && s.cameFrom && at <= s.heldAt + CATCH_MS && !(s.swell && at > s.blowAt)) {
+      } else if (s.holder === playerId && s.cameFrom && at <= s.heldAt + CATCH_MS && (!s.swell || at <= Math.max(s.blowAt, s.heldAt))) {
         // The tap was made as the bomb arrived and reached the server just after the catch.
         s.shields[playerId] = false;
         fly(s, ctx, playerId, s.cameFrom, FLIGHT_MS, true);
@@ -246,17 +253,20 @@ export const passThePanic = defineGame({
         s.heat = 2;
         return;
       case 'free':
-        if (s.holder && s.queued) pass(s, ctx, s.holder, s.queued);
+        // Hands that come free after the fuse ran out were not free in time.
+        if (s.holder && s.queued && !s.swell) pass(s, ctx, s.holder, s.queued);
         return;
       case 'land': {
         const flight = s.flight;
         if (!flight) return;
         if (s.guard && !s.out.includes(flight.from) && s.seats.includes(flight.from)) {
           fly(s, ctx, flight.to, flight.from, FLIGHT_MS, true);
-        } else if (s.swell) {
+        } else if (s.swell && !(s.shields[flight.to] && s.seats.includes(flight.from) && !s.out.includes(flight.from))) {
           explode(s, ctx, flight.to);
         } else {
           hold(s, ctx, flight.to, flight.from);
+          // A spent fuse waits only for a deflection tapped while the bomb was in the air and still on its way.
+          if (s.swell) ctx.setTimer('judge', LAG_MS);
         }
         return;
       }

@@ -37,6 +37,8 @@ test('Pass the Panic: four players swipe the bomb along the row, deflect it, and
   await gesture(phones[first]!.getByTestId('gesture'));
   await expect(tv.getByTestId('ptp-call')).toHaveText(/Deflected/, { timeout: 4_000 });
   await expect(phones[first]!.locator('.ptp-pad__shield')).toHaveAttribute('data-ready', 'false');
+  await expect(seats.nth(first).locator('.ptp__badge')).toHaveAttribute('data-ready', 'false');
+  await expect(seats.nth(second).locator('.ptp__badge')).toHaveAttribute('data-ready', 'true');
   await expect(seats.nth(second)).toHaveAttribute('data-pose', /hold|panic|boom/, { timeout: 4_000 });
 
   // Nobody passes again: three bombs go off, one player is left, and the results come up.

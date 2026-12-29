@@ -196,6 +196,77 @@ describe('Pass the Panic', () => {
     });
   });
 
+  it('a swipe queued during a catch does not go once the fuse has run out', () => {
+    let fuse = 0;
+    play(3, (g) => {
+      g.advance(READY);
+      while (!g.tv().swell) g.advance(10);
+      fuse = g.now();
+    });
+    play(3, (g) => {
+      g.advance(READY);
+      const a = holder(g);
+      const b = (a + 1) % 3;
+      const air = a === 2 ? WRAP_MS : FLIGHT_MS;
+      // The catch ends 200 ms after the fuse does.
+      g.advance(fuse - g.now() - (HOLD_MS - 200) - air);
+      act(g, a, 'right');
+      g.advance(air);
+      expect(holder(g)).toBe(b);
+      act(g, b, 'right');
+      expect(g.pad(b).queued).toBe('right');
+      g.advance(HOLD_MS);
+      expect(g.tv()).toMatchObject({ swell: true, flight: null });
+      g.advance(LAG_MS);
+      expect(g.tv()).toMatchObject({ phase: 'boom', boom: g.players[b]!.id });
+    });
+  });
+
+  it('a deflection tapped in the air still counts when it arrives just after a spent bomb lands', () => {
+    play(3, (g) => {
+      g.advance(READY);
+      const a = holder(g);
+      const b = (a + 1) % 3;
+      for (let i = 0; i < 400 && !g.tv().swell; i++) g.advance(50);
+      g.input(a, { act: 'right', at: g.now() - 50 });
+      const air = g.tv().flight!.landAt - g.now();
+      g.advance(air + 100);
+      expect(g.tv().phase).toBe('play'); // waiting for a tap still on its way
+      g.input(b, { act: 'shield', at: g.now() - 150 });
+      expect(g.tv().flight).toMatchObject({ to: g.players[a]!.id, bounced: true });
+      g.advance(FLIGHT_MS + LAG_MS);
+      expect(g.tv().boom).toBe(g.players[a]!.id);
+    });
+    play(3, (g) => {
+      g.advance(READY);
+      const a = holder(g);
+      const b = (a + 1) % 3;
+      for (let i = 0; i < 400 && !g.tv().swell; i++) g.advance(50);
+      g.input(a, { act: 'right', at: g.now() - 50 });
+      g.advance(g.tv().flight!.landAt - g.now() + 100);
+      act(g, b, 'shield'); // tapped after it landed: too late
+      g.advance(LAG_MS);
+      expect(g.tv().boom).toBe(g.players[b]!.id);
+    });
+  });
+
+  it('keeps everyone\'s points when a player who blew up leaves the room', () => {
+    const g = play(4, (g) => {
+      untilBoom(g);
+      const first = g.tv().boom!;
+      g.advance(3_200);
+      g.leave(seatOf(g, first));
+      untilBoom(g);
+      const second = g.tv().boom!;
+      g.advance(3_200);
+      untilBoom(g);
+      const third = g.tv().boom!;
+      g.advance(3_200 + 4_000);
+      expect(g.scores).toMatchObject({ [second]: 1, [third]: 2, [g.tv().winner!]: 3 });
+    });
+    expect(g.scores).not.toBeNull();
+  });
+
   it('plays down to one survivor and scores a point per player outlasted', () => {
     const g = play(4, (g) => {
       const order: string[] = [];
