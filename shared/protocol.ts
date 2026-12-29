@@ -3,6 +3,8 @@ import { z } from 'zod';
 export const MAX_PLAYERS = 8;
 export const NAME_MAX = 12;
 export const CODE_LENGTH = 4;
+/** How long the console names a game on the TV before the game begins. */
+export const LAUNCH_MS = 1200;
 /** No I or O, so a code read off a TV is never confused with 1 or 0. */
 export const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
 

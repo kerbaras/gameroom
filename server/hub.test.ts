@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import type { ServerMsg } from '../shared/protocol';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { LAUNCH_MS, type ServerMsg } from '../shared/protocol';
 import { Hub, type Conn } from './hub';
 import { RoomStore } from './rooms';
 
@@ -88,5 +88,46 @@ describe('Hub', () => {
 
     hub.handle(host.conn, { t: 'menu', d: { action: 'focus', gameId: 'count-up' } });
     expect(tv.last('room')!.d.focus).toBe('count-up');
+  });
+  describe('launching a game', () => {
+    afterEach(() => vi.useRealTimers());
+
+    function launch() {
+      vi.useFakeTimers();
+      const { hub, tv, code } = setup();
+      const host = fakeConn();
+      const guest = fakeConn();
+      hub.handle(host.conn, { t: 'pad.hello', d: { code, name: 'Ann' } });
+      hub.handle(guest.conn, { t: 'pad.hello', d: { code, name: 'Bob' } });
+      hub.handle(host.conn, { t: 'menu', d: { action: 'start', gameId: 'count-up' } });
+      return { hub, tv, host, guest };
+    }
+
+    it('begins the game only once the TV has had time to name it', () => {
+      const { tv, host } = launch();
+      expect(tv.last('room')!.d).toMatchObject({ phase: 'playing', gameId: 'count-up' });
+      vi.advanceTimersByTime(LAUNCH_MS - 1);
+      expect(tv.last('view')).toBeUndefined();
+      expect(host.last('view')).toBeUndefined();
+      vi.advanceTimersByTime(1);
+      expect(tv.last('view')).toBeDefined();
+      expect(host.last('view')).toBeDefined();
+    });
+
+    it('does not begin a game the host ended while it was being named', () => {
+      const { hub, tv, host } = launch();
+      hub.handle(host.conn, { t: 'menu', d: { action: 'end' } });
+      vi.advanceTimersByTime(LAUNCH_MS);
+      expect(tv.last('room')!.d.phase).toBe('lobby');
+      expect(tv.last('view')).toBeUndefined();
+    });
+
+    it('goes back to the home screen when too few players are left to begin', () => {
+      const { hub, tv, guest } = launch();
+      hub.handle(guest.conn, { t: 'pad.hello', d: { code: 'ZZZZ', name: 'Bob' } });
+      vi.advanceTimersByTime(LAUNCH_MS);
+      expect(tv.last('room')!.d.phase).toBe('lobby');
+      expect(tv.last('view')).toBeUndefined();
+    });
   });
 });

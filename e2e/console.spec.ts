@@ -64,6 +64,34 @@ test('the host swipes through the home screen, a game takes the whole TV, and Ho
   await expect(focus).toHaveText(/Count Up/);
 });
 
+test('the console\'s Starting card is gone before the game begins, so it hides none of it', async ({ browser }) => {
+  const { tv, ann } = await room(browser);
+  await chooseGame(ann, 'Count Up');
+  // For three seconds, add up the time the game is on the stage while the card still fully covers it.
+  const covered = tv.evaluate(
+    () =>
+      new Promise<number>((done) => {
+        let hidden = 0;
+        let last = performance.now();
+        const end = last + 3000;
+        const frame = (now: number) => {
+          const card = document.querySelector('.launch');
+          const game = document.querySelector('[data-testid=stage] > *');
+          if (game && card && getComputedStyle(card).visibility !== 'hidden' && getComputedStyle(card).opacity === '1') hidden += now - last;
+          last = now;
+          if (now < end) requestAnimationFrame(frame);
+          else done(hidden);
+        };
+        requestAnimationFrame(frame);
+      }),
+  );
+  await gesture(ann.getByTestId('gesture'));
+  await expect(tv.locator('.launch__title')).toHaveText('Count Up');
+  expect(await covered).toBeLessThan(150);
+  await expect(tv.locator('[data-testid=stage] > *')).toBeVisible();
+  await expect(tv.locator('.launch')).toBeHidden();
+});
+
 test('every game shows its thumbnail, and nothing but the rail moves while the host swipes through them', async ({ browser }) => {
   const { tv, ann } = await room(browser);
   const thumbnails = tv.getByTestId('home-tile').locator('img');

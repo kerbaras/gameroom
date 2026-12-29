@@ -1,5 +1,6 @@
-import { ClientMsg, RoomCode, type ErrorCode, type ServerMsg } from '../shared/protocol';
+import { ClientMsg, LAUNCH_MS, RoomCode, type ErrorCode, type ServerMsg } from '../shared/protocol';
 import { gameById } from '../games';
+import type { GameDef } from '../shared/game-sdk';
 import { GameRuntime } from './runtime';
 import { RoomStore, type Room } from './rooms';
 
@@ -22,6 +23,8 @@ export class Hub {
   private readonly bindings = new Map<Conn, Binding>();
   private readonly links = new Map<string, Links>();
   private readonly games = new Map<string, GameRuntime>();
+  /** Rooms whose TV is naming the game about to begin. */
+  private readonly launches = new Map<string, NodeJS.Timeout>();
   /** A connection is a TV or a phone for its whole life, so it cannot trade one room for another. */
   private readonly roles = new WeakMap<Conn, Binding['role']>();
 
@@ -80,12 +83,22 @@ export class Hub {
     if (!def || room.phase === 'playing') return false;
     if (players.length < def.minPlayers || players.length > def.maxPlayers) return false;
 
-    const code = room.code;
     room.phase = 'playing';
     room.gameId = def.id;
     room.focus = def.id;
     room.results = null;
     this.broadcast(room);
+    // The game begins once the TV has named it, so the console's card hides none of it.
+    this.launches.set(room.code, setTimeout(() => this.begin(room, def), LAUNCH_MS));
+    return true;
+  }
+
+  private begin(room: Room, def: GameDef): void {
+    const code = room.code;
+    this.launches.delete(code);
+    const players = this.store.snapshot(room).players.filter((p) => p.connected);
+    // Someone left or joined while the game was being named.
+    if (players.length < def.minPlayers || players.length > def.maxPlayers) return this.toLobby(room);
     this.games.set(
       code,
       new GameRuntime(def, players, {
@@ -111,12 +124,17 @@ export class Hub {
       }),
     );
     this.log(`${def.id} started in room ${code} with ${players.length} players`);
-    return true;
+  }
+
+  private stopGame(code: string): void {
+    clearTimeout(this.launches.get(code));
+    this.launches.delete(code);
+    this.games.get(code)?.stop();
+    this.games.delete(code);
   }
 
   private toLobby(room: Room): void {
-    this.games.get(room.code)?.stop();
-    this.games.delete(room.code);
+    this.stopGame(room.code);
     room.phase = 'lobby';
     room.gameId = null;
     room.results = null;
@@ -247,8 +265,7 @@ export class Hub {
     for (const { room, seatId } of left) this.games.get(room.code)?.leave(seatId);
     for (const room of changed) this.broadcast(room);
     for (const room of closed) {
-      this.games.get(room.code)?.stop();
-      this.games.delete(room.code);
+      this.stopGame(room.code);
       const links = this.links.get(room.code);
       this.links.delete(room.code);
       if (!links) continue;
