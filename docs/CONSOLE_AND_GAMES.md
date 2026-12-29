@@ -8,6 +8,7 @@ The framework owns the look and the cast. A game owns its rules, its stage and i
 |---|---|---|
 | **Look** | The tokens, fonts and panel shapes in `client/styles.css` | Its own stage art, in the same style |
 | **Players** | Name, avatar and colour: chosen on the phone, kept by the room, drawn by `AvatarSprite` | Where each avatar stands and which clip it plays |
+| **Sprites** | The kit's effects, props and gesture cues: `EffectSprite`, `PropSprite`, `CueSprite` | Which ones it uses, when and where |
 | **TV** | Home, lobby, results, the launch card, system overlays (connection lost, room full) | Every pixel of the stage while it runs |
 | **Phone** | The join screen and wardrobe, the controller shell, buttons, the gesture surface | Which gestures it listens to, the words on the pad, at most two buttons |
 
@@ -35,6 +36,27 @@ import { AvatarSprite } from '../../client/avatar';
 - A game that draws on a canvas uses `avatarCanvas(avatar, action, frame)` from the same file: a cached 72 × 72 canvas for `drawImage`.
 - Game logic never needs the art. `shared/avatar` (no DOM) has the type, the lists and `avatarColor(avatar)`; `playGame` gives its test players avatars.
 
+## Effects, props and cues
+
+The rest of the Sunset Club kit is drawn by the framework too, in the avatars' pixels. The names are the lists in `shared/sprites` (no DOM); the components are in `client/sprites.tsx`:
+
+```tsx
+import { CueSprite, EffectSprite, PropSprite, useEffects } from '../../client/sprites';
+
+<EffectSprite name="splash" onDone={remove} />        // plays once, then draws nothing
+<PropSprite name="coin" play />                       // loops its eight frames
+<PropSprite name="balloon" color={player.avatar.color} />
+<CueSprite name="swipeUp" />                          // on a pad: the gesture, acted out
+```
+
+- **Effects** (24): `dust`, `landing`, `splash`, `foam`, `ripple`, `smoke`, `spark`, `burst`, `impact`, `shock`, `slash`, `parry`, `shield`, `boost`, `freeze`, `heal`, `stun`, `confetti`, `portal`, `heart`, `alert`, `sleep`, `star`, `pop`. `shield`, `boost`, `stun`, `portal`, `sleep` and `star` loop until unmounted; the rest are one-shots.
+- **Props** (24): `wings`, `sunStar`, `storm`, `soda`, `flag`, `stoplight`, `ball`, `pin`, `glove`, `shield`, `balloon`, `lily`, `coin`, `gem`, `chest`, `trophy`, `heart`, `bell`, `crate`, `potion`, `bomb`, `key`, `spring`, `gift`.
+- **Cues** (12): `tap`, `hold`, `doubleTap`, `swipeUp`/`Down`/`Left`/`Right`, `shake`, `tilt`, `blow`, `punch`, `block`.
+- Each is centred on its box and laid out by the same square as an avatar: give it the avatar's size and its pixels are the avatar's size. Effects spread past the box.
+- **Holding a prop.** `<AvatarSprite attach={[{ prop: 'flag', socket: 'pawB' }]} />` draws the prop on one of the avatar's sockets and moves it with the pose: `pawB` for one hand, `grip` for both, `chest` with `behind` for wings, `crown` for above the head. Keep the array's identity between renders.
+- **Effects from the animation.** Clips mark their moments: `stepL`/`stepR` in a run, `takeoff`/`land` in a jump, `impact` in a punch, `splash` in a swim. `<AvatarSprite onEvent={(event, at) => …} />` hears them with that frame's sockets; `socketPosition(at.footA)` is the socket as a fraction of the avatar's box. `useEffects()` keeps the list of effects playing. Count Up does this for the dust under its runners.
+- A game on its own clock asks `eventsBetween(clip, from, to)` (in `shared/avatar`) each tick, and a canvas game draws `effectCanvas(name, frame)` and `itemCanvas(name, frame, color)`, 72 × 72 with the pivot at (36, 36).
+
 ## TV: the stage
 
 While a game runs, the console draws nothing of its own: the game's `Tv` component is the only child of `<main class="stage">`, which fills the screen.
@@ -54,4 +76,4 @@ The phone is one controller for every game. During a game it is filled with its 
 
 ## Changing the console
 
-The tokens and the console's screens live in `client/styles.css`; the fonts (Lilita One, Nunito, both under the SIL Open Font License) and the lobby backdrop are in `client/assets/`, bundled, not fetched. The avatar art is code, in `shared/avatar/`: adding an animal, outfit or extra there adds it to the wardrobe and to every game at once. Console blocks are a white or violet panel with a thick ink outline and a hard ink shadow below; no soft shadows, no emoji.
+The tokens and the console's screens live in `client/styles.css`; the fonts (Lilita One, Nunito, both under the SIL Open Font License) and the lobby backdrop are in `client/assets/`, bundled, not fetched. The avatar art is code, in `shared/avatar/`, and the effects, props and cues in `shared/sprites/`: adding an animal, outfit or extra there adds it to the wardrobe and to every game at once. Console blocks are a white or violet panel with a thick ink outline and a hard ink shadow below; no soft shadows, no emoji.

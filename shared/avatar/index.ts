@@ -5,6 +5,7 @@ export { awayArt } from './away';
 export { character, type Costume } from './character';
 export { clips, actions, duration, frameAt, type Action } from './motion';
 export { CELL, X, Y } from './pixel';
+export { sockets, eventsBetween, type Socket, type Sockets } from './events';
 export { animals, colors, extras, outfits };
 
 const index = (options: readonly unknown[]) => z.number().int().min(0).max(options.length - 1);
