@@ -35,6 +35,8 @@ describe('codeFromLink', () => {
     'https://gameroom.example/ABCD',
     '/j/ABCD',
     'Join us: https://gameroom.example/j/ABCD now',
+    'Join us at https://gameroom.example/j/ABCD.',
+    '(gameroom.example/j/abcd)!',
   ])('reads the code out of %s', (link) => {
     expect(codeFromLink(link)).toBe('ABCD');
   });

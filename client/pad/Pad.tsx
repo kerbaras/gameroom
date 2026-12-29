@@ -38,13 +38,16 @@ export function Pad({ code }: { code: string }) {
   useEffect(() => {
     if (gone) storage.remove(tokenKey(code));
   }, [gone, code]);
+
   useZoomLock(room?.phase === 'playing');
 
   if (gone) {
     return (
       <EnterCode
         initial={code}
-        problem={error === 'room_closed' || hadSeat ? `Room ${code} has closed.` : `Room ${code} was not found. Check the TV.`}
+        problem={
+          error === 'room_closed' || hadSeat ? `Room ${code} has closed.` : `Room ${code} was not found. Check the TV.`
+        }
       />
     );
   }
@@ -104,7 +107,7 @@ export function Pad({ code }: { code: string }) {
           />
           {cut ? (
             <p className="hint hint--note" id="name-hint" role="status">
-              Names stop at {NAME_MAX} characters.
+              That is as long as a name can be.
             </p>
           ) : (
             name !== '' &&

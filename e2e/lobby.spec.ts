@@ -149,7 +149,7 @@ test.describe('names', () => {
     await phone.goto(joinUrl);
     await phone.getByLabel('Your name').fill('abcdefghijk😀xyz');
     await expect(phone.getByLabel('Your name')).toHaveValue('abcdefghijk😀');
-    await expect(phone.getByText('Names stop at 12 characters.')).toBeVisible();
+    await expect(phone.getByText('That is as long as a name can be.')).toBeVisible();
     await phone.getByRole('button', { name: 'Join' }).tap();
     await expectSeats(tv, ['abcdefghijk😀']);
   });
@@ -198,6 +198,21 @@ test.describe('join links and the code field', () => {
     await field.pressSequentially('o');
     await expect(field).toHaveValue('AB');
     await expect(phone.getByRole('status')).toHaveText('Codes never use the letters I or O.');
+
+    await field.pressSequentially('/');
+    await expect(field).toHaveValue('AB');
+    await expect(phone.getByRole('status')).toHaveText('Codes are letters only.');
+  });
+
+  test('the join address without a code is not read as one', async ({ browser }) => {
+    const phone = await phonePage(browser);
+    await phone.goto('/j');
+    for (const address of ['localhost:3000/j', 'gameroom.example/j', 'https://gameroom.example/', 'localhost/join']) {
+      await phone.getByLabel('Room code').fill(address);
+      await expect(phone.getByLabel('Room code')).toHaveValue('');
+      await expect(phone.getByRole('status')).toHaveText('That link has no room code in it.');
+      await expect(phone.getByRole('button')).toBeDisabled();
+    }
   });
 
   test('a pasted join link fills in its code', async ({ browser }) => {

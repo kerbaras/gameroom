@@ -10,11 +10,13 @@ interface Entry {
   note?: string;
 }
 
+/** Text that is an address rather than a code being typed: `host.tld/…`, `host:port/…`, `/j`, `x/join`, two slashes. */
+const LINK = /[.:].*\/|\/.*\/|^\s*\/|\/j(oin)?\s*$/i;
+
 function readEntry(entry: string): Entry {
-  if (entry.includes('/')) {
-    const code = codeFromLink(entry);
-    return code ? { value: code, note: 'Code taken from your link.' } : { value: '', note: 'That link has no room code in it.' };
-  }
+  const code = codeFromLink(entry);
+  if (code) return { value: code, note: 'Code taken from your link.' };
+  if (LINK.test(entry)) return { value: '', note: 'That link has no room code in it.' };
   const typed = entry.toUpperCase().replace(/\s/g, '');
   const value = Array.from(typed)
     .filter((ch) => CODE_ALPHABET.includes(ch))

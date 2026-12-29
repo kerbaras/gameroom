@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { cleanName, clipName, nameKey, numberedName } from './protocol';
 
 describe('cleanName', () => {
@@ -68,5 +68,57 @@ describe('telling names apart', () => {
     expect(numberedName('Ana', 2)).toBe('Ana 2');
     expect(numberedName('abcdefghijk😀', 2)).toBe('abcdefghij 2');
     expect(numberedName('😀'.repeat(12), 3)).toBe(`${'😀'.repeat(10)} 3`);
+  });
+});
+
+describe('invisible code points riding on a character', () => {
+  it('drops a joiner or selector stuck to a letter, so the name is the one it looks like', () => {
+    expect(cleanName('Ana\u200d')).toBe('Ana');
+    expect(cleanName('A\u200cn\ufe0fa')).toBe('Ana');
+  });
+
+  it('keeps the joiners and selectors that draw an emoji', () => {
+    expect(cleanName('👨‍👩‍👧‍👦')).toBe('👨‍👩‍👧‍👦');
+    expect(cleanName('❤️')).toBe('❤️');
+    expect(cleanName('🇦🇷')).toBe('🇦🇷');
+  });
+
+  it('drops a joiner an emoji does not use, so it is the same name as the emoji alone', () => {
+    expect(cleanName('😀\u200d')).toBe('😀');
+    expect(cleanName('😀\u200dA')).toBe('😀A');
+  });
+
+  it('keeps the non-joiner that shapes Persian letters', () => {
+    expect(cleanName('علی\u200cرضا')).toBe('علی\u200cرضا');
+    expect(cleanName('علی\u200c')).toBe('علی');
+    expect(cleanName('می\u200cخواهم\u200cرفت')).toBe('می\u200cخواهم\u200cرفت');
+  });
+
+  it('keeps the joiner after a skin tone', () => {
+    expect(cleanName('👩🏽\u200d💻')).toBe('👩🏽\u200d💻');
+  });
+
+  it('drops the emoji selector where it changes nothing, and keeps it where it does', () => {
+    expect(cleanName('☕\ufe0f')).toBe('☕');
+    expect(cleanName('❤\ufe0f')).toBe('❤\ufe0f');
+  });
+
+  it('tells an emoji sequence from its two halves', () => {
+    expect(nameKey(cleanName('👩\u200d💻'))).not.toBe(nameKey(cleanName('👩💻')));
+  });
+});
+
+describe('without Intl.Segmenter', () => {
+  it('still loads and cuts names by code point', async () => {
+    vi.resetModules();
+    vi.stubGlobal('Intl', { ...Intl, Segmenter: undefined });
+    try {
+      const old = await import('./protocol');
+      expect(old.cleanName('\u200b')).toBe('');
+      expect(old.cleanName('abcdefghijk😀x')).toBe('abcdefghijk😀');
+    } finally {
+      vi.unstubAllGlobals();
+      vi.resetModules();
+    }
   });
 });
