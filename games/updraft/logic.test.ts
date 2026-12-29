@@ -120,6 +120,14 @@ describe('Updraft', () => {
     });
   });
 
+  it('the course has a star between every two gates and none before the first', () => {
+    playGame(updraft, 8, (g) => {
+      const { course } = g.tv();
+      expect(course.map((m) => m.half > 0)).toEqual(Array.from({ length: 2 * GATES - 1 }, (_, i) => i % 2 === 0));
+      expect(course.map((m) => m.at)).toEqual([...course.map((m) => m.at)].sort((a, b) => a - b));
+    });
+  });
+
   it('planes fly in a line, the first player in front, closer together in a full room', () => {
     playGame(updraft, 3, (g) => {
       expect(Object.values(g.tv().flyers).map((f) => f.lead)).toEqual([800, 400, 0]);

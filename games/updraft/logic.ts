@@ -84,7 +84,9 @@ export function buildCourse(rng: () => number): Mark[] {
     const before = y;
     y = clamp(y + (rng() * 2 - 1) * 0.38, 0.24, 0.76);
     const at = FIRST_GATE_MS + i * GATE_EVERY_MS;
-    course.push({ at: at - GATE_EVERY_MS / 2, y: clamp((before + y) / 2 + (rng() * 2 - 1) * 0.14, 0.12, 0.88), half: 0 });
+    const starY = clamp((before + y) / 2 + (rng() * 2 - 1) * 0.14, 0.12, 0.88);
+    // No star before the first gate: the front plane meets it too soon after take-off to reach it.
+    if (i > 0) course.push({ at: at - GATE_EVERY_MS / 2, y: starY, half: 0 });
     course.push({ at, y, half: 0.17 - 0.05 * (i / (GATES - 1)) });
   }
   return course;
