@@ -33,7 +33,7 @@ function TvCard({ number, face, owner }: { number: number; face: string | null; 
         <div className="mm-card__back" style={back ? { backgroundImage: `url(${back})` } : undefined}>
           <span className="mm-card__number">{number}</span>
         </div>
-        <div className="mm-card__front">{shown.current && <Face face={shown.current} />}</div>
+        <div className="mm-card__front" aria-hidden={!face}>{shown.current && <Face face={shown.current} />}</div>
       </div>
     </li>
   );
