@@ -2,15 +2,13 @@
 .ptp {
   --ptp-u: 1vw;
   --ptp-ink: #1b0d3c;
-  --ptp-sun: #ffdf4d;
   /* An avatar's box: as big as the row allows, eight across at the most. */
   --ptp-size: min(calc(88vw / var(--ptp-n)), 15vw, 30vh);
   --ptp-floor: 15vh;
-  --ptp-badge: #7edcff; --ptp-badge-shade: #3aa0e0;
   position: fixed; inset: 0; overflow: hidden; background: #3a1d7a; color: #fff;
   font-family: var(--font-display); image-rendering: pixelated;
 }
-.ptp, .ptp-pad { --ptp-bomb: #4b3a9f; --ptp-bomb-light: #8f7bdc; --ptp-bomb-shade: #24184f; --ptp-cap: #c9b9ff; --ptp-rope: #ffdf4d; }
+.ptp, .ptp-pad { --ptp-sun: #ffdf4d; --ptp-badge: #7edcff; --ptp-badge-shade: #3aa0e0; --ptp-bomb: #4b3a9f; --ptp-bomb-light: #8f7bdc; --ptp-bomb-shade: #24184f; --ptp-cap: #c9b9ff; --ptp-rope: #ffdf4d; }
 .ptp[data-heat='1'], .ptp-pad[data-heat='1'] { --ptp-bomb: #b0478f; --ptp-bomb-light: #ff8fc0; --ptp-bomb-shade: #6a2468; }
 .ptp[data-heat='2'], .ptp[data-swell='true'], .ptp-pad[data-heat='2'] { --ptp-bomb: #ff5468; --ptp-bomb-light: #ffc0a8; --ptp-bomb-shade: #b3203f; }
 .ptp__sky { position: absolute; inset: 0; background: url('./art/dusk.webp') center 78% / cover no-repeat; }
@@ -52,7 +50,7 @@
 .ptp__name b { font-weight: 400; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-bottom: 0.6vh; }
 .ptp__seat[data-pose='hold'] .ptp__name, .ptp__seat[data-pose='panic'] .ptp__name { background: var(--ptp-sun); }
 .ptp__badge { flex: none; width: 2.2vw; margin-bottom: 0.6vh; }
-.ptp__badge[data-ready='false'] { --ptp-badge: #b9b2cf; --ptp-badge-shade: #8d85a8; opacity: 0.7; }
+.ptp__badge[data-ready='false'], .ptp-pad__shield[data-ready='false'] { --ptp-badge: #b9b2cf; --ptp-badge-shade: #8d85a8; opacity: 0.7; }
 
 /* ---- The bomb: over the holder's head, or in the air between two players ---- */
 .ptp__bomb {
@@ -98,7 +96,7 @@
 
 /* ---- Phone: the console controller, one touch surface ---- */
 .ptp-pad {
-  flex: 1; width: 100%; min-height: 0; border-radius: var(--radius); border: 0.5rem solid transparent; color: var(--text);
+  position: relative; flex: 1; width: 100%; min-height: 0; border-radius: var(--radius); border: 0.5rem solid transparent; color: var(--text);
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.9rem; padding: 1rem 1.25rem; text-align: center;
   background: var(--surface);
 }
@@ -110,16 +108,26 @@
 .ptp-pad__art { width: 9rem; overflow: visible; image-rendering: pixelated; }
 .ptp-pad[data-state='incoming'] .ptp-pad__art { animation: ptp-rattle 0.2s steps(2) infinite; }
 .ptp-pad__big { font-family: var(--font-display); font-size: 4rem; line-height: 1; font-variant-numeric: tabular-nums; }
-.ptp-pad__hint { font-size: 1.4rem; font-weight: 800; min-height: 2.6em; }
-.ptp-pad__ways { display: flex; justify-content: space-between; gap: 0.75rem; width: 100%; font-size: 1.15rem; font-weight: 800; }
-.ptp-pad__ways span { flex: 1; min-width: 0; display: flex; justify-content: center; gap: 0.4rem; padding: 0.7rem 0.5rem; border: 3px solid currentColor; border-radius: var(--radius); white-space: nowrap; }
-/* A long name is cut short; its arrow never is. */
-.ptp-pad__ways b { font-weight: inherit; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.ptp-pad__ways [data-on='true'] { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
-.ptp-pad__shield { font-size: 1.1rem; font-weight: 800; }
-.ptp-pad__shield[data-ready='false'] { opacity: 0.6; text-decoration: line-through; }
+.ptp-pad__hint { font-size: 1.8rem; font-weight: 800; line-height: 1.1; }
+/* The bomb in the middle, an arrow to each neighbour beside it. */
+.ptp-pad__row { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; width: 100%; }
+.ptp-pad__row .ptp-pad__art { grid-column: 2; }
+.ptp-arrow { width: 4.4rem; color: var(--ptp-sun); image-rendering: pixelated; transition: opacity 0.15s; }
+.ptp-arrow[data-dir='right'] { grid-column: 3; justify-self: end; --ptp-go: 0.5rem; }
+.ptp-arrow[data-on='true'] { animation: ptp-pad-go 0.3s steps(2) infinite; }
+.ptp-pad__names { display: flex; justify-content: space-between; gap: 1rem; width: 100%; margin-top: -1.3rem; font-size: 1.5rem; line-height: 1.1; }
+.ptp-pad__names b { font-weight: 800; min-width: 0; max-width: 46%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transition: opacity 0.15s; }
+.ptp-arrow[data-on='false'], .ptp-pad__names [data-on='false'] { opacity: 0.25; }
+/* This round's shield sits at the foot of the phone like something carried: lit until it is spent. */
+.ptp-pad__shield { position: absolute; bottom: 1.25rem; left: 50%; width: 3.4rem; translate: -50% 0; image-rendering: pixelated; }
+.ptp-pad__shield svg { display: block; width: 100%; }
+/* A phone on its side has no room under the words, so the shield moves to the corner. */
+@container phone (max-height: 31rem) { .ptp-pad__shield { left: 1.25rem; translate: none; } }
+.ptp-pad[data-state='incoming'] .ptp-pad__shield[data-ready='true'] { animation: ptp-pad-ping 0.3s steps(2) infinite; }
 @keyframes ptp-pad-shake { 0% { transform: translateX(-2px); } 100% { transform: translateX(2px); } }
+@keyframes ptp-pad-ping { 50% { scale: 1.25; } }
+@keyframes ptp-pad-go { 50% { transform: translateX(var(--ptp-go, -0.4rem)); } }
 
 @media (prefers-reduced-motion: reduce) {
-  .ptp, .ptp .ptp__glow, .ptp .ptp__fig, .ptp .ptp__bomb svg, .ptp .ptp-spark, .ptp-pad { animation: none !important; }
+  .ptp, .ptp .ptp__glow, .ptp .ptp__fig, .ptp .ptp__bomb svg, .ptp .ptp-spark, .ptp-pad, .ptp-arrow, .ptp-pad__shield { animation: none !important; }
 }

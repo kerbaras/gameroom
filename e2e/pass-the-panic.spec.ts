@@ -27,6 +27,14 @@ test('Pass the Panic: four players swipe the bomb along the row, deflect it, and
   const first = await seats.evaluateAll((els) => els.findIndex((el) => ['hold', 'panic'].includes(el.getAttribute('data-pose')!)));
   expect(first).toBeGreaterThanOrEqual(0);
   await expect(big(phones[first]!)).toHaveText(/Pass/);
+  // The holder's phone points at both neighbours by name; nobody else's phone shows a way to go, or more than one short line.
+  await expect(phones[first]!.locator('.ptp-arrow')).toHaveCount(2);
+  await expect(phones[first]!.locator('.ptp-pad__names b')).toHaveText([NAMES[(first + 3) % 4]!, NAMES[(first + 1) % 4]!]);
+  for (const [i, phone] of phones.entries()) {
+    if (i === first) continue;
+    await expect(phone.locator('.ptp-arrow, .ptp-pad__names')).toHaveCount(0);
+    await expect(phone.locator('.ptp-pad')).toHaveText('Safe');
+  }
   await gesture(phones[first]!.getByTestId('gesture'), 'right');
   const second = (first + 1) % 4;
   await expect(seats.nth(second)).toHaveAttribute('data-pose', /hold|panic/, { timeout: 4_000 });
