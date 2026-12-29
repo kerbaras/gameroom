@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { playGame } from '../../engine/testing';
+import { DEAD_PX, readDrag } from './aim';
 import {
   BLAST_RADIUS,
   BOOM_MS,
@@ -11,6 +12,8 @@ import {
   LAUNCH_MS,
   MAX_DAMAGE,
   MAX_HP,
+  MAX_POWER,
+  MIN_POWER,
   MOLE_LIFT,
   MOLE_RADIUS,
   STEP,
@@ -239,7 +242,6 @@ describe('Burrow Blast', () => {
       const damage = MAX_HP - mole(g, foe).hp;
       expect(damage).toBeGreaterThan(MAX_DAMAGE * 0.7);
       expect(boom.blast!.hits).toEqual([{ id: g.players[foe]!.id, damage }]);
-      expect(g.pad(foe).hp).toBe(MAX_HP - damage);
       expect(heightAt(boom.terrain, expected.end.x)).toBeLessThan(heightAt(before.terrain, expected.end.x) - CRATER_RADIUS / 3);
       // The mole rides the ground down into the crater.
       expect(mole(g, foe).y).toBeLessThan(before.moles.find((m) => m.id === g.players[foe]!.id)!.y);
@@ -308,7 +310,7 @@ describe('Burrow Blast', () => {
         expect(view.moles.filter((m) => m.out === null).map((m) => m.id)).toEqual([g.players[hunter]!.id]);
         expect(g.pad(hunter).won).toBe(true);
         const loser = (hunter + 1) % 3;
-        expect(g.pad(loser)).toMatchObject({ won: false, hp: 0, winnerName: g.players[hunter]!.name });
+        expect(g.pad(loser)).toMatchObject({ won: false, winnerName: g.players[hunter]!.name });
         expect(g.pad(loser).out).not.toBeNull();
         // A knocked-out player's input is ignored.
         g.input(loser, { angle: 10, power: 10, fire: true });
@@ -410,6 +412,27 @@ describe('Burrow Blast', () => {
       g.advance(BOOM_MS);
       expect(g.tv().phase).toBe('aim');
       expect(turn(g)).not.toBe(me);
+    });
+  });
+
+  describe('the drag on the phone', () => {
+    it('points the way the finger went, with its length as the power', () => {
+      expect(readDrag(0, 100, 200)).toEqual({ angle: 90, power: 50 });
+      expect(readDrag(100, 100, 200)!.angle).toBe(45);
+      expect(readDrag(-100, 0, 200)).toEqual({ angle: 180, power: 50 });
+    });
+
+    it('stays inside what the game accepts', () => {
+      expect(readDrag(0, 900, 200)!.power).toBe(MAX_POWER);
+      expect(readDrag(0, DEAD_PX, 2000)!.power).toBe(MIN_POWER);
+      // A drag below the horizon throws flat, not into the ground.
+      expect(readDrag(80, -60, 200)!.angle).toBe(0);
+      expect(readDrag(-80, -60, 200)!.angle).toBe(180);
+    });
+
+    it('is no aim until the finger has travelled, so a tap throws nothing', () => {
+      expect(readDrag(0, 0, 200)).toBeNull();
+      expect(readDrag(DEAD_PX - 8, 5, 200)).toBeNull();
     });
   });
 });

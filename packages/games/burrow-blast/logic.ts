@@ -370,11 +370,7 @@ export const burrowBlast = defineGame({
     const turn = s.phase === 'done' ? null : s.moles[s.turn]!;
     return {
       phase: s.phase,
-      deadline: s.deadline,
       myTurn: turn?.id === playerId,
-      turnName: turn?.name ?? null,
-      wind: s.wind,
-      hp: mole?.hp ?? 0,
       out: mole?.out ?? null,
       angle: mole?.angle ?? 90,
       power: mole?.power ?? 60,

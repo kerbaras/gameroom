@@ -21,7 +21,7 @@
 .bb__foam { fill: none; stroke: #eaffff; stroke-width: 1.4; stroke-linecap: round; animation: bb-waves 1.6s linear infinite; }
 
 /* Each player is their console avatar, filling a box sized in world units. */
-.bb__avatar, .bb-dial__me { width: 100%; }
+.bb__avatar { width: 100%; }
 .bb__hp, .bb__damage { text-anchor: middle; paint-order: stroke; stroke: var(--ink); stroke-linejoin: round; }
 .bb__hp { font-size: 6.4px; font-variant-numeric: tabular-nums; stroke-width: 2px; }
 .bb__bar { fill: var(--ink); }
@@ -63,25 +63,16 @@
 @keyframes bb-drift { from { transform: translateX(-10px); } to { transform: translateX(40px); } }
 @keyframes bb-waves { from { transform: translateX(0); } to { transform: translateX(-16px); } }
 
-/* Phone: the controller keeps the console's own look. */
-.bb-pad { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 0.8rem; }
-.bb-pad__status { font-size: 1.35rem; font-weight: 800; text-align: center; color: var(--text-muted); min-height: 2.6em; font-variant-numeric: tabular-nums; }
-.bb-pad__status--go { color: var(--text); }
-.bb-pad__facts { display: flex; justify-content: space-between; font-size: 1.15rem; font-weight: 800; color: var(--text-muted); }
-.bb-pad__facts b { color: var(--text); font-variant-numeric: tabular-nums; }
-.bb-dial {
-  width: 100%; border-radius: var(--radius); border: 2px solid var(--text); background: var(--surface);
-  touch-action: none; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
+/* Phone: one surface in the console's own look. It lights up on the player's turn; everything to read is on the TV. */
+.bb-pad {
+  flex: 1; min-height: 0; border-radius: var(--radius); background: var(--surface); color: var(--text-muted);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.2rem; padding: 1.2rem;
+  text-align: center; overflow: hidden;
 }
-.bb-dial--off { border-color: var(--border); opacity: 0.45; }
-.bb-dial__ring { fill: none; stroke: var(--border); stroke-width: 1.5; stroke-dasharray: 3 5; }
-.bb-dial__arrow { stroke: var(--text); stroke-width: 5; stroke-linecap: round; }
-.bb-dial__tip { fill: var(--signal); stroke: var(--text); stroke-width: 2; }
-.bb-pad__aim { text-align: center; font-size: 1.2rem; color: var(--text-muted); font-variant-numeric: tabular-nums; }
-.bb-pad__aim b { color: var(--text); font-size: 1.5rem; }
-.bb-fire {
-  min-height: 84px; width: 100%; border: 0; border-radius: var(--radius); background: var(--accent); color: var(--accent-fg);
-  font: inherit; font-size: 2rem; font-weight: 900; touch-action: manipulation; user-select: none; -webkit-user-select: none;
+.bb-pad--go { background: var(--accent); color: var(--accent-fg); }
+.bb-pad--armed { opacity: 0.85; }
+.bb-pad__me { height: min(9rem, 22vh); width: auto; overflow: visible; }
+.bb-pad__status { font-family: var(--font-display); font-size: min(2.6rem, 9vh); line-height: 1.1; }
+@media (max-height: 420px) {
+  .bb-pad__me { display: none; }
 }
-.bb-fire:active { filter: brightness(1.15); }
-.bb-fire:disabled { background: var(--surface-2); color: var(--text-muted); }
