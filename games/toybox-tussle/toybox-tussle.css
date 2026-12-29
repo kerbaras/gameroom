@@ -29,7 +29,7 @@
 .tt__team--0 { grid-area: red; background: linear-gradient(160deg, var(--tt-red), var(--tt-red-deep)); }
 .tt__team--1 { grid-area: blue; background: linear-gradient(200deg, var(--tt-blue), var(--tt-blue-deep)); }
 .tt__team--turn { opacity: 1; transform: scale(1.03); box-shadow: 0 calc(0.6 * var(--u)) 0 var(--tt-ink), 0 0 calc(3 * var(--u)) var(--tt-sun); }
-.tt__team-name { margin: 0; font-size: calc(2.2 * var(--u)); font-weight: 900; letter-spacing: 0.04em; text-transform: uppercase; }
+.tt__team-name { margin: 0; white-space: nowrap; font-size: calc(2 * var(--u)); font-weight: 900; letter-spacing: 0.04em; text-transform: uppercase; }
 .tt__stars { margin: 0; display: flex; align-items: baseline; gap: calc(0.4 * var(--u)); font-size: calc(5 * var(--u)); font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; }
 .tt__stars small { font-size: calc(1.8 * var(--u)); opacity: 0.8; }
 .tt__star { color: var(--tt-sun); text-shadow: 0 calc(0.3 * var(--u)) 0 var(--tt-ink); }
