@@ -1,6 +1,6 @@
 /* Star Scoop: a cartoon night sky. Everything on the TV is sized from the screen, never from the console. */
 .ss {
-  --lane-w: 11.5vw; --line: 70vh; --sprite: min(7vw, 13vh); --ink: #1b1140;
+  --lane-w: 11.5vw; --line: 70vh; --sprite: min(7vw, 13vh); --ink: #1b0d3c;
   flex: 1; position: relative; overflow: hidden; color: #fff; font-weight: 900;
   background: radial-gradient(120% 90% at 50% 100%, #ff4fa3 0%, #7a2bd6 38%, #2a1273 70%, #130a3d 100%);
 }
@@ -14,6 +14,8 @@
   display: flex; align-items: center; gap: 0.8vw; padding: 0.4vh 1vw; font-size: 2.2vw;
   background: var(--ink); border: 0.3vw solid var(--player); border-radius: 99vw;
 }
+/* The whole character stands in its chip, head and hat above the rim. */
+.ss__face { width: 4.4vw; margin: -1.6vw -0.4vw -0.2vw -0.6vw; }
 .ss__who { max-width: 12vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--player); }
 .ss__score { color: #ffd21f; font-variant-numeric: tabular-nums; }
 .ss__clock { font-size: 5vw; line-height: 1; font-variant-numeric: tabular-nums; color: #ffd21f; -webkit-text-stroke: 0.35vw var(--ink); paint-order: stroke fill; }
@@ -23,7 +25,7 @@
   background: repeating-linear-gradient(90deg, rgb(255 255 255 / 0.06) 0 var(--lane-w), transparent 0 calc(2 * var(--lane-w)));
   position: absolute; top: 0; bottom: 0; left: calc(50% - var(--lanes) * var(--lane-w) / 2); width: calc(var(--lanes) * var(--lane-w)); }
 .ss__field::after {
-  content: ''; position: absolute; left: -2vw; right: -2vw; top: calc(var(--line) + var(--sprite) * 0.75); height: 0.5vh;
+  content: ''; position: absolute; left: -2vw; right: -2vw; top: calc(var(--line) + var(--sprite) * 0.98); height: 0.5vh;
   border-radius: 99vw; background: rgb(255 255 255 / 0.35);
 }
 .ss__drop {
@@ -43,27 +45,31 @@
   display: flex; flex-direction: column; align-items: center;
   transition: left 0.12s ease-out;
 }
+/* The pilot is the player's avatar, sitting in a scoop of their colour: the scoop hides the legs. */
 .ss__hull { position: relative; display: block; width: 100%; aspect-ratio: 1; }
-.ss__hull img { position: relative; width: 100%; height: 100%; filter: drop-shadow(0 0 0.5vw var(--player)) drop-shadow(0 0 0.5vw var(--player)); }
-/* The engine flame carries the player's colour, so any ship sprite can be told apart. */
+.ss__pilot { position: absolute; left: -15%; bottom: 30%; width: 130%; }
+.ss__scoop { position: absolute; left: -9.1%; top: 43.4%; width: 118.2%; }
+.ss__scoop-ink { fill: var(--ink); }
+.ss__scoop-body { fill: var(--player); }
+.ss__scoop-shade { fill: rgb(27 13 60 / 0.28); }
+.ss__scoop-rim { fill: #fff7e8; }
+.ss__scoop-shine { fill: rgb(255 255 255 / 0.6); }
+/* The engine flame carries the player's colour too. */
 .ss__hull::before {
-  content: ''; position: absolute; left: 34%; right: 34%; top: 88%; height: 55%;
+  content: ''; position: absolute; left: 34%; right: 34%; top: 89%; height: 50%;
   background: linear-gradient(var(--player), transparent); border-radius: 0 0 99vw 99vw;
   transform-origin: top; animation: ss-flame 0.18s ease-in-out infinite alternate;
-}
-.ss__tag {
-  margin-top: calc(var(--sprite) * 0.42 + var(--row) * 3.8vw); min-width: 3.4vw; padding: 0 0.6vw; text-align: center; font-size: 2.4vw; line-height: 1.35;
-  background: var(--ink); border: 0.3vw solid var(--player); border-radius: 99vw;
 }
 .ss__ship--catch .ss__hull { animation: ss-catch 0.35s ease-out; }
 .ss__ship--crash .ss__hull { animation: ss-crash 0.5s linear; }
 .ss__points {
-  position: absolute; bottom: calc(100% + var(--row) * 3.6vw); font-size: 3.4vw; color: #ffd21f; white-space: nowrap;
+  position: absolute; bottom: calc(100% + var(--sprite) * 0.55 + var(--row) * 3.6vw); font-size: 3.4vw; color: #ffd21f; white-space: nowrap;
   -webkit-text-stroke: 0.35vw var(--ink); paint-order: stroke fill; animation: ss-points 1s ease-out both;
 }
 .ss__ship--crash .ss__points { color: #ff4d6d; }
 
-.ss__banner { position: absolute; inset: 0; z-index: 4; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3vh; }
+/* The count and the legend stay clear of the pilots lined up below. */
+.ss__banner { position: absolute; inset: 8vh 0 40vh; z-index: 4; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3vh; }
 .ss__count { font-size: 16vw; line-height: 1; color: #ffd21f; -webkit-text-stroke: 1vw var(--ink); paint-order: stroke fill; }
 .ss__legend { list-style: none; display: flex; gap: 4vw; font-size: 4vw; -webkit-text-stroke: 0.4vw var(--ink); paint-order: stroke fill; }
 .ss__legend li { display: flex; align-items: center; gap: 1vw; }
@@ -84,14 +90,14 @@
 .ss-pad { flex: 1; min-height: 0; display: flex; }
 .ss-pad__surface {
   flex: 1; min-height: 60vh; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center;
-  border: 2px solid var(--player); border-radius: var(--radius); color: var(--text);
+  border: 2px solid var(--border); border-radius: var(--radius); color: var(--text);
   background: linear-gradient(90deg, var(--surface) 50%, var(--surface-2) 50%);
   transition: border-color 0.15s;
 }
 .ss-pad__surface[aria-disabled] { border-color: var(--border); color: var(--text-muted); }
 .ss-pad__surface--crash { border-color: var(--danger); }
 .ss-pad__surface--catch { border-color: var(--accent); }
-.ss-pad__half { font-size: 7rem; font-weight: 900; line-height: 1; text-align: center; color: var(--player); pointer-events: none; }
+.ss-pad__half { font-size: 7rem; font-weight: 900; line-height: 1; text-align: center; color: var(--text); pointer-events: none; }
 .ss-pad__surface[aria-disabled] .ss-pad__half { color: var(--text-muted); }
 .ss-pad__middle {
   display: flex; flex-direction: column; align-items: center; gap: 0.6rem; padding: 1rem 0.9rem; pointer-events: none;
@@ -103,4 +109,4 @@
 .ss-pad__surface--catch .ss-pad__hint { color: var(--accent); }
 .ss-pad__lanes { display: flex; gap: 0.3rem; }
 .ss-pad__lanes i { width: 0.8rem; height: 0.8rem; border-radius: 50%; background: var(--border); }
-.ss-pad__lanes .ss-pad__here { background: var(--player); scale: 1.4; }
+.ss-pad__lanes .ss-pad__here { background: var(--text); scale: 1.4; }
