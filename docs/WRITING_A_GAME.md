@@ -103,6 +103,7 @@ import { GestureSurface, useShake, useTilt, useMotionAccess } from '../../client
   onSwipe={(dir) => ...}      // 'left' | 'right' | 'up' | 'down', once per touch
   onHoldStart={() => ...}     // finger stayed down without moving
   onHoldEnd={() => ...}
+  onRelease={() => ...}   // the pressing finger lifted: pairs with onPress for press-and-hold
   disabled={!myTurn}
 >
   {/* whatever the player should see: it is your drawing area too */}

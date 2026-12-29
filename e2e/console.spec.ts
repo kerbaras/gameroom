@@ -142,3 +142,40 @@ test('Memory Match is played by swiping to a card and tapping, with no card butt
   await gesture(board);
   await expect(tv.locator('.mm-card').nth(5)).toHaveClass(/mm-card--up/);
 });
+
+test('Go Go Freeze is played by holding on green, and touching on red sends the runner back', async ({ browser }) => {
+  const { tv, ann, bob } = await room(browser, true);
+  await choose(ann, 'Go Go Freeze');
+  await gesture(ann.getByTestId('gesture'));
+  await expect(tv.getByTestId('stage')).toHaveAttribute('data-game', 'go-go-freeze');
+  expect(await buttonCount(ann)).toBe(1); // End game
+  expect(await buttonCount(bob)).toBe(0);
+
+  const finger = { pointerId: 1, pointerType: 'touch', isPrimary: true, bubbles: true };
+  const metres = (lane: number) =>
+    tv
+      .locator('.ggf__runner')
+      .nth(lane)
+      .evaluate((el) => Number((el as HTMLElement).style.getPropertyValue('--ggf-at')));
+  const annPad = ann.getByTestId('gesture');
+  const bobPad = bob.getByTestId('gesture');
+
+  // Ann holds while it is green and lets go on the amber warning: she moves and is not caught.
+  await expect(annPad).toHaveAttribute('data-state', 'green', { timeout: 8_000 });
+  await annPad.dispatchEvent('pointerdown', finger);
+  await expect.poll(() => metres(0)).toBeGreaterThan(0);
+  await expect(annPad).toHaveAttribute('data-state', 'amber', { timeout: 8_000 });
+  await annPad.dispatchEvent('pointerup', finger);
+  await expect(annPad).toHaveAttribute('data-state', 'red');
+  const reached = await metres(0);
+  expect(reached).toBeGreaterThan(0);
+
+  // Bob touches on red: caught, and still at the start.
+  await bob.waitForTimeout(500);
+  await bobPad.dispatchEvent('pointerdown', finger);
+  await expect(bobPad).toHaveAttribute('data-state', 'caught');
+  await bobPad.dispatchEvent('pointerup', finger);
+  await expect(tv.locator('.ggf__oops')).toHaveCount(1);
+  expect(await metres(1)).toBe(0);
+  expect(await metres(0)).toBe(reached);
+});

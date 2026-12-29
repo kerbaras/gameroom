@@ -1,5 +1,6 @@
 import type { GameUi } from '../shared/game-sdk';
 import { countUpUi } from '../games/count-up/ui';
+import { goGoFreezeUi } from '../games/go-go-freeze/ui';
 import { liarsDiceUi } from '../games/liars-dice/ui';
 import { memoryMatchUi } from '../games/memory-match/ui';
 import { reactionDuelUi } from '../games/reaction-duel/ui';
@@ -9,6 +10,7 @@ import { tapDerbyUi } from '../games/tap-derby/ui';
 export const GAME_UI: Record<string, GameUi> = {
   'reaction-duel': reactionDuelUi as GameUi,
   'tap-derby': tapDerbyUi as GameUi,
+  'go-go-freeze': goGoFreezeUi as GameUi,
   'memory-match': memoryMatchUi as GameUi,
   'liars-dice': liarsDiceUi as GameUi,
   'count-up': countUpUi as GameUi,

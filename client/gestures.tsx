@@ -36,6 +36,8 @@ export interface GestureSurfaceProps {
   /** The finger stayed down without moving. */
   onHoldStart?: () => void;
   onHoldEnd?: () => void;
+  /** The finger that pressed lifted, however long it stayed and wherever it went. Pairs with `onPress` for press-and-hold controls where the moment of letting go counts. */
+  onRelease?: () => void;
   disabled?: boolean;
   className?: string;
   style?: CSSProperties;
@@ -59,9 +61,11 @@ export function GestureSurface(props: GestureSurfaceProps) {
     });
   };
   const release = () => {
-    if (touch.current) clearTimeout(touch.current.hold);
+    const down = touch.current;
+    if (down) clearTimeout(down.hold);
     touch.current = null;
     endHold();
+    if (down) latest.current.onRelease?.();
   };
   useEffect(() => release, []);
   useEffect(() => {
@@ -130,6 +134,9 @@ export function GestureSurface(props: GestureSurfaceProps) {
           props.onTap?.();
         } else return;
         e.preventDefault();
+      }}
+      onKeyUp={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') props.onRelease?.();
       }}
     >
       {props.children}
