@@ -1,7 +1,10 @@
 import { memo } from 'react';
 import type { Instrument } from './song';
 
-/** Original pixel art for Conductor, drawn in code: one letter per pixel. `p` is the player's own colour. */
+/**
+ * The instruments the sprite kit does not have, drawn in code: one letter per pixel. `p` is the player's own colour.
+ * The cowbell is the kit's bell, and the stars and effects are the kit's too (see `ui.tsx`).
+ */
 const INK: Record<string, string> = {
   '#': '#1b0d3c',
   w: '#ffffff',
@@ -141,36 +144,7 @@ const MAPS = {
     '..###.#......#..',
     '.#####.......#..',
   ],
-  cowbell: [
-    '................',
-    '................',
-    '......####......',
-    '.....#gggg#.....',
-    '.....#g##g#.....',
-    '....########....',
-    '....#yyyyyy#....',
-    '...#yywyyyyy#...',
-    '...#ywyyyyyy#...',
-    '..#yywyyyyyyy#..',
-    '..#ywyyyyyyyy#..',
-    '.#yywyyyyyyyyy#.',
-    '.#yyyyyyyyyyyy#.',
-    '.##############.',
-    '................',
-    '................',
-  ],
-  star: [
-    '....#....',
-    '...#y#...',
-    '####y####',
-    '#yyywyyy#',
-    '.#yyyyy#.',
-    '..#yyy#..',
-    '.#yy#yy#.',
-    '.#y#.#y#.',
-    '.##...##.',
-  ],
-} satisfies Record<Instrument | 'star', string[]>;
+} satisfies Record<Exclude<Instrument, 'cowbell'>, string[]>;
 
 export type Art = keyof typeof MAPS;
 

@@ -3,10 +3,11 @@ import type { GameUi } from '../../shared/game-sdk';
 import type { Player } from '../../shared/protocol';
 import { AvatarSprite } from '../../client/avatar';
 import { GestureSurface, type Press } from '../../client/gestures';
+import { CueSprite, EffectSprite, PropSprite } from '../../client/sprites';
 import { Pixels } from './art';
 import { Band } from './audio';
 import { MAX_SCORE, OK_MS, gradeOf, type Grade, type Input, type PadView, type TvView } from './logic';
-import { INSTRUMENTS, INSTRUMENT_NAMES, buildChart, chordAt, sectionAt, type Chart, type Cue, type Section } from './song';
+import { INSTRUMENTS, INSTRUMENT_NAMES, buildChart, chordAt, sectionAt, type Chart, type Cue, type Instrument, type Section } from './song';
 import './conductor.css';
 
 /** How long a cue is on screen before it reaches the line. */
@@ -64,6 +65,11 @@ function Lane({ cues, grades, t }: { cues: Cue[]; grades: string; t: number }) {
       </div>
     </div>
   );
+}
+
+/** The kit has a bell and no other instrument, so the cowbell is the kit's and the rest are this game's own. */
+function InstrumentArt({ instrument, play, className }: { instrument: Instrument; play?: boolean; className?: string }) {
+  return instrument === 'cowbell' ? <PropSprite name="bell" play={play} className={className} /> : <Pixels art={instrument} className={className} />;
 }
 
 const headline = (section: Section, count: number, who: (slot: number) => string): string =>
@@ -182,7 +188,7 @@ function Tv({ view, players, now }: { view: TvView; players: Player[]; now: () =
           <small>Crowd</small>
           <span>
             {[0, 1, 2, 3, 4].map((i) => (
-              <Pixels key={i} art="star" className={i < stars ? 'cnd-star cnd-star--on' : 'cnd-star'} />
+              <PropSprite key={i} name="sunStar" play={i < stars} className={i < stars ? 'cnd-star cnd-star--on' : 'cnd-star'} />
             ))}
           </span>
         </div>
@@ -215,6 +221,8 @@ function Tv({ view, players, now }: { view: TvView; players: Player[]; now: () =
                   {CALLS[grade]}
                 </b>
               )}
+              {grade && grade !== 'm' && !encore && !away && <EffectSprite key={`fx${last}`} name={grade === 'p' ? 'spark' : 'pop'} className="cnd-seat__hit" />}
+              {encore && !away && <EffectSprite key={`confetti${Math.floor(t / 900)}`} name="confetti" className="cnd-seat__confetti" />}
               <div className="cnd-seat__player" data-beat={beat >= 0 ? beat % 2 : undefined}>
                 {player && !seat.gone && (
                   <AvatarSprite
@@ -225,7 +233,8 @@ function Tv({ view, players, now }: { view: TvView; players: Player[]; now: () =
                     className="cnd-seat__avatar"
                   />
                 )}
-                <Pixels art={instrument} className="cnd-seat__instrument" />
+                <InstrumentArt instrument={instrument} play={streak >= 4} className="cnd-seat__instrument" />
+                {solo && <EffectSprite name="star" className="cnd-seat__spot" />}
               </div>
               <p className="cnd-seat__name">
                 {player?.name ?? '—'}
@@ -322,7 +331,7 @@ function Pad({ view, me, send, now }: { view: PadView; me: Player; send: (input:
       style={{ color: me.color }}
     >
       <p className="cnd-pad__role">
-        <Pixels art={instrument} className="cnd-pad__instrument" />
+        <InstrumentArt instrument={instrument} className="cnd-pad__instrument" />
         <span>
           <small>You play</small>
           {INSTRUMENT_NAMES[instrument]}
@@ -334,6 +343,8 @@ function Pad({ view, me, send, now }: { view: PadView; me: Player; send: (input:
           {call.grade === 'stray' ? 'Not yet!' : CALLS[call.grade]}
         </b>
       )}
+      {call && call.grade !== 'stray' && playing && <EffectSprite key={`fx${call.n}`} name={call.grade === 'p' ? 'spark' : 'pop'} className="cnd-pad__hit" />}
+      {playing && t < 0 && <CueSprite name="tap" className="cnd-pad__cue" />}
       <p className="cnd-pad__hint" data-testid="conductor-hint">
         {hint}
       </p>

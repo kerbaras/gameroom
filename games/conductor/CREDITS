@@ -1,5 +1,7 @@
 Conductor
 
 art/sunset.webp: the Sunset Club backdrop shared with the other TapUp games (see games/puff-pop/CREDITS).
-The instruments and stars in art.tsx are original pixel art drawn in code for this game.
+The cowbell, the crowd's stars, the hit sparks, the soloist's star, the confetti and the phone's tap cue are the
+Sunset Club sprite kit's, drawn by the console (shared/sprites). The kit has no other instrument, so the seven
+others in art.tsx are original pixel art drawn in code for this game.
 All sound is synthesised in the browser by audio.ts; no samples are shipped.
