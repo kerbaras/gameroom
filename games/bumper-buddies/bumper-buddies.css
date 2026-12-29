@@ -1,0 +1,67 @@
+/* Bumper Buddies. The TV stage is one pixel canvas; everything here sits over it. */
+.bump {
+  --ink: #1b0d3c;
+  position: fixed; inset: 0; overflow: hidden; background: #211252; color: #fff;
+  font-family: var(--font-display); line-height: 1;
+}
+.bump__stage { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; image-rendering: pixelated; }
+
+.bump__hud { position: absolute; inset: 1.6vw 1.6vw auto; display: flex; align-items: flex-start; gap: 1.2vw; }
+.bump__scores { flex: 1; list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 2vw 0.8vw; }
+.bump__scores li {
+  display: flex; align-items: center; gap: 0.7vw; padding: 0.35vw 1.1vw 0.35vw 0.9vw; font-size: 2.2vw;
+  background: var(--ink); border: 0.3vw solid var(--player); border-radius: 99vw; box-shadow: 0 0.35vw 0 var(--ink);
+}
+.bump__scores li[data-out] { opacity: 0.55; }
+/* The whole character stands in its chip, head and hat above the rim. */
+.bump__face { width: 4.2vw; margin: -1.6vw -0.3vw -0.1vw -0.5vw; }
+.bump__who { max-width: 11vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--player); }
+.bump__score { color: #ffdf4d; font-variant-numeric: tabular-nums; }
+.bump__round {
+  padding: 0.6vw 1.2vw; font-size: 2.2vw; white-space: nowrap; color: var(--ink);
+  background: #ffdf4d; border: 0.3vw solid var(--ink); border-radius: 1vw; box-shadow: 0 0.35vw 0 var(--ink);
+}
+
+.bump__banner {
+  position: absolute; left: 50%; top: 40%; margin: 0; translate: -50% -50%; max-width: 90vw; text-align: center;
+  font-size: 9vw; color: #ffdf4d; -webkit-text-stroke: 0.9vw var(--ink); paint-order: stroke fill;
+  text-shadow: 0 0.8vw 0 var(--ink); animation: bump-pop 0.35s cubic-bezier(0.2, 1.6, 0.4, 1) both;
+}
+.bump__banner--ready { font-size: 16vw; }
+.bump__banner--over { font-size: 6.5vw; color: #57f5ce; }
+.bump__how, .bump__ko {
+  position: absolute; left: 50%; bottom: 3vw; margin: 0; translate: -50% 0; padding: 0.8vw 1.8vw; white-space: nowrap;
+  font-size: 2.6vw; color: var(--ink); background: #fff; border: 0.3vw solid var(--ink); border-radius: 1vw; box-shadow: 0 0.4vw 0 var(--ink);
+}
+.bump__ko { background: #ffdf4d; animation: bump-pop 0.3s cubic-bezier(0.2, 1.6, 0.4, 1) both; }
+@keyframes bump-pop { from { scale: 0.4; opacity: 0; } }
+
+/* The phone: one surface to hold, in the console's own colours. */
+.bump-pad { flex: 1; min-height: 0; display: flex; }
+.bump-pad__surface {
+  flex: 1; min-height: 60vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.1rem;
+  padding: 1rem; color: var(--text); background: var(--surface); border: 3px solid var(--accent); border-radius: var(--radius);
+  box-shadow: 0 0.3rem 0 var(--accent); transition: background 0.1s;
+}
+.bump-pad__surface > * { pointer-events: none; }
+.bump-pad__surface--full { background: var(--signal); color: var(--signal-fg); }
+.bump-pad__surface[aria-disabled] { border-color: var(--border); box-shadow: none; color: var(--text-muted); }
+.bump-pad__dial {
+  position: relative; width: min(62vw, 34vh); aspect-ratio: 1; display: grid; place-items: center;
+  border: 4px solid var(--accent); border-radius: 50%; background: var(--surface-2);
+  scale: calc(1 - var(--power) * 0.08);
+}
+.bump-pad__surface[aria-disabled] .bump-pad__dial { border-color: var(--border); }
+.bump-pad__arrow { position: absolute; inset: 0; rotate: var(--aim); }
+.bump-pad__surface[aria-disabled] .bump-pad__arrow { display: none; }
+.bump-pad__arrow::after {
+  content: ''; position: absolute; right: -1.4rem; top: 50%; translate: 0 -50%;
+  border: solid transparent; border-width: 1.5rem 0 1.5rem 2.4rem; border-left-color: var(--accent);
+  scale: calc(1 + var(--power) * 0.6);
+}
+.bump-pad__score { font-family: var(--font-display); font-size: 5rem; line-height: 1; font-variant-numeric: tabular-nums; }
+.bump-pad__meter { width: min(62vw, 34vh); height: 1.1rem; border: 3px solid var(--accent); border-radius: 99em; overflow: hidden; background: var(--surface-2); }
+.bump-pad__surface[aria-disabled] .bump-pad__meter { border-color: var(--border); }
+.bump-pad__meter i { display: block; height: 100%; background: var(--accent); }
+.bump-pad__hint { font-family: var(--font-display); font-size: 2rem; line-height: 1.1; text-align: center; }
+.bump-pad__sub { font-size: 1.05rem; font-weight: 800; color: var(--text-muted); }
