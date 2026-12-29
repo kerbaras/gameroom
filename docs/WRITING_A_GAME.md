@@ -54,6 +54,7 @@ Rules:
 - **Mutate the state in place** in `onInput`, `onTimer` and `onLeave`. After each of them the runtime calls `tvView` and every `padView` and sends only the views that changed, in full. There are no diffs to write and a reconnecting phone gets its view again for free.
 - **Secrets stay out of `tvView`.** Dice, the true answer, who the liar is: only in the state and in the owning player's `padView`.
 - **Deadlines are server epoch ms.** `ctx.setTimer(name, ms)` returns the deadline; put it in the views and let the screens count down.
+- **Notice a phone that is away.** `onConnection` runs when a player's phone drops and when it is back; `ctx.connected(id)` answers at any time. They keep their seat for 60 s, so let go of anything they were holding and stop waiting on them. The console marks their avatar as away on the TV for you.
 - **Survive a player leaving.** `onLeave` runs when a seat is lost for good (60 s after the phone drops). Skip their turn or submit for them; never wait on them.
 - **End with `ctx.end(scores)`**, scores by player id. The framework shows the results and the host returns the room to the lobby. Timers are cleared for you.
 - `ctx.fx(to, name, d)` sends a one-shot event to `'tv'`, `'all'` or one player id. The server delivers it; the screens do not consume `fx` yet.
