@@ -74,6 +74,7 @@
 .bi-option__text { font-size: 3.1vw; line-height: 1.08; overflow-wrap: anywhere; }
 .bi-option__who { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.6vw; font-size: 1.7vw; line-height: 1; }
 .bi-option__who b { font-weight: 400; }
+.bi-option__liars { display: flex; margin-right: -0.2vw; }
 .bi-option__who i { font-style: normal; opacity: 0.7; }
 .bi-option--lie { background: var(--lie); animation: bi-shake 0.35s; }
 .bi-option--lie .bi-option__text { text-decoration: line-through; text-decoration-thickness: 0.3vw; }
@@ -85,21 +86,24 @@
 .bi-option--lie::after { content: 'Lie!'; }
 .bi-option--truth::after { content: 'True!'; color: var(--true); }
 .bi-chip {
+  display: inline-flex; align-items: center; gap: 0.35vw;
   font-size: 1.7vw; line-height: 1; color: var(--ink); background: var(--player);
-  border: 0.2vw solid var(--ink); padding: 0.4vw 0.9vw 0.3vw; border-radius: 99rem; white-space: nowrap;
+  border: 0.2vw solid var(--ink); padding: 0.4vw 0.9vw 0.3vw 0.5vw; border-radius: 99rem; white-space: nowrap;
 }
+/* The avatar stands on the chip's bottom edge; its ears and hat rise past the top. */
+.bi-chip__face { width: 3vw; margin: -1.1vw 0 -0.3vw; filter: drop-shadow(0.12vw 0.12vw 0 rgb(22 10 44 / 0.45)); }
 
-/* The contestants: one Kenney animal per seat, standing in the grass behind a name plate in the player's colour. */
+/* The contestants: each player's avatar, standing in the grass behind a name plate in the player's colour. */
 .bi__stage {
-  --grass-top: 3.2vw;
+  --grass-top: 5.6vw;
   list-style: none; margin: 0 -7vw; padding: 0 7vw 1.4vw; display: flex; justify-content: center; align-items: flex-end; gap: 1.6vw;
   background: url('./art/grass.png') 0 var(--grass-top) / 8vw 13vw repeat-x;
 }
 .bi-seat { position: relative; display: flex; flex-direction: column; align-items: center; min-width: 8vw; }
-.bi-seat__body { width: 5.8vw; height: 5.8vw; object-fit: contain; margin-bottom: -0.6vw; filter: drop-shadow(0.25vw 0.25vw 0 rgb(22 10 44 / 0.45)); }
+.bi-seat__body { width: 8.4vw; margin: 2.4vw 0 -0.5vw; filter: drop-shadow(0.25vw 0.25vw 0 rgb(22 10 44 / 0.45)); }
 .bi-seat--done .bi-seat__body { animation: bi-hop 0.45s cubic-bezier(0.3, 1.6, 0.5, 1); }
 .bi-seat__emote {
-  position: absolute; top: -1.6vw; right: 0.2vw; width: 2.8vw; height: 2.8vw; z-index: 1;
+  position: absolute; top: 0; right: -0.6vw; width: 2.8vw; height: 2.8vw; z-index: 1;
   display: grid; place-items: center; font-size: 1.6vw; line-height: 1; border-radius: 50% 50% 50% 12%;
   color: var(--ink); background: var(--paper); border: 0.22vw solid var(--ink);
 }
@@ -111,7 +115,7 @@
 }
 .bi-seat__podium b { font-weight: 400; font-variant-numeric: tabular-nums; }
 .bi-seat__gain {
-  position: absolute; top: -2.2vw; z-index: 2; font-style: normal; font-size: 1.7vw; line-height: 1; white-space: nowrap;
+  position: absolute; top: -1.6vw; z-index: 2; font-style: normal; font-size: 1.7vw; line-height: 1; white-space: nowrap;
   color: var(--ink); background: var(--true); border: 0.22vw solid var(--ink); padding: 0.3vw 0.8vw 0.2vw; border-radius: 99rem;
   animation: bi-pop 0.5s cubic-bezier(0.2, 1.6, 0.4, 1);
 }
@@ -126,12 +130,13 @@
 .bi--dense .bi-option__text { font-size: 2.6vw; line-height: 1.02; }
 .bi--dense .bi-option__who { gap: 0.35vw; font-size: 1.25vw; }
 .bi--dense .bi-option__who i { display: none; }
-.bi--dense .bi-chip { font-size: 1.2vw; border-width: 0.15vw; padding: 0.3vw 0.6vw 0.2vw; }
+.bi--dense .bi-chip { font-size: 1.2vw; border-width: 0.15vw; padding: 0.3vw 0.6vw 0.2vw 0.35vw; }
+.bi--dense .bi-chip__face { width: 2.1vw; margin: -0.8vw 0 -0.2vw; }
 .bi--dense .bi-option--lie::after, .bi--dense .bi-option--truth::after { top: -0.9vw; right: -0.7vw; font-size: 1.4vw; padding: 0.35vw 0.8vw 0.25vw; }
 .bi--dense .bi__stage { gap: 0.9vw; }
 .bi--dense .bi-seat { min-width: 6vw; }
-.bi--dense .bi__stage { --grass-top: 2.2vw; padding-bottom: 1vw; }
-.bi--dense .bi-seat__body { width: 4.2vw; height: 4.2vw; }
+.bi--dense .bi__stage { --grass-top: 4vw; padding-bottom: 1vw; }
+.bi--dense .bi-seat__body { width: 6vw; margin-top: 1.8vw; }
 .bi--dense .bi-seat__podium { font-size: 1.4vw; padding: 0.45vw 0.9vw 0.35vw; }
 
 @keyframes bi-deal { from { opacity: 0; transform: translateY(3vw) rotate(-6deg); } }
