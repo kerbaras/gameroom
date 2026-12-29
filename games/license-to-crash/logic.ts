@@ -194,7 +194,7 @@ function drive(car: Car, at: number, dt: number, crates: number[], raceMs: numbe
     if (m.next === 0) {
       m.lap++;
       if (m.lap === LAPS) m.finishedAt = at;
-      else Object.assign(m, { swapped: !m.swapped, freshFrom: at });
+      else if (car.crew.length === 2) Object.assign(m, { swapped: !m.swapped, freshFrom: at });
     }
     m.next = (m.next + 1) % CHECKPOINTS.length;
   }
@@ -302,9 +302,11 @@ export const licenseToCrash = defineGame({
 
   onInput(s, ctx, playerId, input) {
     const car = s.cars.find((c) => c.crew.includes(playerId));
-    if (!car || car.m.finishedAt) return;
+    if (!car) return;
     const now = ctx.now();
     const at = clamp(input.at, Math.max(now - REWIND_MS, car.m.freshFrom), now);
+    // Over the line the controls are dead, but one made before it still counts.
+    if (car.m.finishedAt && at >= car.m.finishedAt) return;
     let changed = false;
     if (input.steer !== undefined && wheelOf(car) === playerId) {
       record(car.steer, at, input.steer);

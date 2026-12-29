@@ -82,10 +82,15 @@ describe('License to Crash', () => {
   });
 
   it('a driver alone has the throttle held for them and can finish too', () => {
+    let seatFrom = -1;
     const game = playGame(licenseToCrash, 3, (g) => {
       g.advance(4_000);
+      driveUntil(g, 125_000, () => car(g, 1).lap === 1, () => chase(g, 1, [2], INSIDE));
+      // Nobody to swap with: a turn held across the line stays held.
+      seatFrom = g.pad(2)!.seatFrom;
       driveUntil(g, 125_000, () => false, () => chase(g, 1, [2], INSIDE));
     });
+    expect(seatFrom).toBe(0);
     expect(game.scores!.p3).toBe(100);
     // The parked car scores nothing for standing on the grid.
     expect(game.scores!.p1).toBe(0);
