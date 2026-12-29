@@ -5,6 +5,7 @@ import { serverNow } from '../clock';
 import { GAME_UI } from '../games';
 import { storage } from '../storage';
 import { useRoom } from '../useRoom';
+import { useZoomLock } from '../viewport';
 import { EnterCode } from './EnterCode';
 
 const NAME = 'gameroom.name';
@@ -34,6 +35,8 @@ export function Pad({ code }: { code: string }) {
     if (gone) storage.remove(tokenKey(code));
   }, [gone, code]);
 
+  useZoomLock(room?.phase === 'playing');
+
   if (gone) {
     return (
       <EnterCode
@@ -46,6 +49,18 @@ export function Pad({ code }: { code: string }) {
 
   const me = room?.players.find((p) => p.id === welcome?.playerId);
   const offline = status !== 'open';
+
+  // Until the server refuses its token, a phone that had a seat is still seated: do not ask for a name.
+  if (!me && hadSeat && errors === 0) {
+    return (
+      <main className="pad pad--in pad--returning">
+        <p className="room-tag">Room {code}</p>
+        <div className="badge" />
+        <h1 className="in__title">Welcome back{name && `, ${name}`}!</h1>
+        <p className="in__sub" role="status">Getting your seat back…</p>
+      </main>
+    );
+  }
 
   if (!me) {
     const full = error === 'room_full';
