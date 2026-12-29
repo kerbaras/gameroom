@@ -250,23 +250,34 @@ export function useShake(onShake: (force: number) => void, enabled = true): void
 const TILT_FULL_DEG = 35;
 const clamp = (v: number) => Math.max(-1, Math.min(1, v));
 
+type Tilt = { x: number; y: number };
+type TiltSource = Pick<Window, 'addEventListener' | 'removeEventListener'>;
+
+/**
+ * Reports each reading of `source` as a lean from -1 to 1: `x` left to right, `y` away to toward
+ * the player, measured from how the phone was first held. Returns the function that stops it.
+ */
+export function watchTilt(onTilt: (tilt: Tilt) => void, source: TiltSource = window): () => void {
+  let rest: number | null = null;
+  const onOrientation = (e: DeviceOrientationEvent) => {
+    if (e.beta === null || e.gamma === null) return;
+    rest ??= e.beta;
+    onTilt({ x: clamp(e.gamma / TILT_FULL_DEG), y: clamp((e.beta - rest) / TILT_FULL_DEG) });
+  };
+  source.addEventListener('deviceorientation', onOrientation);
+  return () => source.removeEventListener('deviceorientation', onOrientation);
+}
+
 /**
  * Calls `onTilt` with how far the phone leans, each from -1 to 1: `x` left to right, `y` away to
  * toward the player, measured from how the phone was held when the hook started.
  */
-export function useTilt(onTilt: (tilt: { x: number; y: number }) => void, enabled = true): void {
+export function useTilt(onTilt: (tilt: Tilt) => void, enabled = true): void {
   const cb = useRef(onTilt);
   cb.current = onTilt;
   const granted = useMotionAccess() === 'granted';
   useEffect(() => {
     if (!enabled || !granted) return;
-    let rest: number | null = null;
-    const onOrientation = (e: DeviceOrientationEvent) => {
-      if (e.beta === null || e.gamma === null) return;
-      rest ??= e.beta;
-      cb.current({ x: clamp(e.gamma / TILT_FULL_DEG), y: clamp((e.beta - rest) / TILT_FULL_DEG) });
-    };
-    window.addEventListener('deviceorientation', onOrientation);
-    return () => window.removeEventListener('deviceorientation', onOrientation);
+    return watchTilt((tilt) => cb.current(tilt));
   }, [enabled, granted]);
 }
