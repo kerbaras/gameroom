@@ -106,8 +106,7 @@ test('a full room swipes hard at the card and every vote lands once', async ({ b
   await gesture(card, 'right');
   await expect(name).toHaveText('Me');
 
-  // A touch, a slanted stroke and a swipe down choose nothing and vote for nothing.
-  await gesture(card);
+  // A slanted stroke and a swipe down choose nothing and vote for nothing.
   await gesture(card, 'diagonal');
   await gesture(card, 'down');
   await expect(name).toHaveText('Me');
@@ -118,8 +117,8 @@ test('a full room swipes hard at the card and every vote lands once', async ({ b
   await card.press('ArrowLeft');
   await expect(name).toHaveText('Bob');
 
-  // Up votes once. More swipes on a locked card change neither the vote nor the card.
-  for (let i = 0; i < 3; i++) await gesture(card, 'up');
+  // A tap votes, once. More taps and swipes on a locked card change neither the vote nor the card.
+  for (let i = 0; i < 3; i++) await gesture(card);
   await expect(card).toHaveAttribute('data-state', 'locked');
   await gesture(card, 'left');
   await gesture(card, 'up');
@@ -144,8 +143,8 @@ test('a full room swipes hard at the card and every vote lands once', async ({ b
   );
   await expect(clock).toContainText('7/8 voted');
 
-  // Bob never votes: when the last vote is his he gets no point, and the voters each get theirs once.
-  await bob.getByTestId('hs-card').press('ArrowUp');
+  // Bob's vote is the last in, cast the way a keyboard or a screen reader does. It is not for himself, so he gets no point.
+  await bob.getByTestId('hs-card').press('Enter');
   await expect(tv.getByTestId('hs-verdict')).toContainText('Bob');
   await expect(ann.getByTestId('hs-pad-result')).toHaveText('+1');
   await expect(bob.getByTestId('hs-pad-result')).toHaveText('0');

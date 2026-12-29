@@ -56,7 +56,7 @@ export const hotSeatPollsUi: GameUi<Input, TvView, PadView> = {
           <p className="hs__prompt" data-testid="hs-prompt">
             {view.prompt}?
           </p>
-          {tally ? null : <p className="hs__how">Swipe ← → to choose, swipe ↑ to vote</p>}
+          {tally ? null : <p className="hs__how">Swipe ← → to choose, tap or swipe ↑ to vote</p>}
           {tally ? (
             <p className={view.seat.length > 0 ? 'hs__verdict hs__verdict--hot' : 'hs__verdict'} data-testid="hs-verdict">
               {view.seat.length > 0 ? (
@@ -158,10 +158,11 @@ export const hotSeatPollsUi: GameUi<Input, TvView, PadView> = {
               data-testid="hs-card"
               data-state={locked ? 'locked' : 'open'}
               aria-label={
-                locked ? `Voted for ${cardName}` : `${cardName}. Swipe left or right to change player, swipe up to vote.`
+                locked ? `Voted for ${cardName}` : `${cardName}. Swipe left or right to change player, tap or swipe up to vote.`
               }
               disabled={locked}
               onSwipe={swipe}
+              onTap={vote}
             >
               <i className="hs-card__mark" aria-hidden />
               <AvatarSprite className="hs-card__avatar" avatar={card.avatar} action={locked ? 'cheer' : 'idle'} play label={card.name} />
