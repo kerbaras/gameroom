@@ -8,7 +8,7 @@
 }
 .sg-word__gap { width: 0.5em; }
 
-/* ---------- TV: its own world, a marker-and-sticker sketchbook that covers the console screen ---------- */
+/* ---------- TV: its own world, a sunny scribbled meadow that covers the console screen ---------- */
 
 @font-face {
   font-family: 'Lilita One';
@@ -16,93 +16,137 @@
   font-display: swap;
 }
 
+/* Every sprite the scene uses is named here, so a different pack only has to replace the files in art/. */
 .sg {
-  --ink: #17151f; --sun: #ffd23f; --paper: #fffdf5; --pink: #ff4f8b; --mint: #3ddc97; --sky: #5cc8ff;
-  --line: 0.4vw; --drop: 0.6vw 0.6vw 0 var(--ink);
+  --cloud: url('./art/cloud.svg'); --tree: url('./art/tree.svg'); --bush: url('./art/bush.svg');
+  --grass: url('./art/grass.svg'); --character: url('./art/character.svg'); --pencil: url('./art/pencil.svg');
+  --heart: url('./art/heart.svg'); --flag: url('./art/flag.svg');
+  --ink: #2a2a2a; --sun: #ffd93d; --pink: #ff4f8b; --mint: #5ff2a0; --ground: 13vh;
+  --line: 0.38vw; --drop: 0 0.5vw 0 var(--ink);
   position: fixed; inset: 0; z-index: 1; overflow: hidden;
-  display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 4vw; padding: 4.5vh 4vw;
-  color: var(--ink); font-family: 'Lilita One', var(--font); letter-spacing: 0.01em;
-  background-color: var(--sun);
-  background-image: radial-gradient(rgb(23 21 31 / 0.13) 0.22vw, transparent 0.24vw);
-  background-size: 2.4vw 2.4vw;
+  display: grid; grid-template-columns: auto 1fr; gap: 3.5vw; padding: 4vh 4vw 0;
+  color: #fff; font-family: 'Lilita One', var(--font); letter-spacing: 0.01em;
+  background: linear-gradient(#1e9bff, #6fd6ff 70%, #b8f1ff);
+}
+.sg p { margin: 0; }
+
+.sg__scenery { position: absolute; inset: 0; }
+.sg__scenery > * { position: absolute; background: center / contain no-repeat; }
+.sg__cloud { width: 18vw; aspect-ratio: 2; background-image: var(--cloud); animation: sg-drift 60s linear infinite; }
+.sg__cloud--a { top: 5vh; left: 0; }
+.sg__cloud--b { top: 24vh; left: 0; width: 12vw; animation-duration: 85s; animation-delay: -40s; }
+.sg__cloud--c { top: 44vh; left: 0; width: 15vw; animation-duration: 70s; animation-delay: -20s; }
+@keyframes sg-drift { from { transform: translateX(-20vw); } to { transform: translateX(102vw); } }
+.sg__tree { bottom: calc(var(--ground) - 2vh); width: 9vw; aspect-ratio: 0.5; background-image: var(--tree); }
+.sg__tree--a { left: -1.5vw; }
+.sg__tree--b { right: 1vw; width: 7vw; }
+.sg__bush { bottom: calc(var(--ground) - 2.5vh); width: 9vw; aspect-ratio: 5 / 3; background-image: var(--bush); }
+.sg__bush--a { left: 44vw; }
+.sg__bush--b { right: -2vw; width: 6vw; }
+.sg__scenery .sg__ground {
+  left: 0; right: 0; bottom: 0; height: var(--ground); background: var(--grass) left top / 6vw 100% repeat-x;
 }
 
-.sg__easel { position: relative; margin-top: 3vh; height: min(80vh, 46vw); aspect-ratio: 1; transform: rotate(-1.5deg); }
-.sg__easel::before {
-  /* The tape sits above the paper, overlapping only its border, so it never covers ink. */
-  content: ''; position: absolute; z-index: 1; bottom: calc(100% - var(--line)); left: 50%; width: 11vw; height: 3vw;
-  transform: translateX(-50%) rotate(2deg); background: var(--player, var(--pink)); opacity: 0.9;
-  border: var(--line) solid var(--ink);
+/* The drawing board stands on two legs in the grass. */
+.sg__board { position: relative; z-index: 1; align-self: start; height: min(76vh, 44vw); aspect-ratio: 1; }
+.sg__board::before, .sg__board::after {
+  content: ''; position: absolute; z-index: -1; top: 90%; width: 1.6vw; height: 30vh;
+  background: #c9793a; border: var(--line) solid var(--ink);
 }
+.sg__board::before { left: 12%; }
+.sg__board::after { right: 12%; }
 .sg__paper {
   position: relative; width: 100%; height: 100%; overflow: hidden; background: #fff;
-  border: var(--line) solid var(--ink); border-radius: 1vw; box-shadow: 1vw 1vw 0 var(--ink);
+  border: 0.55vw solid var(--ink); border-radius: 1.2vw 0.7vw 1.4vw 0.8vw; box-shadow: 0 0 0 0.9vw #ffa23f, 0 0 0 1.3vw var(--ink);
 }
-
 .sg__blank {
   position: absolute; inset: 0; display: grid; place-items: center; font-size: 22vw; line-height: 1;
   color: var(--sun); -webkit-text-stroke: var(--line) var(--ink); animation: sg-wobble 1.6s ease-in-out infinite alternate;
 }
 @keyframes sg-wobble { from { transform: rotate(-7deg); } to { transform: rotate(7deg); } }
 
-.sg__side { align-self: stretch; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 1.4vw; }
+.sg__side { position: relative; z-index: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 1.2vw; }
+.sg__side p, .sg__name, .sg__points, .sg__gain { -webkit-text-stroke: 0.5vw var(--ink); paint-order: stroke fill; }
 .sg__head { display: flex; align-items: center; justify-content: space-between; min-height: 6.4vw; }
 .sg__turn {
-  font-size: 1.9vw; padding: 0.4vw 1.4vw; border-radius: 99vw; background: var(--ink); color: var(--sun);
-  text-transform: uppercase; letter-spacing: 0.06em;
+  font-size: 2vw; padding-left: 4vw; line-height: 3.4vw; text-transform: uppercase; letter-spacing: 0.06em;
+  background: var(--flag) left center / 3.2vw no-repeat;
 }
-.sg__clock {
+.sg__side .sg__clock {
   width: 6.4vw; height: 6.4vw; display: grid; place-items: center; border-radius: 50%;
-  font-size: 3.2vw; font-variant-numeric: tabular-nums; background: var(--paper);
-  border: var(--line) solid var(--ink); box-shadow: var(--drop); transform: rotate(4deg);
+  font-size: 3.2vw; font-variant-numeric: tabular-nums; color: var(--ink); -webkit-text-stroke: 0;
+  background: var(--sun); border: var(--line) solid var(--ink); box-shadow: inset 0 0 0 0.45vw #fff5, var(--drop);
 }
-.sg__clock--late { background: var(--pink); color: #fff; animation: sg-tick 1s steps(2, jump-none) infinite; }
+.sg__side .sg__clock--late { background: var(--pink); color: #fff; animation: sg-tick 1s steps(2, jump-none) infinite; }
 @keyframes sg-tick { 50% { transform: rotate(-6deg) scale(1.08); } }
 
 .sg__status { font-size: 3.6vw; line-height: 1.05; }
-.sg__status b { font-weight: 400; padding: 0 0.25em; background: linear-gradient(transparent 55%, var(--player) 55%); }
+.sg__status b { font-weight: 400; }
 .sg__word { font-size: 3.4vw; min-height: 1.6em; line-height: 1.1; }
-.sg__word .sg-word { justify-content: flex-start; gap: 0.16em; }
+.sg__word .sg-word { justify-content: flex-start; gap: 0.14em; }
 .sg__word .sg-word__slot {
-  width: 1.15em; height: 1.45em; font-weight: 400; background: var(--paper);
-  border: var(--line) solid var(--ink); border-radius: 0.18em; box-shadow: 0.1em 0.1em 0 var(--ink);
+  width: 1.15em; height: 1.4em; font-weight: 400; color: var(--ink); -webkit-text-stroke: 0;
+  background: var(--sun); border: var(--line) solid var(--ink); border-radius: 0.2em 0.14em 0.22em 0.16em;
+  box-shadow: inset 0 -0.14em 0 #f0a81a, 0 0.1em 0 var(--ink);
 }
 .sg__word .sg-word__slot:nth-child(odd) { transform: rotate(-2deg); }
 .sg__word .sg-word__slot:nth-child(even) { transform: rotate(1.5deg); }
-.sg__word--shown .sg-word__slot { background: var(--mint); animation: sg-pop 0.35s ease-out backwards; }
+.sg__word--shown .sg-word__slot {
+  background: var(--mint); box-shadow: inset 0 -0.14em 0 #2fc97a, 0 0.1em 0 var(--ink);
+  animation: sg-pop 0.35s ease-out backwards;
+}
 @keyframes sg-pop { from { transform: scale(0.4) rotate(-12deg); } }
 
 .sg__feed {
   list-style: none; margin: 0; padding: 0 0.8vw 0.8vw 0; flex: 1; min-height: 0; overflow: hidden;
-  display: flex; flex-direction: column; justify-content: flex-end; align-items: flex-start; gap: 0.9vw;
+  display: flex; flex-direction: column; justify-content: flex-end; align-items: flex-start; gap: 0.8vw;
   /* Older guesses fade out at the top instead of being cut mid-bubble. */
   -webkit-mask-image: linear-gradient(transparent, #000 5vw); mask-image: linear-gradient(transparent, #000 5vw);
 }
 .sg__guess {
-  max-width: 100%; font-size: 2.1vw; padding: 0.35vw 1.3vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-  background: var(--paper); border: var(--line) solid var(--ink); border-radius: 1.6vw 1.6vw 1.6vw 0.2vw;
-  font-family: var(--font); font-weight: 800; flex-shrink: 0; animation: sg-pop 0.25s ease-out backwards;
+  max-width: 100%; font-size: 2vw; padding: 0.3vw 1.3vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  color: var(--ink); background: #fff; border: var(--line) solid var(--ink); border-radius: 1.5vw 1.3vw 1.6vw 0.2vw;
+  box-shadow: 0 0.3vw 0 var(--ink); font-family: var(--font); font-weight: 800; flex-shrink: 0;
+  animation: sg-pop 0.25s ease-out backwards;
 }
-.sg__guess b { font-family: 'Lilita One', var(--font); font-weight: 400; }
-.sg__guess b::first-letter { color: var(--player); }
+.sg__guess b {
+  font-family: 'Lilita One', var(--font); font-weight: 400; -webkit-text-stroke: 0.32vw var(--ink); paint-order: stroke fill;
+}
 .sg__guess--solved { background: var(--mint); }
-.sg__guess--close { background: var(--sky); }
+.sg__guess--close { background: var(--sun); }
 
-.sg__scores { list-style: none; margin: 0; padding: 0 0.8vw 0.8vw 0; display: flex; flex-wrap: wrap; gap: 1.1vw; }
-.sg__score {
-  font-size: 1.9vw; white-space: nowrap; padding: 0.3vw 1.2vw 0.3vw 0.5vw; display: flex; align-items: center; gap: 0.5vw;
-  background: var(--paper); border: var(--line) solid var(--ink); border-radius: 99vw;
+/* The players stand in the grass: the drawer holds the pencil, whoever got the word jumps for joy. */
+.sg__cast {
+  list-style: none; margin: 0; padding: 0; height: calc(var(--ground) + 14vh); flex-shrink: 0;
+  display: flex; justify-content: space-around; align-items: flex-start;
 }
-.sg__glyph {
-  width: 1.5em; height: 1.5em; display: grid; place-items: center; border-radius: 50%;
-  background: var(--player); color: var(--ink); font-family: var(--font); font-size: 0.85em;
+.sg__actor { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; text-align: center; }
+.sg__body {
+  position: relative; height: 15vh; aspect-ratio: 3 / 4; margin-bottom: 0.4vh;
+  background: var(--character) center / contain no-repeat; filter: hue-rotate(var(--hue)) saturate(1.5) brightness(1.15); transform-origin: bottom;
+  animation: sg-idle 1.8s ease-in-out infinite alternate;
 }
-.sg__score b { font-weight: 400; margin-left: 0.4vw; font-variant-numeric: tabular-nums; }
-.sg__score i { font-style: normal; padding: 0 0.6vw; border-radius: 99vw; background: var(--mint); }
-.sg__score--drawer { box-shadow: var(--drop); transform: translate(-0.3vw, -0.3vw) rotate(-2deg); }
+.sg__actor:nth-child(even) .sg__body { animation-delay: -0.9s; }
+@keyframes sg-idle { to { transform: scale(1.04, 0.95); } }
+.sg__actor--solved .sg__body { animation: sg-jump 0.6s ease-out infinite alternate; }
+@keyframes sg-jump { to { transform: translateY(-3vh) scale(0.96, 1.05); } }
+.sg__actor--drawer::after, .sg__actor--solved::after {
+  content: ''; position: absolute; top: 1vh; left: calc(50% + 4vh); height: 11vh; aspect-ratio: 1 / 3;
+  background: var(--pencil) center / contain no-repeat; transform-origin: bottom; animation: sg-scribble 0.5s ease-in-out infinite alternate;
+}
+.sg__actor--solved::after {
+  top: -6vh; left: calc(50% - 2vh); height: 4vh; aspect-ratio: 10 / 9; background-image: var(--heart); animation-name: sg-wobble;
+}
+@keyframes sg-scribble { from { transform: rotate(8deg); } to { transform: rotate(28deg); } }
+.sg__name { max-width: 100%; font-size: 1.7vw; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 0.5vw; }
+.sg__points { font-size: 2vw; line-height: 1.1; font-weight: 400; font-variant-numeric: tabular-nums; }
+.sg__gain {
+  position: absolute; z-index: 1; top: -3vh; right: 8%; font-size: 2vw; font-style: normal; color: var(--mint);
+  animation: sg-pop 0.3s ease-out backwards;
+}
 
 @media (prefers-reduced-motion: reduce) {
-  .sg__blank, .sg__clock--late, .sg__guess, .sg__word--shown .sg-word__slot { animation: none; }
+  .sg *, .sg *::after { animation: none !important; }
 }
 
 /* ---------- Phone ---------- */

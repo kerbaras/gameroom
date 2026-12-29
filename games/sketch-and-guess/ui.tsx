@@ -35,6 +35,18 @@ function Drawing({ strokes }: { strokes: readonly Stroke[] }) {
   );
 }
 
+/** The character sprite is drawn in this hue; turning it by the difference gives each player their own colour. */
+const SPRITE_HUE = 356;
+
+function hueOf(hex: string): number {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255) as [number, number, number];
+  const max = Math.max(r, g, b);
+  const span = max - Math.min(r, g, b);
+  if (!span) return 0;
+  const hue = max === r ? ((g - b) / span) % 6 : max === g ? (b - r) / span + 2 : (r - g) / span + 4;
+  return Math.round(hue * 60 - SPRITE_HUE);
+}
+
 function Word({ mask }: { mask: string }) {
   return (
     <span className="sg-word" aria-label={mask.replace(/_/g, ' blank ')}>
@@ -272,8 +284,18 @@ export const sketchAndGuessUi: GameUi<Input, TvView, PadView> = {
     const drawer = byId.get(view.drawer);
     const left = secondsLeft(view.deadline, now());
     return (
-      <div className="sg" style={{ '--player': drawer?.color } as CSSProperties}>
-        <div className="sg__easel">
+      <div className="sg">
+        <div className="sg__scenery" aria-hidden="true">
+          <i className="sg__cloud sg__cloud--a" />
+          <i className="sg__cloud sg__cloud--b" />
+          <i className="sg__cloud sg__cloud--c" />
+          <i className="sg__tree sg__tree--a" />
+          <i className="sg__tree sg__tree--b" />
+          <i className="sg__bush sg__bush--a" />
+          <i className="sg__bush sg__bush--b" />
+          <i className="sg__ground" />
+        </div>
+        <div className="sg__board">
           <div className="sg__paper">
             <Drawing strokes={view.strokes} />
             {view.phase === 'choose' && <p className="sg__blank">?</p>}
@@ -293,7 +315,7 @@ export const sketchAndGuessUi: GameUi<Input, TvView, PadView> = {
               'The word was'
             ) : (
               <>
-                <b>
+                <b style={{ color: drawer?.color }}>
                   {drawer?.glyph} {view.drawerName}
                 </b>
                 {view.phase === 'choose' ? ' is picking a word' : ' is drawing'}
@@ -307,12 +329,8 @@ export const sketchAndGuessUi: GameUi<Input, TvView, PadView> = {
             {view.feed.map((item) => {
               const by = byId.get(item.by);
               return (
-                <li
-                  key={item.n}
-                  className={`sg__guess sg__guess--${item.kind}`}
-                  style={{ '--player': by?.color } as CSSProperties}
-                >
-                  <b>
+                <li key={item.n} className={`sg__guess sg__guess--${item.kind}`}>
+                  <b style={{ color: by?.color }}>
                     {by?.glyph} {by?.name}
                   </b>
                   {item.kind === 'solved' ? ' got it!' : item.kind === 'close' ? ' is so close!' : `: ${item.text}`}
@@ -320,19 +338,22 @@ export const sketchAndGuessUi: GameUi<Input, TvView, PadView> = {
               );
             })}
           </ol>
-          <ul className="sg__scores">
+          <ul className="sg__cast">
             {players
               .filter((p) => p.id in view.scores)
-              .map((p) => (
-                <li
-                  key={p.id}
-                  className={p.id === view.drawer ? 'sg__score sg__score--drawer' : 'sg__score'}
-                  style={{ '--player': p.color } as CSSProperties}
-                >
-                  <span className="sg__glyph">{p.glyph}</span> {p.name} <b>{view.scores[p.id]}</b>
-                  {view.gained[p.id] !== undefined && <i>+{view.gained[p.id]}</i>}
-                </li>
-              ))}
+              .map((p) => {
+                const role = p.id === view.drawer ? ' sg__actor--drawer' : p.id in view.gained ? ' sg__actor--solved' : '';
+                return (
+                  <li key={p.id} className={`sg__actor${role}`} style={{ '--hue': `${hueOf(p.color)}deg` } as CSSProperties}>
+                    {view.gained[p.id] !== undefined && <i className="sg__gain">+{view.gained[p.id]}</i>}
+                    <span className="sg__body" />
+                    <span className="sg__name" style={{ color: p.color }}>
+                      {p.glyph} {p.name}
+                    </span>
+                    <b className="sg__points">{view.scores[p.id]}</b>
+                  </li>
+                );
+              })}
           </ul>
         </div>
       </div>
