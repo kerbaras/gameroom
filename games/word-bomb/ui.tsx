@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react';
 import type { GameUi } from '../../shared/game-sdk';
+import { AvatarSprite } from '../../client/avatar';
 import { useTicker } from '../../client/clock';
+import type { Action } from '../../shared/avatar';
 import type { Reason, wordBomb } from './logic';
 import './word-bomb.css';
 
@@ -19,6 +21,10 @@ const WHY: Record<Reason, string> = {
   unknown: 'Not in the dictionary',
   used: 'Already played',
 };
+
+type Pose = 'idle' | 'turn' | 'panic' | 'hit' | 'out' | 'win';
+/** What a player's avatar does on the TV: braced while holding the bomb, shaking once the fuse is short. */
+const CLIP: Record<Pose, Action> = { idle: 'idle', turn: 'ready', panic: 'shake', hit: 'stun', out: 'down', win: 'win' };
 
 /** How much of the fuse is left, from 1 down to 0. */
 const fuseLeft = (view: { deadline: number; fuseMs: number }, now: number) =>
@@ -67,17 +73,19 @@ export const wordBombUi: GameUi<Input, TvView, PadView> = {
     const left = view.phase === 'turn' ? fuseLeft(view, now()) : 0;
 
     const low = view.phase === 'turn' && left < 0.3;
-    // Each seat keeps one of the 8 character skins for the whole game.
-    const skin = (id: string | undefined) => Math.max(0, players.findIndex((p) => p.id === id)) % 8;
-    const name = (p: typeof holder) => (
-      <b>
-        {p?.glyph} {p?.name}
-      </b>
-    );
+    const who = (p: typeof holder) =>
+      p && (
+        <span className="wb__who" style={{ '--player': p.color } as CSSProperties}>
+          <span className="wb__face" aria-hidden>
+            <AvatarSprite avatar={p.avatar} label="" />
+          </span>
+          <b>{p.name}</b>
+        </span>
+      );
 
     return (
       <div className="wb" data-phase={view.phase} data-low={low}>
-        <div className="wb__clouds" aria-hidden />
+        <div className="wb__sky" aria-hidden />
         <div className="wb__hills" aria-hidden />
         <div className="wb__tint" aria-hidden />
         <p className="wb__title" aria-hidden>
@@ -85,19 +93,19 @@ export const wordBombUi: GameUi<Input, TvView, PadView> = {
         </p>
 
         <div className="wb__stage">
-          <p className="wb__call" data-testid="wb-call" style={{ '--player': (winner ?? holder)?.color } as CSSProperties}>
+          <p className="wb__call" data-testid="wb-call">
             {view.phase === 'done' ? (
               winner ? (
-                <>{name(winner)} is the last one standing!</>
+                <>{who(winner)} is the last one standing!</>
               ) : (
                 'Game over'
               )
             ) : view.phase === 'boom' ? (
               <>
-                {name(holder)} {view.boom?.out ? 'is out!' : 'loses a life!'}
+                {who(holder)} {view.boom?.out ? 'is out!' : 'loses a life!'}
               </>
             ) : (
-              <>{name(holder)}, type a word with</>
+              <>{who(holder)} type a word with</>
             )}
           </p>
 
@@ -114,10 +122,14 @@ export const wordBombUi: GameUi<Input, TvView, PadView> = {
                 </span>
               </div>
             </div>
+          ) : view.phase === 'done' && winner ? (
+            <div className="wb__burst" data-testid="wb-bomb" data-kind="win">
+              <AvatarSprite className="wb__champ" avatar={winner.avatar} action="win" play label={winner.name} />
+              <span>Winner!</span>
+            </div>
           ) : (
-            <div className="wb__burst" data-testid="wb-bomb" data-skin={skin(winner?.id)}>
-              <i aria-hidden />
-              <span>{view.phase === 'boom' ? 'Boom!' : 'Winner!'}</span>
+            <div className="wb__burst" data-testid="wb-bomb" data-kind="boom">
+              <span>Boom!</span>
             </div>
           )}
 
@@ -155,7 +167,8 @@ export const wordBombUi: GameUi<Input, TvView, PadView> = {
         <ul className="wb__players">
           {view.players.map((seat) => {
             const p = byId.get(seat.id);
-            const pose =
+            if (!p) return null;
+            const pose: Pose =
               seat.lives === 0
                 ? 'out'
                 : view.phase === 'boom' && seat.id === view.boom?.playerId
@@ -163,14 +176,14 @@ export const wordBombUi: GameUi<Input, TvView, PadView> = {
                   : seat.id === view.winner
                     ? 'win'
                     : seat.id === view.turn
-                      ? 'turn'
+                      ? low
+                        ? 'panic'
+                        : 'turn'
                       : 'idle';
             return (
-              <li key={seat.id} data-pose={pose} data-skin={skin(seat.id)} data-testid="wb-player" style={{ '--player': p?.color } as CSSProperties}>
-                <span className="wb__char" aria-hidden />
-                <span className="wb__name">
-                  {p?.glyph} {p?.name}
-                </span>
+              <li key={seat.id} data-pose={pose === 'panic' ? 'turn' : pose} data-testid="wb-player" style={{ '--player': p.color } as CSSProperties}>
+                <AvatarSprite className="wb__char" avatar={p.avatar} action={CLIP[pose]} play label={p.name} />
+                <span className="wb__name">{p.name}</span>
                 <span className="wb__stats">
                   <Hearts lives={seat.lives} max={view.maxLives} />
                   <span className="wb__words">{seat.words}</span>
