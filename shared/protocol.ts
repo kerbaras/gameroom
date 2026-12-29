@@ -110,7 +110,10 @@ const INVISIBLE = /[\p{C}\p{Z}\p{Default_Ignorable_Code_Point}\u2800]/gu;
 const JOINERS = /[\u200c\u200d]/;
 const JOINABLE = String.raw`[\p{Extended_Pictographic}\p{Script=Arabic}\p{Script=Syriac}\p{Script=Mongolian}\p{Script=Nko}\p{Script=Devanagari}\p{Script=Bengali}\p{Script=Gurmukhi}\p{Script=Gujarati}\p{Script=Oriya}\p{Script=Tamil}\p{Script=Telugu}\p{Script=Kannada}\p{Script=Malayalam}\p{Script=Sinhala}]`;
 /** A joiner that is not between two characters it can shape. */
-const IDLE_JOINER = new RegExp(String.raw`(?<!${JOINABLE}[\p{M}\ufe0f]*)[\u200c\u200d]|[\u200c\u200d](?!${JOINABLE})`, 'gu');
+const IDLE_JOINER = new RegExp(String.raw`(?<!${JOINABLE}[\p{M}\p{Emoji_Modifier}\ufe0f]*)[\u200c\u200d]|[\u200c\u200d](?!${JOINABLE})`, 'gu');
+
+/** The emoji selector after a character that is drawn as an emoji without it: "☕" and "☕\ufe0f" look the same. */
+const REDUNDANT_SELECTOR = /(?<=\p{Emoji_Presentation})\ufe0f/gu;
 
 /** A character without the invisible code points riding on it; joiners stay, and an emoji keeps the selectors that draw it. */
 function visible(character: string): string {
@@ -140,7 +143,7 @@ export function cleanName(raw: string): string {
       shown.push(visible(character).replace(/(\p{M}{3})\p{M}+/gu, '$1'));
     }
   }
-  return fit(shown).join('').replace(IDLE_JOINER, '').trim();
+  return fit(shown).join('').replace(IDLE_JOINER, '').replace(REDUNDANT_SELECTOR, '').trim();
 }
 
 /** Names that read the same: "Ana", "ana" and "ＡＮＡ" share a key. Takes names already through `cleanName`. */

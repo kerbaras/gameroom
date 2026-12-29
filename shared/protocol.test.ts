@@ -94,6 +94,15 @@ describe('invisible code points riding on a character', () => {
     expect(cleanName('می\u200cخواهم\u200cرفت')).toBe('می\u200cخواهم\u200cرفت');
   });
 
+  it('keeps the joiner after a skin tone', () => {
+    expect(cleanName('👩🏽\u200d💻')).toBe('👩🏽\u200d💻');
+  });
+
+  it('drops the emoji selector where it changes nothing, and keeps it where it does', () => {
+    expect(cleanName('☕\ufe0f')).toBe('☕');
+    expect(cleanName('❤\ufe0f')).toBe('❤\ufe0f');
+  });
+
   it('tells an emoji sequence from its two halves', () => {
     expect(nameKey(cleanName('👩\u200d💻'))).not.toBe(nameKey(cleanName('👩💻')));
   });
