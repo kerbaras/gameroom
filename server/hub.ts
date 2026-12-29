@@ -210,7 +210,9 @@ export class Hub {
     });
     this.log(`pad seated in room ${room.code} over ${conn.transport}`);
     this.broadcast(room);
-    this.games.get(room.code)?.resendPad(result.seat.id);
+    const game = this.games.get(room.code);
+    game?.connection(result.seat.id, true);
+    game?.resendPad(result.seat.id);
   }
 
   private padLook(conn: Conn, avatar: Avatar): void {
@@ -223,12 +225,14 @@ export class Hub {
 
   /** Call when a transport loses its connection. */
   disconnected(conn: Conn): void {
+    const binding = this.bindings.get(conn);
     const room = this.unbind(conn);
     if (!room) return;
     const wait = this.store.hostGraceLeft(room);
     if (wait > 0) this.passHostLater(room.code, wait);
     else this.store.settleHost(room);
     this.broadcast(room);
+    if (binding?.role === 'pad') this.games.get(room.code)?.connection(binding.seatId, false);
   }
 
   /** A host who stays away past the host grace hands the room to a player who is connected. */

@@ -209,6 +209,33 @@ describe('Hub', () => {
       expect(tv.last('view')).toBeUndefined();
     });
 
+    it('lets go of what a phone was holding when it drops, and plays on when it is back', () => {
+      vi.useFakeTimers();
+      const { hub, tv, code } = setup();
+      const [ann, bob] = ['Ann', 'Bob'].map((name) => {
+        const phone = fakeConn();
+        hub.handle(phone.conn, { t: 'pad.hello', d: { code, name } });
+        return phone;
+      }) as [ReturnType<typeof fakeConn>, ReturnType<typeof fakeConn>];
+      hub.handle(ann.conn, { t: 'menu', d: { action: 'start', gameId: 'updraft' } });
+      vi.advanceTimersByTime(LAUNCH_MS);
+      const bobId = bob.last('welcome')!.d.playerId!;
+      const holding = () => (tv.last('view')!.d.v as { flyers: Record<string, { hold: boolean }> }).flyers[bobId]!.hold;
+
+      hub.handle(bob.conn, { t: 'input', d: { hold: true, at: 1 } });
+      expect(holding()).toBe(true);
+      hub.disconnected(bob.conn);
+      expect(tv.last('room')!.d.players[1]!.connected).toBe(false);
+      expect(holding()).toBe(false);
+
+      const again = fakeConn();
+      hub.handle(again.conn, { t: 'pad.hello', d: { code, playerToken: bob.last('welcome')!.d.token } });
+      expect(tv.last('room')!.d.players[1]!.connected).toBe(true);
+      expect((again.last('view')!.d.v as { hold: boolean }).hold).toBe(false);
+      hub.handle(again.conn, { t: 'input', d: { hold: true, at: 2 } });
+      expect(holding()).toBe(true);
+    });
+
     it('goes back to the home screen when too few players are left to begin', () => {
       const { hub, tv, guest } = launch();
       hub.handle(guest.conn, { t: 'pad.hello', d: { code: 'ZZZZ', name: 'Bob' } });
