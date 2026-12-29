@@ -315,6 +315,11 @@ export function createScene(canvas: HTMLCanvasElement) {
         }
         seenOf.set(id, { rings: p.rings, storms: p.storms, down, boostUntil: was && p.rings > was.rings ? now + BOOST_MS : (was?.boostUntil ?? 0) });
 
+        // Planes on the very same path fly in formation, each a little back and up, so nobody hides behind anybody.
+        const wing = t < QUEUE_MS ? 0 : drawn.filter((d) => Math.abs(d.x - x) < OVERLAP * m && Math.abs(d.y - y) < OVERLAP * m).length;
+        drawn.push({ x, y });
+        x -= wing * SPREAD.back * m;
+        if (!down) y -= wing * SPREAD.up * m;
         if (x < (down ? 14 : 5) * m) {
           // Markers that would land on each other stack upward.
           let at = Math.min(y, h * (WATER - 0.03));
@@ -322,11 +327,6 @@ export function createScene(canvas: HTMLCanvasElement) {
           pinned.push({ text: down ? `${player.name} ${Math.round(p.x)} m` : player.name, color: player.color, y: at });
           continue;
         }
-        // Planes on the very same path fly in formation, each a little back and up, so nobody hides behind anybody.
-        const wing = t < QUEUE_MS ? 0 : drawn.filter((d) => Math.abs(d.x - x) < OVERLAP * m && Math.abs(d.y - y) < OVERLAP * m).length;
-        drawn.push({ x, y });
-        x -= wing * SPREAD.back * m;
-        if (!down) y -= wing * SPREAD.up * m;
         const stalling = !down && t > 0 && p.v < STALL_SPEED;
         // The nose follows the path through the air; a stalling plane shudders, one in the lake lies flat.
         const tip = down || t === 0 ? 0 : -Math.atan2(climbOf(p), p.v) + (stalling ? Math.sin(now / 45) * 0.09 : 0);
