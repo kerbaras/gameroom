@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { cleanName, clipName, nameKey, numberedName } from './protocol';
 
 describe('cleanName', () => {
@@ -68,5 +68,20 @@ describe('telling names apart', () => {
     expect(numberedName('Ana', 2)).toBe('Ana 2');
     expect(numberedName('abcdefghijk😀', 2)).toBe('abcdefghij 2');
     expect(numberedName('😀'.repeat(12), 3)).toBe(`${'😀'.repeat(10)} 3`);
+  });
+});
+
+describe('without Intl.Segmenter', () => {
+  it('still loads and cuts names by code point', async () => {
+    vi.resetModules();
+    vi.stubGlobal('Intl', { ...Intl, Segmenter: undefined });
+    try {
+      const old = await import('./protocol');
+      expect(old.cleanName('\u200b')).toBe('');
+      expect(old.cleanName('abcdefghijk😀x')).toBe('abcdefghijk😀');
+    } finally {
+      vi.unstubAllGlobals();
+      vi.resetModules();
+    }
   });
 });

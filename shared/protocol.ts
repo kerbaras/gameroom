@@ -92,7 +92,13 @@ export const ServerMsg = z.discriminatedUnion('t', [
 ]);
 export type ServerMsg = z.infer<typeof ServerMsg>;
 
-const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+/** Splits text into whole characters; by code point on the few browsers without `Intl.Segmenter`. */
+const characters: (text: string) => string[] =
+  typeof Intl.Segmenter === 'function'
+    ? ((graphemes) => (text: string) => Array.from(graphemes.segment(text), (g) => g.segment))(
+        new Intl.Segmenter(undefined, { granularity: 'grapheme' }),
+      )
+    : (text) => Array.from(text);
 /** UTF-16 budget of a name, the size `pad.hello` accepts, so one endless emoji chain cannot pass as a character. */
 const NAME_MAX_UNITS = 64;
 /** Code points that draw nothing: controls, direction marks, zero-width characters, fillers, separators. */
@@ -107,20 +113,20 @@ function fit(characters: string[], max = NAME_MAX): string[] {
 
 /** Cuts what is typed in the name field at the name limit, never through a character. */
 export function clipName(raw: string): string {
-  return fit(Array.from(graphemes.segment(raw), (g) => g.segment)).join('');
+  return fit(characters(raw)).join('');
 }
 
 /** The name as it is shown: no invisible or direction-reversing characters, single spaces, 12 characters at most. */
 export function cleanName(raw: string): string {
-  const characters: string[] = [];
-  for (const { segment } of graphemes.segment(raw.normalize('NFC'))) {
-    if (/^\s+$/.test(segment)) {
-      if (characters.length > 0 && characters.at(-1) !== ' ') characters.push(' ');
-    } else if (segment.replace(INVISIBLE, '') !== '') {
-      characters.push(segment.replace(/(\p{M}{3})\p{M}+/gu, '$1'));
+  const shown: string[] = [];
+  for (const character of characters(raw.normalize('NFC'))) {
+    if (/^\s+$/.test(character)) {
+      if (shown.length > 0 && shown.at(-1) !== ' ') shown.push(' ');
+    } else if (character.replace(INVISIBLE, '') !== '') {
+      shown.push(character.replace(/(\p{M}{3})\p{M}+/gu, '$1'));
     }
   }
-  return fit(characters).join('').trim();
+  return fit(shown).join('').trim();
 }
 
 /** Names that read the same: "Ana", "ana" and "ＡＮＡ" share a key. */
@@ -131,6 +137,5 @@ export function nameKey(name: string): string {
 /** `name` followed by a number, shortened so the result still fits the name limit: "Ana 2". */
 export function numberedName(name: string, n: number): string {
   const suffix = ` ${n}`;
-  const characters = Array.from(graphemes.segment(name), (g) => g.segment);
-  return fit(characters, NAME_MAX - suffix.length).join('').trimEnd() + suffix;
+  return fit(characters(name), NAME_MAX - suffix.length).join('').trimEnd() + suffix;
 }
