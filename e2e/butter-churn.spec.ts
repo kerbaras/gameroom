@@ -1,0 +1,64 @@
+import { expect, test, type Page } from '@playwright/test';
+import { buttonCount, expectSeats, gesture, openPhone, openTv } from './harness';
+
+/** Jolts the phone `times` times; `swing` is how far each reading is from the last, in m/s². */
+const shake = (phone: Page, times: number, swing: number) =>
+  phone.evaluate(
+    async ([n, by]) => {
+      for (let i = 0; i < n!; i++) {
+        const event = new Event('devicemotion');
+        Object.assign(event, { accelerationIncludingGravity: { x: i % 2 ? by! / 2 : -by! / 2, y: 0, z: 9.8 } });
+        window.dispatchEvent(event);
+        await new Promise((done) => setTimeout(done, 100));
+      }
+    },
+    [times, swing],
+  );
+
+const grams = (tv: Page, seat: number) =>
+  tv.getByTestId('bc-seat').nth(seat).getAttribute('data-grams').then(Number);
+
+test('Butter Churn: the hardest shaker makes the most butter, and a phone without motion churns by swiping', async ({
+  browser,
+}) => {
+  test.setTimeout(90_000);
+  const { tv, joinUrl } = await openTv(browser);
+  const ann = await openPhone(browser, joinUrl, 'Ann');
+  const bob = await openPhone(browser, joinUrl, 'Bob');
+  // Cy refused motion access.
+  const cy = await openPhone(browser, joinUrl, 'Cy', undefined, true);
+  await expectSeats(tv, ['Ann', 'Bob', 'Cy']);
+
+  const remote = ann.getByTestId('gesture');
+  for (let i = 0; i < 12 && (await ann.getByTestId('remote-game').innerText()) !== 'Butter Churn'; i++) {
+    await gesture(remote, 'left');
+  }
+  await expect(ann.getByTestId('remote-game')).toHaveText('Butter Churn');
+  await gesture(remote);
+  await expect(tv.getByTestId('stage')).toHaveAttribute('data-game', 'butter-churn');
+  await expect(tv.getByTestId('bc-seat')).toHaveCount(3);
+
+  await expect(ann.getByText('Shake as hard as you can!')).toBeVisible({ timeout: 8_000 });
+  await expect(cy.getByText('Swipe up and down as fast as you can!')).toBeVisible();
+  // The host's End game is the only button on any phone.
+  expect(await buttonCount(ann)).toBeLessThanOrEqual(1);
+  for (const phone of [bob, cy]) expect(await buttonCount(phone)).toBe(0);
+
+  // The same number of jolts: Ann's are three times as hard as Bob's. Cy's phone feels them and counts none.
+  await Promise.all([shake(ann, 10, 30), shake(bob, 10, 10), shake(cy, 10, 30)]);
+  await expect.poll(() => grams(tv, 0)).toBe(27);
+  await expect.poll(() => grams(tv, 1)).toBe(9);
+  expect(await grams(tv, 2)).toBe(0);
+  await expect(tv.getByTestId('bc-seat').nth(0).locator('.bc__crown')).toBeVisible();
+
+  // A swipe is a press and a stroke; a tap is a press.
+  const pad = cy.getByTestId('gesture');
+  await gesture(pad, 'up');
+  await gesture(pad, 'down');
+  await gesture(pad);
+  await expect.poll(() => grams(tv, 2)).toBe(5);
+  await expect(cy.getByTestId('bc-grams')).toHaveText('5 g');
+
+  await expect(tv.getByTestId('results')).toBeVisible({ timeout: 30_000 });
+  await expect(tv.getByTestId('results')).toContainText('Ann');
+});
