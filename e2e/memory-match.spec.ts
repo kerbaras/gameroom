@@ -1,11 +1,13 @@
 import { expect, test, type Page } from '@playwright/test';
-import { PHONE, chooseGame, gesture, openTv } from './harness';
+import { step, type Dir } from '../games/memory-match/logic';
+import { PHONE, buttonCount, chooseGame, gesture, openTv } from './harness';
 
 const CAST = [
   { name: 'Ann', avatar: { animal: 0, color: 0, outfit: 1, accessory: 1 } },
   { name: 'Bob', avatar: { animal: 1, color: 3, outfit: 2, accessory: 3 } },
   { name: 'Cleo', avatar: { animal: 3, color: 2, outfit: 4, accessory: 2 } },
 ];
+const DIRS: Dir[] = ['left', 'right', 'up', 'down'];
 const look = (name: string) => Object.values(CAST.find((player) => player.name === name)!.avatar).join('.');
 
 test('each player is the avatar they built: in turn, on the scores and on the pairs they find, through to the results', async ({ browser }) => {
@@ -38,16 +40,23 @@ test('each player is the avatar they built: in turn, on the scores and on the pa
   /** The face of every card that has been seen, by its place on the table. */
   const seen = new Map<number, string>();
 
-  /** Swipes the phone in turn to a card, the way a player does, and flips it. */
+  /** Swipes the phone in turn until the TV's cursor is on a card, the way a player does, and flips it. */
   const flip = async (phone: Page, card: number) => {
-    const board = phone.locator('.mm-pad__board');
-    const keys = phone.getByTestId('mm-key');
-    for (;;) {
-      const at = await keys.evaluateAll((all) => all.findIndex((key) => key.classList.contains('mm-key--cursor')));
-      if (at === card) break;
-      const across = (card % columns) - (at % columns);
-      const down = Math.floor(card / columns) - Math.floor(at / columns);
-      await gesture(board, across > 0 ? 'right' : across < 0 ? 'left' : down > 0 ? 'down' : 'up');
+    const board = phone.getByTestId('mm-pad');
+    const open = await cards.evaluateAll((all) => all.map((c) => !c.classList.contains('mm-card--up')));
+    let at = await cards.evaluateAll((all) => all.findIndex((c) => c.classList.contains('mm-card--cursor')));
+    // The shortest run of swipes from the cursor to the card.
+    const routes = new Map<number, Dir[]>([[at, []]]);
+    for (const [from, route] of routes) {
+      for (const dir of DIRS) {
+        const to = step(open, from, dir);
+        if (!routes.has(to)) routes.set(to, [...route, dir]);
+      }
+    }
+    for (const dir of routes.get(card)!) {
+      await gesture(board, dir);
+      at = step(open, at, dir);
+      await expect(cards.nth(at)).toContainClass('mm-card--cursor');
     }
     await gesture(board);
     await expect(cards.nth(card)).toContainClass('mm-card--up');
@@ -59,7 +68,10 @@ test('each player is the avatar they built: in turn, on the scores and on the pa
     if (await tv.getByText('All pairs found!').count()) break;
     const name = (await tv.locator('.mm__status b').innerText()).trim();
     const phone = phones[CAST.findIndex((player) => player.name === name)]!;
-    await expect(phone.locator('.mm-pad__status--go')).toBeVisible();
+    await expect(phone.getByTestId('mm-pad')).toHaveAttribute('data-state', 'go');
+    // The phone shows no table and no buttons of the game's own: the host has End game, the others nothing.
+    await expect(phone.locator('.mm-pad > *')).toHaveCount(2);
+    expect(await buttonCount(phone)).toBe(phone === phones[0] ? 1 : 0);
 
     // The player in turn stands in the turn panel and at the card their phone points at.
     await expect(tv.locator('.mm__turn .avatar')).toHaveAttribute('data-avatar', look(name));

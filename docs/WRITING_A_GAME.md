@@ -118,7 +118,7 @@ import { GestureSurface, useShake, useTilt, useMotionAccess } from '../../client
 </GestureSurface>
 ```
 
-- **Swipe** to move or choose (Memory Match moves a cursor over the cards), **tap** to act, **hold** for charge or aim. `onPress` fires for every finger; tap, swipe and hold follow the first finger only.
+- **Swipe** to move or choose (Memory Match moves the TV's cursor over the cards), **tap** to act, **hold** for charge or aim. `onPress` fires for every finger; tap, swipe and hold follow the first finger only.
 - The surface is focusable and announces its `aria-label`; arrow keys act as swipes and Enter or Space as a tap, so always pass a label that says what the gesture does.
 - It carries `data-testid="gesture"` and the classes `gesture` and, while held, `gesture--held`.
 
