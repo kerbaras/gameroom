@@ -1,7 +1,7 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import net from 'node:net';
 import { expect, test } from '@playwright/test';
-import { chooseGame, gesture, openPhone, PHONE } from './harness';
+import { PHONE, chooseGame, gesture, openPhone } from './harness';
 
 /** These tests need seats and rooms that expire in seconds, so each starts its own server. */
 const servers: ChildProcess[] = [];
@@ -139,4 +139,34 @@ test('a game everyone walked away from stops, and the TV goes back to the lobby 
   await expect(tv.getByTestId('results')).toBeHidden();
   await expect(tv.getByTestId('qr')).toHaveAttribute('data-url', `${base}/j/${code}`);
   await expect(tv.getByTestId('seat')).toHaveCount(0);
+});
+
+test('a player whose phone drops mid-game is shown away on the TV until it is back', async ({ browser }) => {
+  const base = await startServer(3196, {});
+  const relay = await startRelay(3197, 3196);
+  const { tv, phone: ana, code } = await tvAndPhone(browser, base);
+  const bob = await (await browser.newContext(PHONE)).newPage();
+  await bob.goto(`${relay.base}/j/${code}`);
+  await bob.getByLabel('Your name').fill('Bob');
+  await bob.getByRole('button', { name: 'Join' }).tap();
+  await expect(bob.getByRole('heading', { name: "You're in, Bob!" })).toBeVisible();
+
+  await chooseGame(ana, 'Updraft');
+  await gesture(ana.getByTestId('gesture'));
+  await expect(tv.getByTestId('ud-banner')).toHaveText('Go!', { timeout: 15_000 });
+  const faces = tv.locator('[data-testid="ud-flyer"] .avatar');
+  await expect(faces).toHaveCount(2);
+  await expect(tv.locator('.avatar[data-away]')).toHaveCount(0);
+
+  const pad = bob.getByTestId('gesture');
+  await pad.dispatchEvent('pointerdown', { pointerId: 1, pointerType: 'touch', isPrimary: true, bubbles: true });
+  await expect(pad).toHaveAttribute('data-state', 'climbing');
+
+  relay.cut();
+  await expect(tv.locator('[data-testid="ud-flyer"] .avatar[data-away]')).toHaveCount(1, { timeout: 20_000 });
+  if (process.env.AWAY_SHOT) await tv.screenshot({ path: process.env.AWAY_SHOT });
+
+  relay.restore();
+  await expect(tv.locator('.avatar[data-away]')).toHaveCount(0, { timeout: 20_000 });
+  relay.close();
 });

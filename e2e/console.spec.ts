@@ -333,10 +333,10 @@ async function slowPhone(browser: Parameters<typeof openTv>[0], joinUrl: string)
   return host;
 }
 
-/** Every game name the remote shows over the next 800 ms, starting with the one it shows now. */
-const namesShown = (host: Page) =>
+/** Every game name the remote shows over the next `ms`, starting with the one it shows now. */
+const namesShown = (host: Page, ms = 800) =>
   host.getByTestId('remote-game').evaluate(
-    (name) =>
+    (name, ms) =>
       new Promise<string[]>((resolve) => {
         const shown = [name.textContent ?? ''];
         new MutationObserver(() => shown.push(name.textContent ?? '')).observe(name, {
@@ -344,8 +344,9 @@ const namesShown = (host: Page) =>
           characterData: true,
           subtree: true,
         });
-        setTimeout(() => resolve([...new Set(shown)]), 800);
+        setTimeout(() => resolve([...new Set(shown)]), ms);
       }),
+    ms,
   );
 
 test('on a slow link, quick swipes land on the game the host swiped to', async ({ browser }) => {
@@ -373,14 +374,16 @@ test('on a slow link, swiping away and straight back stays on the game the host 
   expect(await namesShown(host)).toEqual([FIRST.name]);
 });
 
-test('a choice the room never hears gives way to what the TV shows', async ({ browser }) => {
+test('a swipe the room never hears is sent again, and the remote stays on the game the host chose', async ({ browser }) => {
   const { tv, joinUrl } = await openTv(browser);
   const host = await (await browser.newContext(PHONE)).newPage();
-  // The phone's swipes are lost on the way to the server.
+  // The phone's first swipe is lost on the way to the server.
+  let lost = 0;
   await host.routeWebSocket(/./, (socket) => {
     const server = socket.connectToServer();
     socket.onMessage((message) => {
-      if (!String(message).includes('"focus"')) server.send(message);
+      if (String(message).includes('"focus"') && lost++ === 0) return;
+      server.send(message);
     });
   });
   await host.goto(joinUrl);
@@ -390,9 +393,9 @@ test('a choice the room never hears gives way to what the TV shows', async ({ br
   await expect(remote).toBeVisible();
 
   await gesture(remote, 'left');
-  await expect(host.getByTestId('remote-game')).toHaveText(SECOND.name);
-  await expect(host.getByTestId('remote-game')).toHaveText(FIRST.name);
-  await expect(tv.locator('.home__tile--focus')).toContainText(FIRST.name);
+  const shown = namesShown(host, 4000);
+  await expect(tv.locator('.home__tile--focus')).toContainText(SECOND.name);
+  expect(await shown).toEqual([SECOND.name]);
 });
 
 test('a diagonal stroke is not read as a swipe, and does not count as a tap either', async ({ browser }) => {

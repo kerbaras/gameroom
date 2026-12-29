@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { animals, colors, extras, outfits } from './palette';
 
+export { awayArt } from './away';
 export { character, type Costume } from './character';
 export { clips, actions, duration, frameAt, type Action } from './motion';
 export { CELL, X, Y } from './pixel';
