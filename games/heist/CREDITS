@@ -1,0 +1,9 @@
+Heist art
+
+The vault floor and wall tiles, the stairs, the portal, the gems, the guard
+drones and the alert mark in art/ are cut from the GameRoom Sprite Kit that
+Matias supplied for TapUp (Worlds/Terrain top, face and props sheets,
+Worlds/Life/monster/drone, Props/Clips/gem, Effects/Clips/alert); the kit is
+the project's own art. The thieves and the lookout are the players' own
+avatars, drawn by the console. thumbnail.webp is a screenshot of the game.
+No third-party art is used.

@@ -8,6 +8,7 @@ import { countUpUi } from '../games/count-up/ui';
 import { daydreamUi } from '../games/daydream/ui';
 import { fizzShakeUi } from '../games/fizz-shake/ui';
 import { goGoFreezeUi } from '../games/go-go-freeze/ui';
+import { heistUi } from '../games/heist/ui';
 import { jetskiDashUi } from '../games/jetski-dash/ui';
 import { licenseToCrashUi } from '../games/license-to-crash/ui';
 import { liarsDiceUi } from '../games/liars-dice/ui';
@@ -54,4 +55,5 @@ export const GAME_UI: Record<string, GameUi> = {
   'boardwalk-bowl': boardwalkBowlUi as GameUi,
   'thin-ice': thinIceUi as GameUi,
   'star-crew': starCrewUi as GameUi,
+  heist: heistUi as GameUi,
 };
