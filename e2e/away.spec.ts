@@ -174,8 +174,8 @@ test('a game everyone walked away from stops, and the TV goes back to the lobby 
 });
 
 test('a player whose phone drops mid-game is shown away on the TV until it is back', async ({ browser }) => {
-  const base = await startServer(3200, {});
-  const relay = await startRelay(3201, 3200);
+  const base = await startServer(3202, {});
+  const relay = await startRelay(3203, 3202);
   const { tv, phone: ana, code } = await tvAndPhone(browser, base);
   const bob = await (await browser.newContext(PHONE)).newPage();
   await bob.goto(`${relay.base}/j/${code}`);
