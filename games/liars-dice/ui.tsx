@@ -24,7 +24,13 @@ const secondsLeft = (until: number, now: number) => Math.max(0, Math.ceil((until
 function Die({ value, hit }: { value?: number; hit?: boolean }) {
   if (value === undefined) return <span className="ld-die ld-die--down" aria-label="Hidden die" />;
   return (
-    <span className={hit ? 'ld-die ld-die--hit' : 'ld-die'} role="img" aria-label={`${value}`}>
+    <span
+      className={hit ? 'ld-die ld-die--hit' : 'ld-die'}
+      role="img"
+      aria-label={`${value}`}
+      data-face={value}
+      style={{ '--face': value } as CSSProperties}
+    >
       {Array.from({ length: 9 }, (_, cell) => (
         <i key={cell} className={PIPS[value]!.includes(cell) ? 'ld-pip' : undefined} />
       ))}
@@ -43,6 +49,9 @@ function BidTag({ bid }: { bid: Bid }) {
 }
 
 const counts = (die: number, face: number) => die === face || die === WILD;
+
+/** The console's seat glyphs, in the order `art/crew.png` holds the animal each seat plays as. */
+const CREW = ['★', '♥', '♦', '♣', '♠', '▲', '●', '■'];
 
 const DIRS = ['up', 'down', 'left', 'right'] as const;
 type Dir = (typeof DIRS)[number];
@@ -172,8 +181,9 @@ export const liarsDiceUi: GameUi<Input, TvView, PadView> = {
         </section>
 
         <ul className="ld__rows" data-roomy={view.players.length <= 4}>
-          {view.players.map((p) => {
+          {view.players.map((p, seat) => {
             const shown = reveal?.dice[p.id];
+            const crew = CREW.indexOf(byId.get(p.id)?.glyph ?? '');
             return (
               <li
                 key={p.id}
@@ -181,6 +191,7 @@ export const liarsDiceUi: GameUi<Input, TvView, PadView> = {
                 style={{ '--player': byId.get(p.id)?.color } as CSSProperties}
                 data-testid="ld-row"
               >
+                <span className="ld-crew" style={{ '--crew': crew < 0 ? seat % CREW.length : crew } as CSSProperties} aria-hidden />
                 <span className="ld__name">{name(p.id)}</span>
                 <span className="ld__dice">
                   {shown
