@@ -33,7 +33,7 @@ When the room server's address changes (a restarted Cloudflare quick tunnel gets
 
 - `/` is the TV. It opens a room with a 4-letter code and shows a QR code for `<origin>/j/<CODE>`. The TV keeps a token in `localStorage`, so reloading it returns to the same room.
 - `/j/<CODE>` is the phone. Enter a name (12 characters max) to take a seat; `/j` asks for the code for people who cannot scan. The phone keeps a per-room token, so a reload or a screen lock returns to the same seat.
-- Up to 8 players; the first one in is the host. A phone that disconnects keeps its seat for 60 s. A room closes 10 minutes after its TV leaves.
+- Up to 8 players; the first one in is the host. A phone that disconnects keeps its seat for 60 s; when it is the host's, the next player who is connected becomes host after 5 s, and the first host gets the room back on return. A room closes 10 minutes after its TV leaves.
 - State is in memory only: restarting the server closes every room.
 
 ```

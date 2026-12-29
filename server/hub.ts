@@ -224,7 +224,17 @@ export class Hub {
   /** Call when a transport loses its connection. */
   disconnected(conn: Conn): void {
     const room = this.unbind(conn);
-    if (room) this.broadcast(room);
+    if (!room) return;
+    this.broadcast(room);
+    if (room.seats.some((s) => s.id === room.hostId && !s.connected)) this.passHostLater(room.code);
+  }
+
+  /** A host who stays away past the host grace hands the room to a player who is here. */
+  private passHostLater(code: string): void {
+    setTimeout(() => {
+      const room = this.store.get(code);
+      if (room && this.store.settleHost(room)) this.broadcast(room);
+    }, this.store.hostGraceMs).unref();
   }
 
   /** A connection that says hello again gives up what it held: a phone frees its seat at once. */

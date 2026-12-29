@@ -17,6 +17,8 @@ export const PLAYER_GLYPHS = ['★', '♥', '♦', '♣', '♠', '▲', '●', '
 
 /** How long a disconnected phone keeps its seat. */
 export const SEAT_GRACE_MS = 60_000;
+/** How long a disconnected host keeps the room before the next player who is here runs it. */
+export const HOST_GRACE_MS = 5_000;
 /** How long a room outlives its TV. */
 export const TV_GONE_MS = 10 * 60_000;
 /** How long a room nobody joined outlives its TV. */
@@ -63,6 +65,7 @@ export interface StoreOptions {
   now?: () => number;
   roomTtlMs?: number;
   seatGraceMs?: number;
+  hostGraceMs?: number;
   randomCode?: () => string;
   maxRooms?: number;
 }
@@ -97,6 +100,7 @@ export class RoomStore {
   private readonly now: () => number;
   private readonly roomTtlMs: number;
   private readonly seatGraceMs: number;
+  readonly hostGraceMs: number;
   private readonly randomCode: () => string;
   private readonly maxRooms: number;
 
@@ -104,6 +108,7 @@ export class RoomStore {
     this.now = opts.now ?? Date.now;
     this.roomTtlMs = opts.roomTtlMs ?? 180 * 60_000;
     this.seatGraceMs = opts.seatGraceMs ?? SEAT_GRACE_MS;
+    this.hostGraceMs = opts.hostGraceMs ?? HOST_GRACE_MS;
     this.randomCode = opts.randomCode ?? randomCode;
     this.maxRooms = opts.maxRooms ?? MAX_ROOMS;
   }
@@ -163,6 +168,7 @@ export class RoomStore {
     if (seat) {
       seat.connected = true;
       seat.disconnectedAt = null;
+      this.settleHost(room);
       room.lastActiveAt = this.now();
       return { ok: true, seat };
     }
@@ -217,7 +223,21 @@ export class RoomStore {
 
   private removeSeat(room: Room, seatId: string): void {
     room.seats = room.seats.filter((s) => s.id !== seatId);
-    if (room.hostId === seatId) room.hostId = room.seats[0]?.id ?? null;
+    this.settleHost(room);
+  }
+
+  /**
+   * Makes the longest-seated player who is here the host, where a host who dropped still counts as here for the
+   * host grace. With nobody here the host stays. Returns whether the host changed.
+   */
+  settleHost(room: Room): boolean {
+    const now = this.now();
+    const here = room.seats.find((s) => s.disconnectedAt === null || now - s.disconnectedAt < this.hostGraceMs);
+    const current = room.seats.find((s) => s.id === room.hostId);
+    const hostId = (here ?? current ?? room.seats[0])?.id ?? null;
+    if (hostId === room.hostId) return false;
+    room.hostId = hostId;
+    return true;
   }
 
   /** Frees expired seats and closes dead rooms. Returns what changed so callers can notify. */
