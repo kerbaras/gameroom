@@ -31,6 +31,9 @@ const PILOT = 26;
 /** How far apart the planes queue on the hilltop, and how long after the throw they take to close up. */
 const QUEUE = 13;
 const QUEUE_MS = 1_200;
+/** Planes closer together than this, in metres, are drawn spread out: each this far back and up from the one before. */
+const OVERLAP = 9;
+const SPREAD = { back: 17, up: 5 };
 const POP_MS = 900;
 /** How long the speed lines trail a plane out of a ring. */
 const BOOST_MS = 650;
@@ -288,7 +291,8 @@ export function createScene(canvas: HTMLCanvasElement) {
         cell('storm', Math.floor(now / 120 + mark.x) % 8, toX(mark.x), toY(mark.y) - 0.5 * m, (STORM_R * 2 * m * KIT) / 17);
       }
 
-      const pinned: Array<{ player: Player; y: number }> = [];
+      const pinned: Array<{ text: string; color: string; y: number }> = [];
+      const drawn: Array<{ x: number; y: number }> = [];
       const live = new Set<string>();
       for (const [seat, [id, p]] of planes.entries()) {
         const player = players.find((q) => q.id === id);
@@ -296,8 +300,8 @@ export function createScene(canvas: HTMLCanvasElement) {
         live.add(id);
         const down = p.downAt >= 0;
         // Everyone is thrown from the same spot, so the flights compare; they only stand in a line to be seen before it.
-        const x = toX(p.x - seat * QUEUE * Math.max(0, 1 - t / QUEUE_MS));
-        const y = toY(p.y) + (down ? Math.sin(now / 420 + p.x) * 0.5 * m : 0);
+        let x = toX(p.x - seat * QUEUE * Math.max(0, 1 - t / QUEUE_MS));
+        let y = toY(p.y) + (down ? Math.sin(now / 420 + p.x) * 0.5 * m : 0);
         const was = seenOf.get(id);
         if (was) {
           if (p.rings > was.rings) {
@@ -307,15 +311,22 @@ export function createScene(canvas: HTMLCanvasElement) {
           if (p.storms > was.storms) pops.push({ text: 'Zap!', x: p.x, y: p.y + 26, at: now });
           if (down && !was.down) {
             fx.push({ name: 'splash', x: p.x, y: 3, at: now });
-            
           }
         }
         seenOf.set(id, { rings: p.rings, storms: p.storms, down, boostUntil: was && p.rings > was.rings ? now + BOOST_MS : (was?.boostUntil ?? 0) });
 
-        if (!down && x < 5 * m) {
-          pinned.push({ player, y });
+        if (x < (down ? 14 : 5) * m) {
+          // Markers that would land on each other stack upward.
+          let at = Math.min(y, h * (WATER - 0.03));
+          while (pinned.some((pin) => Math.abs(pin.y - at) < h * 0.045)) at -= h * 0.045;
+          pinned.push({ text: down ? `${player.name} ${Math.round(p.x)} m` : player.name, color: player.color, y: at });
           continue;
         }
+        // Planes on the very same path fly in formation, each a little back and up, so nobody hides behind anybody.
+        const wing = t < QUEUE_MS ? 0 : drawn.filter((d) => Math.abs(d.x - x) < OVERLAP * m && Math.abs(d.y - y) < OVERLAP * m).length;
+        drawn.push({ x, y });
+        x -= wing * SPREAD.back * m;
+        if (!down) y -= wing * SPREAD.up * m;
         const stalling = !down && t > 0 && p.v < STALL_SPEED;
         // The nose follows the path through the air; a stalling plane shudders, one in the lake lies flat.
         const tip = down || t === 0 ? 0 : -Math.atan2(climbOf(p), p.v) + (stalling ? Math.sin(now / 45) * 0.09 : 0);
@@ -351,19 +362,19 @@ export function createScene(canvas: HTMLCanvasElement) {
       }
 
       // Whoever the leader has flown out of shot keeps a marker on the left edge, at their height.
-      for (const { player, y } of pinned) {
+      for (const { text, color, y } of pinned) {
         g.beginPath();
         g.moveTo(h * 0.012, y);
         g.lineTo(h * 0.04, y - h * 0.022);
         g.lineTo(h * 0.04, y + h * 0.022);
         g.closePath();
-        g.fillStyle = player.color;
+        g.fillStyle = color;
         g.fill();
         g.lineJoin = 'round';
         g.lineWidth = h * 0.006;
         g.strokeStyle = INK;
         g.stroke();
-        label(player.name, h * 0.052, y, h * 0.03, player.color, 'left');
+        label(text, h * 0.052, y, h * 0.03, color, 'left');
       }
     },
   };
