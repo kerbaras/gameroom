@@ -32,9 +32,10 @@ test('Pass the Panic: four players swipe the bomb along the row, deflect it, and
   await expect(seats.nth(second)).toHaveAttribute('data-pose', /hold|panic/, { timeout: 4_000 });
 
   // They throw it back, and the first player taps to deflect it: it returns to the thrower.
+  // The bomb is in the air for half a second, so the tap is lined up before the throw and lands as it comes in.
+  const deflect = gesture(phones[first]!.getByTestId('gesture'), undefined, '[data-state=incoming]');
   await gesture(phones[second]!.getByTestId('gesture'), 'left');
-  await expect(big(phones[first]!)).toHaveText('Incoming!');
-  await gesture(phones[first]!.getByTestId('gesture'));
+  await deflect;
   await expect(tv.getByTestId('ptp-call')).toHaveText(/Deflected/, { timeout: 4_000 });
   await expect(phones[first]!.locator('.ptp-pad__shield')).toHaveAttribute('data-ready', 'false');
   await expect(seats.nth(first).locator('.ptp__badge')).toHaveAttribute('data-ready', 'false');

@@ -1,12 +1,12 @@
-import { expect, test, type Browser, type Page } from '@playwright/test';
+import { expect, test, type Browser } from '@playwright/test';
 import { chooseGame, gesture, openPhone, openTv } from './harness';
 
 /** Plays Count Up with `names`, the first as host; `taps` phones each tap once, in order. */
 async function countUp(browser: Browser, names: string[], taps = 0) {
   const { tv, joinUrl } = await openTv(browser);
-  const phones: Page[] = [];
-  for (const name of names) phones.push(await openPhone(browser, joinUrl, name));
-  const host = phones[0]!;
+  // The host is whoever joins first; the rest join side by side, so a full room costs no more setup than a small one.
+  const host = await openPhone(browser, joinUrl, names[0]!);
+  const phones = [host, ...(await Promise.all(names.slice(1).map((name) => openPhone(browser, joinUrl, name))))];
   const remote = host.getByTestId('gesture');
   await chooseGame(host, 'Count Up');
   await gesture(remote);
@@ -46,17 +46,27 @@ const TV_SIZES = [[960, 540], [1280, 720], [1920, 1080], [1024, 768], [2560, 108
 test('eight players all fit on the TV results screen, clear of the hint under them', async ({ browser }) => {
   const { tv } = await countUp(browser, ['Ann', 'Bob', 'Cy', 'Dee', 'Eli', 'Fay', 'Gus', 'Hal']);
   await expect(tv.getByTestId('result')).toHaveCount(8);
-  const box = (selector: string) => tv.locator(selector).last().evaluate((el) => el.getBoundingClientRect().toJSON());
+  // One look at the page per size: the title, the eighth row and the hint are measured together.
+  const measure = () =>
+    tv.evaluate(() => {
+      const last = (selector: string) => [...document.querySelectorAll(selector)].at(-1)!;
+      const fontSize = (selector: string) => parseFloat(getComputedStyle(last(selector)).fontSize);
+      return {
+        titleTop: last('.results__title').getBoundingClientRect().top,
+        lastRowBottom: last('[data-testid=result]').getBoundingClientRect().bottom,
+        hint: last('.results .tv__hint').getBoundingClientRect().toJSON(),
+        nameFont: fontSize('.results__name'),
+        hintFont: fontSize('.results .tv__hint'),
+      };
+    });
   for (const [width, height] of TV_SIZES) {
     await tv.setViewportSize({ width, height });
     const size = `${width}x${height}`;
-    const [title, lastRow, hint] = [await box('.results__title'), await box('[data-testid=result]'), await box('.results .tv__hint')];
-    expect(title.top, size).toBeGreaterThanOrEqual(0);
-    expect(lastRow.bottom, size).toBeLessThanOrEqual(hint.top);
+    const { titleTop, lastRowBottom, hint, nameFont, hintFont } = await measure();
+    expect(titleTop, size).toBeGreaterThanOrEqual(0);
+    expect(lastRowBottom, size).toBeLessThanOrEqual(hint.top);
     expect(hint.bottom, size).toBeLessThanOrEqual(height);
     // Squeezed rows stay readable: a name is never smaller than the hint's own text.
-    const fontSize = (selector: string) =>
-      tv.locator(selector).last().evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
-    expect(await fontSize('.results__name'), size).toBeGreaterThanOrEqual(await fontSize('.results .tv__hint'));
+    expect(nameFont, size).toBeGreaterThanOrEqual(hintFont);
   }
 });
