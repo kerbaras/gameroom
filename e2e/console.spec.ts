@@ -1,18 +1,9 @@
 import { expect, test, type Page } from '@playwright/test';
 import { GAMES } from '../games';
-import { PHONE, buttonCount, expectSeats, gesture, openPhone, openTv } from './harness';
+import { PHONE, buttonCount, chooseGame, expectSeats, gesture, openPhone, openTv } from './harness';
 
 // The first two games on the home screen, whichever they are: the menu grows with every game added.
 const [FIRST, SECOND] = GAMES as [(typeof GAMES)[number], (typeof GAMES)[number]];
-
-/** Swipes the host's remote until the home screen has `name` selected. */
-async function choose(host: Page, name: string) {
-  const remote = host.getByTestId('gesture');
-  for (let i = 0; i < 12 && (await host.getByTestId('remote-game').innerText()) !== name; i++) {
-    await gesture(remote, 'left');
-  }
-  await expect(host.getByTestId('remote-game')).toHaveText(name);
-}
 
 async function room(browser: Parameters<typeof openTv>[0], denyMotion = false) {
   const { tv, joinUrl } = await openTv(browser);
@@ -47,7 +38,7 @@ test('the host swipes through the home screen, a game takes the whole TV, and Ho
   await gesture(ann.getByTestId('gesture'), 'right');
   await expect(focus).toContainText(FIRST.name);
 
-  await choose(ann, 'Count Up');
+  await chooseGame(ann, 'Count Up');
   await expect(focus).toHaveText(/Count Up/);
   await gesture(ann.getByTestId('gesture'));
 
@@ -139,7 +130,7 @@ const derbyTaps = (tv: Page, lane: number) =>
 
 test('shaking the phone gallops in Tap Derby', async ({ browser }) => {
   const { tv, ann } = await room(browser);
-  await choose(ann, 'Tap Derby');
+  await chooseGame(ann, 'Tap Derby');
   await gesture(ann.getByTestId('gesture'));
   await expect(ann.getByText('Tap or shake to gallop!')).toBeVisible({ timeout: 8_000 });
   await shake(ann, 5);
@@ -149,7 +140,7 @@ test('shaking the phone gallops in Tap Derby', async ({ browser }) => {
 
 test('a phone that refuses motion access still plays Tap Derby by tapping', async ({ browser }) => {
   const { tv, ann } = await room(browser, true);
-  await choose(ann, 'Tap Derby');
+  await chooseGame(ann, 'Tap Derby');
   await gesture(ann.getByTestId('gesture'));
   await expect(ann.getByText('Tap anywhere to gallop!')).toBeVisible({ timeout: 8_000 });
   await shake(ann, 3);
@@ -160,7 +151,7 @@ test('a phone that refuses motion access still plays Tap Derby by tapping', asyn
 
 test('Memory Match is played by swiping to a card and tapping, with no card buttons', async ({ browser }) => {
   const { tv, ann, bob } = await room(browser);
-  await choose(ann, 'Memory Match');
+  await chooseGame(ann, 'Memory Match');
   await gesture(ann.getByTestId('gesture'));
   await expect(tv.getByTestId('stage')).toHaveAttribute('data-game', 'memory-match');
 
@@ -179,7 +170,7 @@ test('Memory Match is played by swiping to a card and tapping, with no card butt
 
 test('Go Go Freeze is played by holding on green, and touching on red sends the runner back', async ({ browser }) => {
   const { tv, ann, bob } = await room(browser, true);
-  await choose(ann, 'Go Go Freeze');
+  await chooseGame(ann, 'Go Go Freeze');
   await gesture(ann.getByTestId('gesture'));
   await expect(tv.getByTestId('stage')).toHaveAttribute('data-game', 'go-go-freeze');
   expect(await buttonCount(ann)).toBe(1); // End game
@@ -216,7 +207,7 @@ test('Go Go Freeze is played by holding on green, and touching on red sends the 
 
 test('a screen reader activating the Go Go Freeze surface does not leave the runner running', async ({ browser }) => {
   const { tv, ann } = await room(browser, true);
-  await choose(ann, 'Go Go Freeze');
+  await chooseGame(ann, 'Go Go Freeze');
   await gesture(ann.getByTestId('gesture'));
   const pad = ann.getByTestId('gesture');
   await expect(pad).toHaveAttribute('data-state', 'green', { timeout: 8_000 });
@@ -228,7 +219,7 @@ test('a screen reader activating the Go Go Freeze surface does not leave the run
 
 test('a screen reader activating the surface flips the card under the cursor', async ({ browser }) => {
   const { tv, ann, bob } = await room(browser);
-  await choose(ann, 'Memory Match');
+  await chooseGame(ann, 'Memory Match');
   await gesture(ann.getByTestId('gesture'));
   const turn = (await ann.getByTestId('mm-pad-status').innerText()).startsWith('Your turn') ? ann : bob;
   // Assistive technology activates with a click that no pointer made.
@@ -240,14 +231,14 @@ test('a reloaded phone is asked for motion on its next tap and can shake again',
   const { ann } = await room(browser);
   await ann.reload();
   await expect(ann.getByTestId('remote-game')).toBeVisible();
-  await choose(ann, 'Tap Derby');
+  await chooseGame(ann, 'Tap Derby');
   await ann.getByTestId('gesture').click();
   await expect(ann.getByText('Tap or shake to gallop!')).toBeVisible({ timeout: 8_000 });
 });
 
 test('Play again is off, and says why, when too few players are left', async ({ browser }) => {
   const { tv, ann, bob } = await room(browser);
-  await choose(ann, 'Count Up');
+  await chooseGame(ann, 'Count Up');
   await gesture(ann.getByTestId('gesture'));
   await expect(tv.getByTestId('results')).toBeVisible({ timeout: 25_000 });
   await bob.context().close();

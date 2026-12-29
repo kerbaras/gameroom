@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { buttonCount, expectSeats, gesture, openPhone, openTv } from './harness';
+import { buttonCount, chooseGame, expectSeats, gesture, openPhone, openTv } from './harness';
 
 /** Touches the left or right half of a phone's controller. */
 async function press(phone: Page, side: 'left' | 'right') {
@@ -23,10 +23,7 @@ test('Star Scoop: each half of the phone steers its own ship, and scooping stars
   await expectSeats(tv, ['Ann', 'Bob']);
 
   const remote = ann.getByTestId('gesture');
-  for (let i = 0; i < 12 && (await ann.getByTestId('remote-game').innerText()) !== 'Star Scoop'; i++) {
-    await gesture(remote, 'left');
-  }
-  await expect(ann.getByTestId('remote-game')).toHaveText('Star Scoop');
+  await chooseGame(ann, 'Star Scoop');
   await gesture(remote);
   await expect(tv.getByTestId('stage')).toHaveAttribute('data-game', 'star-scoop');
   await expect(tv.locator('.ss__ship')).toHaveCount(2);

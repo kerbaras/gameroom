@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { buttonCount, expectSeats, gesture, openPhone, openTv, type Transport } from './harness';
+import { buttonCount, chooseGame, expectSeats, gesture, openPhone, openTv, type Transport } from './harness';
 
 const finger = { pointerId: 1, pointerType: 'touch', isPrimary: true, bubbles: true };
 const touchDown = (pad: Locator) => pad.dispatchEvent('pointerdown', finger);
@@ -16,10 +16,8 @@ async function startUpdraft(browser: Parameters<typeof openTv>[0], transport?: T
   }
   await expectSeats(tv, ['Ann', 'Bob']);
   const [ann, bob] = phones as [Page, Page];
-  const remote = ann.getByTestId('gesture');
-  for (let i = 0; i < 12 && (await ann.getByTestId('remote-game').innerText()) !== 'Updraft'; i++) await gesture(remote, 'left');
-  await expect(ann.getByTestId('remote-game')).toHaveText('Updraft');
-  await gesture(remote);
+  await chooseGame(ann, 'Updraft');
+  await gesture(ann.getByTestId('gesture'));
   await expect(tv.getByTestId('stage')).toHaveAttribute('data-game', 'updraft');
   return { tv, ann, bob };
 }
