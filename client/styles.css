@@ -192,15 +192,27 @@ h1, h2, p, ul { margin: 0; padding: 0; }
 .tv__hint--quiet { color: var(--text-muted); }
 .tv__hint--alert { color: var(--danger); }
 
-.results { align-self: center; width: 100%; max-width: calc(64 * var(--u)); margin: 0 auto; display: flex; flex-direction: column; gap: calc(2.4 * var(--u)); }
-.results__title { font-size: calc(5 * var(--u)); font-weight: 600; letter-spacing: -0.04em; line-height: 1; }
-.results__list { list-style: none; margin: 0; padding: 0; border-bottom: 1px solid var(--line); }
+.results {
+  align-self: center;
+  width: 100%;
+  max-width: calc(64 * var(--u));
+  max-height: 100%;
+  min-height: 0;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: calc(2 * var(--u));
+}
+.results__title { font-size: calc(4.4 * var(--u)); font-weight: 600; letter-spacing: -0.04em; line-height: 1; }
+/* Eight rows share the height a full room leaves; fewer keep their natural size. */
+.results__list { list-style: none; margin: 0; padding: 0; min-height: 0; display: flex; flex-direction: column; border-bottom: 1px solid var(--line); }
 .results__list li {
+  flex: 0 1 calc(6 * var(--u));
+  min-height: calc(3.4 * var(--u));
   display: grid;
   grid-template-columns: calc(3 * var(--u)) auto 1fr auto;
   align-items: center;
   gap: calc(1.2 * var(--u));
-  height: calc(6 * var(--u));
   border-top: 1px solid var(--line);
   font-size: calc(2.6 * var(--u));
   font-weight: 550;
