@@ -146,6 +146,8 @@ export const butterChurnUi: GameUi<Input, TvView, PadView> = {
           {waiting ? secondsLeft(view.startsAt, t) : `${local} g`}
         </span>
         <span className="bc-pad__hint">{hint}</span>
+        {/* Motion can read as granted on a device with no sensor, so the fallback is always named. */}
+        {churning && canShake && <span className="bc-pad__alt">Swiping or tapping churns too</span>}
         <span className="bc-pad__track">
           <span
             className="bc-pad__fill"
