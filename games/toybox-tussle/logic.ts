@@ -159,14 +159,17 @@ function finishStuck(s: State, ctx: Ctx): void {
   finish(s, ctx, a === b ? null : a > b ? 0 : 1, 'stuck');
 }
 
-/** Hands the turn to the next player who can do something, the other team first. */
+/** Hands the turn to the next player who can do something, the other team first. `again` keeps it with the same player if they can still act. */
 function nextTurn(s: State, ctx: Ctx, again = false): void {
-  const order: Team[] = again ? [s.team, s.team === 0 ? 1 : 0] : [s.team === 0 ? 1 : 0, s.team];
-  for (const [i, team] of order.entries()) {
+  const mover = current(s);
+  if (again && mover && canAct(s, mover)) {
+    s.deadline = ctx.setTimer('turn', TURN_MS);
+    return;
+  }
+  for (const team of [s.team === 0 ? 1 : 0, s.team] as Team[]) {
     const members = s.teams[team];
-    const from = again && i === 0 ? s.seat[team] : s.seat[team] + 1;
-    for (let k = 0; k < members.length; k++) {
-      const seat = (from + k) % members.length;
+    for (let k = 1; k <= members.length; k++) {
+      const seat = (s.seat[team] + k) % members.length;
       if (canAct(s, members[seat]!)) {
         s.team = team;
         s.seat[team] = seat;
