@@ -94,6 +94,13 @@ for (const transport of ['ws', 'sse'] as const) {
     await touchDown(bobPad, 0.2);
     await expect(bobPad).toHaveAttribute('data-state', 'left');
     await lift(bobPad);
+    // So do the arrow keys, for someone who can neither tilt nor hold.
+    await bobPad.press('ArrowLeft');
+    await expect(bobPad).toHaveAttribute('data-state', 'left');
+    await bobPad.press('ArrowRight');
+    await expect(bobPad).toHaveAttribute('data-state', 'right');
+    await bobPad.press('ArrowUp');
+    await expect(bobPad).toHaveAttribute('data-state', 'straight');
 
     if (transport === 'sse') {
       await ann.getByRole('button', { name: 'End game' }).tap();

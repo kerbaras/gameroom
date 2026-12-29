@@ -1,7 +1,7 @@
 import { avatarCanvas } from '../../client/avatar';
 import { CELL, clips, frameAt, type Action, type Avatar } from '../../shared/avatar';
 import type { Player } from '../../shared/protocol';
-import { buildCourse, KINDS, MAX_BEHIND_MS, SPIN_MS, STEP_MS, stepRace, type Mark, type Rider } from './logic';
+import { buildCourse, KINDS, MAX_BEHIND_MS, RIGHT_BANK, SPIN_MS, STEP_MS, stepRace, type Mark, type Rider } from './logic';
 import { sprite } from './sprites';
 
 export interface SceneView {
@@ -10,7 +10,8 @@ export interface SceneView {
   t: number;
   seed: number;
   riders: Record<string, Rider>;
-  over: boolean;
+  /** Each rider's score once the line is crossed, in metres. */
+  final: Record<string, number> | null;
 }
 
 /** Where the painted backdrop's horizon is, as a share of its height. */
@@ -18,7 +19,7 @@ const ART_HORIZON = 0.449;
 /** Where the horizon sits on the screen, as a share of its height. */
 const HORIZON = 0.36;
 /** Where something `NEAR_MS` ahead of the camera touches the water, as a share of the screen height. */
-const FRONT = 0.92;
+const FRONT = 0.9;
 /** The camera rides this far behind the leader, in course ms, so the whole pack is in shot. */
 const LEAD_MS = MAX_BEHIND_MS + 420;
 const NEAR_MS = 400;
@@ -31,6 +32,8 @@ const BAY = 1.1;
 const SKI = 0.1;
 /** Obstacles are drawn this much wider than they collide, foam included. */
 const DRAWN = 1.25;
+/** The least two riders side by side are drawn apart, in bay widths. */
+const APART = SKI * 0.6;
 const POP_MS = 900;
 const INK = '#1b0d3c';
 const TAU = Math.PI * 2;
@@ -226,6 +229,19 @@ export function createScene(canvas: HTMLCanvasElement) {
           },
         });
       }
+      // Riders pass through each other, so those side by side are nudged apart on screen to keep everyone in view.
+      const shown = new Map<Rider, number>();
+      const abreast = [...riders].map(([, f]) => f).sort((a, b) => a.x - b.x);
+      const beside = (a: Rider, b: Rider) => Math.abs(along(a) - along(b)) < 300;
+      for (const f of abreast) shown.set(f, f.x + (f.v * Math.min(rest, STEP_MS)) / 1000);
+      for (let i = 1; i < abreast.length; i++) {
+        const [a, b] = [abreast[i - 1]!, abreast[i]!];
+        if (beside(a, b)) shown.set(b, Math.max(shown.get(b)!, shown.get(a)! + APART));
+      }
+      for (let i = abreast.length - 1; i >= 0; i--) {
+        const [a, b] = [abreast[i]!, abreast[i + 1]];
+        shown.set(a, Math.min(shown.get(a)!, b && beside(a, b) ? shown.get(b)! - APART : RIGHT_BANK));
+      }
       const seen = new Set<string>();
       for (const [id, f] of riders) {
         const player = players.find((p) => p.id === id);
@@ -236,7 +252,7 @@ export function createScene(canvas: HTMLCanvasElement) {
           d,
           draw() {
             const k = size(d);
-            const x = toX(f.x + (f.v * Math.min(rest, STEP_MS)) / 1000, k);
+            const x = toX(shown.get(f)!, k);
             const y = toY(k) + (t === 0 ? 0 : Math.sin(now / 70 + f.x * 40) * h * 0.004 * k);
             const width = SKI * w * BAY * k;
             const spin = raced < f.spinUntil;
@@ -271,16 +287,18 @@ export function createScene(canvas: HTMLCanvasElement) {
               g.globalAlpha = 1;
             }
             g.save();
-            g.translate(x, y);
-            // Banks into the turn; a hit spins it right round.
+            // Banks into the turn from the waterline; a hit spins it right round its middle, so it stays in shot.
+            const pivot = spin ? width * 0.6 : 0;
+            g.translate(x, y - pivot);
             g.rotate(spin ? (1 - (f.spinUntil - raced) / SPIN_MS) * TAU : f.v * 0.45);
+            g.translate(0, pivot);
             const ski = hull(player.color);
             if (ski) {
               const height = (width * ski.height) / ski.width;
               g.drawImage(ski, -width / 2, -height * 0.86, width, height);
             }
             // Each rider is its player's own character, seen from behind at the handlebars.
-            const action: Action = view.over && f.d >= view.runMs ? 'win' : spin ? 'hit' : 'runBack';
+            const action: Action = view.final && f.d >= view.runMs ? 'win' : spin ? 'hit' : 'runBack';
             const side = width * 1.3;
             g.imageSmoothingEnabled = false;
             g.drawImage(avatarCanvas(player.avatar as Avatar, action, action === 'runBack' ? 0 : frameAt(clips[action], now)), -side / 2, -width * 0.34 - side * (60 / CELL), side, side);

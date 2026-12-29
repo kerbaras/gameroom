@@ -47,9 +47,11 @@ export const jetskiDashUi: GameUi<Input, SceneView, PadView> = {
     }, []);
 
     const t = now();
-    const board = players.filter((p) => p.id in view.riders).sort((a, b) => view.riders[b.id]!.d - view.riders[a.id]!.d);
+    // Once the line is crossed the chips hold the scores the results will show, though everyone rides on for the photo.
+    const metres = (id: string) => view.final?.[id] ?? Math.round(Math.min(view.riders[id]!.d, view.runMs) * METRES_PER_MS);
+    const board = players.filter((p) => p.id in view.riders).sort((a, b) => metres(b.id) - metres(a.id));
     const ridden = Math.min(1, Math.max(0, ...board.map((p) => view.riders[p.id]!.d)) / view.runMs);
-    const banner = view.over ? 'Finish!' : t < view.startsAt ? `${secondsLeft(view.startsAt, t)}` : t < view.startsAt + 900 ? 'Go!' : '';
+    const banner = view.final ? 'Finish!' : t < view.startsAt ? `${secondsLeft(view.startsAt, t)}` : t < view.startsAt + 900 ? 'Go!' : '';
     return (
       <div className="jd">
         <canvas ref={canvas} className="jd__bay" data-testid="jd-bay" />
@@ -59,7 +61,7 @@ export const jetskiDashUi: GameUi<Input, SceneView, PadView> = {
               <AvatarSprite className="jd__face" avatar={p.avatar} label="" />
               <span className="jd__name">{p.name}</span>
               <span className="jd__metres" data-testid="jd-metres">
-                {Math.round(Math.min(view.riders[p.id]!.d, view.runMs) * METRES_PER_MS)} m
+                {Math.round(metres(p.id))} m
               </span>
             </li>
           ))}
@@ -131,6 +133,11 @@ export const jetskiDashUi: GameUi<Input, SceneView, PadView> = {
         }}
         onRelease={() => {
           finger.current = null;
+          say(true);
+        }}
+        // Arrow keys have no release: left and right steer until up or down straightens.
+        onSwipe={(dir) => {
+          finger.current = dir === 'left' ? -1 : dir === 'right' ? 1 : null;
           say(true);
         }}
       >

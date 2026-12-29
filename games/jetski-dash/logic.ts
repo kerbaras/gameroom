@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { placeOf } from '../../shared/results';
 import { defineGame } from '../../shared/game-sdk';
 
 /**
@@ -42,7 +43,7 @@ const JITTER = 0.012;
 const MAX_SPEED = 0.55; // bay widths per s, at full tilt
 const ACCEL = 3.2; // widths per s²
 const LEFT_BANK = 0.045;
-const RIGHT_BANK = 0.955;
+export const RIGHT_BANK = 0.955;
 /** Half a jetski's width. */
 export const HULL = 0.02;
 /** How long a hit jetski spins before it rides on. */
@@ -163,7 +164,8 @@ export function stepRace(riders: readonly Rider[], course: readonly Mark[], t: n
   for (const f of riders) f.d = Math.max(f.d, lead - MAX_BEHIND_MS);
 }
 
-const metres = (f: Rider) => Math.round(Math.min(f.d, RUN_MS) * METRES_PER_MS);
+/** A rider's score, to the tenth of a metre: one step of the race is 0.6 m, so only riders level on the water tie. */
+const metres = (f: Rider) => Math.round(Math.min(f.d, RUN_MS) * METRES_PER_MS * 10) / 10;
 
 function ride(s: State, now: number): boolean {
   let won = false;
@@ -226,13 +228,14 @@ export const jetskiDash = defineGame({
     delete s.riders[playerId];
   },
 
-  tvView: (s) => ({ startsAt: s.startsAt, runMs: RUN_MS, t: s.t, seed: s.seed, riders: s.riders, over: s.final !== null }),
+  tvView: (s) => ({ startsAt: s.startsAt, runMs: RUN_MS, t: s.t, seed: s.seed, riders: s.riders, final: s.final }),
   padView: (s, playerId) => {
     const f = s.riders[playerId];
-    const ahead = f ? Object.values(s.riders).filter((o) => o.d > f.d).length : 0;
+    // Everyone rides on past the line for the photo, so once it is crossed the places are the ones the results will show.
+    const place = s.final ? placeOf(s.final, playerId) : f ? Object.values(s.riders).filter((o) => o.d > f.d).length + 1 : 1;
     return {
       startsAt: s.startsAt,
-      place: ahead + 1,
+      place,
       of: Object.keys(s.riders).length,
       hits: f?.hits ?? 0,
       spinning: f ? s.t < f.spinUntil : false,

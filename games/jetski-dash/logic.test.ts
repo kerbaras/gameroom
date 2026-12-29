@@ -7,7 +7,7 @@ interface TvView {
   t: number;
   seed: number;
   riders: Record<string, Rider>;
-  over: boolean;
+  final: Record<string, number> | null;
 }
 type Input = { steer: number; at: number };
 type Game = Parameters<Parameters<typeof playGame<unknown, Input, TvView, unknown>>[2]>[0];
@@ -158,12 +158,32 @@ describe('Jetski Dash', () => {
   it('a rider who steers wins on distance, and the race ends when they cross the line', () => {
     for (const seed of [1, 7, 42]) {
       const game = raceWith(seed, 0);
-      const full = Math.round(RUN_MS * METRES_PER_MS);
+      const full = Math.round(RUN_MS * METRES_PER_MS * 10) / 10;
       expect(game.scores!.p1).toBe(full);
       // The rider who never steered ploughed through whatever was in their lane.
       expect(game.scores!.p2).toBeLessThan(full - 25);
       expect(game.now()).toBeLessThan(1_000_000 + READY + RUN_MS + SPIN_MS * 3 + 2_600);
     }
+  });
+
+  it('the places and scores at the line stand while everyone rides on for the photo', () => {
+    playGame(
+      jetskiDash,
+      2,
+      (g) => {
+        g.advance(READY);
+        const pilot = autopilot(g as unknown as Game, 0, 100);
+        while ((g.tv() as unknown as TvView).final === null) pilot();
+        const final = (g.tv() as unknown as TvView).final!;
+        expect(final.p1).toBeGreaterThan(final.p2!);
+        // Long enough for the rider behind to reach the line too.
+        g.advance(2_000);
+        expect((g.tv() as unknown as TvView).final).toEqual(final);
+        expect((g.pad(0) as { place: number }).place).toBe(1);
+        expect((g.pad(1) as { place: number }).place).toBe(2);
+      },
+      { seed: 7 },
+    );
   });
 
   it('stays winnable when every lean reaches the server 250 ms late', () => {
