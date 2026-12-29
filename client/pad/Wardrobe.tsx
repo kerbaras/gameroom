@@ -35,9 +35,17 @@ export const storeAvatar = (avatar: Avatar) => storage.set(AVATAR, JSON.stringif
 
 /**
  * Where a player builds their character. All gestures and no buttons: tap the character to shuffle it, swipe or tap
- * a row to change that part.
+ * a row to change that part. `takenColors` are the ones other players in the room have, which the colour row skips.
  */
-export function Wardrobe({ avatar, onChange }: { avatar: Avatar; onChange: (avatar: Avatar) => void }) {
+export function Wardrobe({
+  avatar,
+  onChange,
+  takenColors = [],
+}: {
+  avatar: Avatar;
+  onChange: (avatar: Avatar) => void;
+  takenColors?: readonly number[];
+}) {
   return (
     <div className="wardrobe">
       <GestureSurface
@@ -50,7 +58,11 @@ export function Wardrobe({ avatar, onChange }: { avatar: Avatar; onChange: (avat
         <span className="wardrobe__hint">Tap to shuffle</span>
       </GestureSurface>
       {PARTS.map(({ key, label, names }) => {
-        const step = (by: number) => onChange({ ...avatar, [key]: (avatar[key] + by + names.length) % names.length });
+        const step = (by: number) => {
+          const at = (n: number) => (avatar[key] + n * by + names.length * n) % names.length;
+          const free = names.findIndex((_, i) => key !== 'color' || !takenColors.includes(at(i + 1)));
+          if (free >= 0) onChange({ ...avatar, [key]: at(free + 1) });
+        };
         return (
           <GestureSurface
             key={key}

@@ -57,4 +57,13 @@ test('a second player who picks a taken colour gets a free one, and can change t
   await gesture(phones[1]!.getByTestId('wardrobe-accessory'), 'left');
   await expect(seats.nth(1)).toHaveAttribute('data-avatar', look({ ...same, color: 0, accessory: 1 }));
   await expect(phones[1]!.locator('button')).toHaveCount(0);
+
+  // The colour row steps over Ann's colour instead of stopping at it.
+  const color = phones[1]!.getByTestId('wardrobe-color');
+  for (const next of [1, 2, 3, 5]) {
+    await gesture(color, 'left');
+    await expect(seats.nth(1)).toHaveAttribute('data-avatar', look({ ...same, color: next, accessory: 1 }));
+  }
+  await gesture(color, 'right');
+  await expect(seats.nth(1)).toHaveAttribute('data-avatar', look({ ...same, color: 3, accessory: 1 }));
 });

@@ -264,6 +264,7 @@ export function Pad({ code }: { code: string }) {
           <p className="in__sub">The host picks the game. Change your look while you wait.</p>
           <Wardrobe
             avatar={me.avatar}
+            takenColors={room!.players.filter((p) => p.id !== me.id).map((p) => p.avatar.color)}
             onChange={(next) => {
               storeAvatar(next);
               link?.send({ t: 'pad.look', d: { avatar: next } });
