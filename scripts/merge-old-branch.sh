@@ -31,11 +31,13 @@ relayout() (
   git commit-tree "$(git write-tree)" ${2:+-p "$2"} -m "New layout of $1"
   git reset -q --hard
 )
-moved=$(relayout "$branch" "$(relayout "$base" "")")
+moved_base=$(relayout "$base" "")
+moved=$(relayout "$branch" "$moved_base")
 
 status=0
 git cherry-pick --no-commit "$moved" || status=$?
 echo "$branch" > "$(git rev-parse --git-path MERGE_HEAD)"
 echo "Merge $1 into the apps and packages layout" > "$(git rev-parse --git-path MERGE_MSG)"
-[ $status -eq 0 ] && git commit -q --no-edit && echo "Merged $1."
-exit $status
+[ $status -eq 0 ] || exit $status
+git commit -q --no-edit
+echo "Merged $1."
