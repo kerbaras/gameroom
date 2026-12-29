@@ -382,8 +382,10 @@ describe('Burrow Blast', () => {
   it('passes the turn when the aiming player leaves and ends when one mole is left', () => {
     const game = playGame(burrowBlast, 3, (g) => {
       const first = turn(g);
+      const seats = new Map(g.tv().moles.map((m) => [m.id, m.seat]));
       g.leave(first);
       expect(g.tv().phase).toBe('aim');
+      for (const m of g.tv().moles) expect(m.seat).toBe(seats.get(m.id));
       expect(turn(g)).not.toBe(first);
       expect(g.tv().moles.map((m) => m.id)).not.toContain(g.players[first]!.id);
 

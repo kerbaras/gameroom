@@ -355,9 +355,10 @@ export const burrowBlast = defineGame({
       turn: s.phase === 'done' ? null : s.moles[s.turn]!.id,
       // Only the aiming mole's barrel is live, so a room of phones lining up shots does not flood the TV.
       aim: aiming && { angle: aiming.angle, power: aiming.power },
+      // `seat` stays put when someone leaves, so nobody else's character changes.
       moles: s.moles
-        .filter((m) => m.out !== 'left')
-        .map((m) => ({ id: m.id, x: m.col * STEP, y: s.terrain[m.col]!, hp: m.hp, out: m.out })),
+        .map((m, seat) => ({ id: m.id, seat, x: m.col * STEP, y: s.terrain[m.col]!, hp: m.hp, out: m.out }))
+        .filter((m) => m.out !== 'left'),
       shot: s.shot && { path: s.shot.path, ms: s.shot.ms, t0: s.shot.t0 },
       blast: s.blast,
       winner: s.winner,
