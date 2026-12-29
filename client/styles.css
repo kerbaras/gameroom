@@ -286,12 +286,12 @@ h1, h2, p, ul { margin: 0; padding: 0; }
 }
 
 /* Launching a game: the console names it, then gets out of the way. */
-.launch { pointer-events: none; animation: launch 1.5s ease-in both; }
+.launch { pointer-events: none; }
+.launch--out { animation: launch-out 0.2s ease-in both; }
 .launch__label { font-size: calc(1.5 * var(--u)); color: var(--accent); }
 .launch__title { animation: screen-in 0.4s ease-out; }
-@keyframes launch {
-  0%, 70% { opacity: 1; }
-  100% { opacity: 0; visibility: hidden; }
+@keyframes launch-out {
+  to { opacity: 0; visibility: hidden; }
 }
 
 /* ---------- TV stage: a running game owns every pixel of the screen, and none of the console's look ---------- */

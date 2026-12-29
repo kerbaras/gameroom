@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { gameById } from '../../games';
 import { NAME_MAX, cleanName, clipName } from '../../shared/protocol';
 import { serverNow } from '../clock';
@@ -53,6 +53,9 @@ export function Pad({ code }: { code: string }) {
   }, [gone, code]);
 
   useZoomLock(room?.phase === 'playing');
+  // A phone that was in the room before the game was started is in it; one that joined during it waits.
+  const sawStart = useRef(false);
+  if (room && room.phase !== 'playing') sawStart.current = true;
 
   if (gone) {
     return (
@@ -179,7 +182,9 @@ export function Pad({ code }: { code: string }) {
             <Game view={view} me={me} send={(d) => link?.send({ t: 'input', d })} now={serverNow} />
           </div>
         ) : (
-          <p className="in__sub">A game is running. You are in the next one.</p>
+          <p className="in__sub">
+            {sawStart.current ? `Starting ${gameById(room!.gameId ?? '')?.name ?? 'the game'}…` : 'A game is running. You are in the next one.'}
+          </p>
         )}
         {isHost && (
           <div className="actions">

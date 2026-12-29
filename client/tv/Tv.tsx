@@ -53,17 +53,19 @@ export function Tv() {
   const lost = status !== 'open' && lastRoom !== null;
   const { idle, fullscreen } = useTvScreen();
 
-  const Game = room?.phase === 'playing' && view !== null ? GAME_UI[room.gameId ?? '']?.Tv : undefined;
+  const playing = room?.phase === 'playing';
+  // The server begins the game a moment after the launch, so there is no view while the console names it.
+  const Game = playing && view !== null ? GAME_UI[room.gameId ?? '']?.Tv : undefined;
 
   // A running game owns the whole screen: nothing of the console is drawn around it.
-  if (Game) {
+  if (playing) {
     return (
       <>
         <main className={`stage${idle ? ' tv--idle' : ''}`} data-game={room!.gameId} data-testid="stage">
-          <Game view={view} players={players} now={serverNow} />
+          {Game && <Game view={view} players={players} now={serverNow} />}
         </main>
         {/* The system layer sits beside the stage, not in it, so it keeps the console's look. */}
-        <div className="launch" key={room!.gameId} aria-hidden>
+        <div className={Game ? 'launch launch--out' : 'launch'} key={room!.gameId} aria-hidden>
           <p className="label launch__label">Starting</p>
           <p className="launch__title">{gameById(room!.gameId ?? '')?.name}</p>
         </div>
