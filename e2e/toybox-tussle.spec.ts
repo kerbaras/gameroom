@@ -36,7 +36,7 @@ test('Toybox Tussle: teams take turns dropping toys by swipe and tap, or drawing
   // Ann and Cy are Red Box, Bob is Blue Box. Ann opens.
   await expect(surface(ann)).toHaveAttribute('data-state', 'turn');
   await expect(surface(bob)).toHaveAttribute('data-state', 'wait');
-  await expect(tv.locator('.tt-toy')).toHaveCount(0);
+  await expect(tv.locator('.tt__node .tt-toy')).toHaveCount(0);
 
   // Each team's crew is the avatars its players built, in seat order.
   const mates = tv.getByTestId('tt-mate').locator('.avatar');
@@ -45,39 +45,61 @@ test('Toybox Tussle: teams take turns dropping toys by swipe and tap, or drawing
     await expect(mates.nth(i)).toHaveAccessibleName(name);
   }
 
-  // Swiping down moves the aim to another spot, and the TV follows it.
-  const first = await ann.getByTestId('tt-pad-aim').getAttribute('data-node');
-  await gesture(surface(ann), 'down');
-  const aimed = await ann.getByTestId('tt-pad-aim').getAttribute('data-node');
-  expect(aimed).not.toBe(first);
-  await expect(tv.getByTestId('tt-cursor')).toHaveAttribute('data-node', aimed!);
-  // Ann's avatar stands at the spot she points at.
-  await expect(tv.getByTestId('tt-walker')).toHaveAttribute('data-node', aimed!);
-  await expect(tv.getByTestId('tt-walker').locator('.avatar')).toHaveAttribute('data-avatar', look('Ann'));
+  // The phone is one card and no button of the game's own: the mat, the spots and the rules are on the TV.
+  await expect(ann.getByTestId('tt-pad-card')).toHaveCount(1);
+  await expect(ann.locator('.pad__game button')).toHaveCount(0);
+  await expect(ann.locator('.pad__game')).toHaveText(/^(\d(×\d)?|\+2)$/);
+  await expect(tv.getByTestId('tt-how')).toContainText('pick a toy');
 
-  // A tap drops the picked toy there. A Duck brings a fresh toy with it.
-  const duck = (await ann.locator('.tt-pad__card--pick').getAttribute('data-toy')) === '2';
+  // The TV shows the toy Ann holds beside her avatar, the spot she points at and the other spots it may go.
+  const card = ann.getByTestId('tt-pad-card');
+  const held = (await card.getAttribute('data-card'))!;
+  await expect(tv.getByTestId('tt-held')).toHaveAttribute('data-toy', held);
+  await expect(tv.locator('.tt__node--open')).toHaveCount(2);
+  await expect(tv.getByTestId('tt-walker').locator('.avatar').first()).toHaveAttribute('data-avatar', look('Ann'));
+
+  // Swiping up or down moves the aim to another spot, and the TV follows it.
+  const first = await card.getAttribute('data-node');
+  await gesture(surface(ann), 'down');
+  await expect(card).not.toHaveAttribute('data-node', first!);
+  const aimed = (await card.getAttribute('data-node'))!;
+  await expect(tv.getByTestId('tt-cursor')).toHaveAttribute('data-node', aimed);
+  await expect(tv.getByTestId('tt-walker')).toHaveAttribute('data-node', aimed);
+
+  // Swiping sideways goes through the cards: each different toy once, then the bag, where Ann stands at her toy box.
+  const dots = await ann.getByTestId('tt-pad-dot').count();
+  for (let i = 1; i < dots; i++) await gesture(surface(ann), 'right');
+  await expect(card).toHaveAttribute('data-card', 'bag');
+  await expect(tv.getByTestId('tt-held')).toHaveCount(0);
+  await expect(tv.getByTestId('tt-walker')).toHaveAttribute('data-node', '0');
+  await gesture(surface(ann), 'right');
+  await expect(card).toHaveAttribute('data-card', held);
+  await expect(tv.getByTestId('tt-held')).toHaveAttribute('data-toy', held);
+
+  // A tap drops the held toy on the aimed spot.
+  const spot = (await card.getAttribute('data-node'))!;
   await gesture(surface(ann));
-  await expect(tv.locator(`.tt__node[data-node="${aimed}"] .tt-toy--0`)).toBeVisible();
-  await expect(ann.getByTestId('tt-pad-card')).toHaveCount(duck ? 3 : 2);
+  await expect(tv.locator(`.tt__node[data-node="${spot}"] .tt-toy--0`)).toBeVisible();
 
   // A waiting player's taps do nothing; the turn went to the other team (or stayed with Ann after a Rabbit).
   if (await isTurn(bob)) {
     await gesture(surface(ann));
-    await expect(tv.locator('.tt-toy')).toHaveCount(1);
-    // Bob draws with the one button instead.
-    await bob.getByTestId('tt-pad-draw').click();
-    await expect(bob.getByTestId('tt-pad-card')).toHaveCount(5);
+    await expect(tv.locator('.tt__mat .tt__node .tt-toy')).toHaveCount(1);
+    // Bob draws by tapping the bag card, the last one in his hand.
+    await gesture(surface(bob), 'left');
+    await expect(bob.getByTestId('tt-pad-card')).toHaveAttribute('data-card', 'bag');
+    await gesture(surface(bob));
     await expect(tv.getByTestId('tt-news')).toContainText('Bob drew toys');
+    await expect(tv.getByTestId('tt-mate').nth(2).locator('i')).toHaveText('5');
     await expect(surface(cy)).toHaveAttribute('data-state', 'turn');
-    await expect(tv.getByTestId('tt-walker').locator('.avatar')).toHaveAttribute('data-avatar', look('Cy'));
+    await expect(tv.getByTestId('tt-walker').locator('.avatar').first()).toHaveAttribute('data-avatar', look('Cy'));
   }
 
   // The arrow keys and Enter work too.
   const mover = (await isTurn(ann)) ? ann : cy;
-  const toys = await tv.locator('.tt-toy--0').count();
+  const toys = await tv.locator('.tt__node .tt-toy--0').count();
   await surface(mover).focus();
-  await mover.keyboard.press('ArrowRight');
+  await mover.keyboard.press('ArrowDown');
   await mover.keyboard.press('Enter');
-  await expect(tv.locator('.tt-toy--0')).toHaveCount(toys + 1);
+  await expect(tv.locator('.tt__node .tt-toy--0')).toHaveCount(toys + 1);
 });

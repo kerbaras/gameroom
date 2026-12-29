@@ -67,6 +67,11 @@ interface Piece {
   toy: number;
 }
 
+interface Aim {
+  toy: number;
+  node: number;
+}
+
 interface State {
   /** The toy on top of each node; the two toy boxes stay null. */
   spots: Array<Piece | null>;
@@ -80,9 +85,8 @@ interface State {
   seat: [number, number];
   team: Team;
   hands: Record<string, number[]>;
-  names: Record<string, string>;
-  /** The node each player's phone points at. */
-  cursors: Record<string, number>;
+  /** The toy each player's phone holds and the node it points at. */
+  cursors: Record<string, Aim>;
   /** What just happened, for the TV to say. */
   last: { by: string; kind: 'draw' | 'place' | 'cover' | 'pass'; toy?: number; covered?: number; node?: number; stars?: number } | null;
   /** Turns in a row that ran out with nothing to draw; a room that has stopped playing ends on stars. */
@@ -195,8 +199,17 @@ function claimPatches(s: State, team: Team): number {
   return won;
 }
 
+/** What the player whose turn it is holds over the mat, once their phone has said so and while it is still a legal drop. */
+function aimOf(s: State, playerId: string | null): { held: number; cursor: number; open: number[] } | null {
+  const aim = playerId === null ? undefined : s.cursors[playerId];
+  if (!aim || !s.hands[playerId!]!.includes(aim.toy)) return null;
+  const open = targets(s, teamOf(s, playerId!)!, aim.toy);
+  return open.includes(aim.node) ? { held: aim.toy, cursor: aim.node, open } : null;
+}
+
 function publicView(s: State) {
   const turn = s.phase === 'play' ? (current(s) ?? null) : null;
+  const aim = aimOf(s, turn);
   return {
     spots: s.spots,
     patches: s.patches,
@@ -206,8 +219,10 @@ function publicView(s: State) {
     hands: Object.fromEntries(Object.entries(s.hands).map(([id, hand]) => [id, hand.length])),
     turn,
     turnTeam: s.team,
-    /** Where the player whose turn it is points, so the room can watch them choose. */
-    cursor: turn === null ? null : (s.cursors[turn] ?? null),
+    /** The toy the player whose turn it is holds, the spot they point at and every spot it may go, so the room and the player watch the TV choose. Null while they point at the bag. */
+    held: aim?.held ?? null,
+    cursor: aim?.cursor ?? null,
+    open: aim?.open ?? [],
     last: s.last,
     phase: s.phase,
     winner: s.winner,
@@ -217,6 +232,7 @@ function publicView(s: State) {
 }
 
 const NODE = z.number().int().min(0).max(NODES.length - 1);
+const TOY = z.number().int().min(1).max(TOYS.length);
 
 export const toyboxTussle = defineGame({
   id: 'toybox-tussle',
@@ -225,9 +241,9 @@ export const toyboxTussle = defineGame({
   minPlayers: 2,
   maxPlayers: 8,
   input: z.union([
-    z.object({ place: z.object({ toy: z.number().int().min(1).max(TOYS.length), node: NODE }).strict() }).strict(),
+    z.object({ place: z.object({ toy: TOY, node: NODE }).strict() }).strict(),
     z.object({ draw: z.literal(true) }).strict(),
-    z.object({ cursor: NODE }).strict(),
+    z.object({ cursor: z.object({ toy: TOY, node: NODE }).strict().nullable() }).strict(),
   ]),
 
   init(ctx, players: Player[]): State {
@@ -242,7 +258,6 @@ export const toyboxTussle = defineGame({
       seat: [0, 0],
       team: 0,
       hands: Object.fromEntries(players.map((p) => [p.id, []])),
-      names: Object.fromEntries(players.map((p) => [p.id, p.name])),
       cursors: {},
       last: null,
       passes: 0,
@@ -262,7 +277,8 @@ export const toyboxTussle = defineGame({
     const team = teamOf(s, playerId);
     if (team === null) return;
     if ('cursor' in input) {
-      s.cursors[playerId] = input.cursor;
+      if (input.cursor) s.cursors[playerId] = input.cursor;
+      else delete s.cursors[playerId];
       return;
     }
     if (s.phase !== 'play' || current(s) !== playerId) return;
@@ -281,7 +297,7 @@ export const toyboxTussle = defineGame({
     const held = hand.indexOf(toy);
     if (held < 0 || !targets(s, team, toy).includes(node)) return;
     hand.splice(held, 1);
-    s.cursors[playerId] = node;
+    delete s.cursors[playerId];
 
     if (node === HOME[team === 0 ? 1 : 0]) {
       s.last = { by: playerId, kind: 'place', toy, node };
@@ -337,7 +353,6 @@ export const toyboxTussle = defineGame({
     s.bags[team].push(...s.hands[playerId]!);
     members.splice(seat, 1);
     delete s.hands[playerId];
-    delete s.names[playerId];
     delete s.cursors[playerId];
     if (s.phase === 'done') return;
     if (members.length === 0) {
@@ -361,20 +376,13 @@ export const toyboxTussle = defineGame({
     const hand = s.hands[playerId] ?? [];
     const myTurn = view.turn === playerId;
     return {
-      spots: view.spots,
-      stars: view.stars,
       phase: view.phase,
-      winner: view.winner,
-      deadline: view.deadline,
       team,
       myTurn,
       hand,
       /** For each toy in the hand, the nodes it may be dropped on now. */
       targets: hand.map((toy) => (myTurn && team !== null ? targets(s, team, toy) : [])),
       canDraw: myTurn && canDraw(s, playerId),
-      bag: team === null ? 0 : s.bags[team].length,
-      turnName: view.turn === null ? null : (s.names[view.turn] ?? null),
-      turnTeam: view.turnTeam,
     };
   },
 });
