@@ -50,8 +50,6 @@ interface State {
   roundWinner: Team | null;
   /** Each player's latest pull, for the screens to react to. */
   last: Record<string, { beat: number; pull: Pull }>;
-  /** Pulls that landed on the beat, by player id. */
-  hits: Record<string, number>;
 }
 
 const sizeOf = (s: State, team: Team) => Object.values(s.teams).filter((t) => t === team).length;
@@ -78,7 +76,8 @@ function endRound(s: State, ctx: Parameters<typeof tugOfWar.init>[0]): void {
 const decided = (s: State) => Math.max(...s.wins) > ROUNDS / 2 || s.round >= ROUNDS;
 
 function endMatch(s: State, ctx: Parameters<typeof tugOfWar.init>[0]): void {
-  ctx.end(Object.fromEntries(Object.entries(s.teams).map(([id, team]) => [id, s.wins[team] * 100 + (s.hits[id] ?? 0)])));
+  // Teammates win or lose together: everyone scores the rounds their team took.
+  ctx.end(Object.fromEntries(Object.entries(s.teams).map(([id, team]) => [id, s.wins[team]])));
 }
 
 export const tugOfWar = defineGame({
@@ -104,7 +103,6 @@ export const tugOfWar = defineGame({
       wins: [0, 0],
       roundWinner: null,
       last: {},
-      hits: Object.fromEntries(players.map((p) => [p.id, 0])),
     };
     startRound(s, ctx);
     return s;
@@ -120,7 +118,6 @@ export const tugOfWar = defineGame({
     // One pull a beat: a second tap on the same beat is mashing, and slips.
     const pull = input.beat === before ? 'slip' : judge(input.off);
     s.last[playerId] = { beat: input.beat, pull };
-    if (pull !== 'slip') s.hits[playerId]! += 1;
     // A team's pull is shared out over its members, so two against one is a fair fight.
     const gain = (PULL[pull] * STEP) / sizeOf(s, team);
     // Kept to whole millionths, so equal pulls from teams of different sizes cancel exactly.
@@ -143,7 +140,6 @@ export const tugOfWar = defineGame({
   onLeave(s, ctx, playerId) {
     delete s.teams[playerId];
     delete s.last[playerId];
-    delete s.hits[playerId];
     // A team with nobody left on the rope has let go.
     if (sizeOf(s, 0) === 0 || sizeOf(s, 1) === 0) {
       const left: Team = sizeOf(s, 0) === 0 ? 1 : 0;

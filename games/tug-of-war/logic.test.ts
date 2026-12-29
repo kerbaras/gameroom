@@ -94,7 +94,7 @@ describe('Tug of War', () => {
       countIn(g);
       g.advance(BEAT_MS[0]);
       for (const p of [0, 1, 2]) g.input(p, { beat: 1, off: 0 });
-      expect(g.tv().rope).toBeCloseTo(0);
+      expect(g.tv().rope).toBe(0);
     });
   });
 
@@ -111,7 +111,7 @@ describe('Tug of War', () => {
       pullUntilWon(g, [1, 3], 100);
       g.advance(3_500);
     });
-    expect(g.scores).toEqual({ p1: 0, p2: 209 + 17, p3: 0, p4: 208 + 17 });
+    expect(g.scores).toEqual({ p1: 0, p2: 2, p3: 0, p4: 2 });
   });
 
   it('settles a round on time by who holds more rope, and a level one for nobody', () => {
@@ -129,7 +129,18 @@ describe('Tug of War', () => {
       countIn(g);
       g.advance(ROUND_MS + 3_500);
     });
-    expect(g.scores).toEqual({ p1: 101, p2: 0 });
+    expect(g.scores).toEqual({ p1: 1, p2: 0 });
+  });
+
+  it('calls a round level when three and two pulled the same, with nothing left over', () => {
+    playGame(tugOfWar, 5, (g) => {
+      countIn(g);
+      g.advance(BEAT_MS[0]);
+      for (const p of [0, 2, 4, 1, 3]) g.input(p, { beat: 1, off: 100 });
+      expect(g.tv().rope).toBe(0);
+      g.advance(ROUND_MS);
+      expect(g.tv()).toMatchObject({ phase: 'won', roundWinner: null, wins: [0, 0] });
+    });
   });
 
   it('ends at once when a team has nobody left, and plays on when it still has', () => {
@@ -142,6 +153,6 @@ describe('Tug of War', () => {
       expect(g.tv().rope).toBeCloseTo(-0.12);
       g.leave(0);
     });
-    expect(g.scores).toEqual({ p2: 100 });
+    expect(g.scores).toEqual({ p2: 1 });
   });
 });
