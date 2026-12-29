@@ -53,11 +53,13 @@ When the room server's address changes (a restarted Cloudflare quick tunnel gets
 - On the Node server state is in memory only: restarting it closes every room.
 
 ```
-apps/api/worker/   index.ts (Cloudflare Worker)  room.ts (one Durable Object per room)
-apps/api/src/   index.ts (Fastify)  rooms.ts (pure room logic)  hub.ts (connections <-> rooms)  transport/{ws,sse}.ts
-packages/shared/   protocol.ts (zod schemas for every message, used by both sides)
-apps/web/src/   tv/  pad/  net.ts (transport, reconnect)  useRoom.ts
-e2e/      harness.ts (TV + phone contexts)  lobby.spec.ts
+apps/web/          the TV and phone pages: src/{tv,pad}/, src/net.ts (transport, reconnect), src/games.ts (every game's screens)
+apps/api/          the room server: src/ on Node (index.ts, hub.ts, rooms.ts, transport/), worker/ on Cloudflare
+packages/engine/   what games run on: the builder, runtime.ts, game-sdk.ts, avatars, sprites, phone gestures
+packages/games/    one folder per game, and index.ts with the list of them
+packages/shared/   what both apps use: protocol.ts (zod schemas for every message), results, join links
+assets/kit/        the source of the sprite kit (`npm run assets`)
+e2e/               harness.ts (TV + phone contexts)  lobby.spec.ts
 ```
 
 ## Protocol
