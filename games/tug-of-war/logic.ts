@@ -123,7 +123,8 @@ export const tugOfWar = defineGame({
     if (pull !== 'slip') s.hits[playerId]! += 1;
     // A team's pull is shared out over its members, so two against one is a fair fight.
     const gain = (PULL[pull] * STEP) / sizeOf(s, team);
-    s.rope = Math.max(-1, Math.min(1, s.rope + (team === 0 ? -gain : gain)));
+    // Kept to whole millionths, so equal pulls from teams of different sizes cancel exactly.
+    s.rope = Math.round(Math.max(-1, Math.min(1, s.rope + (team === 0 ? -gain : gain))) * 1e6) / 1e6;
     if (Math.abs(s.rope) === 1) endRound(s, ctx);
   },
 
