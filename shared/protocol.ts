@@ -1,4 +1,7 @@
 import { z } from 'zod';
+import { Avatar } from './avatar';
+
+export { Avatar };
 
 export const MAX_PLAYERS = 8;
 export const NAME_MAX = 12;
@@ -21,9 +24,13 @@ export const ClientMsg = z.discriminatedUnion('t', [
     d: z.object({
       code: z.string().max(16),
       name: z.string().max(64).optional(),
+      /** The look chosen on the join screen; the room gives one to a phone that sends none. */
+      avatar: Avatar.optional(),
       playerToken: z.string().max(64).optional(),
     }),
   }),
+  /** A seated player changes their look; ignored while a game runs, so a persona never changes mid-game. */
+  z.object({ t: z.literal('pad.look'), d: z.object({ avatar: Avatar }) }),
   /** Host only: start a game, stop the one running, or leave the results for the lobby. */
   z.object({
     t: z.literal('menu'),
@@ -44,6 +51,9 @@ export type ClientMsg = z.infer<typeof ClientMsg>;
 export const Player = z.object({
   id: z.string(),
   name: z.string(),
+  /** The player's persona, the same in the console and in every game. */
+  avatar: Avatar,
+  /** The avatar's main colour as hex; no two players in a room share one. */
   color: z.string(),
   glyph: z.string(),
   connected: z.boolean(),

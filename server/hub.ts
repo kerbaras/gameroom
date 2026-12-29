@@ -1,4 +1,4 @@
-import { ClientMsg, LAUNCH_MS, RoomCode, type ErrorCode, type ServerMsg } from '../shared/protocol';
+import { ClientMsg, LAUNCH_MS, RoomCode, type Avatar, type ErrorCode, type ServerMsg } from '../shared/protocol';
 import { gameById } from '../games';
 import type { GameDef } from '../shared/game-sdk';
 import { GameRuntime } from './runtime';
@@ -48,6 +48,8 @@ export class Hub {
         return this.tvHello(conn, msg.d.tvToken);
       case 'pad.hello':
         return this.padHello(conn, msg.d);
+      case 'pad.look':
+        return this.padLook(conn, msg.d.avatar);
       case 'menu':
         return this.menu(conn, msg.d);
       case 'input': {
@@ -178,7 +180,7 @@ export class Hub {
     this.games.get(room.code)?.resendTv();
   }
 
-  private padHello(conn: Conn, d: { code: string; name?: string; playerToken?: string }): void {
+  private padHello(conn: Conn, d: { code: string; name?: string; avatar?: Avatar; playerToken?: string }): void {
     const fail = (code: ErrorCode) => conn.send({ t: 'error', d: { code } });
     const code = RoomCode.safeParse(d.code);
     if (!code.success) return fail('room_not_found');
@@ -209,6 +211,14 @@ export class Hub {
     this.log(`pad seated in room ${room.code} over ${conn.transport}`);
     this.broadcast(room);
     this.games.get(room.code)?.resendPad(result.seat.id);
+  }
+
+  private padLook(conn: Conn, avatar: Avatar): void {
+    const binding = this.bindings.get(conn);
+    const room = binding && this.store.get(binding.code);
+    if (!room || binding.role !== 'pad' || room.phase === 'playing') return;
+    this.store.restyle(room, binding.seatId, avatar);
+    this.broadcast(room);
   }
 
   /** Call when a transport loses its connection. */

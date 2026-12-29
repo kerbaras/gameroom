@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { avatarColor } from '../shared/avatar';
 import { MAX_PLAYERS, RoomCode } from '../shared/protocol';
 import { EMPTY_ROOM_GONE_MS, RoomStore, SEAT_GRACE_MS, TV_GONE_MS } from './rooms';
 
@@ -30,6 +31,33 @@ describe('RoomStore', () => {
     expect(new Set(room.seats.map((s) => s.color)).size).toBe(MAX_PLAYERS);
     expect(new Set(room.seats.map((s) => s.glyph)).size).toBe(MAX_PLAYERS);
     expect(store.join(code, { name: 'Ninth' })).toEqual({ ok: false, error: 'room_full' });
+  });
+
+  it('keeps the look a player chose, and moves a second player off a colour that is taken', () => {
+    const { store } = setup();
+    const { code } = store.openForTv()!;
+    const look = { animal: 2, color: 5, outfit: 3, accessory: 1 };
+    store.join(code, { name: 'Ann', avatar: look });
+    store.join(code, { name: 'Bob', avatar: look });
+    const [ann, bob] = store.get(code)!.seats;
+    expect(ann!.avatar).toEqual(look);
+    expect(ann!.color).toBe(avatarColor(look));
+    expect(bob!.avatar).toEqual({ ...look, color: 0 });
+    expect(bob!.color).toBe(avatarColor(bob!.avatar));
+  });
+
+  it('gives a seat a new look, but never a colour another player has', () => {
+    const { store } = setup();
+    const room = store.openForTv()!;
+    store.join(room.code, { name: 'Ann', avatar: { animal: 0, color: 0, outfit: 0, accessory: 0 } });
+    store.join(room.code, { name: 'Bob', avatar: { animal: 1, color: 1, outfit: 0, accessory: 0 } });
+    const [ann, bob] = room.seats;
+    store.restyle(room, bob!.id, { animal: 4, color: 0, outfit: 2, accessory: 3 });
+    expect(bob!.avatar).toEqual({ animal: 4, color: 1, outfit: 2, accessory: 3 });
+    store.restyle(room, bob!.id, { animal: 4, color: 6, outfit: 2, accessory: 3 });
+    expect(bob!.avatar.color).toBe(6);
+    expect(bob!.color).toBe(avatarColor(bob!.avatar));
+    expect(ann!.avatar.color).toBe(0);
   });
 
   it('numbers a name someone in the room already has, so the TV can tell them apart', () => {

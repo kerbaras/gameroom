@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { avatarFor } from '../../shared/avatar';
 import type { Ctx } from '../../shared/game-sdk';
 import { playGame, type Played } from '../../shared/testing';
 import { DONE_MS, HAND_MAX, HAND_START, HOME, STARS_TO_WIN, TOYS, TURN_MS, toyboxTussle } from './logic';
@@ -152,7 +153,7 @@ describe('Toybox Tussle', () => {
   it('passes to the other team, not a teammate, when a Rabbit player cannot go again', () => {
     // Random play almost never reaches this, so the state is set up by hand.
     const ctx: Ctx = { now: () => 0, rng: () => 0, setTimer: () => 0, clearTimer: () => {}, fx: () => {}, end: () => {} };
-    const roster = ['p1', 'p2', 'p3', 'p4'].map((id) => ({ id, name: id, color: '#fff', glyph: '●', connected: true }));
+    const roster = ['p1', 'p2', 'p3', 'p4'].map((id) => ({ id, name: id, avatar: avatarFor(0), color: '#fff', glyph: '●', connected: true }));
     const s = toyboxTussle.init(ctx, roster);
     // p1's last toy is a Rabbit and Red Box's bag is empty; teammate p3 still holds a toy.
     s.bags[0] = [];

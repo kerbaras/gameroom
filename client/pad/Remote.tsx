@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { GAMES } from '../../games';
 import type { RoomState } from '../../shared/protocol';
 import { GestureSurface } from '../gestures';
+import { thumbnailOf } from '../thumbnails';
 
 /** The game the home screen has selected: the room's choice, or the first game before anyone chose. */
 export const focusedGame = (room: RoomState) => GAMES.find((g) => g.id === room.focus) ?? GAMES[0]!;
@@ -65,6 +66,7 @@ export function Remote({
         if (short === 0) onStart(game.id);
       }}
     >
+      <img className="remote__cover" src={thumbnailOf(game.id)} alt="" />
       <span className="remote__count">
         {index + 1} of {GAMES.length}
       </span>

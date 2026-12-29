@@ -1,3 +1,4 @@
+import { Logo } from '../Logo';
 import { useState } from 'react';
 import { codeFromLink } from '../../shared/join-link';
 import { CODE_ALPHABET, CODE_LENGTH, RoomCode } from '../../shared/protocol';
@@ -36,7 +37,7 @@ export function EnterCode({ initial = '', problem }: { initial?: string; problem
   return (
     <main className="pad">
       <h1 className="brand brand--pad">
-        GameRoom
+        <Logo />
       </h1>
       <form
         className="card"
