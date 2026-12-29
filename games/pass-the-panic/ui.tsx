@@ -183,8 +183,12 @@ export const passThePanicUi: GameUi<Input, TvView, PadView> = {
         {role !== 'out' && view.phase !== 'done' && (
           <>
             <span className="ptp-pad__ways">
-              <span data-on={view.queued === 'left'}>← {view.left}</span>
-              <span data-on={view.queued === 'right'}>{view.right} →</span>
+              <span data-on={view.queued === 'left'}>
+                ← <b>{view.left}</b>
+              </span>
+              <span data-on={view.queued === 'right'}>
+                <b>{view.right}</b> →
+              </span>
             </span>
             <span className="ptp-pad__shield" data-ready={view.shield}>
               {view.shield ? 'Shield ready: tap when the bomb flies at you' : 'Shield used this round'}

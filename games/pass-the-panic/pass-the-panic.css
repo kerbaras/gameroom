@@ -111,8 +111,10 @@
 .ptp-pad[data-state='incoming'] .ptp-pad__art { animation: ptp-rattle 0.2s steps(2) infinite; }
 .ptp-pad__big { font-family: var(--font-display); font-size: 4rem; line-height: 1; font-variant-numeric: tabular-nums; }
 .ptp-pad__hint { font-size: 1.4rem; font-weight: 800; min-height: 2.6em; }
-.ptp-pad__ways { display: flex; justify-content: space-between; gap: 0.75rem; width: 100%; font-size: 1.3rem; font-weight: 800; }
-.ptp-pad__ways span { flex: 1; min-width: 0; padding: 0.7rem 0.5rem; border: 3px solid currentColor; border-radius: var(--radius); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ptp-pad__ways { display: flex; justify-content: space-between; gap: 0.75rem; width: 100%; font-size: 1.15rem; font-weight: 800; }
+.ptp-pad__ways span { flex: 1; min-width: 0; display: flex; justify-content: center; gap: 0.4rem; padding: 0.7rem 0.5rem; border: 3px solid currentColor; border-radius: var(--radius); white-space: nowrap; }
+/* A long name is cut short; its arrow never is. */
+.ptp-pad__ways b { font-weight: inherit; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .ptp-pad__ways [data-on='true'] { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
 .ptp-pad__shield { font-size: 1.1rem; font-weight: 800; }
 .ptp-pad__shield[data-ready='false'] { opacity: 0.6; text-decoration: line-through; }
