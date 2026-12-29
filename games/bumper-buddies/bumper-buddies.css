@@ -65,4 +65,3 @@
 .bump-pad__surface[aria-disabled] .bump-pad__meter { border-color: var(--border); }
 .bump-pad__meter i { display: block; height: 100%; background: var(--accent); }
 .bump-pad__hint { font-family: var(--font-display); font-size: 2rem; line-height: 1.1; text-align: center; }
-.bump-pad__sub { font-size: 1.05rem; font-weight: 800; color: var(--text-muted); }

@@ -66,3 +66,10 @@ export async function chooseGame(host: Page, name: string) {
 }
 
 export const buttonCount = (phone: Page) => phone.locator('button:visible').count();
+
+/** The host ends the game: a hold, since a stray tap must not end it for the room. */
+export async function endGame(host: Page): Promise<void> {
+  const end = host.getByRole('button', { name: 'End game' });
+  await end.dispatchEvent('pointerdown', { pointerId: 9, pointerType: 'touch', bubbles: true });
+  await expect(end).toHaveCount(0);
+}

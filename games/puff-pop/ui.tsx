@@ -168,17 +168,6 @@ export const puffPopUi: GameUi<Input, TvView, PadView> = {
           : mic
             ? 'Blow into your phone!'
             : 'Tap fast to pump it up!';
-    const alt = over
-      ? ''
-      : mic
-        ? 'Tapping pumps too'
-        : access === 'off'
-          ? waiting
-            ? 'No microphone? Tap to pump instead'
-            : 'Blowing works once you allow the microphone'
-          : access === 'asking'
-            ? ''
-            : 'No microphone here: tapping pumps the balloon';
     return (
       <GestureSurface
         className="pf-pad"
@@ -201,7 +190,6 @@ export const puffPopUi: GameUi<Input, TvView, PadView> = {
           {mine.popped > 0 && <Burst key={mine.popped} className="pf-pad__burst" />}
         </span>
         <span className="pf-pad__hint">{hint}</span>
-        <span className="pf-pad__alt">{alt}</span>
         {mic && (
           <span className="pf-pad__meter" aria-hidden>
             <span className="pf-pad__level" style={{ width: `${strength * 100}%` }} />

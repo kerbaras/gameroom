@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { buttonCount, chooseGame, expectSeats, gesture, openPhone, openTv, type Transport } from './harness';
+import { buttonCount, chooseGame, endGame, expectSeats, gesture, openPhone, openTv, type Transport } from './harness';
 
 const SHOTS = process.env.STAR_CREW_SHOTS;
 const finger = { pointerId: 1, pointerType: 'touch', isPrimary: true, bubbles: true };
@@ -136,7 +136,7 @@ for (const transport of ['ws', 'sse'] as const) {
     await lift(trigger);
     expect(Math.abs((await fins(tv)).y - before.y)).toBeLessThan(0.03);
 
-    await ann.getByRole('button', { name: 'End game' }).tap();
+    await endGame(ann);
     await expect(tv.getByTestId('stage')).toHaveCount(0);
   });
 }

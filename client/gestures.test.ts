@@ -10,14 +10,15 @@ describe('swipeDir', () => {
     expect(swipeDir(20, 0)).toBeNull();
   });
 
-  it('allows the lean of a thumb: up to half as far sideways as along', () => {
+  it('allows the slant of a thumb that nobody is watching: up to 38 degrees off straight', () => {
     expect(swipeDir(-20, -60)).toBe('up');
     expect(swipeDir(60, 28)).toBe('right');
+    expect(swipeDir(40, -60)).toBe('up');
+    expect(swipeDir(-100, -75)).toBe('left');
   });
 
   it('reads no direction into a diagonal', () => {
     expect(swipeDir(-25, -30)).toBeNull();
-    expect(swipeDir(40, -60)).toBeNull();
     expect(swipeDir(-70, -60)).toBeNull();
     expect(swipeDir(50, 50)).toBeNull();
   });

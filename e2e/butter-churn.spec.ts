@@ -39,8 +39,8 @@ test('Butter Churn: the hardest shaker makes the most butter, and a phone withou
     await expect(tv.getByTestId('bc-seat').nth(seat).locator('.avatar')).toHaveAttribute('data-avatar', look!);
   }
 
-  await expect(ann.getByText('Shake as hard as you can!')).toBeVisible({ timeout: 8_000 });
-  await expect(cy.getByText('Swipe up and down as fast as you can!')).toBeVisible();
+  await expect(ann.getByText('Shake!', { exact: true })).toBeVisible({ timeout: 8_000 });
+  await expect(cy.getByText('Swipe fast!')).toBeVisible();
   // The host's End game is the only button on any phone.
   expect(await buttonCount(ann)).toBeLessThanOrEqual(1);
   for (const phone of [bob, cy]) expect(await buttonCount(phone)).toBe(0);

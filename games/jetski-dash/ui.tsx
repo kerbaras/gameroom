@@ -133,6 +133,10 @@ export const jetskiDashUi: GameUi<Input, SceneView, PadView> = {
           navigator.vibrate?.(10);
           say(true);
         }}
+        onHandover={({ x }) => {
+          finger.current = x < 0.5 ? -1 : 1;
+          say(true);
+        }}
         onRelease={() => {
           held.current = 0;
           finger.current = null;
@@ -161,8 +165,8 @@ export const jetskiDashUi: GameUi<Input, SceneView, PadView> = {
             : view.spinning
               ? 'Splash! Hang on…'
               : tilting
-                ? 'Tilt left and right to steer'
-                : 'Hold the left or right side to steer'}
+                ? 'Tilt to steer'
+                : 'Hold a side to steer'}
         </span>
       </GestureSurface>
     );

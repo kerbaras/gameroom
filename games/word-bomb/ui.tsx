@@ -265,7 +265,7 @@ export const wordBombUi: GameUi<Input, TvView, PadView> = {
         ? `${WHY[view.reject.reason]}: ${view.reject.word || '…'}`
         : view.last
           ? `Last word: ${view.last.word} by ${view.lastName}`
-          : 'Any real word of 3 letters or more. No repeats.';
+          : '';
 
     return (
       <form className="wb-pad" data-state={state} onSubmit={submit}>
