@@ -11,7 +11,7 @@ async function startServer(port: number, env: Record<string, string>): Promise<s
     process.env.E2E_SERVER === 'worker'
       ? spawn(
           'node_modules/.bin/wrangler',
-          ['dev', '-c', 'apps/api/wrangler.jsonc', '--port', String(port), '--inspector-port', String(port + 6000), '--persist-to', `.wrangler/e2e-${port}`]
+          ['dev', '--port', String(port), '--inspector-port', String(port + 6000), '--persist-to', `.wrangler/e2e-${port}`]
             .concat(Object.entries(env).flatMap(([name, value]) => ['--var', `${name}:${value}`])),
           // wrangler runs the server in a child of its own: a group of its own lets both be stopped.
           { stdio: 'ignore', detached: true },
@@ -174,8 +174,8 @@ test('a game everyone walked away from stops, and the TV goes back to the lobby 
 });
 
 test('a player whose phone drops mid-game is shown away on the TV until it is back', async ({ browser }) => {
-  const base = await startServer(3202, {});
-  const relay = await startRelay(3203, 3202);
+  const base = await startServer(3201, {});
+  const relay = await startRelay(3202, 3201);
   const { tv, phone: ana, code } = await tvAndPhone(browser, base);
   const bob = await (await browser.newContext(PHONE)).newPage();
   await bob.goto(`${relay.base}/j/${code}`);

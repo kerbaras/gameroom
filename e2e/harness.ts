@@ -6,10 +6,11 @@ export const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, is
 export type Transport = 'ws' | 'sse';
 const query = (transport?: Transport) => (transport ? `?transport=${transport}` : '');
 
-/** Opens the TV and returns it with the join URL its QR code encodes. */
-export async function openTv(browser: Browser, transport?: Transport) {
+/** Opens the TV and returns it with the join URL its QR code encodes; `prepare` runs on the page before it loads. */
+export async function openTv(browser: Browser, transport?: Transport, prepare?: (tv: Page) => Promise<void>) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   const tv = await context.newPage();
+  await prepare?.(tv);
   await tv.goto(`/${query(transport)}`);
   const joinUrl = await tv.getByTestId('qr').getAttribute('data-url');
   if (!joinUrl) throw new Error('TV shows no QR code');

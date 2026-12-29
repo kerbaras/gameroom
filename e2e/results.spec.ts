@@ -1,8 +1,11 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
-import { chooseGame, gesture, openPhone, openTv } from './harness';
+import type { RoomState, ServerMsg } from '../packages/shared/protocol';
+import { chooseGame, expectSeats, gesture, openPhone, openTv } from './harness';
 
 /** Plays Count Up with `names`, the first as host; `taps` phones each tap once, in order. */
 async function countUp(browser: Browser, names: string[], taps = 0) {
+  // A game of Count Up runs about 19 s on the server's clock, too close to the default 30 s on a busy machine.
+  test.setTimeout(60_000);
   const { tv, joinUrl } = await openTv(browser);
   const phones: Page[] = [];
   for (const name of names) phones.push(await openPhone(browser, joinUrl, name));
@@ -54,7 +57,29 @@ test('the results screen still shows how to join, so a player who dropped can sc
 const TV_SIZES = [[960, 540], [1280, 720], [1920, 1080], [1024, 768], [2560, 1080]] as const;
 
 test('eight players all fit on the TV results screen, clear of the hint under them', async ({ browser }) => {
-  const { tv } = await countUp(browser, ['Ann', 'Bob', 'Cy', 'Dee', 'Eli', 'Fay', 'Gus', 'Hal']);
+  // The layout needs a full room on the results screen, not a game: eight real phones take their seats and
+  // the TV is then told the room's game has ended, so the test never waits out a game's clock.
+  let room: RoomState | undefined;
+  let endGame = () => {};
+  const { tv, joinUrl } = await openTv(browser, 'ws', (page) =>
+    page.routeWebSocket(/./, (socket) => {
+      const server = socket.connectToServer();
+      server.onMessage((message) => {
+        const msg = JSON.parse(String(message)) as ServerMsg;
+        if (msg.t === 'room') room = msg.d;
+        socket.send(message);
+      });
+      endGame = () => {
+        const results = Object.fromEntries(room!.players.map((p, i) => [p.id, (i + 1) * 12]));
+        const msg: ServerMsg = { t: 'room', d: { ...room!, phase: 'results', gameId: 'count-up', results } };
+        socket.send(JSON.stringify(msg));
+      };
+    }),
+  );
+  const names = ['Ann', 'Bob', 'Cy', 'Dee', 'Eli', 'Fay', 'Gus', 'Hal'];
+  for (const name of names) await openPhone(browser, joinUrl, name);
+  await expectSeats(tv, names);
+  endGame();
   await expect(tv.getByTestId('result')).toHaveCount(8);
   const box = (selector: string) => tv.locator(selector).last().evaluate((el) => el.getBoundingClientRect().toJSON());
   for (const [width, height] of TV_SIZES) {
