@@ -11,6 +11,7 @@ import { peakPals } from './peak-pals/logic';
 import { memoryMatch } from './memory-match/logic';
 import { reactionDuel } from './reaction-duel/logic';
 import { sketchAndGuess } from './sketch-and-guess/logic';
+import { starCrew } from './star-crew/logic';
 import { starScoop } from './star-scoop/logic';
 import { tapDerby } from './tap-derby/logic';
 import { toyboxTussle } from './toybox-tussle/logic';
@@ -36,6 +37,7 @@ export const GAMES: readonly GameDef[] = [
   countUp as GameDef,
   updraft as GameDef,
   toyboxTussle as GameDef,
+  starCrew as GameDef,
 ];
 
 export const gameById = (id: string): GameDef | undefined => GAMES.find((g) => g.id === id);

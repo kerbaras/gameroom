@@ -11,6 +11,7 @@ import { peakPalsUi } from '../games/peak-pals/ui';
 import { memoryMatchUi } from '../games/memory-match/ui';
 import { reactionDuelUi } from '../games/reaction-duel/ui';
 import { sketchAndGuessUi } from '../games/sketch-and-guess/ui';
+import { starCrewUi } from '../games/star-crew/ui';
 import { starScoopUi } from '../games/star-scoop/ui';
 import { tapDerbyUi } from '../games/tap-derby/ui';
 import { toyboxTussleUi } from '../games/toybox-tussle/ui';
@@ -36,4 +37,5 @@ export const GAME_UI: Record<string, GameUi> = {
   'count-up': countUpUi as GameUi,
   updraft: updraftUi as GameUi,
   'toybox-tussle': toyboxTussleUi as GameUi,
+  'star-crew': starCrewUi as GameUi,
 };
