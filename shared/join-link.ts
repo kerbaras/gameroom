@@ -13,10 +13,10 @@ export function routeFor(pathname: string): Route {
   return prefixed ? { page: 'code', invalid: second !== undefined } : { page: 'tv' };
 }
 
-/** The room code a pasted join link points at, with or without its scheme and host; null when it has none. */
+/** The room code a pasted join link points at, with or without its scheme, host or the punctuation of the sentence around it; null when it has none. */
 export function codeFromLink(text: string): string | null {
   for (const word of text.split(/\s+/)) {
-    const path = word.replace(/^([a-z][a-z\d+.-]*:\/\/)?[^/]*/i, '').replace(/[?#].*$/, '');
+    const path = word.replace(/^([a-z][a-z\d+.-]*:\/\/)?[^/]*/i, '').replace(/[?#].*$/, '').replace(/[^a-z\d/]+$/i, '');
     const route = routeFor(path);
     if (route.page === 'join') return route.code;
   }
