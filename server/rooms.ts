@@ -67,11 +67,14 @@ export interface StoreOptions {
   maxRooms?: number;
 }
 
-function randomCode(): string {
+export function randomCode(): string {
   let code = '';
   for (let i = 0; i < CODE_LENGTH; i++) code += CODE_ALPHABET[randomInt(CODE_ALPHABET.length)];
   return code;
 }
+
+/** False for the few codes no room is ever given. */
+export const codeAllowed = (code: string): boolean => !BLOCKED_CODES.has(code);
 
 /** `name`, or `name` with the first free number when someone in the room already reads the same. */
 function distinctName(name: string, seats: Seat[]): string {
@@ -129,7 +132,7 @@ export class RoomStore {
 
   private create(): Room {
     let code = this.randomCode();
-    while (this.rooms.has(code) || BLOCKED_CODES.has(code)) code = this.randomCode();
+    while (this.rooms.has(code) || !codeAllowed(code)) code = this.randomCode();
     const room: Room = {
       code,
       tvToken: newToken(),
@@ -147,6 +150,12 @@ export class RoomStore {
     this.rooms.set(code, room);
     this.byTvToken.set(room.tvToken, code);
     return room;
+  }
+
+  /** Puts back a room that was saved outside this store, for a server that does not keep its memory. */
+  adopt(room: Room): void {
+    this.rooms.set(room.code, room);
+    this.byTvToken.set(room.tvToken, room.code);
   }
 
   tvLeft(room: Room): void {
@@ -218,6 +227,21 @@ export class RoomStore {
   private removeSeat(room: Room, seatId: string): void {
     room.seats = room.seats.filter((s) => s.id !== seatId);
     if (room.hostId === seatId) room.hostId = room.seats[0]?.id ?? null;
+  }
+
+  /** The earliest time `sweep` will have something to do; null when there are no rooms. */
+  nextSweepAt(): number | null {
+    let at = Infinity;
+    for (const room of this.rooms.values()) {
+      at = Math.min(at, room.lastActiveAt + this.roomTtlMs);
+      if (room.tvDisconnectedAt !== null) {
+        at = Math.min(at, room.tvDisconnectedAt + (room.everJoined ? TV_GONE_MS : EMPTY_ROOM_GONE_MS));
+      }
+      for (const seat of room.seats) {
+        if (seat.disconnectedAt !== null) at = Math.min(at, seat.disconnectedAt + this.seatGraceMs);
+      }
+    }
+    return at === Infinity ? null : at;
   }
 
   /** Frees expired seats and closes dead rooms. Returns what changed so callers can notify. */

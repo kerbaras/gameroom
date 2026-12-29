@@ -11,7 +11,7 @@ export interface Conn {
   close(): void;
 }
 
-type Binding = { role: 'tv'; code: string } | { role: 'pad'; code: string; seatId: string };
+export type Binding = { role: 'tv'; code: string } | { role: 'pad'; code: string; seatId: string };
 
 interface Links {
   tv: Conn | null;
@@ -24,7 +24,7 @@ export class Hub {
   private readonly links = new Map<string, Links>();
   private readonly games = new Map<string, GameRuntime>();
   /** Rooms whose TV is naming the game about to begin. */
-  private readonly launches = new Map<string, NodeJS.Timeout>();
+  private readonly launches = new Map<string, ReturnType<typeof setTimeout>>();
   /** A connection is a TV or a phone for its whole life, so it cannot trade one room for another. */
   private readonly roles = new WeakMap<Conn, Binding['role']>();
 
@@ -32,6 +32,20 @@ export class Hub {
     readonly store: RoomStore,
     private readonly log: (msg: string, extra?: unknown) => void = () => {},
   ) {}
+
+  /** What a connection holds: nothing until its hello is accepted. */
+  bindingOf(conn: Conn): Binding | undefined {
+    return this.bindings.get(conn);
+  }
+
+  /** Takes back a connection that outlived this hub's memory, as the TV or the seat it was. */
+  adopt(conn: Conn, binding: Binding): void {
+    this.roles.set(conn, binding.role);
+    this.bindings.set(conn, binding);
+    const links = this.linksFor(binding.code);
+    if (binding.role === 'tv') links.tv = conn;
+    else links.pads.set(binding.seatId, conn);
+  }
 
   handle(conn: Conn, raw: unknown): void {
     const parsed = ClientMsg.safeParse(raw);
@@ -106,7 +120,7 @@ export class Hub {
       new GameRuntime(def, players, {
         now: Date.now,
         setTimeout: (fn, ms) => setTimeout(fn, ms),
-        clearTimeout: (handle) => clearTimeout(handle as NodeJS.Timeout),
+        clearTimeout: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
         sendTv: (v, rev) => this.links.get(code)?.tv?.send({ t: 'view', d: { v, rev } }),
         sendPad: (id, v, rev) => this.links.get(code)?.pads.get(id)?.send({ t: 'view', d: { v, rev } }),
         fx: (to, name, fx) => {

@@ -6,16 +6,28 @@ import { PHONE } from './harness';
 /** These tests need seats and rooms that expire in seconds, so each starts its own server. */
 const servers: ChildProcess[] = [];
 async function startServer(port: number, env: Record<string, string>): Promise<string> {
-  const server = spawn('node', ['dist/server/index.js'], {
-    env: { ...process.env, PORT: String(port), LOG_LEVEL: 'warn', ...env },
-    stdio: 'ignore',
-  });
+  // The suite also runs against the Cloudflare Worker (playwright.worker.config.ts), where the same settings are Worker variables.
+  const server =
+    process.env.E2E_SERVER === 'worker'
+      ? spawn(
+          'node_modules/.bin/wrangler',
+          ['dev', '--port', String(port), '--inspector-port', String(port + 6000), '--persist-to', `.wrangler/e2e-${port}`]
+            .concat(Object.entries(env).flatMap(([name, value]) => ['--var', `${name}:${value}`])),
+          // wrangler runs the server in a child of its own: a group of its own lets both be stopped.
+          { stdio: 'ignore', detached: true },
+        )
+      : spawn('node', ['dist/server/index.js'], {
+          env: { ...process.env, PORT: String(port), LOG_LEVEL: 'warn', ...env },
+          stdio: 'ignore',
+        });
   servers.push(server);
   const base = `http://localhost:${port}`;
-  await expect.poll(() => fetch(`${base}/healthz`).then((r) => r.ok, () => false)).toBe(true);
+  await expect.poll(() => fetch(`${base}/healthz`).then((r) => r.ok, () => false), { timeout: 30_000 }).toBe(true);
   return base;
 }
-test.afterAll(() => servers.forEach((server) => server.kill()));
+test.afterAll(() =>
+  servers.forEach((server) => (server.spawnargs.includes('dev') && server.pid ? process.kill(-server.pid) : server.kill())),
+);
 
 /** A TCP relay in front of the server whose link can be cut, the way a phone loses its network. */
 async function startRelay(port: number, target: number) {

@@ -12,6 +12,7 @@ import { Lobby } from './Lobby';
 import { useTvScreen } from './useTvScreen';
 
 const TV_TOKEN = 'gameroom.tv';
+const TV_ROOM = 'gameroom.tv.room';
 
 function Results({ room }: { room: RoomState }) {
   const scores = room.results ?? {};
@@ -46,13 +47,21 @@ function Results({ room }: { room: RoomState }) {
 }
 
 export function Tv() {
-  const { room: lastRoom, welcome, error, status, transport, view } = useRoom((link) =>
-    link.send({ t: 'tv.hello', d: { tvToken: storage.get(TV_TOKEN) } }),
+  const { room: lastRoom, welcome, error, status, transport, view } = useRoom(
+    (link) => link.send({ t: 'tv.hello', d: { tvToken: storage.get(TV_TOKEN) } }),
+    () => storage.get(TV_ROOM),
   );
 
   useEffect(() => {
-    if (welcome?.role === 'tv') storage.set(TV_TOKEN, welcome.token);
+    if (welcome?.role !== 'tv') return;
+    storage.set(TV_TOKEN, welcome.token);
+    storage.set(TV_ROOM, welcome.code);
   }, [welcome]);
+
+  // A closed room's code may be someone else's by now: the next connection asks for a new room.
+  useEffect(() => {
+    if (error === 'room_closed') storage.remove(TV_ROOM);
+  }, [error]);
 
   // A refused TV has no room, whatever it showed before: its old code can no longer be joined.
   const busy = error === 'server_busy';
