@@ -53,8 +53,9 @@ h1, h2, p, ul { margin: 0; padding: 0; }
 
 /* ---------- TV console: sized in --u, 1% of the largest 16:9 box that fits, so it reads from the couch at any size ---------- */
 
+/* The TV unit: 1% of a 16:9 screen's width. The system layer is drawn beside a game's stage, so it needs it too. */
+.tv, .launch, .tv__lost { --u: min(1vw, 1.7778vh); }
 .tv {
-  --u: min(1vw, 1.7778vh);
   height: 100vh;
   overflow: hidden;
   display: grid;
