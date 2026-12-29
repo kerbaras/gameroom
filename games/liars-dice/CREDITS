@@ -7,8 +7,6 @@ supplied. The vector originals were rendered to PNG at the sizes used; nothing
 else was changed.
 
 art/dice.png            The six white die faces, from "Boardgame Pack" (Vector/diceWhite.svg).
-art/crew.png            Parrot, monkey, crocodile, walrus, narwhal, penguin, frog and owl, one per seat,
-                        from "Animal Pack Remastered" (PNG/Round).
 art/planks.png          The deck, from "Platformer Pack Nautical" (Vector/nautical_vector.svg).
 art/waves.png           The sea, same pack.
 art/flag.png            The Jolly Roger, same pack.
@@ -20,5 +18,6 @@ art/banner-hanging.png  The title banner, same pack.
 
 lilita-one.woff2        Lilita One by Juan Montoreano, SIL Open Font License 1.1.
 
-The face-down red dice, the sky and the Liar! stamp are drawn in CSS for this game. thumbnail.webp is a crop
+The players are the console's avatars (client/avatar). The face-down red dice, the sky and the Liar! stamp are
+drawn in CSS for this game. thumbnail.webp is a crop
 of the game's own TV screen.

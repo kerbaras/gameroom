@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type RefObject } from 'react';
-import type { GameUi } from '../../shared/game-sdk';
+import type { GameUi, Player } from '../../shared/game-sdk';
+import type { Action } from '../../shared/avatar';
+import { AvatarSprite } from '../../client/avatar';
 import { useTicker } from '../../client/clock';
 import { FACES, WILD, countFace, lowestRaise, raises, type Bid, type liarsDice } from './logic';
 import './liars-dice.css';
@@ -50,8 +52,18 @@ function BidTag({ bid }: { bid: Bid }) {
 
 const counts = (die: number, face: number) => die === face || die === WILD;
 
-/** The console's seat glyphs, in the order `art/crew.png` holds the animal each seat plays as. */
-const CREW = ['★', '♥', '♦', '♣', '♠', '▲', '●', '■'];
+/**
+ * A player on the TV: the avatar they built, standing beside their name. A player who has left the room keeps the name
+ * they played under and has no avatar.
+ */
+function Mate({ player, name, action }: { player: Player | undefined; name: string; action: Action }) {
+  return (
+    <span className="ld-mate" style={{ '--player': player?.color } as CSSProperties}>
+      {player && <AvatarSprite className="ld-mate__avatar" avatar={player.avatar} action={action} play />}
+      <b>{name}</b>
+    </span>
+  );
+}
 
 const DIRS = ['up', 'down', 'left', 'right'] as const;
 type Dir = (typeof DIRS)[number];
@@ -152,16 +164,13 @@ export const liarsDiceUi: GameUi<Input, TvView, PadView> = {
   Tv({ view, players, now }) {
     useTicker(250);
     const byId = new Map(players.map((p) => [p.id, p]));
-    const name = (id: string | null) => {
-      const p = id === null ? undefined : byId.get(id);
-      return p ? `${p.glyph} ${p.name}` : ((id !== null && view.names[id]) || 'Someone');
-    };
+    const name = (id: string) => byId.get(id)?.name ?? view.names[id] ?? 'Someone';
+    const mate = (id: string, action: Action) => <Mate player={byId.get(id)} name={name(id)} action={action} />;
     const { reveal, bid } = view;
-    const lead = reveal ? reveal.challenger : (bid?.by ?? view.turn);
     const total = view.players.reduce((n, p) => n + p.dice, 0);
 
     return (
-      <div className="ld" style={{ '--player': byId.get(lead ?? '')?.color } as CSSProperties}>
+      <div className="ld">
         <header className="ld__sign">
           <h1>Liar's Dice</h1>
           <p className="ld__round">
@@ -172,20 +181,20 @@ export const liarsDiceUi: GameUi<Input, TvView, PadView> = {
           {reveal ? (
             <>
               <p className="ld__who">
-                <b>{name(reveal.challenger)}</b> calls <em>Liar!</em>
+                {mate(reveal.challenger, 'refuse')} calls <em>Liar!</em>
               </p>
               <BidTag bid={reveal.bid} />
               <p className="ld__count" data-testid="ld-count">
                 There {reveal.count === 1 ? 'is' : 'are'} <b>{reveal.count}</b>
               </p>
-              <p className="ld__verdict" data-testid="ld-verdict" style={{ '--player': byId.get(reveal.loser)?.color } as CSSProperties}>
-                <b>{name(reveal.loser)}</b> {reveal.final ? 'is out of dice!' : 'loses a die'}
+              <p className="ld__verdict" data-testid="ld-verdict">
+                {mate(reveal.loser, 'lose')} {reveal.final ? 'is out of dice!' : 'loses a die'}
               </p>
             </>
           ) : bid ? (
             <>
-              <p className="ld__who">
-                <b>{name(bid.by)}</b> bids
+              <p className="ld__who ld__who--bid">
+                {mate(bid.by, 'nod')} bids
               </p>
               <BidTag bid={bid} />
             </>
@@ -193,25 +202,28 @@ export const liarsDiceUi: GameUi<Input, TvView, PadView> = {
             <p className="ld__who ld__who--open">New roll! Peek at your dice.</p>
           )}
           {view.turn !== null && (
-            <p className="ld__turn" data-testid="ld-turn" style={{ '--player': byId.get(view.turn)?.color } as CSSProperties}>
-              <b>{name(view.turn)}</b>
+            <p className="ld__turn" data-testid="ld-turn">
+              {mate(view.turn, 'look')}
               {bid ? ': raise it or call Liar!' : ' opens the bidding'} · {secondsLeft(view.deadline, now())}
             </p>
           )}
         </section>
 
         <ul className="ld__rows" data-roomy={view.players.length <= 4}>
-          {view.players.map((p, seat) => {
+          {view.players.map((p) => {
             const shown = reveal?.dice[p.id];
-            const crew = CREW.indexOf(byId.get(p.id)?.glyph ?? '');
+            const player = byId.get(p.id);
+            const action: Action = reveal?.loser === p.id ? 'lose' : p.id === view.turn ? 'ready' : 'idle';
             return (
               <li
                 key={p.id}
                 className={p.id === view.turn ? 'ld__row ld__row--turn' : 'ld__row'}
-                style={{ '--player': byId.get(p.id)?.color } as CSSProperties}
+                style={{ '--player': player?.color } as CSSProperties}
                 data-testid="ld-row"
               >
-                <span className="ld-crew" style={{ '--crew': crew < 0 ? seat % CREW.length : crew } as CSSProperties} aria-hidden />
+                <span className="ld__seat">
+                  {player && <AvatarSprite avatar={player.avatar} action={action} play />}
+                </span>
                 <span className="ld__name">{name(p.id)}</span>
                 <span className="ld__dice">
                   {shown

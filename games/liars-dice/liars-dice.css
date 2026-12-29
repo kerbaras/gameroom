@@ -61,16 +61,22 @@
 .ld__stage::before { right: calc(-4.6 * var(--u)); bottom: calc(-2.2 * var(--u)); width: calc(7.5 * var(--u)); height: calc(7.5 * var(--u)); background-image: url('./art/chest.png'); transform: rotate(5deg); }
 .ld__stage::after { left: calc(-2.8 * var(--u)); top: calc(-3 * var(--u)); width: calc(5 * var(--u)); height: calc(5 * var(--u)); background-image: url('./art/starfish.png'); transform: rotate(18deg); }
 .ld__who { font-size: calc(3 * var(--u)); }
-.ld__who b, .ld__turn b, .ld__verdict b {
-  display: inline-block; padding: 0.05em 0.45em; border-radius: 0.3em; background: var(--ink); color: var(--player);
+/* A player: the avatar they built, standing left of their name. Ears and hats reach above the avatar's box. */
+.ld-mate { display: inline-flex; align-items: center; gap: 0.3em; }
+.ld-mate .ld-mate__avatar { height: 2em; filter: drop-shadow(0 0.06em 0 rgb(58 34 18 / 0.45)); }
+.ld-mate b {
+  padding: 0.05em 0.45em; border-radius: 0.3em; background: var(--ink); color: var(--player, var(--paper));
   font-weight: 900; font-family: var(--font);
 }
+.ld__who, .ld__verdict, .ld__turn { display: flex; align-items: center; justify-content: center; gap: 0.35em; }
+.ld__who--bid .ld-mate__avatar { height: 2.9em; }
+.ld__turn .ld-mate__avatar { height: 2.2em; }
 .ld__who em {
   display: inline-block; margin-left: 0.2em; padding: 0 0.3em; border: 0.14em solid var(--blood); border-radius: 0.15em;
   font-style: normal; letter-spacing: 0.08em; text-transform: uppercase; color: var(--blood);
   transform: rotate(-5deg); animation: ld-stamp 0.35s cubic-bezier(0.2, 1.6, 0.4, 1) both;
 }
-.ld__who--open { font-size: calc(4.4 * var(--u)); line-height: 1.1; }
+.ld__who.ld__who--open { display: block; font-size: calc(4.4 * var(--u)); line-height: 1.1; }
 .ld__stage .ld-bid { font-size: calc(11 * var(--u)); font-weight: 400; color: var(--ink); }
 .ld__stage[data-phase='reveal'] .ld-bid { font-size: calc(6 * var(--u)); }
 .ld__count { font-size: calc(3.4 * var(--u)); }
@@ -97,16 +103,15 @@
   filter: drop-shadow(0 calc(0.4 * var(--u)) 0 rgb(40 18 4 / 0.4)); transition: transform 0.2s ease-out;
 }
 .ld__row--turn { transform: translateX(calc(-1.6 * var(--u))) scale(1.04); filter: drop-shadow(0 0 calc(0.35 * var(--u)) var(--gold)) drop-shadow(0 0 calc(0.35 * var(--u)) var(--gold)) drop-shadow(0 calc(0.4 * var(--u)) 0 rgb(40 18 4 / 0.4)); }
-/* The crew: art/crew.png holds eight animals in a row, one per seat. */
-.ld-crew {
-  width: 1.55em; height: 1.55em; margin: -0.2em 0; padding: 0.14em; border-radius: 50%;
-  background: var(--player); box-shadow: 0 0 0 0.07em var(--ink);
-}
-.ld-crew::before { content: ''; display: block; height: 100%; background: url('./art/crew.png') calc(var(--crew) * 100% / 7) 0 / 800% 100%; }
+/* Each row's seat: the player's avatar, standing on the bottom of the row with its head above the frame. */
+.ld__seat { width: 2em; height: 1.15em; display: flex; align-items: flex-end; justify-content: center; }
+.ld__seat .avatar { height: 2em; filter: drop-shadow(0 0.06em 0 rgb(58 34 18 / 0.45)); }
 .ld__name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ld__dice { display: flex; gap: calc(0.5 * var(--u)); font-size: calc(3.1 * var(--u)); }
-.ld__rows[data-roomy='true'] { gap: calc(1.12 * var(--u)); }
+.ld__rows[data-roomy='true'] { gap: calc(2.4 * var(--u)); }
 .ld__rows[data-roomy='true'] .ld__row { font-size: calc(2.6 * var(--u)); padding: calc(0.45 * var(--u)) calc(0.8 * var(--u)); }
+.ld__rows[data-roomy='true'] .ld__seat { width: 2.4em; margin-left: 0.2em; }
+.ld__rows[data-roomy='true'] .ld__seat .avatar { height: 2.4em; }
 .ld__rows[data-roomy='true'] .ld__dice { font-size: calc(3.4 * var(--u)); }
 .ld__tally { grid-column: 4; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .ld__tally em { font-style: normal; color: var(--blood); font-size: calc(2.1 * var(--u)); }
