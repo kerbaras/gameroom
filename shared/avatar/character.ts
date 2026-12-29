@@ -1,3 +1,4 @@
+import type { Sockets } from "./events";
 import {
   Art,
   X,
@@ -72,7 +73,7 @@ function paint(
   const origin = (x = 0, y = 0, dir = 1) =>
     art.origin(baseX + x * d, baseY + y, d * dir);
   origin();
-  const sockets: Record<string, Point> = {};
+  const sockets = {} as Sockets;
   const hand = (i: number) =>
     art.point(
       p.hands[i * 2]!,
