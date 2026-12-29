@@ -11,6 +11,8 @@ export interface Played<In, TvV, PadV> {
   rawInput(player: number, input: unknown): void;
   /** Moves the clock forward, firing timers in order. */
   advance(ms: number): void;
+  /** The player's phone drops (`false`) or comes back; they keep their seat. */
+  connection(player: number, connected: boolean): void;
   leave(player: number): void;
   tv(): TvV;
   pad(player: number): PadV;
@@ -60,6 +62,7 @@ export function playGame<S, In, TvV, PadV>(
       }
       now = until;
     },
+    connection: (i, connected) => runtime.connection(roster[i]!.id, connected),
     leave: (i) => runtime.leave(roster[i]!.id),
     tv: () => views.get('tv') as TvV,
     pad: (i) => views.get(roster[i]!.id) as PadV,
