@@ -19,6 +19,7 @@ import { reactionDuel } from './reaction-duel/logic';
 import { sketchAndGuess } from './sketch-and-guess/logic';
 import { starScoop } from './star-scoop/logic';
 import { tapDerby } from './tap-derby/logic';
+import { thinIce } from './thin-ice/logic';
 import { toyboxTussle } from './toybox-tussle/logic';
 import { updraft } from './updraft/logic';
 import { wordBomb } from './word-bomb/logic';
@@ -48,6 +49,7 @@ export const GAMES: readonly GameDef[] = [
   bumperBuddies as GameDef,
   jetskiDash as GameDef,
   boardwalkBowl as GameDef,
+  thinIce as GameDef,
 ];
 
 export const gameById = (id: string): GameDef | undefined => GAMES.find((g) => g.id === id);

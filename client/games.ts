@@ -19,6 +19,7 @@ import { reactionDuelUi } from '../games/reaction-duel/ui';
 import { sketchAndGuessUi } from '../games/sketch-and-guess/ui';
 import { starScoopUi } from '../games/star-scoop/ui';
 import { tapDerbyUi } from '../games/tap-derby/ui';
+import { thinIceUi } from '../games/thin-ice/ui';
 import { toyboxTussleUi } from '../games/toybox-tussle/ui';
 import { updraftUi } from '../games/updraft/ui';
 import { wordBombUi } from '../games/word-bomb/ui';
@@ -48,4 +49,5 @@ export const GAME_UI: Record<string, GameUi> = {
   'bumper-buddies': bumperBuddiesUi as GameUi,
   'jetski-dash': jetskiDashUi as GameUi,
   'boardwalk-bowl': boardwalkBowlUi as GameUi,
+  'thin-ice': thinIceUi as GameUi,
 };
