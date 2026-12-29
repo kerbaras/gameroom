@@ -69,7 +69,9 @@ export const toyboxTussleUi: GameUi<Input, TvView, PadView> = {
     // The player choosing a spot stands behind it; whoever storms a toy box ends the game standing on it.
     const stormed = view.phase === 'done' && view.ending === 'box' && view.last?.node !== undefined;
     const walker = byId.get(stormed ? view.last!.by : (view.turn ?? ''));
-    const walkerNode = stormed ? view.last!.node! : (view.cursor ?? HOME[view.turnTeam]);
+    // A player with no toys can only draw, so the spot they aimed at on an earlier turn no longer counts.
+    const aimed = view.turn !== null && view.hands[view.turn] ? view.cursor : null;
+    const walkerNode = stormed ? view.last!.node! : (aimed ?? HOME[view.turnTeam]);
 
     return (
       <div className={`tt tt--turn${view.turnTeam}`} data-phase={view.phase}>
@@ -149,9 +151,9 @@ export const toyboxTussleUi: GameUi<Input, TvView, PadView> = {
             return (
               <div
                 key={n}
-                className={`tt__node${home >= 0 ? ` tt__node--box tt__node--box${home}` : ''}${view.cursor === n ? ' tt__node--cursor' : ''}${view.last?.node === n ? ' tt__node--fresh' : ''}`}
+                className={`tt__node${home >= 0 ? ` tt__node--box tt__node--box${home}` : ''}${aimed === n ? ' tt__node--cursor' : ''}${view.last?.node === n ? ' tt__node--fresh' : ''}`}
                 style={at(n)}
-                data-testid={view.cursor === n ? 'tt-cursor' : undefined}
+                data-testid={aimed === n ? 'tt-cursor' : undefined}
                 data-node={n}
               >
                 {home >= 0 && <span className="tt__box-label">TOYS</span>}
