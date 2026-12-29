@@ -1,0 +1,66 @@
+import { expect, test, type Page } from '@playwright/test';
+import { PHONE, buttonCount, chooseGame, gesture, openTv } from './harness';
+
+const CAST = [
+  { name: 'Ann', avatar: { animal: 0, color: 0, outfit: 1, accessory: 1 } },
+  { name: 'Bob', avatar: { animal: 1, color: 3, outfit: 2, accessory: 3 } },
+];
+const look = (avatar: (typeof CAST)[number]['avatar']) => Object.values(avatar).join('.');
+const dollars = async (target: ReturnType<Page['getByTestId']>) => Number((await target.innerText()).replace(/\D/g, ''));
+
+test('two phones bid in secret by swipes, the TV reveals the sale and what it was worth, through to the results', async ({ browser }) => {
+  test.setTimeout(180_000);
+  const { tv, joinUrl } = await openTv(browser);
+  const phones: Page[] = [];
+  for (const { name, avatar } of CAST) {
+    const context = await browser.newContext(PHONE);
+    await context.addInitScript((built) => localStorage.setItem('gameroom.avatar', JSON.stringify(built)), avatar);
+    const phone = await context.newPage();
+    await phone.goto(joinUrl);
+    await phone.getByLabel('Your name').fill(name);
+    await phone.getByRole('button', { name: 'Join' }).tap();
+    await expect(phone.locator('.me')).toBeVisible();
+    phones.push(phone);
+  }
+  const [ann, bob] = phones as [Page, Page];
+  await chooseGame(ann, 'Auction House');
+  await gesture(ann.getByTestId('gesture'));
+
+  const bidders = tv.getByTestId('ah-bidder');
+  let annTotal = 100;
+  for (let lot = 1; lot <= 6; lot++) {
+    await expect(tv.getByText(`Lot ${lot}/6`)).toBeVisible({ timeout: 20_000 });
+    await expect(bidders).toHaveCount(2);
+    for (const [i, { name, avatar }] of CAST.entries()) {
+      const sprite = bidders.nth(i).locator('.avatar');
+      await expect(sprite).toHaveAttribute('data-avatar', look(avatar));
+      await expect(sprite).toHaveAccessibleName(name);
+    }
+    for (const phone of phones) expect(await buttonCount(phone)).toBeLessThanOrEqual(2);
+
+    // Ann raises twice and comes down once: $10. The TV shows she has not locked in, and never the amount.
+    const paddle = ann.getByTestId('ah-pad-paddle');
+    await gesture(paddle, 'up');
+    await gesture(paddle, 'up');
+    await expect(ann.getByTestId('ah-pad-bid')).toHaveText('$20');
+    await gesture(paddle, 'down');
+    await expect(ann.getByTestId('ah-pad-bid')).toHaveText('$10');
+    await expect(bidders.nth(0).getByTestId('ah-paddle')).toHaveText('…');
+    await gesture(paddle, 'right');
+    await expect(bidders.nth(0).getByTestId('ah-paddle')).toHaveText('✓');
+    await expect(tv.getByTestId('ah-result')).toHaveCount(0);
+
+    // Bob passes with the button.
+    await bob.getByRole('button', { name: 'Pass on this lot' }).tap();
+
+    await expect(bidders.nth(0).getByTestId('ah-paddle')).toHaveText('$10');
+    await expect(bidders.nth(1).getByTestId('ah-paddle')).toHaveText('Pass');
+    await expect(tv.getByTestId('ah-result')).toContainText('Sold to Ann for $10', { timeout: 10_000 });
+    await expect(tv.getByTestId('ah-verdict')).toBeVisible({ timeout: 10_000 });
+    annTotal += (await dollars(tv.getByTestId('ah-worth'))) - 10;
+    await expect(bidders.nth(0).getByTestId('ah-total')).toHaveText(`$${annTotal}`);
+    await expect(bidders.nth(1).getByTestId('ah-total')).toHaveText('$100');
+    await expect(ann.getByTestId('ah-pad-result')).toContainText('You bought it for $10');
+  }
+  await expect(tv.getByTestId('results')).toBeVisible({ timeout: 20_000 });
+});

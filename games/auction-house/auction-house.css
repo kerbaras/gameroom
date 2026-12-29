@@ -1,0 +1,178 @@
+/* TV: an auction on the lakeside at dusk. Sprites from the Sunset Club kit (see CREDITS); the bidders are the players' avatars. */
+.ah {
+  --ah-ink: #1b0d3c; --ah-paper: #fff4d6; --ah-gold: #ffd23f; --ah-hot: #ff4d6d; --ah-mint: #3ddc97; --ah-wood: #b5652b;
+  /* The scene's unit: 1vw on a 16:9 TV, smaller on a wider one so the scene keeps its shape. */
+  --u: min(1vw, 1.78vh);
+  --line: calc(0.45 * var(--u));
+  --slot: min(calc(15 * var(--u)), calc(92 * var(--u) / var(--bidders)));
+  position: fixed; inset: 0; overflow: hidden;
+  display: grid; grid-template-rows: auto minmax(0, 1fr) auto; justify-items: center;
+  color: var(--ah-ink); font-weight: 900;
+  background: #5a2cb8 url('./art/dusk.webp') center bottom / cover no-repeat; image-rendering: pixelated;
+}
+
+/* One 72px cell of a sprite strip, played as steps. */
+.ah-lot {
+  display: block; aspect-ratio: 1; image-rendering: pixelated;
+  background: url('./art/lots.png') 0 calc(var(--row) * 100% / 19) / 800% 2000% no-repeat;
+  animation: ah-strip8 0.84s steps(8) infinite;
+}
+.ah-coin {
+  display: inline-block; width: 1.3em; aspect-ratio: 1; vertical-align: -0.35em; image-rendering: pixelated;
+  background: url('./art/coin.png') 0 0 / 800% 100% no-repeat; animation: ah-strip8 0.84s steps(8) infinite;
+}
+@keyframes ah-strip8 { to { background-position-x: calc(800% / 7); } }
+@keyframes ah-strip10 { to { background-position-x: calc(1000% / 9); } }
+
+.ah__head {
+  position: relative; width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: start;
+  padding: calc(1.2 * var(--u)) calc(2 * var(--u)) 0;
+}
+.ah__pill {
+  justify-self: start; display: flex; align-items: center; gap: calc(1 * var(--u)); padding: calc(0.5 * var(--u)) calc(1.4 * var(--u));
+  background: var(--ah-paper); border: var(--line) solid var(--ah-ink); border-radius: calc(1.4 * var(--u));
+  font-size: calc(2.3 * var(--u)); text-transform: uppercase; letter-spacing: 0.04em; white-space: nowrap;
+  box-shadow: 0 calc(0.5 * var(--u)) 0 var(--ah-ink);
+}
+.ah__pill--clock { justify-self: end; }
+.ah__pill b {
+  min-width: calc(4.2 * var(--u)); padding: calc(0.2 * var(--u)) calc(0.6 * var(--u)); border-radius: calc(1 * var(--u));
+  background: var(--ah-hot); color: #fff; text-align: center; font-size: calc(2.8 * var(--u)); font-variant-numeric: tabular-nums;
+}
+.ah__title {
+  font-size: calc(4.6 * var(--u)); line-height: 1.25; text-transform: uppercase; letter-spacing: 0.03em; white-space: nowrap;
+  color: var(--ah-gold); -webkit-text-stroke: calc(0.9 * var(--u)) var(--ah-ink); paint-order: stroke fill;
+  text-shadow: 0 calc(0.6 * var(--u)) 0 var(--ah-ink); transform: rotate(-2deg);
+}
+
+.ah__block {
+  position: relative; align-self: center; min-height: 0; max-width: 100%;
+  display: flex; align-items: center; justify-content: center; gap: calc(3 * var(--u)); padding: 0 calc(3 * var(--u));
+}
+.ah__plinth { position: relative; flex: none; width: calc(19 * var(--u)); height: calc(17 * var(--u)); }
+.ah__glow {
+  position: absolute; left: 50%; bottom: calc(-2.5 * var(--u)); width: 130%; aspect-ratio: 1; translate: -50% 0; border-radius: 50%;
+  background: radial-gradient(closest-side, rgb(255 244 214 / 0.75), rgb(255 210 63 / 0.35) 55%, transparent);
+  animation: ah-pulse 2.4s ease-in-out infinite alternate;
+}
+/* The sprite stands on the bottom of its cell with most of the cell empty above it. */
+.ah__lot { position: absolute; left: 50%; bottom: calc(3.2 * var(--u)); width: calc(28 * var(--u)); translate: -50% 0; z-index: 1; }
+.ah[data-beat="bid"] .ah__lot { animation: ah-strip8 0.84s steps(8) infinite, ah-bob 1.6s ease-in-out infinite alternate; }
+.ah__stand {
+  position: absolute; left: 6%; right: 6%; bottom: 0; height: calc(4.4 * var(--u));
+  background: linear-gradient(#d98a45 0 28%, var(--ah-wood) 28%); border: var(--line) solid var(--ah-ink);
+  border-radius: calc(1 * var(--u)) calc(1 * var(--u)) calc(0.4 * var(--u)) calc(0.4 * var(--u));
+  box-shadow: 0 calc(0.6 * var(--u)) 0 var(--ah-ink);
+}
+.ah__hammer {
+  position: absolute; right: calc(-6.5 * var(--u)); bottom: calc(1.6 * var(--u)); width: calc(11 * var(--u)); z-index: 2; aspect-ratio: 1;
+  image-rendering: pixelated; background: url('./art/hammer.png') 0 0 / 800% 100% no-repeat;
+  /* The sprite's handle end, where the hand holds it. */
+  transform-origin: 25% 66%; rotate: 20deg;
+}
+.ah[data-beat="sold"] .ah__hammer, .ah[data-beat="worth"] .ah__hammer { animation: ah-bang 0.5s ease-in 2 alternate; }
+.ah[data-beat="sold"] .ah__stand { animation: ah-thud 0.5s 0.45s; }
+
+.ah__card {
+  width: calc(50 * var(--u)); height: calc(17 * var(--u)); overflow: hidden; display: flex; flex-direction: column; justify-content: center;
+  gap: calc(0.6 * var(--u)); padding: calc(1 * var(--u)) calc(2.4 * var(--u)); text-align: center;
+  background: var(--ah-paper); border: var(--line) solid var(--ah-ink); border-radius: calc(2 * var(--u));
+  box-shadow: 0 calc(0.8 * var(--u)) 0 var(--ah-ink);
+}
+.ah__name { font-size: calc(3.6 * var(--u)); line-height: 1.1; text-wrap: balance; }
+.ah__pitch { font-size: calc(2.1 * var(--u)); font-weight: 800; color: #6b4a8f; }
+/* Once the hammer falls the card is the sale: the pitch makes room, then the name does for the verdict. */
+.ah[data-beat="sold"] .ah__pitch, .ah[data-beat="worth"] .ah__pitch, .ah[data-beat="worth"] .ah__name { display: none; }
+.ah__range { font-size: calc(2.4 * var(--u)); white-space: nowrap; }
+.ah__range b, .ah__sold b { color: #b3261e; }
+.ah__result { display: flex; flex-direction: column; gap: calc(0.4 * var(--u)); }
+.ah__sold { font-size: calc(2.8 * var(--u)); animation: ah-pop 0.35s ease-out; }
+.ah__worth { font-size: calc(2.6 * var(--u)); animation: ah-pop 0.35s ease-out; }
+.ah__worth b { font-size: calc(3.6 * var(--u)); }
+.ah__verdict {
+  align-self: center; padding: calc(0.3 * var(--u)) calc(1.6 * var(--u)); border: var(--line) solid var(--ah-ink);
+  border-radius: calc(1.2 * var(--u)); font-size: calc(2.8 * var(--u)); text-transform: uppercase; letter-spacing: 0.04em;
+  background: var(--ah-gold); animation: ah-pop 0.35s 0.5s ease-out backwards; rotate: -2deg;
+}
+.ah__verdict--over { background: var(--ah-hot); color: #fff; }
+.ah__verdict--bargain { background: var(--ah-mint); }
+
+.ah__floor {
+  position: relative; list-style: none; margin: 0; padding: 0 0 calc(0.8 * var(--u));
+  display: flex; justify-content: center; align-items: flex-end; gap: calc(0.6 * var(--u));
+}
+.ah-bidder { position: relative; width: var(--slot); display: flex; flex-direction: column; align-items: center; }
+.ah-paddle {
+  position: relative; z-index: 1; min-width: calc(6.4 * var(--u)); height: calc(4.8 * var(--u)); padding: 0 calc(0.8 * var(--u));
+  display: grid; place-items: center; margin-bottom: calc(2.4 * var(--u));
+  background: var(--ah-paper); border: var(--line) solid var(--ah-ink); border-radius: calc(1.2 * var(--u));
+  font-size: calc(2.6 * var(--u)); font-variant-numeric: tabular-nums; color: #8a7aa8;
+}
+/* The paddle's handle. */
+.ah-paddle::after {
+  content: ''; position: absolute; left: 50%; top: 100%; width: calc(1 * var(--u)); height: calc(2.2 * var(--u)); translate: -50% 0;
+  background: var(--ah-wood); border: var(--line) solid var(--ah-ink); border-top: 0;
+}
+.ah-paddle--in { background: var(--player); color: var(--ah-ink); animation: ah-pop 0.3s ease-out; }
+.ah-paddle--up { background: var(--player); color: var(--ah-ink); animation: ah-raise 0.45s ease-out backwards; }
+.ah-bidder:nth-child(2) .ah-paddle--up { animation-delay: 0.15s; }
+.ah-bidder:nth-child(3) .ah-paddle--up { animation-delay: 0.3s; }
+.ah-bidder:nth-child(4) .ah-paddle--up { animation-delay: 0.45s; }
+.ah-bidder:nth-child(5) .ah-paddle--up { animation-delay: 0.6s; }
+.ah-bidder:nth-child(6) .ah-paddle--up { animation-delay: 0.75s; }
+.ah-bidder:nth-child(7) .ah-paddle--up { animation-delay: 0.9s; }
+.ah-bidder:nth-child(8) .ah-paddle--up { animation-delay: 1.05s; }
+.ah-bidder--won .ah-paddle { background: var(--ah-gold); scale: 1.2; transition: scale 0.2s; }
+
+.ah-bidder__figure { position: relative; width: min(calc(8.5 * var(--u)), 80%); display: block; }
+.ah-bidder__avatar { display: block; width: 100%; }
+.ah-bidder__confetti {
+  position: absolute; left: 50%; bottom: 20%; width: 220%; aspect-ratio: 1; translate: -50% 0; z-index: 2; image-rendering: pixelated;
+  background: url('./art/confetti.png') 0 0 / 1000% 100% no-repeat; animation: ah-strip10 0.6s steps(10) 3;
+}
+.ah-bidder__plate {
+  width: 94%; display: flex; flex-direction: column; align-items: center; padding: calc(0.3 * var(--u)) calc(0.5 * var(--u));
+  background: var(--player); border: var(--line) solid var(--ah-ink); border-radius: calc(1 * var(--u));
+  box-shadow: 0 calc(0.4 * var(--u)) 0 var(--ah-ink);
+}
+.ah-bidder__name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: calc(1.8 * var(--u)); }
+.ah-bidder__total { font-size: calc(2.2 * var(--u)); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ah-bidder__shelf { height: calc(4.2 * var(--u)); margin-top: calc(0.5 * var(--u)); display: flex; justify-content: center; align-items: flex-end; }
+.ah-bidder__item { flex: none; height: calc(9 * var(--u)); margin: 0 calc(-2.8 * var(--u)); animation: none; }
+
+@keyframes ah-pulse { from { opacity: 0.6; scale: 0.92; } to { opacity: 1; scale: 1.05; } }
+@keyframes ah-bob { from { translate: -50% 0; } to { translate: -50% calc(-1.2 * var(--u)); } }
+@keyframes ah-bang { from { rotate: 20deg; } to { rotate: -62deg; } }
+@keyframes ah-thud { 0%, 100% { translate: 0 0; } 30% { translate: 0 calc(0.6 * var(--u)); } }
+@keyframes ah-pop { from { scale: 0.6; opacity: 0; } 70% { scale: 1.08; } to { scale: 1; opacity: 1; } }
+@keyframes ah-raise { from { translate: 0 calc(3 * var(--u)); opacity: 0; } to { translate: 0 0; opacity: 1; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .ah__glow, .ah[data-beat="bid"] .ah__lot { animation: none; }
+}
+
+/* Phone: the lot, the secret tip, and one big paddle to swipe. */
+.ah-pad { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 0.8rem; }
+.ah-pad__round { text-align: center; font-size: 1.05rem; font-weight: 800; color: var(--text-muted); }
+.ah-pad__round b { color: var(--text); font-variant-numeric: tabular-nums; }
+.ah-pad__lot { display: grid; grid-template-columns: 4.5rem minmax(0, 1fr); align-items: center; column-gap: 0.6rem; min-height: 4.2rem; }
+.ah-pad__sprite { grid-row: span 2; width: 9rem; margin: -5rem -2.25rem -0.4rem; }
+.ah-pad__name { font-size: 1.3rem; font-weight: 900; line-height: 1.15; text-wrap: balance; }
+.ah-pad__tip { font-size: 1rem; font-weight: 800; color: var(--text-muted); }
+.ah-pad__tip b { color: var(--text); font-size: 1.2rem; }
+.ah-pad__paddle {
+  flex: 1; min-height: 11rem; display: flex; flex-direction: column; align-items: center; justify-content: space-between;
+  padding: 1rem; border: var(--block); border-radius: 2rem; box-shadow: var(--drop);
+  background: #fff4d6; color: #1b0d3c; text-align: center; touch-action: none; user-select: none;
+}
+.ah-pad__paddle--locked { background: #ffd23f; }
+.ah-pad__bid { font-size: 5rem; font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; }
+.ah-pad__hint { font-size: 1.05rem; font-weight: 800; min-height: 1.4em; }
+.ah-pad__lock {
+  min-height: 3.6rem; border: var(--block); border-radius: var(--radius); box-shadow: var(--drop);
+  background: #1b0d3c; color: #fff; font: inherit; font-size: 1.25rem; font-weight: 900;
+}
+.ah-pad__status { text-align: center; font-size: 1.15rem; font-weight: 800; color: var(--text-muted); min-height: 1.6em; font-variant-numeric: tabular-nums; }
+.ah-pad__result { display: flex; flex-direction: column; gap: 0.8rem; padding: 1.4rem 1rem; border-radius: var(--radius); background: var(--surface); text-align: center; }
+.ah-pad__verdict { font-size: 1.5rem; font-weight: 900; line-height: 1.2; }
+.ah-pad__gain { font-size: 1.2rem; font-weight: 800; color: var(--text-muted); }
