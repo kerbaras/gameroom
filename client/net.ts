@@ -26,6 +26,8 @@ function openWebSocket(ev: TransportEvents): Transport {
   };
 }
 
+const KEEPALIVE_MAX = 32_000;
+
 function openSse(ev: TransportEvents): Transport {
   const sid = crypto.randomUUID();
   const es = new EventSource(serverUrl(`/sse?sid=${sid}`));
@@ -40,21 +42,28 @@ function openSse(ev: TransportEvents): Transport {
   es.onmessage = (e) => ev.onMessage(String(e.data));
   // EventSource retries by itself, but the server forgets the sid; start over instead.
   es.onerror = close;
-  const post = (msg: ClientMsg) =>
-    fetch(serverUrl(`/in?sid=${sid}`), {
+  // Browsers refuse a keepalive request once those in flight carry 64 KiB; past half of that, do without it.
+  let keptAlive = 0;
+  const post = (msg: ClientMsg) => {
+    const body = JSON.stringify(msg);
+    const keepalive = keptAlive + body.length <= KEEPALIVE_MAX;
+    if (keepalive) keptAlive += body.length;
+    return fetch(serverUrl(`/in?sid=${sid}`), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(msg),
-      keepalive: true,
+      body,
+      keepalive,
     })
       .then((res) => void (res.ok || close()))
-      .catch(close);
+      .catch(close)
+      .finally(() => void (keepalive && (keptAlive -= body.length)));
+  };
   let posted: Promise<unknown> = Promise.resolve();
   return {
     send: (msg) => {
-      // One POST at a time: they arrive in order, so a pong means the inputs before its ping arrived,
-      // and a backlog sent again after a reconnect stays under the browser's limit on keepalive bodies.
-      posted = posted.then(() => (closed ? undefined : post(msg)));
+      // POSTs can overtake each other; a ping waits for those before it, so its pong still means they arrived.
+      const sent = msg.t === 'ping' ? posted.then(() => post(msg)) : post(msg);
+      posted = Promise.all([posted, sent]);
     },
     close,
   };
