@@ -150,8 +150,17 @@ export const starScoopUi: GameUi<Input, TvView, PadView> = {
     useTicker();
     // The phone moves its own ship at once and tells the server where it went and when.
     const [lane, setLane] = useState(view.lane);
-    const state = useRef({ lane, server: view.lane, movedAt: 0, send, now });
+    const state = useRef({ lane, server: view.lane, movedAt: 0, sentAt: 0, send, now });
     Object.assign(state.current, { lane, server: view.lane, send, now });
+    // The phone's idea of server time can step back when it is corrected; moves must still go out in order.
+    const steerTo = (to: number, at: number) => {
+      const s = state.current;
+      s.movedAt = performance.now();
+      s.sentAt = Math.max(s.sentAt + 1, at);
+      s.send({ lane: to, at: s.sentAt });
+    };
+    const steerToRef = useRef(steerTo);
+    steerToRef.current = steerTo;
 
     const t = now();
     const waiting = t < view.startsAt;
@@ -161,8 +170,7 @@ export const starScoopUi: GameUi<Input, TvView, PadView> = {
       const id = window.setInterval(() => {
         const s = state.current;
         if (s.lane === s.server || performance.now() - s.movedAt < RESEND_MS) return;
-        s.movedAt = performance.now();
-        s.send({ lane: s.lane, at: s.now() });
+        steerToRef.current(s.lane, s.now());
       }, RESEND_MS / 2);
       return () => clearInterval(id);
     }, []);
@@ -177,9 +185,8 @@ export const starScoopUi: GameUi<Input, TvView, PadView> = {
       }
       navigator.vibrate?.(8);
       setLane(next);
-      state.current.movedAt = performance.now();
       // The handler can run late on a busy phone; the move is dated to the touch itself.
-      send({ lane: next, at: now() - Math.max(0, performance.now() - pressedAt) });
+      steerTo(next, now() - Math.max(0, performance.now() - pressedAt));
     };
 
     const hit = view.last && t - view.last.at < FLASH_MS + 350 ? view.last : null;
