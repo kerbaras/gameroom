@@ -106,9 +106,10 @@ import { GestureSurface, useShake, useTilt, useMotionAccess } from '../../client
 <GestureSurface
   aria-label="Tap to gallop"
   onPress={(press) => ...}   // finger down, at once; press.at is performance.now(). For mashing and reaction time.
-  onRelease={() => ...}       // that finger lifted; with onPress, a hold that starts at once (Updraft climbs while held)
+  onRelease={() => ...}       // the last finger lifted; with onPress, a hold that starts at once (Updraft climbs while held)
+  onHandover={(press) => ...} // a finger lifted while another stays down: `press` is the one still holding (Jetski Dash steers to its side)
   onTap={() => ...}           // a short touch that did not move
-  onSwipe={(dir) => ...}      // 'left' | 'right' | 'up' | 'down', once per touch; a diagonal stroke is no swipe
+  onSwipe={(dir) => ...}      // 'left' | 'right' | 'up' | 'down', once per touch; a slant of up to 38 degrees still counts, a diagonal does not
   onStroke={() => ...}        // the finger travelled, in any direction, once per touch; for games that count strokes (Butter Churn)
   onHoldStart={() => ...}     // finger stayed down without moving
   onHoldEnd={() => ...}
