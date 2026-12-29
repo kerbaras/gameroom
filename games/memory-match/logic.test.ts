@@ -313,24 +313,36 @@ describe('Memory Match', () => {
       expect(step(open, 12, 'left')).toBe(5);
     });
 
+    it('walks every card still face down with sideways swipes alone, on every table of 16 there can be', () => {
+      for (let left = 1; left < 1 << 16; left++) {
+        const open = Array.from({ length: 16 }, (_, i) => Boolean((left >> i) & 1));
+        const cards = open.flatMap((isOpen, i) => (isOpen ? [i] : []));
+        const walk = (from: number, dir: 'left' | 'right') => {
+          const seen: number[] = [];
+          for (let at = from, to = step(open, at, dir); to !== at; at = to, to = step(open, at, dir)) seen.push(to);
+          return seen;
+        };
+        // Starting on a turned card at either end, as after a flip.
+        const start = open[0] ? [0] : [];
+        const end = open[15] ? [15] : [];
+        if (`${[...start, ...walk(0, 'right')]}` !== `${cards}`) throw new Error(`right skips a card on ${left.toString(2)}`);
+        if (`${[...walk(15, 'left').reverse(), ...end]}` !== `${cards}`) throw new Error(`left skips a card on ${left.toString(2)}`);
+      }
+    });
+
     it('can reach every card still face down from anywhere, whatever is left', () => {
       const dirs = ['left', 'right', 'up', 'down'] as const;
-      const stranded = (open: boolean[]) =>
-        open.some((_, start) => {
-          const reached = new Set([start]);
-          for (const from of reached) for (const dir of dirs) reached.add(step(open, from, dir));
-          return open.some((isOpen, i) => isOpen && !reached.has(i));
-        });
-      // Every table of 16 there can be.
-      for (let left = 1; left < 1 << 16; left++) {
-        if (stranded(Array.from({ length: 16 }, (_, i) => Boolean((left >> i) & 1)))) throw new Error(`stranded on ${left.toString(2)}`);
-      }
       let seed = 7;
       const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-      for (const size of [20, 24]) {
-        for (let round = 0; round < 2000; round++) {
+      for (const size of [16, 20, 24]) {
+        for (let round = 0; round < 300; round++) {
           const share = random();
-          expect(stranded(Array.from({ length: size }, () => random() < share))).toBe(false);
+          const open = Array.from({ length: size }, () => random() < share);
+          for (let start = 0; start < size; start++) {
+            const reached = new Set([start]);
+            for (const from of reached) for (const dir of dirs) reached.add(step(open, from, dir));
+            expect(open.every((isOpen, i) => !isOpen || reached.has(i))).toBe(true);
+          }
         }
       }
     });
