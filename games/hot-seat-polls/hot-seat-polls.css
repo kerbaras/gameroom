@@ -66,7 +66,11 @@
 .hs__prompt { font-size: calc(3.6 * var(--u)); line-height: 1.1; text-wrap: balance; }
 .hs[data-phase="reveal"] .hs__prompt { font-size: calc(2.4 * var(--u)); }
 .hs[data-phase="reveal"] .hs__lead { display: none; }
-.hs__how { font-size: calc(2.2 * var(--u)); letter-spacing: 0.04em; color: var(--hs-wood); }
+/* The how-to is the smallest line on the board, and the board tightens around it, so a two-line question still clears the clock and the bubbles. */
+.hs__how { font-size: calc(1.9 * var(--u)); line-height: 1.2; letter-spacing: 0.04em; color: var(--hs-wood); }
+.hs[data-phase="vote"] .hs__board { gap: calc(0.3 * var(--u)); padding-block: calc(0.9 * var(--u)); }
+.hs[data-phase="vote"] .hs__lead { font-size: calc(2 * var(--u)); line-height: 1.2; }
+.hs[data-phase="vote"] .hs__prompt { font-size: calc(3.4 * var(--u)); }
 .hs__verdict { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: center; gap: 0 calc(1.2 * var(--u)); animation: hs-pop 0.35s ease-out; }
 .hs__verdict span { font-size: calc(2.2 * var(--u)); text-transform: uppercase; letter-spacing: 0.08em; }
 .hs__verdict b { font-size: calc(3.4 * var(--u)); line-height: 1.1; }
