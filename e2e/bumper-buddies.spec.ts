@@ -1,0 +1,56 @@
+import { expect, test, type Page } from '@playwright/test';
+import { buttonCount, chooseGame, expectSeats, gesture, openPhone, openTv } from './harness';
+
+const pointer = { pointerId: 1, pointerType: 'touch', isPrimary: true, bubbles: true };
+
+/** Holds a finger on the phone for `ms`, then lifts it. */
+async function ram(phone: Page, ms: number) {
+  const surface = phone.getByTestId('gesture');
+  const box = (await surface.boundingBox())!;
+  const at = { clientX: box.x + box.width / 2, clientY: box.y + box.height / 2 };
+  await surface.dispatchEvent('pointerdown', { ...pointer, ...at });
+  await phone.waitForTimeout(ms);
+  await surface.dispatchEvent('pointerup', { ...pointer, ...at });
+}
+
+test('Bumper Buddies: holding charges, letting go launches, and the game plays to results', async ({ browser }) => {
+  test.setTimeout(240_000);
+  const { tv, joinUrl } = await openTv(browser);
+  // Motion access refused: the game is played by touch alone.
+  const ann = await openPhone(browser, joinUrl, 'Ann', undefined, true);
+  const bob = await openPhone(browser, joinUrl, 'Bob', undefined, true);
+  await expectSeats(tv, ['Ann', 'Bob']);
+  const looks = await tv.getByTestId('seat').locator('.avatar').evaluateAll((els) => els.map((el) => el.getAttribute('data-avatar')));
+
+  await chooseGame(ann, 'Bumper Buddies');
+  await gesture(ann.getByTestId('gesture'));
+  await expect(tv.getByTestId('stage')).toHaveAttribute('data-game', 'bumper-buddies');
+  const buddies = tv.getByTestId('bump-buddy');
+  await expect(buddies).toHaveCount(2);
+  // Each score chip is the character that player built on their phone.
+  for (const [i, look] of looks.entries()) await expect(buddies.nth(i).locator('.avatar')).toHaveAttribute('data-avatar', look!);
+  for (const phone of [ann, bob]) expect(await buttonCount(phone)).toBeLessThanOrEqual(2);
+
+  const spot = async (i: number) => {
+    const at = await buddies.nth(i).evaluate((el) => [Number(el.getAttribute('data-x')), Number(el.getAttribute('data-y'))]);
+    return at as [number, number];
+  };
+  await expect(ann.getByTestId('gesture')).toHaveAttribute('data-state', 'playing', { timeout: 10_000 });
+  const annFrom = await spot(0);
+  await ann.getByTestId('gesture').dispatchEvent('pointerdown', pointer);
+  await expect(ann.getByTestId('bump-hint')).toHaveText('Let go!', { timeout: 5_000 });
+  await ann.getByTestId('gesture').dispatchEvent('pointerup', pointer);
+  // Ann shot off.
+  await expect.poll(async () => Math.hypot((await spot(0))[0] - annFrom[0], (await spot(0))[1] - annFrom[1])).toBeGreaterThan(0.2);
+
+  // Ann keeps ramming; Bob stays parked until the float shrinks from under him.
+  for (let round = 1; round <= 3; round++) {
+    await expect(tv.getByTestId('bump')).toHaveAttribute('data-round', String(round), { timeout: 20_000 });
+    await expect(async () => {
+      if ((await ann.getByTestId('gesture').getAttribute('data-state')) === 'playing') await ram(ann, 300);
+      await expect(tv.getByTestId('bump')).toHaveAttribute('data-phase', 'over', { timeout: 200 });
+    }).toPass({ timeout: 70_000, intervals: [400] });
+    await expect(tv.getByTestId('bump-banner')).toContainText(/wins|tie/);
+  }
+  await expect(tv.getByTestId('results')).toBeVisible({ timeout: 15_000 });
+});
