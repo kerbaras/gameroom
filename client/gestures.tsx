@@ -127,7 +127,8 @@ export function GestureSurface(props: GestureSurfaceProps) {
         if (!t || t.id !== e.pointerId || t.done) return;
         const dx = e.clientX - t.x;
         const dy = e.clientY - t.y;
-        if (Math.max(Math.abs(dx), Math.abs(dy)) < SWIPE_MIN_PX) return;
+        // Straight-line distance, so a diagonal stroke counts as travel as soon as a straight one of its length would.
+        if (Math.hypot(dx, dy) < SWIPE_MIN_PX) return;
         // A finger that has travelled is neither tapping nor holding, whether or not its direction is clear yet.
         if (!t.moved) {
           t.moved = true;
