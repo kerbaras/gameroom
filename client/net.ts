@@ -52,9 +52,9 @@ function openSse(ev: TransportEvents): Transport {
   let posted: Promise<unknown> = Promise.resolve();
   return {
     send: (msg) => {
-      // POSTs can overtake each other; a ping waits for those before it, so its pong still means they arrived.
-      const sent = msg.t === 'ping' ? posted.then(() => post(msg)) : post(msg);
-      posted = Promise.all([posted, sent]);
+      // One POST at a time: they arrive in order, so a pong means the inputs before its ping arrived,
+      // and a backlog sent again after a reconnect stays under the browser's limit on keepalive bodies.
+      posted = posted.then(() => closed || post(msg));
     },
     close,
   };
