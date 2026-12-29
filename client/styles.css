@@ -88,7 +88,7 @@ h1, h2, p, ul { margin: 0; padding: 0; }
 }
 .tv__fullscreen:focus-visible { outline: calc(0.2 * var(--u)) solid var(--accent); outline-offset: calc(0.3 * var(--u)); }
 .tv__fullscreen kbd { font-family: var(--font-mono); font-size: calc(1.5 * var(--u)); color: var(--text-muted); }
-.tv--idle .tv__fullscreen { opacity: 0.55; }
+.tv--idle .tv__fullscreen { opacity: 0.55; cursor: none; }
 
 /* A console screen arriving: the lobby, the results, the busy notice. */
 .lobby, .results { animation: screen-in 0.35s ease-out; }
@@ -125,7 +125,8 @@ h1, h2, p, ul { margin: 0; padding: 0; }
 .tv__join--full .tv__step { font-size: calc(4.4 * var(--u)); line-height: 1.1; }
 .tv__or { font-size: calc(2.2 * var(--u)); color: var(--text-muted); }
 .tv__url { color: var(--text); }
-.tv__label { display: inline-block; }
+/* A label wraps only when it alone is wider than the line. */
+.tv__label { display: inline-block; max-width: 100%; overflow-wrap: anywhere; }
 .tv__url b { font-weight: 600; }
 
 .code {
@@ -171,7 +172,7 @@ h1, h2, p, ul { margin: 0; padding: 0; }
 .seat--empty { animation: none; }
 .seat--empty::before { content: ''; border: 1px dashed var(--empty); }
 .seat--away .seat__glyph { background: none; color: var(--player); box-shadow: inset 0 0 0 1px var(--player); }
-.seat--away .seat__name { opacity: 0.45; }
+.seat--away .seat__name { opacity: 0.6; }
 .seat__name {
   flex: 1;
   min-width: 0;
@@ -263,6 +264,7 @@ h1, h2, p, ul { margin: 0; padding: 0; }
   font-family: var(--font);
 }
 .tv__lost {
+  pointer-events: none;
   background: color-mix(in srgb, var(--bg) 92%, transparent);
   /* A reconnect that takes under a second should not flash a warning across the TV. */
   animation: lost-in 0.3s 1s both;
