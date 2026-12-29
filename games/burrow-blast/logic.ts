@@ -194,6 +194,15 @@ function drown(s: State, by?: Mole): Blast['hits'] {
     .map((m) => ({ id: m.id, damage: hurt(m, m.hp, by, 'drowned') }));
 }
 
+/** Raises the water. It takes the lowest moles first and always spares the highest, so a flood names a winner. */
+function flood(s: State): void {
+  s.water += FLOOD_RISE;
+  const standing = active(s);
+  const sunk = standing.filter((m) => s.terrain[m.col]! <= s.water).sort((a, b) => s.terrain[a.col]! - s.terrain[b.col]!);
+  if (sunk.length === standing.length) sunk.pop();
+  for (const m of sunk) hurt(m, m.hp, undefined, 'drowned');
+}
+
 function explode(s: State, end: Shot['end']): void {
   const by = s.moles.find((m) => m.id === s.shooter);
   const hits = new Map<string, number>();
@@ -222,10 +231,7 @@ function finish(s: State, ctx: Ctx): void {
 function nextTurn(s: State, ctx: Ctx): void {
   s.shot = null;
   s.blast = null;
-  if (s.turnsTaken >= FLOOD_AFTER_ROUNDS * s.players) {
-    s.water += FLOOD_RISE;
-    drown(s);
-  }
+  if (active(s).length > 1 && s.turnsTaken >= FLOOD_AFTER_ROUNDS * s.players) flood(s);
   if (active(s).length < 2) {
     finish(s, ctx);
     return;

@@ -340,6 +340,22 @@ describe('Burrow Blast', () => {
     expect(game.scores).not.toBeNull();
   });
 
+  it.each([2, 3, 5, 8])('always leaves one winner when the flood ends an idle match of %i', (count) => {
+    const game = playGame(burrowBlast, count, (g) => {
+      for (let turns = 0; g.tv().phase !== 'done'; turns++) {
+        g.advance(TURN_MS);
+        expect(turns).toBeLessThan(200);
+      }
+      const view = g.tv();
+      const standing = view.moles.filter((m) => m.out === null);
+      expect(standing).toHaveLength(1);
+      expect(view.winner).toBe(standing[0]!.id);
+      g.advance(DONE_MS);
+    });
+    const top = Math.max(...Object.values(game.scores!));
+    expect(Object.values(game.scores!).filter((score) => score === top)).toHaveLength(1);
+  });
+
   it('floods the map after four rounds so a match of idle players still ends', () => {
     const game = playGame(burrowBlast, 4, (g) => {
       const start = g.tv().water;
