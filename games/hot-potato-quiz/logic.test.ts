@@ -202,6 +202,49 @@ describe('Hot Potato Quiz', () => {
     });
   });
 
+  it('does not count answers made after the throw that arrived before it, and goes back to the one they changed', () => {
+    play(3, (g) => {
+      toShout(g);
+      shoutAll(g);
+      const [a, b] = others(g) as [number, number];
+      const [right, wrong] = [rightDir(g), wrongDir(g)];
+      answer(g, a, right);
+      g.advance(100);
+      const thrownAt = g.now();
+      g.advance(200);
+      answer(g, a, wrong);
+      answer(g, b, right);
+      act(g, 'throw', thrownAt);
+      expect(g.tv().answered).toEqual([g.players[a]!.id]);
+      g.advance(LAG_MS);
+      expect(g.tv().scores[g.players[a]!.id]).toBe(1);
+      expect(g.tv().scores[g.players[b]!.id]).toBe(0);
+    });
+  });
+
+  it('blows up on a throw that was queued but not free to go when the fuse ended', () => {
+    // The fuse is hidden, so find when it ends in this room, then play it again up to just before.
+    let fuse = 0;
+    play(3, (g) => {
+      toShout(g);
+      const from = g.now();
+      while (g.tv().phase === 'shout') g.advance(10);
+      fuse = g.now() - from;
+    });
+    play(3, (g) => {
+      toShout(g);
+      g.advance(SHOUT_MS);
+      act(g, 'next');
+      g.advance(fuse - SHOUT_MS - 500);
+      act(g, 'next');
+      g.advance(100);
+      act(g, 'throw');
+      expect(g.pad(holder(g)).queued).toBe('throw');
+      g.advance(400 + LAG_MS);
+      expect(g.tv().reveal?.how).toBe('boom');
+    });
+  });
+
   it('goes on when the holder leaves mid-shout, and ends when one player is left', () => {
     const g = play(3, (g) => {
       toShout(g);

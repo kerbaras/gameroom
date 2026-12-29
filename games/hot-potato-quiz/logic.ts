@@ -29,6 +29,8 @@ type Phase = 'ready' | 'read' | 'shout' | 'toss' | 'swell' | 'reveal' | 'done';
 interface Answer {
   dir: Dir;
   at: number;
+  /** The answer this one changed, which counts again if the change turns out to be too late. */
+  was?: Answer;
 }
 
 interface Result {
@@ -136,6 +138,13 @@ function toss(s: State, ctx: Ctx, at: number): void {
   s.phase = 'toss';
   s.queued = null;
   s.closedAt = at;
+  // The throw may have been on its way while later answers came in.
+  for (const id of Object.keys(s.answers)) {
+    let answer = s.answers[id];
+    while (answer && answer.at > at) answer = answer.was;
+    if (answer) s.answers[id] = answer;
+    else delete s.answers[id];
+  }
   s.fuseLeft = Math.max(0, s.blowAt - at);
   // The potato hangs in the air while answers made before the throw are still on their way.
   s.until = ctx.setTimer('judge', LAG_MS);
@@ -260,7 +269,7 @@ export const hotPotatoQuiz = defineGame({
       const open = s.phase === 'shout' || ((s.phase === 'toss' || s.phase === 'swell') && at <= s.closedAt);
       // Nobody can pick a choice that has not been shouted yet.
       if (!open || DIRS.indexOf(input.dir) >= s.shown) return;
-      if (s.answers[playerId]?.dir !== input.dir) s.answers[playerId] = { dir: input.dir, at };
+      if (s.answers[playerId]?.dir !== input.dir) s.answers[playerId] = { dir: input.dir, at, was: s.answers[playerId] };
       return;
     }
 
@@ -296,6 +305,9 @@ export const hotPotatoQuiz = defineGame({
         s.heat = 2;
         return;
       case 'fuse':
+        // A throw still queued came too late: the last choice was not out long enough when the fuse ended.
+        putOut(ctx);
+        s.queued = null;
         s.phase = 'swell';
         s.closedAt = s.blowAt;
         s.until = ctx.setTimer('blow', LAG_MS);
