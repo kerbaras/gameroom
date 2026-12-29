@@ -1,0 +1,7 @@
+Go Go Freeze art
+
+The runner, the traffic-light character and the trees along the field
+(art/*.png, art/scenery.webp) are owner supplied: cut from the GameRoom art
+bundle the repository owner provided for this project (sprites/sprite-sheet.png
+and backgrounds/go-go-freeze.png). The track, finish line and everything else
+are drawn in go-go-freeze.css. No third-party pack is used.

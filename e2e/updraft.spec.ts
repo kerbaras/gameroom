@@ -1,0 +1,79 @@
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import { buttonCount, expectSeats, gesture, openPhone, openTv, type Transport } from './harness';
+
+const finger = { pointerId: 1, pointerType: 'touch', isPrimary: true, bubbles: true };
+const touchDown = (pad: Locator) => pad.dispatchEvent('pointerdown', finger);
+const lift = (pad: Locator) => pad.dispatchEvent('pointerup', finger);
+
+async function startUpdraft(browser: Parameters<typeof openTv>[0], transport?: Transport) {
+  const { tv, joinUrl } = await openTv(browser, transport);
+  const phones: Page[] = [];
+  for (const name of ['Ann', 'Bob']) {
+    // Motion refused: the game is played by touch alone.
+    const phone = await openPhone(browser, joinUrl, name, transport, true);
+    await expect(phone.getByRole('heading', { name: `You're in, ${name}!` })).toBeVisible();
+    phones.push(phone);
+  }
+  await expectSeats(tv, ['Ann', 'Bob']);
+  const [ann, bob] = phones as [Page, Page];
+  const remote = ann.getByTestId('gesture');
+  for (let i = 0; i < 12 && (await ann.getByTestId('remote-game').innerText()) !== 'Updraft'; i++) await gesture(remote, 'left');
+  await expect(ann.getByTestId('remote-game')).toHaveText('Updraft');
+  await gesture(remote);
+  await expect(tv.getByTestId('stage')).toHaveAttribute('data-game', 'updraft');
+  return { tv, ann, bob };
+}
+
+for (const transport of ['ws', 'sse'] as const) {
+  test(`Updraft over ${transport}: holding the phone climbs, letting go sinks, with no buttons to find`, async ({ browser }) => {
+    test.setTimeout(90_000);
+    const { tv, ann, bob } = await startUpdraft(browser, transport);
+
+    // The game owns the screen and draws its own scene.
+    await expect(tv.locator('.tv__bar, .lobby, .home')).toHaveCount(0);
+    const sky = tv.getByTestId('ud-sky');
+    expect(await sky.evaluate((el) => [el.clientWidth, el.clientHeight])).toEqual([1280, 720]);
+    await expect(tv.getByTestId('ud-flyer')).toHaveCount(2);
+    expect(await buttonCount(ann)).toBe(1); // End game
+    expect(await buttonCount(bob)).toBe(0);
+
+    const pad = bob.getByTestId('gesture');
+    await expect(pad).toHaveAttribute('data-state', 'sinking');
+    await expect(tv.getByTestId('ud-banner')).toHaveText('Go!', { timeout: 10_000 });
+
+    // A bird nobody holds sinks to the floor; Bob holding his climbs away from it, and the TV shows the two apart.
+    const tags = await tv
+      .getByTestId('ud-flyer')
+      .evaluateAll((chips) => chips.map((chip) => (chip as HTMLElement).style.getPropertyValue('--player')));
+    const planeRows = () =>
+      sky.evaluate((canvas: HTMLCanvasElement, tags: string[]) => {
+        const g = canvas.getContext('2d')!;
+        const { data, width, height } = g.getImageData(0, 0, Math.round(canvas.width * 0.4), canvas.height);
+        const rows = new Set<number>();
+        // Each bird flies under a name tag in its player's colour, which nothing in the painted sky shares.
+        const colours = tags.map((tag) => [1, 3, 5].map((i) => parseInt(tag.slice(i, i + 2), 16)));
+        for (let i = 0; i < data.length; i += 4) {
+          if (colours.some(([r, g, b]) => data[i] === r && data[i + 1] === g && data[i + 2] === b)) rows.add(Math.floor(i / 4 / width));
+        }
+        return { top: Math.min(...rows) / height, bottom: Math.max(...rows) / height };
+      }, tags);
+    await touchDown(pad);
+    await expect(pad).toHaveAttribute('data-state', 'climbing');
+    await expect.poll(async () => (await planeRows()).top, { timeout: 5_000 }).toBeLessThan(0.3);
+    expect((await planeRows()).bottom).toBeGreaterThan(0.75);
+
+    await lift(pad);
+    await expect(pad).toHaveAttribute('data-state', 'sinking');
+    await expect.poll(async () => (await planeRows()).top, { timeout: 5_000 }).toBeGreaterThan(0.75);
+
+    // A phone reloaded mid-climb comes back with no finger on it: the plane must not stay stuck climbing.
+    await touchDown(pad);
+    await expect.poll(async () => (await planeRows()).top, { timeout: 5_000 }).toBeLessThan(0.3);
+    await bob.reload();
+    await expect(bob.getByTestId('gesture')).toHaveAttribute('data-state', 'sinking');
+    await expect.poll(async () => (await planeRows()).top, { timeout: 8_000 }).toBeGreaterThan(0.75);
+
+    await ann.getByRole('button', { name: 'End game' }).tap();
+    await expect(tv.getByTestId('stage')).toHaveCount(0);
+  });
+}

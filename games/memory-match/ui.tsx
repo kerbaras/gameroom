@@ -16,7 +16,7 @@ const secondsLeft = (until: number, now: number) => Math.max(0, Math.ceil((until
 
 function Face({ face }: { face: string }) {
   const src = sprite(face);
-  return src ? <img className="mm-card__sprite" src={src} alt="" /> : <span className="mm-card__emoji">{face}</span>;
+  return src ? <img className="mm-card__sprite" src={src} alt={face} /> : <span className="mm-card__emoji">{face}</span>;
 }
 
 function TvCard({ number, face, owner, cursor }: { number: number; face: string | null; owner: string | undefined; cursor: boolean }) {

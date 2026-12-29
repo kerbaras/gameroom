@@ -149,6 +149,55 @@ test('Memory Match is played by swiping to a card and tapping, with no card butt
   await expect(tv.locator('.mm-card').nth(5)).toHaveClass(/mm-card--up/);
 });
 
+test('Go Go Freeze is played by holding on green, and touching on red sends the runner back', async ({ browser }) => {
+  const { tv, ann, bob } = await room(browser, true);
+  await choose(ann, 'Go Go Freeze');
+  await gesture(ann.getByTestId('gesture'));
+  await expect(tv.getByTestId('stage')).toHaveAttribute('data-game', 'go-go-freeze');
+  expect(await buttonCount(ann)).toBe(1); // End game
+  expect(await buttonCount(bob)).toBe(0);
+
+  const finger = { pointerId: 1, pointerType: 'touch', isPrimary: true, bubbles: true };
+  const metres = (lane: number) =>
+    tv
+      .locator('.ggf__runner')
+      .nth(lane)
+      .evaluate((el) => Number((el as HTMLElement).style.getPropertyValue('--ggf-at')));
+  const annPad = ann.getByTestId('gesture');
+  const bobPad = bob.getByTestId('gesture');
+
+  // Ann holds while it is green and lets go on the amber warning: she moves and is not caught.
+  await expect(annPad).toHaveAttribute('data-state', 'green', { timeout: 8_000 });
+  await annPad.dispatchEvent('pointerdown', finger);
+  await expect.poll(() => metres(0)).toBeGreaterThan(0);
+  await expect(annPad).toHaveAttribute('data-state', 'amber', { timeout: 8_000 });
+  await annPad.dispatchEvent('pointerup', finger);
+  await expect(annPad).toHaveAttribute('data-state', 'red');
+  const reached = await metres(0);
+  expect(reached).toBeGreaterThan(0);
+
+  // Bob touches on red: caught, and still at the start.
+  await bob.waitForTimeout(500);
+  await bobPad.dispatchEvent('pointerdown', finger);
+  await expect(bobPad).toHaveAttribute('data-state', 'caught');
+  await bobPad.dispatchEvent('pointerup', finger);
+  await expect(tv.locator('.ggf__oops')).toHaveCount(1);
+  expect(await metres(1)).toBe(0);
+  expect(await metres(0)).toBe(reached);
+});
+
+test('a screen reader activating the Go Go Freeze surface does not leave the runner running', async ({ browser }) => {
+  const { tv, ann } = await room(browser, true);
+  await choose(ann, 'Go Go Freeze');
+  await gesture(ann.getByTestId('gesture'));
+  const pad = ann.getByTestId('gesture');
+  await expect(pad).toHaveAttribute('data-state', 'green', { timeout: 8_000 });
+  // Assistive technology activates with a click that no pointer made: a press and its release together.
+  await pad.evaluate((el) => (el as HTMLElement).click());
+  await expect(pad).toContainText('Hold anywhere to run.');
+  await expect(tv.locator('.ggf__runner').first()).not.toHaveAttribute('data-pose', 'run');
+});
+
 test('a screen reader activating the surface flips the card under the cursor', async ({ browser }) => {
   const { tv, ann, bob } = await room(browser);
   await choose(ann, 'Memory Match');
@@ -203,4 +252,80 @@ test('tapping the name field does not ask for motion; Join does', async ({ brows
   await phone.getByLabel('Your name').fill('Ann');
   await phone.getByRole('button', { name: 'Join' }).click();
   await expect.poll(() => phone.evaluate(() => (window as unknown as { asked: number }).asked)).toBe(1);
+});
+
+/** Joins as the host on a phone that hears everything the server says 300 ms late. */
+async function slowPhone(browser: Parameters<typeof openTv>[0], joinUrl: string) {
+  const host = await (await browser.newContext(PHONE)).newPage();
+  await host.routeWebSocket(/./, (socket) => {
+    const server = socket.connectToServer();
+    server.onMessage((message) => setTimeout(() => socket.send(message), 300));
+  });
+  await host.goto(joinUrl);
+  await host.getByLabel('Your name').fill('Ann');
+  await host.getByRole('button', { name: 'Join' }).tap();
+  await expect(host.getByTestId('gesture')).toBeVisible();
+  return host;
+}
+
+/** Every game name the remote shows over the next 800 ms, starting with the one it shows now. */
+const namesShown = (host: Page) =>
+  host.getByTestId('remote-game').evaluate(
+    (name) =>
+      new Promise<string[]>((resolve) => {
+        const shown = [name.textContent ?? ''];
+        new MutationObserver(() => shown.push(name.textContent ?? '')).observe(name, {
+          childList: true,
+          characterData: true,
+          subtree: true,
+        });
+        setTimeout(() => resolve([...new Set(shown)]), 800);
+      }),
+  );
+
+test('on a slow link, quick swipes land on the game the host swiped to', async ({ browser }) => {
+  const { tv, joinUrl } = await openTv(browser);
+  const host = await slowPhone(browser, joinUrl);
+  const remote = host.getByTestId('gesture');
+
+  const target = GAMES[3]!;
+  for (let swipe = 0; swipe < 3; swipe++) {
+    await gesture(remote, 'left');
+    await host.waitForTimeout(120);
+  }
+  // The server's answers to the earlier swipes arrive after the last one, and must not pull the selection back.
+  expect(await namesShown(host)).toEqual([target.name]);
+  await expect(tv.locator('.home__tile--focus')).toContainText(target.name);
+});
+
+test('on a slow link, swiping away and straight back stays on the game the host came back to', async ({ browser }) => {
+  const { joinUrl } = await openTv(browser);
+  const host = await slowPhone(browser, joinUrl);
+  const remote = host.getByTestId('gesture');
+  await gesture(remote, 'left');
+  await gesture(remote, 'right');
+  // The answer to the first swipe arrives now, and names the game the host swiped past.
+  expect(await namesShown(host)).toEqual([FIRST.name]);
+});
+
+test('a choice the room never hears gives way to what the TV shows', async ({ browser }) => {
+  const { tv, joinUrl } = await openTv(browser);
+  const host = await (await browser.newContext(PHONE)).newPage();
+  // The phone's swipes are lost on the way to the server.
+  await host.routeWebSocket(/./, (socket) => {
+    const server = socket.connectToServer();
+    socket.onMessage((message) => {
+      if (!String(message).includes('"focus"')) server.send(message);
+    });
+  });
+  await host.goto(joinUrl);
+  await host.getByLabel('Your name').fill('Ann');
+  await host.getByRole('button', { name: 'Join' }).tap();
+  const remote = host.getByTestId('gesture');
+  await expect(remote).toBeVisible();
+
+  await gesture(remote, 'left');
+  await expect(host.getByTestId('remote-game')).toHaveText(SECOND.name);
+  await expect(host.getByTestId('remote-game')).toHaveText(FIRST.name);
+  await expect(tv.locator('.home__tile--focus')).toContainText(FIRST.name);
 });
