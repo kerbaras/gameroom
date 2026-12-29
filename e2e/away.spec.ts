@@ -156,6 +156,23 @@ test('a seated player whose phone is offline when the host starts is in the game
   relay.close();
 });
 
+test('a game everyone walked away from stops, and the TV goes back to the lobby with its QR code', async ({ browser }) => {
+  const base = await startServer(3200, { SEAT_GRACE_SEC: '2' });
+  const { tv, phone, context, code } = await tvAndPhone(browser, base);
+  const guest = await openPhone(browser, `${base}/j/${code}`, 'Bob');
+  await chooseGame(phone, 'Count Up');
+  await gesture(phone.getByTestId('gesture'));
+  await expect(tv.getByTestId('stage')).toBeVisible();
+
+  await Promise.all([context.close(), guest.context().close()]);
+
+  // Count Up runs for longer than this: the game is ended for the empty room, not played out.
+  await expect(tv.getByTestId('hint')).toHaveText('Waiting for players', { timeout: 8_000 });
+  await expect(tv.getByTestId('results')).toBeHidden();
+  await expect(tv.getByTestId('qr')).toHaveAttribute('data-url', `${base}/j/${code}`);
+  await expect(tv.getByTestId('seat')).toHaveCount(0);
+});
+
 test('a player whose phone drops mid-game is shown away on the TV until it is back', async ({ browser }) => {
   const base = await startServer(3196, {});
   const relay = await startRelay(3197, 3196);
