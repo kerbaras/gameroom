@@ -115,7 +115,7 @@ export const peakPalsUi: GameUi<Input, TvView, PadView> = {
         if (before.pose === 'jump' && pal.pose !== 'jump' && pal.pose !== 'inside') play('landing', pal.x, pal.y);
         if (before.pose !== 'inside' && pal.pose === 'inside') play('pop', map.door[0] + 0.5, map.door[1] + 0.6, 2.4);
       }
-      for (const i of was.coins) if (!view.coins.includes(i)) play('star', map.coins[i]![0] + 0.5, map.coins[i]![1] + 0.9);
+      for (const i of was.coins) if (!view.coins.includes(i)) play('spark', map.coins[i]![0] + 0.5, map.coins[i]![1] + 0.9);
       if (!was.holder && view.holder) play('burst', map.key[0] + 0.5, map.key[1] + 1);
       if (!was.doorOpen && view.doorOpen) play('shock', map.door[0] + 0.5, map.door[1] + 0.6, 3);
       if (was.gateOpen !== view.gateOpen) for (const [x, y] of map.gates) play('smoke', x + 0.5, y + 1);
