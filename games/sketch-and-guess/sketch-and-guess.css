@@ -19,7 +19,7 @@
 /* Every sprite the scene uses is named here, so a different pack only has to replace the files in art/. */
 .sg {
   --cloud: url('./art/cloud.svg'); --tree: url('./art/tree.svg'); --bush: url('./art/bush.svg');
-  --grass: url('./art/grass.svg'); --character: url('./art/character.svg'); --pencil: url('./art/pencil.svg');
+  --grass: url('./art/grass.svg'); --pencil: url('./art/pencil.svg');
   --heart: url('./art/heart.svg'); --flag: url('./art/flag.svg');
   /* One scene unit: 1% of the width on a 16:9 TV, and no bigger than that on a wider screen. */
   --u: min(1vw, 1.78vh);
@@ -105,45 +105,39 @@
   /* Older guesses fade out at the top instead of being cut mid-bubble. */
   -webkit-mask-image: linear-gradient(transparent, #000 calc(5 * var(--u))); mask-image: linear-gradient(transparent, #000 calc(5 * var(--u)));
 }
-.sg__guess {
-  max-width: 100%; font-size: calc(2.2 * var(--u)); padding: calc(0.3 * var(--u)) calc(1.3 * var(--u)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+.sg__guess { max-width: 100%; display: flex; align-items: flex-end; gap: calc(0.5 * var(--u)); flex-shrink: 0; animation: sg-pop 0.25s ease-out backwards; }
+/* Whoever said it stands beside their speech bubble. */
+.sg__speaker { flex-shrink: 0; width: calc(4 * var(--u)); }
+.sg__bubble {
+  min-width: 0; font-size: calc(2.2 * var(--u)); padding: calc(0.3 * var(--u)) calc(1.3 * var(--u)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   color: var(--ink); background: #fff; border: var(--line) solid var(--ink); border-radius: calc(1.5 * var(--u)) calc(1.3 * var(--u)) calc(1.6 * var(--u)) calc(0.2 * var(--u));
-  box-shadow: 0 calc(0.3 * var(--u)) 0 var(--ink); font-family: var(--font); font-weight: 800; flex-shrink: 0;
-  animation: sg-pop 0.25s ease-out backwards;
+  box-shadow: 0 calc(0.3 * var(--u)) 0 var(--ink); font-family: var(--font); font-weight: 800;
 }
-.sg__guess b {
+.sg__bubble b {
   font-family: 'sg-lilita', var(--font); font-weight: 400; -webkit-text-stroke: calc(0.32 * var(--u)) var(--ink); paint-order: stroke fill;
 }
-.sg__guess--solved { background: var(--mint); }
-.sg__guess--close { background: var(--sun); }
+.sg__guess--solved .sg__bubble { background: var(--mint); }
+.sg__guess--close .sg__bubble { background: var(--sun); }
 
-/* The players stand in the grass: the drawer holds the pencil, whoever got the word jumps for joy. */
+/* The players stand in the grass as the avatars they built: the drawer holds the pencil, whoever got the word cheers. */
 .sg__cast {
-  list-style: none; margin: 0; padding: 6vh 0 0; box-sizing: border-box; height: calc(var(--ground) + 20vh); flex-shrink: 0;
+  list-style: none; margin: 0; padding: 8vh 0 0; box-sizing: border-box; height: calc(var(--ground) + 22vh); flex-shrink: 0;
   display: flex; justify-content: space-around; align-items: flex-start;
 }
 .sg__actor { position: relative; container-type: inline-size; flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; text-align: center; }
-.sg__body {
-  position: relative; width: min(100%, 11.25vh); aspect-ratio: 3 / 4; margin-bottom: 0.4vh;
-  background: var(--character) center / contain no-repeat; filter: hue-rotate(var(--hue)) saturate(1.5) brightness(1.15); transform-origin: bottom;
-  animation: sg-idle 1.8s ease-in-out infinite alternate;
-}
-.sg__actor:nth-child(even) .sg__body { animation-delay: -0.9s; }
-@keyframes sg-idle { to { transform: scale(1.04, 0.95); } }
-.sg__actor--solved .sg__body { animation: sg-jump 0.6s ease-out infinite alternate; }
-@keyframes sg-jump { to { transform: translateY(-3vh) scale(0.96, 1.05); } }
+.sg__body { width: min(100%, 14vh); margin-bottom: 0.4vh; }
 .sg__actor--drawer::after, .sg__actor--solved::after {
-  content: ''; position: absolute; z-index: 1; top: 1vh; left: calc(50% + min(4vh, 27cqw)); height: min(11vh, 75cqw); aspect-ratio: 1 / 3;
+  content: ''; position: absolute; z-index: 1; top: 1vh; left: calc(50% + min(5.2vh, 34cqw)); height: min(11vh, 75cqw); aspect-ratio: 1 / 3;
   background: var(--pencil) center / contain no-repeat; transform-origin: bottom; animation: sg-scribble 0.5s ease-in-out infinite alternate;
 }
 .sg__actor--solved::after {
-  top: -6vh; left: calc(50% - 2vh); height: 4vh; aspect-ratio: 10 / 9; background-image: var(--heart); animation-name: sg-wobble;
+  top: -8vh; left: calc(50% - 2vh); height: 4vh; aspect-ratio: 10 / 9; background-image: var(--heart); animation-name: sg-wobble;
 }
 @keyframes sg-scribble { from { transform: rotate(8deg); } to { transform: rotate(28deg); } }
 .sg__name { max-width: 100%; font-size: min(calc(2.2 * var(--u)), 26cqw); line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sg__points { font-size: calc(2.2 * var(--u)); line-height: 1.1; font-weight: 400; font-variant-numeric: tabular-nums; }
 .sg__gain {
-  position: absolute; z-index: 1; top: -3vh; right: 8%; font-size: calc(2.2 * var(--u)); font-style: normal; color: var(--mint);
+  position: absolute; z-index: 1; top: -5vh; right: 8%; font-size: calc(2.2 * var(--u)); font-style: normal; color: var(--mint);
   animation: sg-pop 0.3s ease-out backwards;
 }
 
