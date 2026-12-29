@@ -188,6 +188,20 @@ export const daydreamUi: GameUi<Input, TvView, PadView> = {
 
     return (
       <div className="dd" style={{ '--player': teller?.color } as CSSProperties}>
+        <div className="dd__scene" aria-hidden="true">
+          <i className="dd__moon" />
+          <i className="dd__cloud dd__cloud--a" />
+          <i className="dd__cloud dd__cloud--b" />
+          <i className="dd__mountains" />
+          <i className="dd__hills" />
+          <i className="dd__prop dd__prop--castle" />
+          <i className="dd__prop dd__prop--tower" />
+          <i className="dd__prop dd__prop--pine" />
+          <i className="dd__prop dd__prop--tree" />
+          <i className="dd__prop dd__prop--pine2" />
+          <i className="dd__prop dd__prop--bush" />
+          <i className="dd__prop dd__prop--bush2" />
+        </div>
         <header className="dd__head">
           <p className="dd__round">
             Round {view.round} of {view.rounds}
@@ -248,6 +262,7 @@ export const daydreamUi: GameUi<Input, TvView, PadView> = {
                 className={p.id === view.teller ? 'dd__score dd__score--teller' : 'dd__score'}
                 style={{ '--player': p.color } as CSSProperties}
               >
+                <i className="dd__pawn" />
                 {p.glyph} {p.name} <b>{view.scores[p.id]}</b>
                 {view.phase === 'reveal' && (view.gained[p.id] ?? 0) > 0 && <em>+{view.gained[p.id]}</em>}
               </li>

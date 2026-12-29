@@ -5,7 +5,6 @@
   display: grid; grid-template: auto 1fr auto / minmax(0, 1fr); gap: 1.2vw; padding: 2.6vw 4vw 2.4vw;
   color: var(--paper); font-family: 'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif;
   background:
-    radial-gradient(circle at 93% 11%, #fff6cf 0 3.6vw, rgb(255 233 160 / 0.22) 3.7vw 6vw, transparent 10vw),
     radial-gradient(120% 90% at 50% 118%, #ff7a6b 0%, #c2468f 30%, #5a2a9c 58%, #1d0f45 100%);
 }
 .dd::before {
@@ -16,13 +15,30 @@
   background-size: 13vw 11vw, 23vw 17vw, 7vw 9vw; background-position: 2vw 3vw, 9vw 6vw, 5vw 1vw;
   mask-image: linear-gradient(#000 0%, transparent 62%); animation: dd-twinkle 5s ease-in-out infinite alternate;
 }
-.dd::after {
-  content: ''; position: absolute; left: -10vw; right: -10vw; bottom: -17vw; height: 26vw; z-index: -1;
-  background:
-    radial-gradient(60% 100% at 18% 100%, var(--ink) 0 99%, transparent 100%),
-    radial-gradient(70% 80% at 62% 100%, #2a1359 0 99%, transparent 100%),
-    radial-gradient(50% 95% at 96% 100%, var(--ink) 0 99%, transparent 100%);
+/* Scenery sprites: Kenney, CC0 (see CREDITS). Pale sprites are tinted to dusk with filters. */
+.dd__scene { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
+.dd__scene i { position: absolute; background-position: center bottom; background-size: contain; background-repeat: no-repeat; }
+.dd__moon { top: 3.5vw; right: 5vw; width: 9vw; aspect-ratio: 1; background-image: url('./assets/moonFull.png'); filter: drop-shadow(0 0 2.5vw rgb(255 233 160 / 0.7)); }
+.dd__cloud { width: 22vw; aspect-ratio: 5 / 3; opacity: 0.5; filter: hue-rotate(120deg) saturate(6) brightness(0.95); animation: dd-drift 60s linear infinite alternate; }
+.dd__cloud--a { top: 15vw; left: -3vw; background-image: url('./assets/cloud8.png'); }
+.dd__cloud--b { top: 19vw; right: -4vw; width: 17vw; background-image: url('./assets/cloud1.png'); animation-direction: alternate-reverse; }
+.dd__scene .dd__mountains {
+  left: 0; right: 0; bottom: 9vw; height: 20vw; background: linear-gradient(#8a4fd0, #4a2a9a);
+  mask: url('./assets/mountains.png') left bottom / 52vw auto repeat-x;
 }
+.dd__scene .dd__hills {
+  left: 0; right: 0; bottom: 0; height: 13vw; background: linear-gradient(#2f1a78, #1a0f4a);
+  mask: url('./assets/hills.png') left bottom / 64vw 13vw repeat-x;
+}
+.dd__prop { filter: saturate(1.35) brightness(0.9) drop-shadow(0.3vw 0.3vw 0 var(--ink)); }
+.dd__prop--castle { left: 1vw; bottom: 9.6vw; width: 10vw; height: 8vw; background-image: url('./assets/castleSmall.png'); }
+.dd__prop--tower { left: 10.6vw; bottom: 9.4vw; width: 3.6vw; height: 12vw; background-image: url('./assets/towerAlt.png'); }
+.dd__prop--pine { right: 1.5vw; bottom: 9vw; width: 6vw; height: 14vw; background-image: url('./assets/treePine.png'); }
+.dd__prop--tree { right: 8vw; bottom: 9.6vw; width: 3.6vw; height: 10vw; background-image: url('./assets/treeLong.png'); }
+.dd__prop--pine2 { right: 12vw; bottom: 9.8vw; width: 3.4vw; height: 7.6vw; background-image: url('./assets/treePine.png'); }
+.dd__prop--bush { left: 14.5vw; bottom: 9.2vw; width: 6vw; height: 3vw; background-image: url('./assets/bush1.png'); }
+.dd__prop--bush2 { right: -1.5vw; bottom: 8.6vw; width: 7vw; height: 3.5vw; background-image: url('./assets/bush1.png'); }
+@keyframes dd-drift { from { translate: 0; } to { translate: 6vw; } }
 @keyframes dd-twinkle { from { opacity: 0.45; } to { opacity: 0.9; } }
 @keyframes dd-deal { from { opacity: 0; transform: translateY(6vw) rotate(calc(var(--tilt) * 4)) scale(0.8); } }
 @keyframes dd-float { from { translate: 0 -0.25vw; } to { translate: 0 0.35vw; } }
@@ -83,23 +99,24 @@
   font-size: 2.2vw; font-weight: 700; white-space: nowrap; color: var(--ink); background: var(--player);
   padding: 0.2vw 1.2vw; border-radius: 0.7vw; border: 0.25vw solid var(--ink); box-shadow: 0.3vw 0.4vw 0 var(--ink);
 }
+.dd__pawn { display: inline-block; width: 1.25em; height: 1.25em; margin: -0.2em 0.15em -0.25em -0.35em; background: url('./assets/pawn.png') center / contain no-repeat; filter: drop-shadow(0.1vw 0.12vw 0 var(--ink)); }
 .dd__score b { margin-left: 0.5vw; font-variant-numeric: tabular-nums; }
 .dd__score em {
   font-style: normal; margin-left: 0.6vw; padding: 0 0.6vw; border-radius: 99vw; background: var(--ink); color: var(--gold);
 }
 .dd__score--teller { rotate: -2deg; scale: 1.08; }
-@media (prefers-reduced-motion: reduce) { .dd::before, .dd-slot { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .dd::before, .dd-slot, .dd__cloud { animation: none; } }
 
 .dd-pad { --card: min(64vw, 18rem, 33dvh); flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 0.8rem; text-align: center; }
 .dd-pad__status { font-size: 1.3rem; font-weight: 800; color: var(--text-muted); font-variant-numeric: tabular-nums; }
-.dd-pad__status--go { color: var(--player); }
+.dd-pad__status--go { color: var(--text); }
 .dd-pad__clue { font-size: 1.6rem; font-weight: 900; line-height: 1.2; overflow-wrap: anywhere; }
 .dd-pad__hint { font-size: 1.05rem; color: var(--text-muted); }
 .dd-pad__score { font-size: 1.05rem; color: var(--text-muted); }
-.dd-pad__score b { color: var(--player); font-size: 1.4rem; font-variant-numeric: tabular-nums; }
+.dd-pad__score b { color: var(--text); font-size: 1.4rem; font-variant-numeric: tabular-nums; }
 .dd-pad__gain { font-size: 4rem; font-weight: 900; line-height: 1; color: var(--accent); font-variant-numeric: tabular-nums; }
 .dd-pad__clue-input {
-  min-height: 56px; width: 100%; padding: 0 1rem; border-radius: var(--radius); border: 2px solid var(--player);
+  min-height: 56px; width: 100%; padding: 0 1rem; border-radius: var(--radius); border: 2px solid var(--text);
   background: var(--surface); color: var(--text); font: inherit; font-size: 1.2rem; text-align: center;
 }
 .dd-pad__clue-input::placeholder { color: var(--text-muted); }
@@ -110,18 +127,18 @@
 }
 .dd-deck__card {
   position: absolute; left: 50%; top: 50%; width: var(--card); aspect-ratio: 3 / 4; border-radius: 1.1rem; overflow: hidden;
-  border: 3px solid var(--border); background: var(--surface-2); opacity: 0.45;
+  border: 3px solid var(--line); background: var(--surface-2); opacity: 0.45;
   transition: transform 0.22s ease-out, opacity 0.22s; pointer-events: none;
 }
-.dd-deck__card--front { opacity: 1; border-color: var(--player); box-shadow: 0 0.6rem 1.6rem rgb(0 0 0 / 0.45); z-index: 1; }
+.dd-deck__card--front { opacity: 1; border-color: var(--text); box-shadow: 0 0.6rem 1.6rem rgb(0 0 0 / 0.45); z-index: 1; }
 .dd-deck--drag .dd-deck__card { transition: none; }
 .dd-deck__badge {
   position: absolute; top: 0.5rem; left: 0.5rem; padding: 0.25rem 0.7rem; border-radius: 99rem;
   background: var(--bg); color: var(--text); font-size: 1.05rem; font-weight: 900;
 }
 .dd-dots { display: flex; justify-content: center; gap: 0.4rem; }
-.dd-dots__dot { width: 0.55rem; height: 0.55rem; border-radius: 50%; background: var(--border); }
-.dd-dots__dot--on { background: var(--player); }
+.dd-dots__dot { width: 0.55rem; height: 0.55rem; border-radius: 50%; background: var(--line); }
+.dd-dots__dot--on { background: var(--text); }
 
 .dd-minis { display: flex; justify-content: center; gap: 0.8rem; }
-.dd-minis__card { width: calc(var(--card) * 0.62); aspect-ratio: 3 / 4; border-radius: 0.9rem; overflow: hidden; border: 3px solid var(--border); }
+.dd-minis__card { width: calc(var(--card) * 0.62); aspect-ratio: 3 / 4; border-radius: 0.9rem; overflow: hidden; border: 3px solid var(--line); }
