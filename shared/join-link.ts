@@ -18,8 +18,11 @@ export function codeFromLink(text: string): string | null {
   for (const word of text.split(/\s+/)) {
     const path = word.replace(/^([a-z][a-z\d+.-]*:\/\/)?[^/]*/i, '').replace(/[?#].*$/, '').replace(/[^a-z\d/]+$/i, '');
     // The code sits at the end of the path, so a host that serves the app under a sub-path still reads.
-    const route = routeFor(path.split('/').filter(Boolean).slice(-2).join('/'));
-    if (route.page === 'join') return route.code;
+    const parts = path.split('/').filter(Boolean);
+    for (const tail of [parts.slice(-2), parts.slice(-1)]) {
+      const route = routeFor(tail.join('/'));
+      if (route.page === 'join') return route.code;
+    }
   }
   return null;
 }

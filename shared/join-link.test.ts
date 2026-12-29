@@ -34,6 +34,7 @@ describe('codeFromLink', () => {
     'https://gameroom.example/join/ABCD',
     'https://gameroom.example/ABCD',
     'https://kerbaras.github.io/gameroom/j/ABCD',
+    'kerbaras.github.io/gameroom/ABCD',
     '/j/ABCD',
     'Join us: https://gameroom.example/j/ABCD now',
     'Join us at https://gameroom.example/j/ABCD.',
