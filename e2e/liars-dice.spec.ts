@@ -8,10 +8,17 @@ test("Liar's Dice: the bid is made on the dial, so no phone shows more than two 
   const ann = await openPhone(browser, joinUrl, 'Ann');
   const bob = await openPhone(browser, joinUrl, 'Bob');
   await expectSeats(tv, ['Ann', 'Bob']);
+  const built = await Promise.all([ann, bob].map((phone) => phone.locator('.me .avatar').getAttribute('data-avatar')));
 
   await chooseGame(ann, "Liar's Dice");
   await gesture(ann.getByTestId('gesture'));
   await expect(tv.getByTestId('stage')).toHaveAttribute('data-game', 'liars-dice');
+
+  // Every row is the character its player built, and the player to act stands on the bid board too.
+  for (const [seat, avatar] of built.entries()) {
+    await expect(tv.getByTestId('ld-row').nth(seat).locator('.avatar')).toHaveAttribute('data-avatar', avatar!);
+  }
+  await expect(tv.getByTestId('ld-turn').locator('.avatar')).toHaveCount(1);
 
   const status = (phone: Page) => phone.getByTestId('ld-pad-status');
   const mine = (phone: Page) => status(phone).innerText().then((text) => text.startsWith('Your turn'));
