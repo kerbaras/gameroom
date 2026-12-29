@@ -168,7 +168,7 @@ export function Pad({ code }: { code: string }) {
     <>
       {!offline && !room!.tvConnected && (
         <p className="alert" data-testid="tv-away">
-          The TV is not connected. Open GameRoom on the TV again.
+          The TV is not connected. Open TapUp on the TV again.
         </p>
       )}
       {offline && <p className="alert">Reconnecting…</p>}
