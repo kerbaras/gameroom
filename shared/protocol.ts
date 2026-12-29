@@ -88,6 +88,8 @@ export const ErrorCode = z.enum([
   'bad_message',
   'cannot_start',
   'server_busy',
+  /** A newer connection took this one's seat or room; the server closes this one. */
+  'replaced',
 ]);
 export type ErrorCode = z.infer<typeof ErrorCode>;
 
