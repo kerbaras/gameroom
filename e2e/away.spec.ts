@@ -1,7 +1,7 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import net from 'node:net';
 import { expect, test } from '@playwright/test';
-import { PHONE } from './harness';
+import { chooseGame, gesture, openPhone, PHONE } from './harness';
 
 /** These tests need seats and rooms that expire in seconds, so each starts its own server. */
 const servers: ChildProcess[] = [];
@@ -122,4 +122,21 @@ test('a phone with storage blocked keeps its seat through a reconnect', async ({
   await expect(phone.getByRole('heading', { name: "You're in, Ana!" })).toBeVisible();
   await expect(tv.getByTestId('seat')).toHaveCount(1);
   relay.close();
+});
+
+test('a game everyone walked away from stops, and the TV goes back to the lobby with its QR code', async ({ browser }) => {
+  const base = await startServer(3198, { SEAT_GRACE_SEC: '2' });
+  const { tv, phone, context, code } = await tvAndPhone(browser, base);
+  const guest = await openPhone(browser, `${base}/j/${code}`, 'Bob');
+  await chooseGame(phone, 'Count Up');
+  await gesture(phone.getByTestId('gesture'));
+  await expect(tv.getByTestId('stage')).toBeVisible();
+
+  await Promise.all([context.close(), guest.context().close()]);
+
+  // Count Up runs for longer than this: the game is ended for the empty room, not played out.
+  await expect(tv.getByTestId('hint')).toHaveText('Waiting for players', { timeout: 8_000 });
+  await expect(tv.getByTestId('results')).toBeHidden();
+  await expect(tv.getByTestId('qr')).toHaveAttribute('data-url', `${base}/j/${code}`);
+  await expect(tv.getByTestId('seat')).toHaveCount(0);
 });

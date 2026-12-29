@@ -41,6 +41,16 @@ test('players tied on the top score all win', async ({ browser }) => {
   await expect(phones[2]!.locator('.in__title')).toHaveText('You came 3rd');
 });
 
+test('the results screen still shows how to join, so a player who dropped can scan back in', async ({ browser }) => {
+  const { tv, phones } = await countUp(browser, ['Ann', 'Bob']);
+  await Promise.all(phones.map((phone) => phone.context().close()));
+  await expect(tv.getByTestId('results')).toBeVisible();
+  await expect(tv.getByTestId('qr')).toBeVisible();
+  await expect(tv.getByTestId('code')).toHaveText(/^\s*([A-Z]\s*){4}$/);
+  const box = async (id: string) => (await tv.getByTestId(id).boundingBox())!;
+  expect((await box('qr')).x + (await box('qr')).width).toBeLessThanOrEqual((await box('results')).x);
+});
+
 test('eight players all fit on the results screen of a 720p TV', async ({ browser }) => {
   const { tv } = await countUp(browser, ['Ann', 'Bob', 'Cy', 'Dee', 'Eli', 'Fay', 'Gus', 'Hal']);
   await expect(tv.getByTestId('result')).toHaveCount(8);
