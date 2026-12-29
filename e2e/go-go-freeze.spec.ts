@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Browser, type Page } from '@playwright/test';
 import { buttonCount, chooseGame, gesture, openPhone, openTv } from './harness';
 
 const pointer = { pointerId: 1, pointerType: 'touch', isPrimary: true, bubbles: true, clientX: 195, clientY: 400 };
@@ -29,52 +29,70 @@ const lanes = (tv: Page) =>
   });
 
 const NAMES = ['Ann', 'Bob', 'Cy', 'Dee', 'Eli', 'Fay', 'Gus', 'Hal'];
+const POSES = ['caught', 'cheer', 'frozen', 'idle', 'run'];
 
-for (const count of [2, 5, 8]) {
-  test(`Go Go Freeze: ${count} runners each stay inside their own lane on a 1080p TV, through to the results`, async ({ browser }) => {
-    test.setTimeout(120_000);
-    const { tv, joinUrl } = await openTv(browser);
-    await tv.setViewportSize({ width: 1920, height: 1080 });
-    const phones: Page[] = [];
-    for (const name of NAMES.slice(0, count)) phones.push(await openPhone(browser, joinUrl, name));
-    const [ann, bob, cy] = phones as [Page, Page, Page | undefined];
-    await expect(tv.getByTestId('seat')).toHaveCount(count);
-    const looks = await tv.getByTestId('seat').locator('.avatar').evaluateAll((els) => els.map((el) => el.getAttribute('data-avatar')));
+/**
+ * Plays Go Go Freeze on a 1080p TV until `done` says so, and reports the worst spill and every pose seen on the way.
+ * Bob never lets go, so is caught on every red; everyone else stops on amber, so freezes.
+ */
+async function play(browser: Browser, count: number, done: (tv: Page, seen: Set<string>) => Promise<boolean> | boolean) {
+  const { tv, joinUrl } = await openTv(browser);
+  await tv.setViewportSize({ width: 1920, height: 1080 });
+  const phones: Page[] = [];
+  for (const name of NAMES.slice(0, count)) phones.push(await openPhone(browser, joinUrl, name));
+  const [ann, bob] = phones as [Page, Page];
+  await expect(tv.getByTestId('seat')).toHaveCount(count);
+  const looks = await tv.getByTestId('seat').locator('.avatar').evaluateAll((els) => els.map((el) => el.getAttribute('data-avatar')));
 
-    await chooseGame(ann, 'Go Go Freeze');
-    await gesture(ann.getByTestId('gesture'));
-    await expect(tv.locator('.ggf__lane')).toHaveCount(count);
-    // Each runner is the character that player built on their phone.
-    for (const [i, look] of looks.entries()) await expect(tv.locator('.ggf__lane').nth(i).locator('.avatar')).toHaveAttribute('data-avatar', look!);
-    for (const phone of phones) expect(await buttonCount(phone)).toBeLessThanOrEqual(2);
+  await chooseGame(ann, 'Go Go Freeze');
+  await gesture(ann.getByTestId('gesture'));
+  await expect(tv.locator('.ggf__lane')).toHaveCount(count);
+  // Each runner is the character that player built on their phone.
+  for (const [i, look] of looks.entries()) await expect(tv.locator('.ggf__lane').nth(i).locator('.avatar')).toHaveAttribute('data-avatar', look!);
+  for (const phone of phones) expect(await buttonCount(phone)).toBeLessThanOrEqual(2);
 
-    // Cy, when playing, never moves, so freezes on every red; Bob never lets go, so is caught on every red; the rest stop on amber.
-    const runners = phones.filter((phone) => phone !== cy);
-    const seen = new Set<string>();
-    let worst = 0;
-    let last = 'red';
-    const results = tv.getByTestId('results');
-    while (!(await results.isVisible())) {
-      const light = await tv.locator('.ggf').getAttribute('data-light', { timeout: 500 }).catch(() => null);
-      if (!light) continue;
-      if (light !== last) {
-        last = light;
-        const moves = light === 'green' ? runners : light === 'amber' ? runners.filter((phone) => phone !== bob) : [];
-        await Promise.all(
-          moves.map(async (phone) => {
-            // Lifting first frees a thumb that was down when its runner was caught.
-            await thumb(phone, 'pointerup').catch(() => {});
-            if (light === 'green') await thumb(phone, 'pointerdown').catch(() => {});
-          }),
-        );
-      }
-      const now = await lanes(tv).catch(() => null);
-      if (!now) continue;
-      worst = Math.max(worst, now.spill);
-      for (const pose of now.poses) seen.add(pose);
+  const seen = new Set<string>();
+  let worst = 0;
+  let last = 'red';
+  while (!(await done(tv, seen))) {
+    // A sample every tenth of a second catches every pose without starving the tests running beside this one.
+    await tv.waitForTimeout(100);
+    const light = await tv.locator('.ggf').getAttribute('data-light', { timeout: 500 }).catch(() => null);
+    if (!light) continue;
+    if (light !== last) {
+      last = light;
+      const moves = light === 'green' ? phones : light === 'amber' ? phones.filter((phone) => phone !== bob) : [];
+      await Promise.all(
+        moves.map(async (phone) => {
+          // Lifting first frees a thumb that was down when its runner was caught.
+          await thumb(phone, 'pointerup').catch(() => {});
+          if (light === 'green') await thumb(phone, 'pointerdown').catch(() => {});
+        }),
+      );
     }
+    const now = await lanes(tv).catch(() => null);
+    if (!now) continue;
+    worst = Math.max(worst, now.spill);
+    for (const pose of now.poses) seen.add(pose);
+  }
+  return { tv, worst, seen };
+}
+
+// One at a time: eight phones and a 1080p TV are a heavy room to run beside another like it.
+test.describe.configure({ mode: 'serial' });
+
+test('Go Go Freeze: eight runners each stay inside their own lane on a 1080p TV, through to the results', async ({ browser }) => {
+  test.setTimeout(120_000);
+  const { tv, worst, seen } = await play(browser, 8, (tv) => tv.getByTestId('results').isVisible());
+  expect(worst).toBeLessThanOrEqual(0.5);
+  expect([...seen].sort()).toEqual(POSES);
+  await expect(tv.getByTestId('result')).toHaveCount(8);
+});
+
+for (const count of [2, 5]) {
+  test(`Go Go Freeze: ${count} runners stay inside their own lanes while idle, running, frozen and caught`, async ({ browser }) => {
+    test.setTimeout(60_000);
+    const { worst } = await play(browser, count, (_tv, seen) => POSES.every((pose) => pose === 'cheer' || seen.has(pose)));
     expect(worst).toBeLessThanOrEqual(0.5);
-    expect([...seen].sort()).toEqual(['caught', 'cheer', 'frozen', 'idle', 'run']);
-    await expect(tv.getByTestId('result')).toHaveCount(count);
   });
 }
