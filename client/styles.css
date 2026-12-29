@@ -79,7 +79,7 @@ h1, h2, p, ul { margin: 0; padding: 0; }
   border-radius: calc(0.5 * var(--u));
   padding: 0 calc(0.7 * var(--u));
 }
-.tv--idle .tv__fullscreen { opacity: 0.55; }
+.tv--idle .tv__fullscreen { opacity: 0.55; cursor: none; }
 
 .lobby {
   width: 100%;
@@ -156,7 +156,7 @@ h1, h2, p, ul { margin: 0; padding: 0; }
 }
 .seat--empty { border: calc(0.25 * var(--u)) dashed var(--empty); background: color-mix(in srgb, var(--surface) 55%, transparent); animation: none; }
 .seat--away { border-style: dashed; background: transparent; }
-.seat--away .seat__glyph, .seat--away .seat__name { opacity: 0.45; }
+.seat--away .seat__glyph, .seat--away .seat__name { opacity: 0.6; }
 .seat__glyph { font-size: calc(3 * var(--u)); line-height: 1; color: var(--player); flex: none; }
 .seat__name {
   flex: 1;

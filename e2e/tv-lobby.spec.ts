@@ -254,10 +254,11 @@ test.describe('TV screen', () => {
 
   test('hides the cursor after 3 s without the pointer moving, and shows it again on a move', async ({ browser }) => {
     const tv = await openWithWakeLock(browser);
-    const cursor = () => tv.locator('main').evaluate((el) => getComputedStyle(el).cursor);
-    expect(await cursor()).not.toBe('none');
-    await expect.poll(cursor, { timeout: 6000 }).toBe('none');
+    const cursors = () =>
+      tv.evaluate(() => ['main', '[data-testid=fullscreen]'].map((el) => getComputedStyle(document.querySelector(el)!).cursor));
+    expect(await cursors()).toEqual(['auto', 'pointer']);
+    await expect.poll(cursors, { timeout: 6000 }).toEqual(['none', 'none']);
     await tv.mouse.move(200, 200);
-    await expect.poll(cursor).not.toBe('none');
+    await expect.poll(cursors).toEqual(['auto', 'pointer']);
   });
 });
