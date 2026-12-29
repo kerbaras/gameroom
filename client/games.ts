@@ -7,6 +7,7 @@ import { countUpUi } from '../games/count-up/ui';
 import { daydreamUi } from '../games/daydream/ui';
 import { fizzShakeUi } from '../games/fizz-shake/ui';
 import { goGoFreezeUi } from '../games/go-go-freeze/ui';
+import { jetskiDashUi } from '../games/jetski-dash/ui';
 import { liarsDiceUi } from '../games/liars-dice/ui';
 import { hotSeatPollsUi } from '../games/hot-seat-polls/ui';
 import { peakPalsUi } from '../games/peak-pals/ui';
@@ -42,4 +43,5 @@ export const GAME_UI: Record<string, GameUi> = {
   updraft: updraftUi as GameUi,
   'toybox-tussle': toyboxTussleUi as GameUi,
   'bumper-buddies': bumperBuddiesUi as GameUi,
+  'jetski-dash': jetskiDashUi as GameUi,
 };
