@@ -1,4 +1,4 @@
-/* TV: a fairground stage. Scenery from Kenney's Shooting Gallery, contestants from Toon Characters (see CREDITS). */
+/* TV: a fairground stage. Scenery from Kenney's Shooting Gallery (see CREDITS); the contestants are the players' avatars. */
 .hs {
   --hs-ink: #4a2610; --hs-wood: #a8662f; --hs-paper: #fff4d6; --hs-hot: #ff3d2e; --hs-gold: #ffd23f;
   /* The scene's unit: 1vw on a 16:9 TV, smaller on a wider one so the scene keeps its shape. */
@@ -83,13 +83,11 @@
 }
 .hs-seat__bubble--in { background: #5fd35a; color: #fff; animation: hs-pop 0.25s ease-out; }
 .hs-seat__votes { background: var(--player); animation: hs-pop 0.35s ease-out; }
-/* The sprite sheet leaves the top quarter of each frame empty, so the figure tucks up under its bubble. */
+/* An avatar's ears, hat and raised arms reach above its box, so the gap under the bubble is theirs. */
 .hs-seat__figure {
-  position: relative; display: block; width: 100%; aspect-ratio: 3 / 4; object-fit: contain; object-position: bottom;
-  --shadow: drop-shadow(0 calc(0.4 * var(--u)) 0 rgb(74 38 16 / 0.35));
-  margin-top: calc(var(--seat) * -0.28); filter: var(--shadow);
+  position: relative; width: 86%; margin-top: calc(var(--seat) * 0.26);
+  filter: drop-shadow(0 calc(0.4 * var(--u)) 0 rgb(74 38 16 / 0.35));
 }
-.hs-seat__figure--recoloured { filter: hue-rotate(150deg) saturate(1.3) var(--shadow); }
 .hs-seat__podium {
   align-self: stretch; display: flex; flex-direction: column; align-items: center; padding: calc(0.4 * var(--u)) calc(0.6 * var(--u)) calc(0.6 * var(--u));
   background: var(--player); border: var(--line) solid var(--hs-ink); border-radius: calc(1.2 * var(--u));
@@ -103,11 +101,10 @@
   background: linear-gradient(rgb(255 240 150 / 0), rgb(255 240 150 / 0.75)); clip-path: polygon(40% 0, 60% 0, 100% 100%, 0 100%);
   animation: hs-pop 0.35s ease-out;
 }
-.hs-seat--hot .hs-seat__figure { transform-origin: bottom; animation: hs-hop 0.5s ease-in-out infinite alternate; }
+.hs-seat--hot .hs-seat__figure { transform-origin: bottom; transform: scale(1.12); }
 .hs-seat--hot .hs-seat__votes { background: var(--hs-hot); color: #fff; transform: scale(1.25); }
 .hs-seat--hot .hs-seat__podium { background: var(--hs-gold); }
 
-@keyframes hs-hop { from { transform: scale(1.12); } to { transform: scale(1.12) translateY(calc(-1.2 * var(--u))); } }
 @keyframes hs-pop { from { transform: scale(0.94); opacity: 0; } }
 
 .hs-pad { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 1rem; }
@@ -122,8 +119,7 @@
 .hs-card--locked { background: var(--accent); color: var(--accent-fg); }
 .hs-card__hint { font-size: 1rem; font-weight: 800; color: var(--text-muted); min-height: 1.3em; white-space: pre; }
 .hs-card--locked .hs-card__hint { color: inherit; }
-.hs-card__glyph { font-size: 4.5rem; line-height: 1; }
-.hs-card--locked .hs-card__glyph { color: inherit; }
+.hs-card__avatar { height: 6.5rem; margin-top: 1.6rem; }
 .hs-card__name { font-size: 2.4rem; font-weight: 900; line-height: 1.1; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hs-card__dots { display: flex; gap: 0.45rem; }
 .hs-card__dots i { width: 0.6rem; height: 0.6rem; border-radius: 50%; background: var(--text); opacity: 0.35; }

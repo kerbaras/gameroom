@@ -3,7 +3,7 @@ import type { GameUi } from '../../shared/game-sdk';
 import { useTicker } from '../../client/clock';
 import { GestureSurface, type SwipeDir } from '../../client/gestures';
 import type { hotSeatPolls } from './logic';
-import { character, recoloured } from './art';
+import { AvatarSprite } from '../../client/avatar';
 import './hot-seat-polls.css';
 
 type TvView = ReturnType<typeof hotSeatPolls.tvView>;
@@ -74,7 +74,7 @@ export const hotSeatPollsUi: GameUi<Input, TvView, PadView> = {
         </section>
 
         <ol className="hs__stage">
-          {playing.map((p, i) => {
+          {playing.map((p) => {
             const hot = view.seat.some((s) => s.id === p.id);
             const voted = view.voted.includes(p.id);
             return (
@@ -91,11 +91,12 @@ export const hotSeatPollsUi: GameUi<Input, TvView, PadView> = {
                     {voted ? '✓' : '…'}
                   </span>
                 )}
-                <img
-                  className={recoloured(i) ? 'hs-seat__figure hs-seat__figure--recoloured' : 'hs-seat__figure'}
-                  src={character(i, hot ? 'cheer' : tally || voted ? 'idle' : 'think')}
-                  alt=""
-                  draggable={false}
+                <AvatarSprite
+                  className="hs-seat__figure"
+                  avatar={p.avatar}
+                  action={hot ? 'cheer' : tally || voted ? 'idle' : 'look'}
+                  play
+                  label={p.name}
                 />
                 <span className="hs-seat__podium">
                   <span className="hs-seat__name">{p.name}</span>
@@ -172,7 +173,7 @@ export const hotSeatPollsUi: GameUi<Input, TvView, PadView> = {
                 onSwipe={swipe}
               >
                 <p className="hs-card__hint">{locked ? 'Vote locked in' : '↑ Swipe up to vote'}</p>
-                <p className="hs-card__glyph">{card.glyph}</p>
+                <AvatarSprite className="hs-card__avatar" avatar={card.avatar} action={locked ? 'cheer' : 'idle'} play label={card.name} />
                 <p className="hs-card__name">{card.id === me.id ? 'Me' : card.name}</p>
                 <p className="hs-card__dots" aria-hidden>
                   {view.choices.map((c) => (
