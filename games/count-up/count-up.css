@@ -1,4 +1,4 @@
-.cu { flex: 1; display: flex; flex-direction: column; gap: 3vh; justify-content: center; }
+.cu { flex: 1; padding: 3vw 4vw; display: flex; flex-direction: column; gap: 3vh; justify-content: center; }
 .cu__clock { font-size: 5vw; font-weight: 900; text-align: center; color: var(--accent); font-variant-numeric: tabular-nums; }
 .cu__bars { list-style: none; display: flex; flex-direction: column; gap: 1.6vh; }
 .cu__bars li { display: grid; grid-template-columns: 20vw 1fr 9vw; align-items: center; gap: 2vw; font-size: 2.6vw; font-weight: 800; }
@@ -14,6 +14,6 @@
   touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
 }
 .cu-pad:active { opacity: 0.85; }
-.cu-pad:disabled { background: var(--surface); color: var(--text-muted); }
+.cu-pad[aria-disabled] { background: var(--surface); color: var(--text-muted); }
 .cu-pad__count { font-size: 7rem; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
 .cu-pad__hint { font-size: 1.5rem; font-weight: 550; }

@@ -224,29 +224,37 @@ h1, h2, p, ul { margin: 0; padding: 0; }
 .results__score { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
 .results .tv__hint { margin: 0; color: var(--text-muted); }
 
-/* The home screen: one focused game, named large, and the rail it was picked from. */
-.home { min-height: 0; display: flex; flex-direction: column; justify-content: flex-end; gap: calc(1.6 * var(--u)); animation: screen-in 0.35s ease-out; }
-.home__title { font-size: calc(8.2 * var(--u)); font-weight: 560; letter-spacing: -0.045em; line-height: 0.95; }
-.home__meta { font-family: var(--font-mono); font-size: calc(1.3 * var(--u)); letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-muted); }
-.home__rail { list-style: none; margin: 0; padding: 0; display: flex; align-items: flex-end; gap: calc(1.2 * var(--u)); }
+/* The home screen: with players in, the games take the screen and joining moves to a column beside them. */
+.lobby--home { grid-template: minmax(0, 1fr) auto / auto minmax(0, 1fr); gap: calc(2.2 * var(--u)) calc(4 * var(--u)); }
+.lobby--home .tv__join { flex-direction: column; align-items: flex-start; justify-content: center; gap: calc(1 * var(--u)); max-width: calc(24 * var(--u)); }
+.lobby--home .tv__or + .tv__or { display: none; }
+.lobby--home .qr { height: calc(9 * var(--u)); padding: calc(0.6 * var(--u)); }
+.lobby--home .tv__step { font-size: calc(1.8 * var(--u)); }
+.lobby--home .tv__or { font-size: calc(1.6 * var(--u)); }
+.lobby--home .code { margin-top: calc(0.6 * var(--u)); gap: calc(0.6 * var(--u)); }
+.lobby--home .code span { width: calc(4.2 * var(--u)); height: calc(5 * var(--u)); font-size: calc(3.4 * var(--u)); }
+.lobby--home .tv__players { grid-column: 1 / -1; }
+
+.home { min-width: 0; min-height: 0; display: flex; flex-direction: column; justify-content: center; gap: calc(1.8 * var(--u)); animation: screen-in 0.35s ease-out; }
+.home__rail { list-style: none; margin: 0; padding: 0; display: flex; gap: calc(1.2 * var(--u)); overflow: hidden; }
 .home__tile {
-  flex: none;
-  width: calc(13 * var(--u));
-  height: calc(9.4 * var(--u));
-  padding: calc(1.1 * var(--u));
+  flex: 0 0 calc(21 * var(--u));
+  height: calc(15 * var(--u));
+  padding: calc(1.6 * var(--u));
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
-  font-size: calc(1.4 * var(--u));
-  font-weight: 550;
-  color: var(--text-muted);
+  gap: calc(0.6 * var(--u));
+  color: var(--text);
   background: var(--surface);
-  border-radius: calc(0.5 * var(--u));
-  transition: width 0.2s ease-out, height 0.2s ease-out, background-color 0.2s;
+  border-radius: var(--radius);
+  transition: background-color 0.2s, color 0.2s;
 }
-.home__tile--focus { width: calc(16 * var(--u)); height: calc(11.6 * var(--u)); font-size: calc(1.6 * var(--u)); color: var(--accent-fg); background: var(--accent); }
-.home__tile--locked { opacity: 0.45; }
-.home__hint { font-size: calc(1.5 * var(--u)); color: var(--text-muted); border-top: 1px solid var(--line); padding-top: calc(1.6 * var(--u)); }
+.home__tile--focus { color: var(--accent-fg); background: var(--accent); }
+.home__tile--locked:not(.home__tile--focus) { color: var(--text-muted); }
+.home__title { font-size: calc(2.8 * var(--u)); font-weight: 600; letter-spacing: -0.035em; line-height: 1.05; }
+.home__meta { font-family: var(--font-mono); font-size: calc(2.2 * var(--u)); letter-spacing: 0.02em; }
+.home__hint { font-size: calc(2.4 * var(--u)); color: var(--text-muted); border-top: 1px solid var(--line); padding-top: calc(1.6 * var(--u)); }
 
 /* ---------- TV system layer: drawn by the console over whatever is on screen, a game included ---------- */
 
@@ -285,14 +293,7 @@ h1, h2, p, ul { margin: 0; padding: 0; }
   100% { opacity: 0; visibility: hidden; }
 }
 
-/* ---------- TV stage: a running game owns every pixel of it, and none of the console's look ---------- */
-
-.tv--playing { padding: 0; gap: 0; grid-template-rows: minmax(0, 1fr); }
-/* Of the console bar only the fullscreen button stays, over the game, while the pointer is moving. */
-.tv--playing .tv__bar { position: fixed; z-index: 2; top: calc(2 * var(--u)); right: calc(2 * var(--u)); }
-.tv--playing .tv__bar .brand, .tv--playing .link { display: none; }
-.tv--playing .tv__fullscreen { background: var(--bg); }
-.tv--playing.tv--idle .tv__fullscreen { opacity: 0; }
+/* ---------- TV stage: a running game owns every pixel of the screen, and none of the console's look ---------- */
 
 .stage {
   /* Defaults for a game that brings no palette of its own. A game sets its own look on its root element. */
@@ -307,10 +308,11 @@ h1, h2, p, ul { margin: 0; padding: 0; }
   --danger: #ff7a7a;
   --radius: 1.2rem;
   --font: ui-rounded, 'SF Pro Rounded', 'Nunito', 'Varela Round', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  min-height: 0;
-  display: grid;
-  grid-template-rows: minmax(0, 1fr);
-  padding: calc(3 * var(--u)) calc(4 * var(--u));
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
   background: var(--bg);
   color: var(--text);
   font-family: var(--font);
@@ -407,41 +409,15 @@ h1, h2, p, ul { margin: 0; padding: 0; }
 .big:active, .action:active { opacity: 0.85; }
 .big:disabled, .action:disabled { background: var(--surface-2); color: var(--text-muted); cursor: default; }
 .quiet, .action--quiet { color: var(--text); background: none; border: 1px solid var(--border); }
-.actions { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 0.6rem; }
+.actions { width: 100%; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 0.6rem; }
 
 /* The gesture surface: the phone is a pad to swipe, tap, hold and tilt, not a page of buttons. */
 .gesture {
-  position: relative;
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 0.4rem;
-  text-align: center;
-  border: 1px solid var(--line);
-  border-radius: calc(2 * var(--radius));
-  overflow: hidden;
-  touch-action: none;
-  user-select: none;
-  -webkit-user-select: none;
+  touch-action: none; user-select: none; -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; cursor: pointer;
 }
-.gesture--held { background: var(--surface); }
-.gesture__hint { font-size: 1.25rem; font-weight: 600; letter-spacing: -0.01em; }
-.gesture__trace {
-  position: absolute;
-  width: 3.5rem;
-  height: 3.5rem;
-  margin: -1.75rem;
-  border: 2px solid var(--accent);
-  border-radius: 50%;
-  pointer-events: none;
-  animation: trace 0.4s ease-out forwards;
-}
-@keyframes trace {
-  to { transform: scale(1.8); opacity: 0; }
-}
+.gesture:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
+.gesture__hint { font-size: 1.1rem; font-weight: 550; color: var(--text-muted); }
 
 .alert { color: var(--danger); font-size: 1.05rem; font-weight: 600; }
 
@@ -504,6 +480,13 @@ h1, h2, p, ul { margin: 0; padding: 0; }
   .pad--in .stack { order: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
   .pad--in .stack > * { min-height: 2.9rem; }
   .pad--in .stack .big { font-size: 1rem; line-height: 1.2; text-wrap: balance; }
+  /* The host's picker takes the badge's place beside the text. */
+  .pad--remote .remote {
+    grid-column: 1; grid-row: 1 / span 6; align-self: stretch;
+    width: 17rem; min-height: 0; padding: 0.8rem; gap: 0.4rem;
+  }
+  .pad--remote .remote__name { font-size: 1.7rem; }
+  .pad--remote .remote__blurb { display: none; }
 }
 
 /* On its side with the keyboard up: a notice takes the label's place, which stays for screen readers. */
@@ -515,3 +498,18 @@ h1, h2, p, ul { margin: 0; padding: 0; }
 /* Two thumbs tapping must not read as a pinch. */
 .pad--game { gap: 0.8rem; touch-action: pan-x pan-y; }
 .stack { display: flex; flex-direction: column; gap: 0.6rem; width: 100%; }
+/* A game's phone surface fills the controller between the console's own lines. */
+.pad__game { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+
+/* The host's phone on the home screen: one surface to swipe through the games and tap to start. */
+.pad--remote { justify-content: flex-start; }
+.remote {
+  flex: 1; width: 100%; min-height: 16rem; padding: 1.5rem;
+  border: 1px solid var(--border); border-radius: calc(2 * var(--radius));
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.8rem; text-align: center;
+}
+.remote.gesture--held { background: var(--surface); }
+.remote[aria-disabled] { border-color: var(--line); color: var(--text-muted); }
+.remote__count { font-family: var(--font-mono); font-size: 0.85rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.remote__name { font-size: 2.4rem; font-weight: 600; letter-spacing: -0.04em; line-height: 1.05; }
+.remote__blurb { font-size: 1.15rem; color: var(--text-muted); max-width: 18rem; }
