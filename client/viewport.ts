@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useLayoutEffect } from 'react';
 
 /**
  * Keeps `--visible-top` and `--visible-height` on the part of the page the on-screen keyboard leaves
@@ -21,7 +21,8 @@ export function trackVisibleArea(): void {
 
 /** While `locked`, returns the page to 1x and keeps it there: a game has no way to zoom back out. */
 export function useZoomLock(locked: boolean): void {
-  useEffect(() => {
+  // A layout effect unlocks before the next screen focuses its field: Chrome keeps the limit if focus comes first.
+  useLayoutEffect(() => {
     const meta = document.querySelector<HTMLMetaElement>('meta[name="viewport"]');
     if (!locked || !meta) return;
     const zoomable = meta.content;
