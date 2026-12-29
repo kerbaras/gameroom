@@ -1,0 +1,171 @@
+import { describe, expect, it } from 'vitest';
+import { playGame } from '../../shared/testing';
+import { GATES, RUN_MS, STEP_MS, stepFlyer, updraft, type Flyer, type Mark } from './logic';
+
+type Game = Parameters<Parameters<typeof playGame<unknown, { hold: boolean; at: number }, TvView, unknown>>[2]>[0];
+interface TvView {
+  startsAt: number;
+  t: number;
+  course: Mark[];
+  flyers: Record<string, Flyer>;
+}
+
+const READY = 4_000;
+const WHOLE_RUN = READY + RUN_MS + 2_500;
+
+/** Flies player `i` at the next mark ahead, deciding every `everyMs` and reaching the server `lagMs` late. */
+function autopilot(g: Game, i: number, everyMs: number, lagMs = 0) {
+  const id = g.players[i]!.id;
+  let clock = 0;
+  const pending: Array<{ due: number; hold: boolean; at: number }> = [];
+  return () => {
+    const { flyers, course } = g.tv();
+    const f = flyers[id];
+    const mark = f && course[f.next];
+    if (f && mark) {
+      // Aim for where the plane will be once it has stopped, not where it is.
+      const coast = f.y + f.v * 0.25;
+      pending.push({ due: g.now() + lagMs, hold: coast < mark.y, at: ++clock });
+    }
+    while (pending[0] && pending[0].due <= g.now()) {
+      const { hold, at } = pending.shift()!;
+      g.input(i, { hold, at });
+    }
+    g.advance(everyMs);
+  };
+}
+
+function flyWith(seed: number, lagMs: number, players = 2) {
+  return playGame(
+    updraft,
+    players,
+    (g) => {
+      g.advance(READY);
+      const pilot = autopilot(g as unknown as Game, 0, 100, lagMs);
+      while (g.scores === null && g.now() < 1_000_000 + WHOLE_RUN + 1_000) pilot();
+    },
+    { seed },
+  );
+}
+
+describe('Updraft', () => {
+  it('holding climbs, letting go sinks, and nothing moves before take-off', () => {
+    playGame(updraft, 2, (g) => {
+      g.input(0, { hold: true, at: 1 });
+      g.advance(READY - 100);
+      expect(g.tv().flyers.p1!.y).toBe(0.5);
+      g.advance(100 + 1_000);
+      const up = g.tv().flyers.p1!.y;
+      expect(up).toBeGreaterThan(0.6);
+      expect(g.tv().flyers.p2!.y).toBeLessThan(0.4);
+      expect(g.pad(0)).toMatchObject({ hold: true });
+
+      g.input(0, { hold: false, at: 2 });
+      g.advance(1_500);
+      expect(g.tv().flyers.p1!.y).toBeLessThan(up);
+    });
+  });
+
+  it('planes stop at the floor and the ceiling', () => {
+    playGame(updraft, 2, (g) => {
+      g.input(0, { hold: true, at: 1 });
+      g.advance(READY + 2_900);
+      expect(g.tv().flyers.p1).toMatchObject({ y: 0.96, v: 0 });
+      expect(g.tv().flyers.p2).toMatchObject({ y: 0.04, v: 0 });
+    });
+  });
+
+  it('a hold change that arrives after a newer one is dropped', () => {
+    playGame(updraft, 2, (g) => {
+      g.advance(READY);
+      g.input(0, { hold: false, at: 20 }); // the release, sent second
+      g.input(0, { hold: true, at: 10 }); // the press, sent first, overtaken on the way
+      expect(g.pad(0)).toMatchObject({ hold: false });
+      g.input(0, { hold: true, at: 30 });
+      expect(g.pad(0)).toMatchObject({ hold: true });
+    });
+  });
+
+  it.each([1, 2, 3, 4, 5, 6, 7, 8])('seed %i: every gate can be threaded, and a plane left alone scores far less', (seed) => {
+    const game = flyWith(seed, 0);
+    const { p1, p2 } = game.scores!;
+    // 18 gates with the streak bonus are 320; stars are extra.
+    expect(p1).toBeGreaterThanOrEqual(320);
+    expect(p2).toBeLessThan(p1! / 3);
+  });
+
+  it('a quarter second of lag still gets a careful pilot through most gates', () => {
+    for (const seed of [1, 2, 3, 4]) {
+      const game = flyWith(seed, 250);
+      expect(game.scores!.p1).toBeGreaterThanOrEqual(10 * (GATES - 3));
+    }
+  });
+
+  it('clipping a gate costs the streak and nothing else', () => {
+    playGame(updraft, 2, (g) => {
+      g.advance(READY);
+      const gates = g.tv().course.filter((m) => m.half > 0);
+      const pilot = autopilot(g as unknown as Game, 0, 100);
+      while (g.tv().flyers.p1!.streak < 2) pilot();
+      const before = g.tv().flyers.p1!;
+      expect(before.bumps).toBe(0);
+      // Dive to the floor and stay there through the next gate.
+      g.input(0, { hold: false, at: 1_000_000 });
+      const nextGate = gates[before.streak]!;
+      g.advance(g.tv().startsAt + nextGate.at + 200 - g.now());
+      const after = g.tv().flyers.p1!;
+      expect(after).toMatchObject({ streak: 0, bumps: 1 });
+      expect(after.score).toBeGreaterThanOrEqual(before.score);
+      expect(g.pad(0)).toMatchObject({ bumps: 1, streak: 0 });
+    });
+  });
+
+  it('planes fly in a line, the first player in front, closer together in a full room', () => {
+    playGame(updraft, 3, (g) => {
+      expect(Object.values(g.tv().flyers).map((f) => f.lead)).toEqual([800, 400, 0]);
+    });
+    playGame(updraft, 8, (g) => {
+      expect(Object.values(g.tv().flyers).map((f) => f.lead)).toEqual([1600, 1371, 1143, 914, 686, 457, 229, 0]);
+    });
+  });
+
+  it('the TV flying a plane on its own lands where the server does', () => {
+    playGame(
+      updraft,
+      2,
+      (g) => {
+        g.advance(READY + 1_000);
+        g.input(0, { hold: true, at: 1 });
+        const from = g.tv();
+        const mine: Flyer = { ...from.flyers.p1! };
+        g.advance(5_000);
+        const to = g.tv();
+        for (let t = from.t; t < to.t; t += STEP_MS) stepFlyer(mine, from.course, t);
+        expect(mine).toEqual(to.flyers.p1);
+      },
+      { seed: 9 },
+    );
+  });
+
+  it('ends on the clock with the scores, and goes on without a player who left', () => {
+    const game = playGame(updraft, 3, (g) => {
+      g.advance(READY + 5_000);
+      g.leave(1);
+      expect(Object.keys(g.tv().flyers)).toEqual(['p1', 'p3']);
+      g.input(1, { hold: true, at: 5 });
+      g.advance(RUN_MS);
+      expect(g.scores).not.toBeNull();
+    });
+    expect(Object.keys(game.scores!)).toEqual(['p1', 'p3']);
+  });
+
+  it('drops input that fails the schema', () => {
+    playGame(updraft, 2, (g) => {
+      g.rawInput(0, { hold: 'yes', at: 1 });
+      g.rawInput(0, { hold: true });
+      g.rawInput(0, { hold: true, at: -4 });
+      g.rawInput(0, null);
+      expect(g.pad(0)).toMatchObject({ hold: false });
+    });
+  });
+});
