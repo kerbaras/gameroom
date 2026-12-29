@@ -1,5 +1,6 @@
 import type { GameDef } from '../shared/game-sdk';
 import { countUp } from './count-up/logic';
+import { daydream } from './daydream/logic';
 import { memoryMatch } from './memory-match/logic';
 import { reactionDuel } from './reaction-duel/logic';
 import { tapDerby } from './tap-derby/logic';
@@ -9,6 +10,7 @@ export const GAMES: readonly GameDef[] = [
   reactionDuel as GameDef,
   tapDerby as GameDef,
   memoryMatch as GameDef,
+  daydream as GameDef,
   countUp as GameDef,
 ];
 
