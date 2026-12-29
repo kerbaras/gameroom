@@ -17,48 +17,50 @@
   font-display: swap;
 }
 
-/* The TV is the game's own world: a dice game on the deck of a pirate ship. The phone keeps the console's look. */
+/* The TV is the game's own world: a dice game on the deck of a pirate ship. The phone keeps the console's look.
+   --u is 1vw on a 16:9 screen and shrinks on a wider one, so eight rows always fit the height. */
 .ld {
+  --u: min(1vw, 1.7778vh);
   --ink: #3a2212; --paper: #fff1d2; --gold: #ffc22e; --blood: #d8322c; --sea: #1c7fb0;
-  position: fixed; inset: 0; z-index: 1; padding: 0 3vw 3vh; overflow: hidden;
-  display: grid; grid-template: auto minmax(0, 1fr) / 5fr 6fr; gap: 3vh 3vw;
+  position: fixed; inset: 0; z-index: 1; padding: 0 calc(3 * var(--u)) calc(1.69 * var(--u)); overflow: hidden;
+  display: grid; grid-template: auto minmax(0, 1fr) / 5fr 6fr; gap: calc(1.69 * var(--u)) calc(3 * var(--u));
   font-family: 'ld-lilita', system-ui, sans-serif; color: var(--ink);
   background:
     radial-gradient(ellipse at 50% 60%, transparent 50%, rgb(40 18 4 / 0.45) 100%),
-    url('./art/planks.png') 0 0 / 7vw;
+    url('./art/planks.png') 0 0 / calc(7 * var(--u));
 }
 .ld__sign {
-  grid-column: 1 / -1; margin: 0 -3vw; padding: 0 9vw 0 10vw; height: 11vw;
+  grid-column: 1 / -1; margin: 0 calc(-3 * var(--u)); padding: 0 calc(9 * var(--u)) 0 calc(10 * var(--u)); height: calc(11 * var(--u));
   display: flex; align-items: center; justify-content: space-between;
-  border-bottom: 0.9vw solid #8a5527; box-shadow: 0 0.5vw 0 rgb(40 18 4 / 0.35);
+  border-bottom: calc(0.9 * var(--u)) solid #8a5527; box-shadow: 0 calc(0.5 * var(--u)) 0 rgb(40 18 4 / 0.35);
   background:
-    url('./art/lantern.png') 2.5vw 0 / 5vw no-repeat,
-    url('./art/flag.png') right 2.5vw bottom 0 / 5.2vw no-repeat,
-    url('./art/waves.png') left bottom / 4vw repeat-x,
+    url('./art/lantern.png') calc(2.5 * var(--u)) 0 / calc(5 * var(--u)) no-repeat,
+    url('./art/flag.png') right calc(2.5 * var(--u)) bottom 0 / calc(5.2 * var(--u)) no-repeat,
+    url('./art/waves.png') left bottom / calc(4 * var(--u)) repeat-x,
     linear-gradient(#35b6f2, #c9f3ff 70%);
 }
 .ld__sign h1 {
-  padding: 1.5vw 5vw 2.3vw; font-size: 3.8vw; font-weight: 400; letter-spacing: 0.03em; line-height: 1; color: #fff;
+  padding: calc(1.5 * var(--u)) calc(5 * var(--u)) calc(2.3 * var(--u)); font-size: calc(3.8 * var(--u)); font-weight: 400; letter-spacing: 0.03em; line-height: 1; color: #fff;
   background: url('./art/banner-hanging.png') center / 100% 100% no-repeat;
-  text-shadow: 0 0.22vw 0 #8f2a26; filter: drop-shadow(0 0.4vw 0 rgb(20 60 90 / 0.35));
+  text-shadow: 0 calc(0.22 * var(--u)) 0 #8f2a26; filter: drop-shadow(0 calc(0.4 * var(--u)) 0 rgb(20 60 90 / 0.35));
 }
 .ld__round {
-  padding: 0.5vw 1.4vw; border-radius: 99vw; font-size: 2vw; letter-spacing: 0.04em;
-  color: #fff; background: var(--sea); box-shadow: 0 0.3vw 0 #12587c;
+  padding: calc(0.5 * var(--u)) calc(1.4 * var(--u)); border-radius: 99vw; font-size: calc(2 * var(--u)); letter-spacing: 0.04em;
+  color: #fff; background: var(--sea); box-shadow: 0 calc(0.3 * var(--u)) 0 #12587c;
 }
 
 .ld__stage, .ld__row {
   border-style: solid; border-color: transparent; border-image: url('./art/panel-brown.png') 24 fill / 1 stretch;
 }
 .ld__stage {
-  position: relative; min-width: 0; padding: 1vh 1vw; text-align: center; transform: rotate(-1.2deg); border-width: 1.8vw;
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.6vh;
-  filter: drop-shadow(0 0.9vw 0 rgb(40 18 4 / 0.4));
+  position: relative; min-width: 0; padding: calc(0.56 * var(--u)) calc(1 * var(--u)); text-align: center; transform: rotate(-1.2deg); border-width: calc(1.8 * var(--u));
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(0.9 * var(--u));
+  filter: drop-shadow(0 calc(0.9 * var(--u)) 0 rgb(40 18 4 / 0.4));
 }
 .ld__stage::before, .ld__stage::after { content: ''; position: absolute; background: center / contain no-repeat; }
-.ld__stage::before { right: -4.6vw; bottom: -2.2vw; width: 7.5vw; height: 7.5vw; background-image: url('./art/chest.png'); transform: rotate(5deg); }
-.ld__stage::after { left: -2.8vw; top: -3vw; width: 5vw; height: 5vw; background-image: url('./art/starfish.png'); transform: rotate(18deg); }
-.ld__who { font-size: 3vw; }
+.ld__stage::before { right: calc(-4.6 * var(--u)); bottom: calc(-2.2 * var(--u)); width: calc(7.5 * var(--u)); height: calc(7.5 * var(--u)); background-image: url('./art/chest.png'); transform: rotate(5deg); }
+.ld__stage::after { left: calc(-2.8 * var(--u)); top: calc(-3 * var(--u)); width: calc(5 * var(--u)); height: calc(5 * var(--u)); background-image: url('./art/starfish.png'); transform: rotate(18deg); }
+.ld__who { font-size: calc(3 * var(--u)); }
 .ld__who b, .ld__turn b, .ld__verdict b {
   display: inline-block; padding: 0.05em 0.45em; border-radius: 0.3em; background: var(--ink); color: var(--player);
   font-weight: 900; font-family: var(--font);
@@ -68,15 +70,15 @@
   font-style: normal; letter-spacing: 0.08em; text-transform: uppercase; color: var(--blood);
   transform: rotate(-5deg); animation: ld-stamp 0.35s cubic-bezier(0.2, 1.6, 0.4, 1) both;
 }
-.ld__who--open { font-size: 4.4vw; line-height: 1.1; }
-.ld__stage .ld-bid { font-size: 11vw; font-weight: 400; color: var(--ink); }
-.ld__stage[data-phase='reveal'] .ld-bid { font-size: 6vw; }
-.ld__count { font-size: 3.4vw; }
-.ld__count b { font-size: 7vw; line-height: 1; color: var(--blood); font-weight: 400; font-variant-numeric: tabular-nums; }
-.ld__verdict { font-size: 3.2vw; }
+.ld__who--open { font-size: calc(4.4 * var(--u)); line-height: 1.1; }
+.ld__stage .ld-bid { font-size: calc(11 * var(--u)); font-weight: 400; color: var(--ink); }
+.ld__stage[data-phase='reveal'] .ld-bid { font-size: calc(6 * var(--u)); }
+.ld__count { font-size: calc(3.4 * var(--u)); }
+.ld__count b { font-size: calc(7 * var(--u)); line-height: 1; color: var(--blood); font-weight: 400; font-variant-numeric: tabular-nums; }
+.ld__verdict { font-size: calc(3.2 * var(--u)); }
 .ld__turn {
-  margin-top: 1vh; padding-top: 1.6vh; border-top: 0.25vw dashed rgb(58 34 18 / 0.35); align-self: stretch;
-  font-size: 2.2vw; font-variant-numeric: tabular-nums;
+  margin-top: calc(0.56 * var(--u)); padding-top: calc(0.9 * var(--u)); border-top: calc(0.25 * var(--u)) dashed rgb(58 34 18 / 0.35); align-self: stretch;
+  font-size: calc(2.2 * var(--u)); font-variant-numeric: tabular-nums;
 }
 
 /* Dice are sprites: art/dice.png holds the six faces in a row. A hidden die is a blank red one. */
@@ -88,13 +90,13 @@
 .ld .ld-die--down { border: 0; background: #e2433d; box-shadow: inset 0 -0.11em 0 #a92a26, inset 0 0.06em 0 #f47a70, 0 0.07em 0 rgb(58 34 18 / 0.55); }
 .ld .ld-die--hit { box-shadow: 0 0 0 0.09em var(--gold), 0 0 0 0.14em #b3621a; animation: ld-pop 0.4s cubic-bezier(0.2, 1.6, 0.4, 1) both; }
 
-.ld__rows { list-style: none; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 0.7vh; }
+.ld__rows { list-style: none; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: calc(0.39 * var(--u)); }
 .ld__row {
-  display: grid; grid-template-columns: auto 1fr auto 6vw; align-items: center; gap: 1vw;
-  font-size: 2.3vw; padding: 0 0.4vw; border-width: 0.9vw;
-  filter: drop-shadow(0 0.4vw 0 rgb(40 18 4 / 0.4)); transition: transform 0.2s ease-out;
+  display: grid; grid-template-columns: auto 1fr auto calc(6 * var(--u)); align-items: center; gap: calc(1 * var(--u));
+  font-size: calc(2.3 * var(--u)); padding: 0 calc(0.4 * var(--u)); border-width: calc(0.9 * var(--u));
+  filter: drop-shadow(0 calc(0.4 * var(--u)) 0 rgb(40 18 4 / 0.4)); transition: transform 0.2s ease-out;
 }
-.ld__row--turn { transform: translateX(-1.6vw) scale(1.04); filter: drop-shadow(0 0 0.35vw var(--gold)) drop-shadow(0 0 0.35vw var(--gold)) drop-shadow(0 0.4vw 0 rgb(40 18 4 / 0.4)); }
+.ld__row--turn { transform: translateX(calc(-1.6 * var(--u))) scale(1.04); filter: drop-shadow(0 0 calc(0.35 * var(--u)) var(--gold)) drop-shadow(0 0 calc(0.35 * var(--u)) var(--gold)) drop-shadow(0 calc(0.4 * var(--u)) 0 rgb(40 18 4 / 0.4)); }
 /* The crew: art/crew.png holds eight animals in a row, one per seat. */
 .ld-crew {
   width: 1.55em; height: 1.55em; margin: -0.2em 0; padding: 0.14em; border-radius: 50%;
@@ -102,13 +104,13 @@
 }
 .ld-crew::before { content: ''; display: block; height: 100%; background: url('./art/crew.png') calc(var(--crew) * 100% / 7) 0 / 800% 100%; }
 .ld__name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ld__dice { display: flex; gap: 0.5vw; font-size: 3.1vw; }
-.ld__rows[data-roomy='true'] { gap: 2vh; }
-.ld__rows[data-roomy='true'] .ld__row { font-size: 2.8vw; padding: 0.8vh 0.8vw; }
-.ld__rows[data-roomy='true'] .ld__dice { font-size: 3.9vw; }
+.ld__dice { display: flex; gap: calc(0.5 * var(--u)); font-size: calc(3.1 * var(--u)); }
+.ld__rows[data-roomy='true'] { gap: calc(1.12 * var(--u)); }
+.ld__rows[data-roomy='true'] .ld__row { font-size: calc(2.6 * var(--u)); padding: calc(0.45 * var(--u)) calc(0.8 * var(--u)); }
+.ld__rows[data-roomy='true'] .ld__dice { font-size: calc(3.4 * var(--u)); }
 .ld__tally { grid-column: 4; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.ld__tally em { font-style: normal; color: var(--blood); font-size: 2.1vw; }
-.ld__rule { white-space: nowrap; font-size: 2vw; color: var(--paper); text-align: center; margin-top: 0.6vh; text-shadow: 0 0.18vw 0 rgb(40 18 4 / 0.7); }
+.ld__tally em { font-style: normal; color: var(--blood); font-size: calc(2.1 * var(--u)); }
+.ld__rule { white-space: nowrap; font-size: calc(2 * var(--u)); color: var(--paper); text-align: center; margin-top: calc(0.34 * var(--u)); text-shadow: 0 calc(0.18 * var(--u)) 0 rgb(40 18 4 / 0.7); }
 
 @keyframes ld-stamp { from { transform: rotate(-5deg) scale(2.4); opacity: 0; } }
 @keyframes ld-pop { from { transform: scale(0.6); } }
