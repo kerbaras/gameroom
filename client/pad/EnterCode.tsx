@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { codeFromLink } from '../../shared/join-link';
 import { CODE_ALPHABET, CODE_LENGTH, RoomCode } from '../../shared/protocol';
+import { joinPath } from '../site';
 
 const HELP = `The ${CODE_LENGTH} letters shown on the TV.`;
 
@@ -41,7 +42,7 @@ export function EnterCode({ initial = '', problem }: { initial?: string; problem
         className="card"
         onSubmit={(e) => {
           e.preventDefault();
-          if (code.success) location.assign(`/j/${code.data}`);
+          if (code.success) location.assign(joinPath(code.data));
         }}
       >
         <label htmlFor="code">Room code</label>

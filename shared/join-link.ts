@@ -17,8 +17,12 @@ export function routeFor(pathname: string): Route {
 export function codeFromLink(text: string): string | null {
   for (const word of text.split(/\s+/)) {
     const path = word.replace(/^([a-z][a-z\d+.-]*:\/\/)?[^/]*/i, '').replace(/[?#].*$/, '').replace(/[^a-z\d/]+$/i, '');
-    const route = routeFor(path);
-    if (route.page === 'join') return route.code;
+    // The code sits at the end of the path, so a host that serves the app under a sub-path still reads.
+    const parts = path.split('/').filter(Boolean);
+    for (const tail of [parts.slice(-2), parts.slice(-1)]) {
+      const route = routeFor(tail.join('/'));
+      if (route.page === 'join') return route.code;
+    }
   }
   return null;
 }
