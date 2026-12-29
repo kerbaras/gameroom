@@ -172,7 +172,6 @@ export const memoryMatchUi: GameUi<Input, TvView, PadView> = {
       <GestureSurface
         className="mm-pad"
         data-state={canFlip ? 'go' : 'wait'}
-        data-testid="mm-pad"
         aria-label={canFlip ? 'Swipe to a card, tap to flip' : title}
         disabled={!canFlip}
         onSwipe={move}

@@ -42,7 +42,7 @@ test('each player is the avatar they built: in turn, on the scores and on the pa
 
   /** Swipes the phone in turn until the TV's cursor is on a card, the way a player does, and flips it. */
   const flip = async (phone: Page, card: number) => {
-    const board = phone.getByTestId('mm-pad');
+    const board = phone.locator('.mm-pad');
     const open = await cards.evaluateAll((all) => all.map((c) => !c.classList.contains('mm-card--up')));
     let at = await cards.evaluateAll((all) => all.findIndex((c) => c.classList.contains('mm-card--cursor')));
     // The shortest run of swipes from the cursor to the card.
@@ -68,7 +68,7 @@ test('each player is the avatar they built: in turn, on the scores and on the pa
     if (await tv.getByText('All pairs found!').count()) break;
     const name = (await tv.locator('.mm__status b').innerText()).trim();
     const phone = phones[CAST.findIndex((player) => player.name === name)]!;
-    await expect(phone.getByTestId('mm-pad')).toHaveAttribute('data-state', 'go');
+    await expect(phone.locator('.mm-pad')).toHaveAttribute('data-state', 'go');
     // The phone shows no table and no buttons of the game's own: the host has End game, the others nothing.
     await expect(phone.locator('.mm-pad > *')).toHaveCount(2);
     expect(await buttonCount(phone)).toBe(phone === phones[0] ? 1 : 0);
