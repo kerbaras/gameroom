@@ -4,8 +4,8 @@ import type { Action } from '../../shared/avatar';
 import { AvatarSprite } from '../../client/avatar';
 import { useTicker } from '../../client/clock';
 import { GestureSurface } from '../../client/gestures';
-import { Badge, Blast, Bomb, Bubble } from './art';
-import { WRAP_MS, type passThePanic } from './logic';
+import { Arrow, Badge, Blast, Bomb, Bubble } from './art';
+import { WRAP_MS, type Dir, type passThePanic } from './logic';
 import './pass-the-panic.css';
 
 type TvView = ReturnType<typeof passThePanic.tvView>;
@@ -135,33 +135,32 @@ export const passThePanicUi: GameUi<Input, TvView, PadView> = {
       if (playing) send({ act: what, at: now() });
     };
 
+    // One big word says what to do; a second, short line only where the word alone would not.
     let big: string;
-    let hint: string;
+    let hint: string | null = null;
     if (view.phase === 'done') {
       big = view.won ? 'You survived!' : 'Game over';
-      hint = view.won ? 'Last one standing.' : 'Look at the TV.';
     } else if (view.boom === 'me') {
       big = 'Boom!';
-      hint = 'It went off in your hands. You are out.';
+      hint = 'You are out';
     } else if (role === 'out') {
       big = 'Out';
-      hint = view.phase === 'boom' ? `${view.boom ?? 'Someone'} blew up too.` : 'Watch the TV and enjoy the panic.';
     } else if (view.phase === 'boom') {
       big = 'Phew!';
-      hint = `${view.boom ?? 'Someone'} blew up. ${view.standing} left.`;
     } else if (view.phase === 'ready') {
       big = String(secondsLeft(view.startsAt, t));
-      hint = role === 'holder' ? `Round ${view.round}: the bomb starts with you!` : `Round ${view.round}: ${view.with ?? 'someone'} starts with the bomb.`;
+      hint = role === 'holder' ? 'You start!' : `${view.with ?? 'Someone'} starts`;
     } else if (role === 'holder') {
       big = view.queued ? 'Passing…' : 'Pass it!';
-      hint = view.queued ? `Going ${view.queued} as soon as you have it.` : 'Swipe left or right.';
     } else if (role === 'incoming') {
       big = view.shieldUp ? 'Shield up!' : 'Incoming!';
-      hint = view.shieldUp ? 'It bounces straight back.' : view.shield ? 'Tap now to deflect it.' : 'Get ready to swipe.';
+      if (view.shield) hint = 'Tap!';
     } else {
       big = 'Safe';
-      hint = `${view.with ?? 'Someone'} has the bomb.`;
     }
+    /** Once a swipe is waiting to go, its side stays lit and the other fades. */
+    const on = (dir: Dir) => (view.queued ? view.queued === dir : undefined);
+    const art = state === 'boom' ? <Blast className="ptp-pad__art" /> : (state === 'holder' || state === 'incoming') && <Bomb className="ptp-pad__art" heat={view.heat} />;
 
     return (
       <GestureSurface
@@ -175,25 +174,28 @@ export const passThePanicUi: GameUi<Input, TvView, PadView> = {
         }}
         onTap={() => act('shield')}
       >
-        {state === 'boom' ? <Blast className="ptp-pad__art" /> : (state === 'holder' || state === 'incoming') && <Bomb className="ptp-pad__art" heat={view.heat} />}
+        {art && (
+          <span className="ptp-pad__row">
+            {state === 'holder' && <Arrow dir="left" on={on('left')} />}
+            {art}
+            {state === 'holder' && <Arrow dir="right" on={on('right')} />}
+          </span>
+        )}
+        {/* Who a swipe sends the bomb to, under the side they are on. Nothing here is pressed, so nothing is boxed. */}
+        {state === 'holder' && (
+          <span className="ptp-pad__names">
+            <b data-on={on('left')}>{view.left}</b>
+            <b data-on={on('right')}>{view.right}</b>
+          </span>
+        )}
         <span className="ptp-pad__big" data-testid="ptp-big">
           {big}
         </span>
-        <span className="ptp-pad__hint">{hint}</span>
+        {hint && <span className="ptp-pad__hint">{hint}</span>}
         {role !== 'out' && view.phase !== 'done' && (
-          <>
-            <span className="ptp-pad__ways">
-              <span data-on={view.queued === 'left'}>
-                ← <b>{view.left}</b>
-              </span>
-              <span data-on={view.queued === 'right'}>
-                <b>{view.right}</b> →
-              </span>
-            </span>
-            <span className="ptp-pad__shield" data-ready={view.shield}>
-              {view.shield ? 'Shield ready: tap when the bomb flies at you' : 'Shield used this round'}
-            </span>
-          </>
+          <span className="ptp-pad__shield" data-ready={view.shield} role="img" aria-label={view.shield ? 'Shield ready' : 'Shield used this round'}>
+            <Badge ready={view.shield} />
+          </span>
         )}
       </GestureSurface>
     );
