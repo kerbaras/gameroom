@@ -17,6 +17,8 @@ export interface Press {
 }
 
 const SWIPE_MIN_PX = 28;
+/** A swipe travels at least this many times further along its direction than across it. */
+const SWIPE_AXIS_RATIO = 2;
 const TAP_MAX_MS = 400;
 const HOLD_MS = 450;
 const KEY_DIRS: Record<string, SwipeDir> = {
@@ -26,6 +28,16 @@ const KEY_DIRS: Record<string, SwipeDir> = {
   ArrowDown: 'down',
 };
 
+/** The direction of a stroke that moved (dx, dy) px, or null while it is too short or too diagonal to tell. */
+export function swipeDir(dx: number, dy: number): SwipeDir | null {
+  const across = Math.abs(dx);
+  const down = Math.abs(dy);
+  if (Math.max(across, down) < SWIPE_MIN_PX) return null;
+  if (across >= down * SWIPE_AXIS_RATIO) return dx > 0 ? 'right' : 'left';
+  if (down >= across * SWIPE_AXIS_RATIO) return dy > 0 ? 'down' : 'up';
+  return null;
+}
+
 export interface GestureSurfaceProps {
   /** The finger touched down. Fires at once: use it where speed counts (mashing, reaction time). */
   onPress?: (press: Press) => void;
@@ -33,7 +45,7 @@ export interface GestureSurfaceProps {
   onRelease?: () => void;
   /** A short touch that did not move. */
   onTap?: () => void;
-  /** The finger moved far enough in one direction; fires once per touch. */
+  /** The finger moved far enough in one direction; fires once per touch. A diagonal stroke is no swipe. */
   onSwipe?: (dir: SwipeDir) => void;
   /** The finger stayed down without moving. */
   onHoldStart?: () => void;
@@ -51,7 +63,7 @@ export interface GestureSurfaceProps {
 export function GestureSurface(props: GestureSurfaceProps) {
   const latest = useRef(props);
   latest.current = props;
-  const touch = useRef<{ id: number; x: number; y: number; at: number; done: boolean; hold: number } | null>(null);
+  const touch = useRef<{ id: number; x: number; y: number; at: number; moved: boolean; done: boolean; hold: number } | null>(null);
   const [held, setHeld] = useState(false);
 
   const endHold = () => {
@@ -106,7 +118,7 @@ export function GestureSurface(props: GestureSurfaceProps) {
           setHeld(true);
           latest.current.onHoldStart();
         }, HOLD_MS);
-        touch.current = { id: e.pointerId, x: e.clientX, y: e.clientY, at, done: false, hold };
+        touch.current = { id: e.pointerId, x: e.clientX, y: e.clientY, at, moved: false, done: false, hold };
       }}
       onPointerMove={(e) => {
         const t = touch.current;
@@ -114,14 +126,18 @@ export function GestureSurface(props: GestureSurfaceProps) {
         const dx = e.clientX - t.x;
         const dy = e.clientY - t.y;
         if (Math.max(Math.abs(dx), Math.abs(dy)) < SWIPE_MIN_PX) return;
-        t.done = true;
+        // A finger that has travelled is neither tapping nor holding, whether or not its direction is clear yet.
+        t.moved = true;
         clearTimeout(t.hold);
-        props.onSwipe?.(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : dy > 0 ? 'down' : 'up');
+        const dir = swipeDir(dx, dy);
+        if (!dir) return;
+        t.done = true;
+        props.onSwipe?.(dir);
       }}
       onPointerUp={(e) => {
         const t = touch.current;
         if (!t || t.id !== e.pointerId) return;
-        const tapped = !t.done && performance.now() - t.at <= TAP_MAX_MS;
+        const tapped = !t.done && !t.moved && performance.now() - t.at <= TAP_MAX_MS;
         release();
         if (tapped) props.onTap?.();
       }}

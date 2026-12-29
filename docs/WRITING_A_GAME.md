@@ -108,7 +108,7 @@ import { GestureSurface, useShake, useTilt, useMotionAccess } from '../../client
   onPress={(press) => ...}   // finger down, at once; press.at is performance.now(). For mashing and reaction time.
   onRelease={() => ...}       // that finger lifted; with onPress, a hold that starts at once (Updraft climbs while held)
   onTap={() => ...}           // a short touch that did not move
-  onSwipe={(dir) => ...}      // 'left' | 'right' | 'up' | 'down', once per touch
+  onSwipe={(dir) => ...}      // 'left' | 'right' | 'up' | 'down', once per touch; a diagonal stroke is no swipe
   onHoldStart={() => ...}     // finger stayed down without moving
   onHoldEnd={() => ...}
   disabled={!myTurn}
