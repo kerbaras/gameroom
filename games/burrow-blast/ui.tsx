@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
 import type { GameUi, Player } from '../../shared/game-sdk';
 import { AvatarSprite } from '../../client/avatar';
 import { useTicker } from '../../client/clock';
@@ -356,6 +356,9 @@ export const burrowBlastUi: GameUi<Input, TvView, PadView> = {
       navigator.vibrate?.(30);
     };
 
+    const read = (from: { x: number; y: number }, e: PointerEvent<HTMLElement>) =>
+      readDrag(e.clientX - from.x, from.y - e.clientY, e.currentTarget.clientWidth * FULL_DRAG);
+
     const status =
       view.phase === 'done'
         ? view.won
@@ -392,7 +395,7 @@ export const burrowBlastUi: GameUi<Input, TvView, PadView> = {
         onPointerMove={(e) => {
           const s = stroke.current;
           if (!s || s.id !== e.pointerId) return;
-          const aim = readDrag(e.clientX - s.x, s.y - e.clientY, e.currentTarget.clientWidth * FULL_DRAG);
+          const aim = read(s, e);
           if (aim && !s.aim) navigator.vibrate?.(8);
           s.aim = aim;
           setArmed(aim !== null);
@@ -401,7 +404,9 @@ export const burrowBlastUi: GameUi<Input, TvView, PadView> = {
         onPointerUp={(e) => {
           const s = stroke.current;
           if (!s || s.id !== e.pointerId) return;
-          if (s.aim) fire(s.aim);
+          // The finger may have moved since the last move event: the throw is where it lifted.
+          const aim = read(s, e);
+          if (aim) fire(aim);
           else drop();
         }}
         onPointerCancel={drop}
