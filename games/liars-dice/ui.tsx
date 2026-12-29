@@ -61,21 +61,24 @@ const KEYS: Record<string, Dir> = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft:
 const SWIPE_PX = 36;
 
 /**
- * Reports a step each time a finger on the element travels `SWIPE_PX` along its main axis.
- * The touch is claimed outright, so the browser neither scrolls nor swallows the tap that follows a quick flick.
+ * Reports a step each time a finger on the element travels `SWIPE_PX` along its main axis, and a tap when it lifts
+ * without having stepped. The touch is claimed outright, so the browser neither scrolls nor swallows the tap that
+ * follows a quick flick.
  */
-function useSwipe(onSwipe: (dir: Dir) => void): RefObject<HTMLDivElement | null> {
+function useSwipe(onSwipe: (dir: Dir) => void, onTap: () => void): RefObject<HTMLDivElement | null> {
   const ref = useRef<HTMLDivElement>(null);
-  const latest = useRef(onSwipe);
-  latest.current = onSwipe;
+  const latest = useRef({ onSwipe, onTap });
+  latest.current = { onSwipe, onTap };
 
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
     let from: { x: number; y: number } | null = null;
+    let stepped = false;
     const down = (e: PointerEvent) => {
       el.setPointerCapture(e.pointerId);
       from = { x: e.clientX, y: e.clientY };
+      stepped = false;
     };
     const move = (e: PointerEvent) => {
       if (!from) return;
@@ -83,9 +86,14 @@ function useSwipe(onSwipe: (dir: Dir) => void): RefObject<HTMLDivElement | null>
       const dy = e.clientY - from.y;
       if (Math.max(Math.abs(dx), Math.abs(dy)) < SWIPE_PX) return;
       from = { x: e.clientX, y: e.clientY };
-      latest.current(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : dy > 0 ? 'down' : 'up');
+      stepped = true;
+      latest.current.onSwipe(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : dy > 0 ? 'down' : 'up');
     };
-    const up = () => void (from = null);
+    const cancel = () => void (from = null);
+    const up = () => {
+      if (from && !stepped) latest.current.onTap();
+      from = null;
+    };
     const claim = (e: TouchEvent) => e.preventDefault();
 
     const off = new AbortController();
@@ -93,7 +101,7 @@ function useSwipe(onSwipe: (dir: Dir) => void): RefObject<HTMLDivElement | null>
     el.addEventListener('pointerdown', down, opts);
     el.addEventListener('pointermove', move, opts);
     el.addEventListener('pointerup', up, opts);
-    el.addEventListener('pointercancel', up, opts);
+    el.addEventListener('pointercancel', cancel, opts);
     el.addEventListener('touchstart', claim, opts);
     el.addEventListener('touchmove', claim, opts);
     return () => off.abort();
@@ -101,20 +109,24 @@ function useSwipe(onSwipe: (dir: Dir) => void): RefObject<HTMLDivElement | null>
   return ref;
 }
 
-/** The bid being built: swipe it up or down for how many dice, left or right for the face. Arrow keys do the same. */
-function Dial({ pick, to, onSwipe }: { pick: Bid; to: (dir: Dir) => Bid | null; onSwipe: (dir: Dir) => void }) {
-  const ref = useSwipe(onSwipe);
+/**
+ * The bid being built: swipe it up or down for how many dice, left or right for the face, and tap it to make the bid.
+ * Arrow keys and Enter or Space do the same. Bidding here leaves Liar! as the game's only button.
+ */
+function Dial({ pick, to, onSwipe, onBid }: { pick: Bid; to: (dir: Dir) => Bid | null; onSwipe: (dir: Dir) => void; onBid: () => void }) {
+  const ref = useSwipe(onSwipe, onBid);
   return (
     <div
       ref={ref}
       className="ld-dial"
       role="group"
       tabIndex={0}
-      aria-label={`Your bid: ${pick.qty} times ${pick.face}. Swipe up or down for how many dice, left or right for the face.`}
+      aria-label={`Your bid: ${pick.qty} times ${pick.face}. Swipe up or down for how many dice, left or right for the face. Tap to bid.`}
       data-testid="ld-dial"
       onKeyDown={(e) => {
         const dir = KEYS[e.key];
         if (dir) onSwipe(dir);
+        else if (e.key === 'Enter' || e.key === ' ') onBid();
       }}
     >
       {DIRS.map((dir) => (
@@ -123,7 +135,10 @@ function Dial({ pick, to, onSwipe }: { pick: Bid; to: (dir: Dir) => Bid | null; 
         </span>
       ))}
       <BidTag bid={pick} />
-      <span className="ld-dial__help">Swipe ↕ how many · ↔ which face</span>
+      <span className="ld-dial__help">
+        Swipe ↕ how many · ↔ which face
+        <b>Tap to bid</b>
+      </span>
     </div>
   );
 }
@@ -305,20 +320,13 @@ export const liarsDiceUi: GameUi<Input, TvView, PadView> = {
             {myTurn && (
               <section className="ld-pad__controls">
                 {pick && (
-                  <Dial pick={pick} to={swiped} onSwipe={swipe} />
+                  <Dial pick={pick} to={swiped} onSwipe={swipe} onBid={() => !sent && act({ type: 'bid', seq: view.seq, ...pick })} />
                 )}
-                <div className="ld-pad__buttons">
-                  {bid && (
-                    <button className="big ld-pad__liar" disabled={sent} onClick={() => act({ type: 'liar', seq: view.seq })}>
-                      Liar!
-                    </button>
-                  )}
-                  {pick && (
-                    <button className="big" disabled={sent} onClick={() => act({ type: 'bid', seq: view.seq, ...pick })} data-testid="ld-pad-bid">
-                      Bid
-                    </button>
-                  )}
-                </div>
+                {bid && (
+                  <button className="big ld-pad__liar" disabled={sent} onClick={() => act({ type: 'liar', seq: view.seq })}>
+                    Liar!
+                  </button>
+                )}
               </section>
             )}
           </>
