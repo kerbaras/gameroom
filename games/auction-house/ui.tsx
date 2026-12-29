@@ -28,7 +28,7 @@ const player = (color: string) => ({ '--player': color }) as CSSProperties;
 function verdict(paid: number, worth: number): { kind: 'over' | 'bargain' | 'fair'; text: string } {
   if (paid > worth) return { kind: 'over', text: `Overpaid by $${paid - worth}` };
   if (paid < worth) return { kind: 'bargain', text: `A bargain: $${worth - paid} up` };
-  return { kind: 'fair', text: 'Paid exactly what it is worth' };
+  return { kind: 'fair', text: 'Paid a fair price' };
 }
 
 /** A lot from the sheet, animated; `art` is its row. */
@@ -197,7 +197,7 @@ export const auctionHouseUi: GameUi<Input, TvView, PadView> = {
     return (
       <div className="ah-pad">
         <p className="ah-pad__round">
-          Lot {view.round} of {view.rounds} · Cash <b data-testid="ah-pad-cash">${view.cash}</b>
+          Lot {view.round} of {view.rounds} · Cash <b data-testid="ah-pad-cash">${view.cash + (sale?.mine && beat !== 'worth' ? sale.paid : 0)}</b>
         </p>
         <div className="ah-pad__lot">
           <LotSprite art={view.lot.art} className="ah-pad__sprite" />

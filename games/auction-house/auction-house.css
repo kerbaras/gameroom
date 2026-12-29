@@ -40,14 +40,14 @@
   background: var(--ah-hot); color: #fff; text-align: center; font-size: calc(2.8 * var(--u)); font-variant-numeric: tabular-nums;
 }
 .ah__title {
-  font-size: calc(4.6 * var(--u)); line-height: 1.25; text-transform: uppercase; letter-spacing: 0.03em; white-space: nowrap;
+  margin: 0 calc(2.5 * var(--u)); font-size: calc(4.2 * var(--u)); line-height: 1.25; text-transform: uppercase; letter-spacing: 0.03em; white-space: nowrap;
   color: var(--ah-gold); -webkit-text-stroke: calc(0.9 * var(--u)) var(--ah-ink); paint-order: stroke fill;
   text-shadow: 0 calc(0.6 * var(--u)) 0 var(--ah-ink); transform: rotate(-2deg);
 }
 
 .ah__block {
   position: relative; align-self: center; min-height: 0; max-width: 100%;
-  display: flex; align-items: center; justify-content: center; gap: calc(3 * var(--u)); padding: 0 calc(3 * var(--u));
+  display: flex; align-items: center; justify-content: center; gap: calc(6 * var(--u)); padding: 0 calc(3 * var(--u));
 }
 .ah__plinth { position: relative; flex: none; width: calc(19 * var(--u)); height: calc(17 * var(--u)); }
 .ah__glow {
@@ -65,7 +65,7 @@
   box-shadow: 0 calc(0.6 * var(--u)) 0 var(--ah-ink);
 }
 .ah__hammer {
-  position: absolute; right: calc(-6.5 * var(--u)); bottom: calc(1.6 * var(--u)); width: calc(11 * var(--u)); z-index: 2; aspect-ratio: 1;
+  position: absolute; right: calc(-9.5 * var(--u)); bottom: calc(1.6 * var(--u)); width: calc(11 * var(--u)); z-index: 2; aspect-ratio: 1;
   image-rendering: pixelated; background: url('./art/hammer.png') 0 0 / 800% 100% no-repeat;
   /* The sprite's handle end, where the hand holds it. */
   transform-origin: 25% 66%; rotate: 20deg;
@@ -92,7 +92,7 @@
 .ah__verdict {
   align-self: center; padding: calc(0.3 * var(--u)) calc(1.6 * var(--u)); border: var(--line) solid var(--ah-ink);
   border-radius: calc(1.2 * var(--u)); font-size: calc(2.8 * var(--u)); text-transform: uppercase; letter-spacing: 0.04em;
-  background: var(--ah-gold); animation: ah-pop 0.35s 0.5s ease-out backwards; rotate: -2deg;
+  background: var(--ah-gold); white-space: nowrap; animation: ah-pop 0.35s 0.5s ease-out backwards; rotate: -2deg;
 }
 .ah__verdict--over { background: var(--ah-hot); color: #fff; }
 .ah__verdict--bargain { background: var(--ah-mint); }
@@ -155,8 +155,8 @@
 .ah-pad { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 0.8rem; }
 .ah-pad__round { text-align: center; font-size: 1.05rem; font-weight: 800; color: var(--text-muted); }
 .ah-pad__round b { color: var(--text); font-variant-numeric: tabular-nums; }
-.ah-pad__lot { display: grid; grid-template-columns: 4.5rem minmax(0, 1fr); align-items: center; column-gap: 0.6rem; min-height: 4.2rem; }
-.ah-pad__sprite { grid-row: span 2; width: 9rem; margin: -5rem -2.25rem -0.4rem; }
+.ah-pad__lot { display: grid; grid-template-columns: 5.6rem minmax(0, 1fr); align-items: center; column-gap: 0.6rem; min-height: 4.2rem; }
+.ah-pad__sprite { grid-row: span 2; width: 9rem; margin: -5rem -1.7rem -0.4rem; }
 .ah-pad__name { font-size: 1.3rem; font-weight: 900; line-height: 1.15; text-wrap: balance; }
 .ah-pad__tip { font-size: 1rem; font-weight: 800; color: var(--text-muted); }
 .ah-pad__tip b { color: var(--text); font-size: 1.2rem; }

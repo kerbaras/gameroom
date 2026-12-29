@@ -56,6 +56,8 @@ test('two phones bid in secret by swipes, the TV reveals the sale and what it wa
     await expect(bidders.nth(0).getByTestId('ah-paddle')).toHaveText('$10');
     await expect(bidders.nth(1).getByTestId('ah-paddle')).toHaveText('Pass');
     await expect(tv.getByTestId('ah-result')).toContainText('Sold to Ann for $10', { timeout: 10_000 });
+    // Her phone keeps the sale to itself until the TV has told the room: the cash has not moved yet.
+    await expect(ann.getByTestId('ah-pad-cash')).toHaveText(`$${110 - lot * 10}`);
     await expect(tv.getByTestId('ah-verdict')).toBeVisible({ timeout: 10_000 });
     annTotal += (await dollars(tv.getByTestId('ah-worth'))) - 10;
     await expect(bidders.nth(0).getByTestId('ah-total')).toHaveText(`$${annTotal}`);
