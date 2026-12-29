@@ -16,10 +16,12 @@ export interface RoomLink {
   link: Link | null;
 }
 
-/** Holds a live connection and the latest room snapshot. `hello` runs on every (re)connect. */
-export function useRoom(hello: (link: Link) => void): RoomLink {
+/** Holds a live connection and the latest room snapshot. `hello` runs on every (re)connect, `room` names the room to reach. */
+export function useRoom(hello: (link: Link) => void, room: () => string | undefined): RoomLink {
   const helloRef = useRef(hello);
   helloRef.current = hello;
+  const roomRef = useRef(room);
+  roomRef.current = room;
   const [state, setState] = useState<RoomLink>({
     status: 'connecting',
     transport: 'ws',
@@ -33,6 +35,7 @@ export function useRoom(hello: (link: Link) => void): RoomLink {
 
   useEffect(() => {
     const link = connect({
+      room: () => roomRef.current(),
       onOpen: (l) => {
         l.send({ t: 'ping', d: { c: Date.now() } });
         helloRef.current(l);

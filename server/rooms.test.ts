@@ -178,4 +178,37 @@ describe('RoomStore', () => {
     expect(store.sweep().closed).toEqual([]);
     expect(store.openForTv(room.tvToken)).toBe(room);
   });
+
+  it('says when it next has something to sweep, so a server that sleeps can wake for it', () => {
+    const { store, advance } = setup();
+    expect(store.nextSweepAt()).toBeNull();
+    const room = store.openForTv()!;
+    const ttl = store.nextSweepAt()!;
+    const joined = store.join(room.code, { name: 'Ann' });
+    if (!joined.ok) throw new Error('not seated');
+    advance(5_000);
+    store.padLeft(room, joined.seat.id);
+    expect(store.nextSweepAt()).toBe(6_000 + SEAT_GRACE_MS);
+    store.tvLeft(room);
+    expect(store.nextSweepAt()).toBe(6_000 + SEAT_GRACE_MS);
+    advance(SEAT_GRACE_MS);
+    expect(store.sweep().left).toHaveLength(1);
+    expect(store.nextSweepAt()).toBe(6_000 + TV_GONE_MS);
+    expect(ttl).toBeGreaterThan(6_000 + TV_GONE_MS);
+    advance(TV_GONE_MS);
+    store.sweep();
+    expect(store.nextSweepAt()).toBeNull();
+  });
+
+  it('takes back a room saved elsewhere, for its TV and its players', () => {
+    const { store } = setup();
+    const room = store.openForTv()!;
+    const joined = store.join(room.code, { name: 'Ann' });
+    if (!joined.ok) throw new Error('not seated');
+    const { store: fresh } = setup();
+    const copy = JSON.parse(JSON.stringify(room)) as typeof room;
+    fresh.adopt(copy);
+    expect(fresh.openForTv(room.tvToken)).toBe(copy);
+    expect(fresh.join(room.code, { playerToken: joined.seat.token })).toMatchObject({ ok: true, seat: { name: 'Ann' } });
+  });
 });
