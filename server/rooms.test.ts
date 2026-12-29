@@ -32,6 +32,30 @@ describe('RoomStore', () => {
     expect(store.join(code, { name: 'Ninth' })).toEqual({ ok: false, error: 'room_full' });
   });
 
+  it('numbers a name someone in the room already has, so the TV can tell them apart', () => {
+    const { store } = setup();
+    const { code } = store.openForTv()!;
+    for (const name of ['Ana', 'Ana', 'ana', 'ＡＮＡ', 'Ana 2', 'abcdefghijkl', 'abcdefghijkl']) store.join(code, { name });
+    expect(store.get(code)!.seats.map((s) => s.name)).toEqual([
+      'Ana',
+      'Ana 2',
+      'ana 3',
+      'ＡＮＡ 4',
+      'Ana 2 2',
+      'abcdefghijkl',
+      'abcdefghij 2',
+    ]);
+  });
+
+  it('refuses a name that would show as nothing on the TV', () => {
+    const { store } = setup();
+    const { code } = store.openForTv()!;
+    expect(store.join(code, { name: '\u200b' })).toEqual({ ok: false, error: 'bad_name' });
+    expect(store.join(code, { name: '\u3164' })).toEqual({ ok: false, error: 'bad_name' });
+    const reversed = store.join(code, { name: '\u202eabc' });
+    expect(reversed.ok && reversed.seat.name).toBe('abc');
+  });
+
   it('makes the first player host', () => {
     const { store } = setup();
     const { code } = store.openForTv()!;

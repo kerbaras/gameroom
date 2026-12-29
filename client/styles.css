@@ -105,7 +105,11 @@ h1, h2, p, ul { margin: 0; padding: 0; }
 .seat--empty { border: 0.25vw dashed var(--border); background: transparent; animation: none; }
 .seat--away { opacity: 0.35; }
 .seat__glyph { font-size: 4vw; line-height: 1; color: var(--player); }
-.seat__name { font-size: 1.5vw; font-weight: 800; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Two lines hold a full 12-character name; anything wider still ends in an ellipsis. */
+.seat__name {
+  font-size: 1.5vw; font-weight: 800; line-height: 1.15; text-align: center; max-width: 100%;
+  overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+}
 .seat__host {
   position: absolute;
   top: -1vw;
@@ -150,6 +154,7 @@ h1, h2, p, ul { margin: 0; padding: 0; }
 }
 .card label { font-size: 1.4rem; font-weight: 800; }
 .hint { color: var(--text-muted); font-size: 1rem; margin-top: -0.5rem; }
+.hint--note { color: var(--accent); font-weight: 700; }
 
 .room-tag {
   align-self: center;

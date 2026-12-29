@@ -4,6 +4,8 @@ import {
   CODE_LENGTH,
   MAX_PLAYERS,
   cleanName,
+  nameKey,
+  numberedName,
   type ErrorCode,
   type RoomPhase,
   type RoomState,
@@ -68,6 +70,14 @@ function randomCode(): string {
   let code = '';
   for (let i = 0; i < CODE_LENGTH; i++) code += CODE_ALPHABET[randomInt(CODE_ALPHABET.length)];
   return code;
+}
+
+/** `name`, or `name` with the first free number when someone in the room already reads the same. */
+function distinctName(name: string, seats: Seat[]): string {
+  const taken = new Set(seats.map((s) => nameKey(s.name)));
+  let distinct = name;
+  for (let n = 2; taken.has(nameKey(distinct)); n++) distinct = numberedName(name, n);
+  return distinct;
 }
 
 const newToken = () => randomBytes(18).toString('base64url');
@@ -156,7 +166,7 @@ export class RoomStore {
     const created: Seat = {
       id: randomBytes(6).toString('base64url'),
       token: newToken(),
-      name,
+      name: distinctName(name, room.seats),
       color: PLAYER_COLORS.find((c) => !colors.has(c)) ?? PLAYER_COLORS[0]!,
       glyph: PLAYER_GLYPHS.find((g) => !glyphs.has(g)) ?? PLAYER_GLYPHS[0]!,
       connected: true,

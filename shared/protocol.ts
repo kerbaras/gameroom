@@ -92,11 +92,45 @@ export const ServerMsg = z.discriminatedUnion('t', [
 ]);
 export type ServerMsg = z.infer<typeof ServerMsg>;
 
+const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+/** UTF-16 budget of a name, the size `pad.hello` accepts, so one endless emoji chain cannot pass as a character. */
+const NAME_MAX_UNITS = 64;
+/** Code points that draw nothing: controls, direction marks, zero-width characters, fillers, separators. */
+const INVISIBLE = /[\p{C}\p{Z}\p{Default_Ignorable_Code_Point}\u2800]/gu;
+
+/** The leading whole characters (an emoji or a letter with its accents counts once) that fit in a name. */
+function fit(characters: string[], max = NAME_MAX): string[] {
+  let units = 0;
+  const end = characters.findIndex((c, i) => i >= max || (units += c.length) > NAME_MAX_UNITS);
+  return end === -1 ? characters : characters.slice(0, end);
+}
+
+/** Cuts what is typed in the name field at the name limit, never through a character. */
+export function clipName(raw: string): string {
+  return fit(Array.from(graphemes.segment(raw), (g) => g.segment)).join('');
+}
+
+/** The name as it is shown: no invisible or direction-reversing characters, single spaces, 12 characters at most. */
 export function cleanName(raw: string): string {
-  return raw
-    .replace(/[\u0000-\u001f\u007f]/g, '')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, NAME_MAX)
-    .trim();
+  const characters: string[] = [];
+  for (const { segment } of graphemes.segment(raw.normalize('NFC'))) {
+    if (/^\s+$/.test(segment)) {
+      if (characters.length > 0 && characters.at(-1) !== ' ') characters.push(' ');
+    } else if (segment.replace(INVISIBLE, '') !== '') {
+      characters.push(segment.replace(/(\p{M}{3})\p{M}+/gu, '$1'));
+    }
+  }
+  return fit(characters).join('').trim();
+}
+
+/** Names that read the same: "Ana", "ana" and "ＡＮＡ" share a key. */
+export function nameKey(name: string): string {
+  return name.normalize('NFKC').toLowerCase();
+}
+
+/** `name` followed by a number, shortened so the result still fits the name limit: "Ana 2". */
+export function numberedName(name: string, n: number): string {
+  const suffix = ` ${n}`;
+  const characters = Array.from(graphemes.segment(name), (g) => g.segment);
+  return fit(characters, NAME_MAX - suffix.length).join('').trimEnd() + suffix;
 }
