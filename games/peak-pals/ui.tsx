@@ -205,6 +205,8 @@ export const peakPalsUi: GameUi<Input, TvView, PadView> = {
           aria-label="Hold the left or right half to walk, swipe up to jump"
           data-state={view.inside ? 'inside' : dir < 0 ? 'left' : dir > 0 ? 'right' : 'still'}
           onPress={(press) => walk(press.x < 0.5 ? -1 : 1)}
+        // With two thumbs down, lifting one leaves the pal walking the way of the other.
+        onHandover={(press) => walk(press.x < 0.5 ? -1 : 1)}
           onSwipe={(swipe) => {
             if (swipe === 'up') jump();
             else if (swipe !== 'down') walk(swipe === 'left' ? -1 : 1);

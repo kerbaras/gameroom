@@ -103,6 +103,19 @@ test('Peak Pals: one player stands on the other to reach the key, and both go th
   await expect.poll(async () => (await where(tv, 1)).x).toBeGreaterThan(bobStart + 0.5);
   await bob.keyboard.up('ArrowRight');
 
+  // Two thumbs on the walking surface: the newest one leads, and lifting it hands back to the one still down.
+  const surface = bob.getByTestId('gesture');
+  const box = (await surface.boundingBox())!;
+  const at = (side: number) => ({ clientX: box.x + box.width * side, clientY: box.y + box.height / 2 });
+  await surface.dispatchEvent('pointerdown', { ...POINTER, ...at(0.75) });
+  await expect(surface).toHaveAttribute('data-state', 'right');
+  await surface.dispatchEvent('pointerdown', { ...POINTER, pointerId: 2, isPrimary: false, ...at(0.25) });
+  await expect(surface).toHaveAttribute('data-state', 'left');
+  await surface.dispatchEvent('pointerup', { ...POINTER, pointerId: 2, isPrimary: false });
+  await expect(surface).toHaveAttribute('data-state', 'right');
+  await lift(bob);
+  await expect(surface).toHaveAttribute('data-state', 'still');
+
   // Nothing below depends on when an input lands: walls and friends stop the walks, and the one
   // walk that stops in the open has a window to stop in and turns back if it misses.
 
