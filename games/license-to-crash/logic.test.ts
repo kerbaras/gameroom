@@ -1,0 +1,166 @@
+import { describe, expect, it } from 'vitest';
+import { playGame, type Played } from '../../shared/testing';
+import { JUMP_SPEED, LAPS, REWIND_MS, TICK_MS, licenseToCrash } from './logic';
+import { CRATES, LOOP, RAMP, Surface, surfaceAt, type Pt } from './track';
+
+type Game = Parameters<Parameters<typeof playGame<unknown, Parameters<typeof licenseToCrash.onInput>[3], ReturnType<typeof licenseToCrash.tvView>, ReturnType<typeof licenseToCrash.padView>>>[2]>[0];
+
+/** The lane the traffic leaves free. */
+const INSIDE: Pt[] = LOOP.map(([x, y], i) => {
+  const [nx, ny] = LOOP[(i + 1) % LOOP.length]!;
+  const a = Math.atan2(ny - y, nx - x);
+  return [x - Math.sin(a) * 2.6, y + Math.cos(a) * 2.6];
+});
+
+const car = (g: Game, i = 0) => g.tv().cars[i]!;
+/** The seat a player holds right now. */
+const seat = (g: Game, player: number) => g.pad(player)!.role;
+
+/** Steers car `i` towards the point on `line` a little ahead of it, and keeps the throttle down. */
+function chase(g: Game, i: number, crew: number[], line: Pt[], ahead = 4) {
+  const c = car(g, i);
+  let nearest = 0;
+  line.forEach(([x, y], k) => {
+    if (Math.hypot(x - c.x, y - c.y) < Math.hypot(line[nearest]![0] - c.x, line[nearest]![1] - c.y)) nearest = k;
+  });
+  const [tx, ty] = line[(nearest + ahead) % line.length]!;
+  const off = Math.atan2(Math.sin(Math.atan2(ty - c.y, tx - c.x) - c.a), Math.cos(Math.atan2(ty - c.y, tx - c.x) - c.a));
+  for (const p of crew) {
+    if (seat(g, p) !== 'pedals') g.input(p, { steer: Math.max(-1, Math.min(1, off * 2.5)), at: g.now() });
+    // Lifting off in the tight bends keeps the car on the tarmac.
+    if (seat(g, p) === 'pedals') g.input(p, { pedal: Math.abs(off) > 0.5 && c.v > 20 ? 0 : 1, at: g.now() });
+  }
+}
+
+/** Drives until `done`, at most `ms`. */
+function driveUntil(g: Game, ms: number, done: () => boolean, each: () => void) {
+  for (let t = 0; t < ms && !done() && !g.scores; t += TICK_MS) {
+    each();
+    g.advance(TICK_MS);
+  }
+}
+
+describe('License to Crash', () => {
+  it('pairs neighbours into cars, and an odd player drives alone', () => {
+    playGame(licenseToCrash, 5, (g) => {
+      expect(g.tv().cars.map((c) => [c.wheel, c.pedals])).toEqual([['p1', 'p2'], ['p3', 'p4'], ['p5', null]]);
+      expect([0, 1, 4].map((p) => seat(g, p))).toEqual(['wheel', 'pedals', 'solo']);
+    });
+  });
+
+  it('only the seat a player holds works, and nothing moves before the lights', () => {
+    playGame(licenseToCrash, 2, (g) => {
+      g.input(1, { pedal: 1, at: g.now() });
+      g.advance(3_900);
+      expect(car(g).v).toBe(0);
+      g.advance(1_000);
+      const rolled = car(g).x;
+      expect(car(g).v).toBeGreaterThan(5);
+      // The one on the pedals cannot steer, and the one at the wheel has no brake.
+      g.input(1, { steer: 1, at: g.now() });
+      g.input(0, { pedal: -1, at: g.now() });
+      g.advance(500);
+      expect(car(g).a).toBe(0);
+      expect(car(g).x).toBeGreaterThan(rolled);
+      g.input(0, { steer: 1, at: g.now() });
+      g.advance(500);
+      expect(car(g).a).toBeGreaterThan(0.3);
+    });
+  });
+
+  it('a crew that follows the road finishes three laps, swapping seats each lap', () => {
+    const seats: string[] = [];
+    const game = playGame(licenseToCrash, 2, (g) => {
+      g.advance(4_000);
+      driveUntil(g, 125_000, () => false, () => {
+        if (seats.at(-1) !== seat(g, 0)) seats.push(seat(g, 0));
+        chase(g, 0, [0, 1], INSIDE);
+      });
+    });
+    expect(seats).toEqual(['wheel', 'pedals', 'wheel']);
+    expect(game.scores).toEqual({ p1: 100, p2: 100 });
+  });
+
+  it('a driver alone has the throttle held for them and can finish too', () => {
+    const game = playGame(licenseToCrash, 3, (g) => {
+      g.advance(4_000);
+      driveUntil(g, 125_000, () => false, () => chase(g, 1, [2], INSIDE));
+    });
+    expect(game.scores!.p3).toBe(100);
+    // The parked car scores nothing for standing on the grid.
+    expect(game.scores!.p1).toBe(0);
+  });
+
+  it('a fast car smashes the crates and a slow one is stopped by them', () => {
+    const run = (fast: boolean) => {
+      let broken = false;
+      playGame(licenseToCrash, 2, (g) => {
+        g.advance(4_000);
+        // Round the first half of the lap, then down onto the dirt.
+        driveUntil(g, 30_000, () => car(g).x > 120 && car(g).y > 74, () => chase(g, 0, [0, 1], INSIDE));
+        const dirt: Pt[] = Array.from({ length: 40 }, (_, k) => [124 - k * 2, 80]);
+        driveUntil(g, 12_000, () => car(g).x < CRATES[0]![0] - 6, () => {
+          chase(g, 0, [0, 1], dirt, 3);
+          if (!fast) g.input(1, { pedal: car(g).v > 12 ? -1 : 1, at: g.now() });
+          broken ||= g.tv().crates.includes(false);
+        });
+      });
+      return broken;
+    };
+    expect(run(true)).toBe(true);
+    expect(run(false)).toBe(false);
+  });
+
+  it('the ramp clears the lagoon at speed and a crawl ends in the water', () => {
+    const run = (fast: boolean) => {
+      let flew = false;
+      let wet = false;
+      playGame(licenseToCrash, 2, (g) => {
+        g.advance(4_000);
+        driveUntil(g, 40_000, () => car(g).x < 30 && car(g).y > 70, () => chase(g, 0, [0, 1], INSIDE));
+        const run: Pt[] = Array.from({ length: 30 }, (_, k) => [14, 74 - k * 2]);
+        driveUntil(g, 9_000, () => car(g).y < 34 || wet, () => {
+          chase(g, 0, [0, 1], run, 3);
+          if (!fast) g.input(1, { pedal: car(g).v > JUMP_SPEED - 8 ? -1 : 1, at: g.now() });
+          flew ||= car(g).air > 0;
+          wet ||= car(g).wet;
+        });
+        if (fast) expect(surfaceAt(car(g).x, car(g).y)).not.toBe(Surface.Pond);
+        expect(RAMP.y0).toBeGreaterThan(car(g).y);
+      });
+      return { flew, wet };
+    };
+    expect(run(true)).toEqual({ flew: true, wet: false });
+    expect(run(false)).toEqual({ flew: false, wet: true });
+  });
+
+  it('a turn that arrives late is replayed from when the thumb moved', () => {
+    const drive = (lateBy: number) =>
+      playGame(licenseToCrash, 2, (g) => {
+        g.advance(4_000);
+        g.input(1, { pedal: 1, at: g.now() });
+        g.advance(1_000);
+        const pressed = g.now();
+        g.advance(lateBy);
+        g.input(0, { steer: 1, at: pressed });
+        g.advance(600 - lateBy);
+      }).tv().cars[0]!;
+    const onTime = drive(0);
+    const late = drive(250);
+    expect(late.a).toBeCloseTo(onTime.a, 1);
+    expect(Math.hypot(late.x - onTime.x, late.y - onTime.y)).toBeLessThan(0.5);
+    // Older than the rewind window, it counts from the edge of the window.
+    expect(drive(REWIND_MS + 150).a).toBeLessThan(onTime.a);
+  });
+
+  it('a crew mate leaving hands the car to whoever is left', () => {
+    const game = playGame(licenseToCrash, 2, (g) => {
+      g.advance(4_000);
+      g.leave(0);
+      expect(seat(g, 1)).toBe('solo');
+      driveUntil(g, 125_000, () => false, () => chase(g, 0, [1], INSIDE));
+    });
+    expect(game.scores).toEqual({ p2: 100 });
+    expect(LAPS).toBe(3);
+  });
+});
