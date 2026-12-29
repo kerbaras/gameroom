@@ -1,5 +1,5 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
-import { gesture, openPhone, openTv } from './harness';
+import { chooseGame, gesture, openPhone, openTv } from './harness';
 
 /** Plays Count Up with `names`, the first as host; `taps` phones each tap once, in order. */
 async function countUp(browser: Browser, names: string[], taps = 0) {
@@ -8,7 +8,7 @@ async function countUp(browser: Browser, names: string[], taps = 0) {
   for (const name of names) phones.push(await openPhone(browser, joinUrl, name));
   const host = phones[0]!;
   const remote = host.getByTestId('gesture');
-  while ((await host.getByTestId('remote-game').innerText()) !== 'Count Up') await gesture(remote, 'left');
+  await chooseGame(host, 'Count Up');
   await gesture(remote);
   await expect(host.getByText('Tap anywhere, fast!')).toBeVisible({ timeout: 10_000 });
   for (const phone of phones.slice(0, taps)) await gesture(phone.getByTestId('gesture'));

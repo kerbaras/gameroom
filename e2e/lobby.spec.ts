@@ -1,5 +1,5 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
-import { PHONE, expectSeats, gesture, openPhone, openTv, type Transport } from './harness';
+import { PHONE, chooseGame, expectSeats, gesture, openPhone, openTv, type Transport } from './harness';
 
 for (const transport of ['ws', 'sse'] satisfies Transport[]) {
   test.describe(`lobby over ${transport}`, () => {
@@ -99,7 +99,7 @@ test('the host starts Count Up with two phones, it is scored, and the room retur
   await expect(tv.getByTestId('hint')).toContainText('Ann, swipe on your phone to pick a game');
   await expect(bob.getByTestId('gesture')).toHaveCount(0);
   const remote = ann.getByTestId('gesture');
-  while ((await ann.getByTestId('remote-game').innerText()) !== 'Count Up') await gesture(remote, 'left');
+  await chooseGame(ann, 'Count Up');
   await expect(tv.locator('.home__tile--focus')).toContainText('Count Up');
   await gesture(remote);
 
