@@ -2,7 +2,17 @@ import { useEffect, useRef, useState } from 'react';
 import type { GameUi } from '../../shared/game-sdk';
 import { useTicker } from '../../client/clock';
 import { GestureSurface } from '../../client/gestures';
+import chick from './assets/chick.png';
+import dog from './assets/dog.png';
+import frog from './assets/frog.png';
+import monkey from './assets/monkey.png';
+import owl from './assets/owl.png';
+import panda from './assets/panda.png';
+import penguin from './assets/penguin.png';
+import pig from './assets/pig.png';
 import './count-up.css';
+
+const ANIMALS = [dog, panda, frog, pig, monkey, penguin, owl, chick];
 
 interface TvView {
   startsAt: number;
@@ -26,26 +36,28 @@ export const countUpUi: GameUi<Input, TvView, PadView> = {
     useTicker();
     const t = now();
     const waiting = t < view.startsAt;
+    const racers = players.filter((p) => p.id in view.taps);
     const most = Math.max(1, ...Object.values(view.taps));
     return (
       <div className="cu">
         <p className="cu__clock">
           {waiting ? `Get ready… ${secondsLeft(view.startsAt, t)}` : `Tap! ${secondsLeft(view.endsAt, t)}`}
         </p>
-        <ul className="cu__bars">
-          {players
-            .filter((p) => p.id in view.taps)
-            .map((p) => (
-              <li key={p.id} style={{ '--player': p.color } as React.CSSProperties}>
-                <span className="cu__name">
-                  {p.glyph} {p.name}
-                </span>
-                <span className="cu__track">
-                  <span className="cu__fill" style={{ width: `${(view.taps[p.id]! / most) * 100}%` }} />
-                </span>
-                <span className="cu__count">{view.taps[p.id]}</span>
-              </li>
-            ))}
+        <ul className="cu__bars" style={{ '--rows': racers.length } as React.CSSProperties}>
+          {racers.map((p, i) => (
+            <li
+              key={p.id}
+              style={{ '--player': p.color, '--cu-animal': `url(${ANIMALS[i % ANIMALS.length]})` } as React.CSSProperties}
+            >
+              <span className="cu__name">
+                {p.glyph} {p.name}
+              </span>
+              <span className="cu__track">
+                <span className="cu__fill" style={{ width: `${(view.taps[p.id]! / most) * 100}%` }} />
+              </span>
+              <span className="cu__count">{view.taps[p.id]}</span>
+            </li>
+          ))}
         </ul>
       </div>
     );

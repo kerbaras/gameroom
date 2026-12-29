@@ -44,10 +44,6 @@ export const tapDerbyUi: GameUi<Input, TvView, PadView> = {
     return (
       <div className="td">
         <div className="td__sky">
-          <i className="td__prop td__prop--sun" />
-          <i className="td__prop td__prop--cloud1" />
-          <i className="td__prop td__prop--cloud2" />
-          <i className="td__prop td__prop--trees" />
           <p className="td__headline">{headline}</p>
         </div>
         <ul className="td__lanes" style={{ '--lanes': racers.length } as React.CSSProperties}>
