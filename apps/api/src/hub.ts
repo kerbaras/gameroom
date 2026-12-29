@@ -250,8 +250,22 @@ export class Hub {
     const binding = this.bindings.get(conn);
     const room = this.unbind(conn);
     if (!room) return;
+    const wait = this.store.hostGraceLeft(room);
+    if (wait > 0) this.passHostLater(room.code, wait);
+    else this.store.settleHost(room);
     this.broadcast(room);
     if (binding?.role === 'pad') this.games.get(room.code)?.connection(binding.seatId, false);
+  }
+
+  /** A host who stays away past the host grace hands the room to a player who is connected. */
+  private passHostLater(code: string, delayMs: number): void {
+    setTimeout(() => {
+      const room = this.store.get(code);
+      if (!room) return;
+      const wait = this.store.hostGraceLeft(room);
+      if (wait > 0) this.passHostLater(code, wait);
+      else if (this.store.settleHost(room)) this.broadcast(room);
+    }, delayMs).unref();
   }
 
   /** A connection that says hello again gives up what it held: a phone frees its seat at once. */

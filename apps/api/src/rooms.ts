@@ -17,6 +17,8 @@ export const PLAYER_GLYPHS = ['★', '♥', '♦', '♣', '♠', '▲', '●', '
 
 /** How long a disconnected phone keeps its seat. */
 export const SEAT_GRACE_MS = 60_000;
+/** How long a disconnected host keeps the room before the next player who is here runs it. */
+export const HOST_GRACE_MS = 5_000;
 /** How long a room outlives its TV. */
 export const TV_GONE_MS = 10 * 60_000;
 /** How long a room nobody joined outlives its TV. */
@@ -63,6 +65,7 @@ export interface StoreOptions {
   now?: () => number;
   roomTtlMs?: number;
   seatGraceMs?: number;
+  hostGraceMs?: number;
   randomCode?: () => string;
   maxRooms?: number;
 }
@@ -100,6 +103,7 @@ export class RoomStore {
   private readonly now: () => number;
   private readonly roomTtlMs: number;
   private readonly seatGraceMs: number;
+  readonly hostGraceMs: number;
   private readonly randomCode: () => string;
   private readonly maxRooms: number;
 
@@ -107,6 +111,7 @@ export class RoomStore {
     this.now = opts.now ?? Date.now;
     this.roomTtlMs = opts.roomTtlMs ?? 180 * 60_000;
     this.seatGraceMs = opts.seatGraceMs ?? SEAT_GRACE_MS;
+    this.hostGraceMs = opts.hostGraceMs ?? HOST_GRACE_MS;
     this.randomCode = opts.randomCode ?? randomCode;
     this.maxRooms = opts.maxRooms ?? MAX_ROOMS;
   }
@@ -172,6 +177,7 @@ export class RoomStore {
     if (seat) {
       seat.connected = true;
       seat.disconnectedAt = null;
+      this.settleHost(room);
       room.lastActiveAt = this.now();
       return { ok: true, seat };
     }
@@ -196,7 +202,7 @@ export class RoomStore {
     };
     room.seats.push(created);
     room.everJoined = true;
-    room.hostId ??= created.id;
+    this.settleHost(room);
     room.lastActiveAt = this.now();
     return { ok: true, seat: created };
   }
@@ -226,7 +232,28 @@ export class RoomStore {
 
   private removeSeat(room: Room, seatId: string): void {
     room.seats = room.seats.filter((s) => s.id !== seatId);
-    if (room.hostId === seatId) room.hostId = room.seats[0]?.id ?? null;
+    this.settleHost(room);
+  }
+
+  /** How much of the host grace a disconnected host has left; 0 for a host who is connected or past it. */
+  hostGraceLeft(room: Room): number {
+    const host = room.seats.find((s) => s.id === room.hostId);
+    if (!host || host.disconnectedAt === null) return 0;
+    return Math.max(0, host.disconnectedAt + this.hostGraceMs - this.now());
+  }
+
+  /**
+   * Makes the longest-seated connected player the host, unless a host who dropped is seated before them and still
+   * within the host grace. With nobody connected the host stays. Returns whether the host changed.
+   */
+  settleHost(room: Room): boolean {
+    const keepHost = this.hostGraceLeft(room) > 0;
+    const here = room.seats.find((s) => s.connected || (keepHost && s.id === room.hostId));
+    const current = room.seats.find((s) => s.id === room.hostId);
+    const hostId = (here ?? current ?? room.seats[0])?.id ?? null;
+    if (hostId === room.hostId) return false;
+    room.hostId = hostId;
+    return true;
   }
 
   /** The earliest time `sweep` will have something to do; null when there are no rooms. */
