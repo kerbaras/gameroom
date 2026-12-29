@@ -203,6 +203,17 @@ test.describe('join links and the code field', () => {
     await expect(phone.getByRole('status')).toHaveText('Codes are letters only.');
   });
 
+  test('the join address without a code is not read as one', async ({ browser }) => {
+    const phone = await phonePage(browser);
+    await phone.goto('/j');
+    for (const address of ['localhost:3000/j', 'gameroom.example/j', 'https://gameroom.example/', 'localhost/join']) {
+      await phone.getByLabel('Room code').fill(address);
+      await expect(phone.getByLabel('Room code')).toHaveValue('');
+      await expect(phone.getByRole('status')).toHaveText('That link has no room code in it.');
+      await expect(phone.getByRole('button')).toBeDisabled();
+    }
+  });
+
   test('a pasted join link fills in its code', async ({ browser }) => {
     const { tv, joinUrl, code } = await openTv(browser);
     const phone = await phonePage(browser);
