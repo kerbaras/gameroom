@@ -288,7 +288,11 @@ h1, h2, p, ul { margin: 0; padding: 0; }
 /* ---------- TV stage: a running game owns every pixel of it, and none of the console's look ---------- */
 
 .tv--playing { padding: 0; gap: 0; grid-template-rows: minmax(0, 1fr); }
-.tv--playing .tv__bar { display: none; }
+/* Of the console bar only the fullscreen button stays, over the game, while the pointer is moving. */
+.tv--playing .tv__bar { position: fixed; z-index: 2; top: calc(2 * var(--u)); right: calc(2 * var(--u)); }
+.tv--playing .tv__bar .brand, .tv--playing .link { display: none; }
+.tv--playing .tv__fullscreen { background: var(--bg); }
+.tv--playing.tv--idle .tv__fullscreen { opacity: 0; }
 
 .stage {
   /* Defaults for a game that brings no palette of its own. A game sets its own look on its root element. */

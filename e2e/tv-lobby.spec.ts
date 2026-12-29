@@ -252,6 +252,19 @@ test.describe('TV screen', () => {
     await expect.poll(isFullscreen).toBe(true);
   });
 
+  test('goes fullscreen from the button while a game is running', async ({ browser }) => {
+    const { tv, joinUrl } = await openTv(browser);
+    const ann = await openPhone(browser, joinUrl, 'Ann');
+    await openPhone(browser, joinUrl, 'Bob');
+    await ann.getByRole('button', { name: 'Start Count Up' }).click();
+    await expect(tv.getByText('Get ready')).toBeVisible();
+    await expect(tv.getByRole('heading', { name: 'GameRoom' })).toBeHidden();
+
+    await expect(tv.getByTestId('fullscreen')).toBeVisible({ timeout: 1000 });
+    await tv.getByTestId('fullscreen').click();
+    await expect.poll(() => tv.evaluate(() => document.fullscreenElement !== null)).toBe(true);
+  });
+
   test('hides the cursor after 3 s without the pointer moving, and shows it again on a move', async ({ browser }) => {
     const tv = await openWithWakeLock(browser);
     const cursors = () =>
