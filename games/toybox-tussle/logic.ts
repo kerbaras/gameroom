@@ -16,11 +16,11 @@ export type Team = 0 | 1;
 /** The six toys, weakest first. A toy's strength is its place in this list plus one. */
 export const TOYS = [
   { id: 'chick', name: 'Chick', power: 'Sneaky: lands on any toy', copies: 3 },
-  { id: 'duck', name: 'Duck', power: 'Lucky: draw a toy', copies: 4 },
-  { id: 'rabbit', name: 'Rabbit', power: 'Quick: play again', copies: 3 },
-  { id: 'panda', name: 'Panda', power: '', copies: 4 },
-  { id: 'gorilla', name: 'Gorilla', power: '', copies: 3 },
-  { id: 'elephant', name: 'Elephant', power: '', copies: 2 },
+  { id: 'jelly', name: 'Jelly', power: 'Lucky: draw a toy', copies: 4 },
+  { id: 'tabby', name: 'Tabby', power: 'Quick: play again', copies: 3 },
+  { id: 'corgi', name: 'Corgi', power: '', copies: 4 },
+  { id: 'turtle', name: 'Turtle', power: '', copies: 3 },
+  { id: 'mimic', name: 'Mimic', power: '', copies: 2 },
 ] as const;
 const SNEAKY = 1;
 const LUCKY = 2;
@@ -31,9 +31,9 @@ export const NODES: ReadonlyArray<readonly [x: number, y: number]> = [
   [7, 32],
   [22, 10], [22, 54],
   [33, 32],
-  [42, 9], [42, 55],
+  [42, 10], [42, 54],
   [50, 32],
-  [58, 9], [58, 55],
+  [58, 10], [58, 54],
   [67, 32],
   [78, 10], [78, 54],
   [93, 32],

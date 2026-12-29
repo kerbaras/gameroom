@@ -1,12 +1,18 @@
 Toybox Tussle art
 
-The toy faces (art/chick.png, duck.png, rabbit.png, panda.png, gorilla.png,
-elephant.png) are from "Animal Pack Remastered" (PNG/Round) by Kenney
-(www.kenney.nl), licence Creative Commons Zero (CC0),
-http://creativecommons.org/publicdomain/zero/1.0/
-They were taken from the Kenney Game Assets All-in-1 pack the project owner
-supplied. The files were resized; nothing else was changed.
+Everything in art/ is cut from the Sunset Club sprite kit the project owner
+supplied (assets/kit, built with `npm run assets`):
 
-Everything else on the screen (the playmat, paths, toy boxes, team discs and
-stars) is drawn in CSS and SVG for this game. thumbnail.webp is a crop of the
-game's own TV screen.
+- units.png: the six toys are Life units (pet chick, tabby, corgi and turtle,
+  monster jelly and mimic), one row each, with the frames of their idle, jump,
+  punch, hit, down, win and lose clips.
+- mat.png: Terrain/top meadow tiles, with the stump, boulder, crystal and
+  barrel obstacles from Life in the corners.
+- paths.png: the clay road from Terrain/roads, its straight tile narrowed to a
+  footpath and laid along each path, with the clay roundel under every spot.
+- pad-0.png, pad-1.png, camp-0.png, camp-1.png, aim.png: the same roundels,
+  recoloured for the two teams and for the aiming ring.
+
+The chests, gems, effects and gesture cues are drawn by the shared sprite
+framework (client/sprites). thumbnail.webp is a crop of the game's own TV
+screen.

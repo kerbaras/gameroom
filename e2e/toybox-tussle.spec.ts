@@ -55,13 +55,13 @@ test('Toybox Tussle: teams take turns dropping toys by swipe and tap, or drawing
   await expect(tv.getByTestId('tt-walker')).toHaveAttribute('data-node', aimed!);
   await expect(tv.getByTestId('tt-walker').locator('.avatar')).toHaveAttribute('data-avatar', look('Ann'));
 
-  // A tap drops the picked toy there. A Duck brings a fresh toy with it.
-  const duck = (await ann.locator('.tt-pad__card--pick').getAttribute('data-toy')) === '2';
+  // A tap drops the picked toy there. A Jelly brings a fresh toy with it.
+  const jelly = (await ann.locator('.tt-pad__card--pick').getAttribute('data-toy')) === '2';
   await gesture(surface(ann));
   await expect(tv.locator(`.tt__node[data-node="${aimed}"] .tt-toy--0`)).toBeVisible();
-  await expect(ann.getByTestId('tt-pad-card')).toHaveCount(duck ? 3 : 2);
+  await expect(ann.getByTestId('tt-pad-card')).toHaveCount(jelly ? 3 : 2);
 
-  // A waiting player's taps do nothing; the turn went to the other team (or stayed with Ann after a Rabbit).
+  // A waiting player's taps do nothing; the turn went to the other team (or stayed with Ann after a Tabby).
   if (await isTurn(bob)) {
     await gesture(surface(ann));
     await expect(tv.locator('.tt-toy')).toHaveCount(1);

@@ -3,26 +3,37 @@ import type { GameUi } from '../../shared/game-sdk';
 import { AvatarSprite } from '../../client/avatar';
 import { useTicker } from '../../client/clock';
 import { GestureSurface, type SwipeDir } from '../../client/gestures';
+import { CueSprite, EffectSprite, PropSprite } from '../../client/sprites';
 import { HOME, NODES, PATCHES, PATHS, STARS_TO_WIN, TOYS, type Team, type toyboxTussle } from './logic';
+import { Unit, type UnitClip } from './unit';
 import './toybox-tussle.css';
 
 type TvView = ReturnType<typeof toyboxTussle.tvView>;
 type PadView = ReturnType<typeof toyboxTussle.padView>;
 type Input = { place: { toy: number; node: number } } | { draw: true } | { cursor: number };
 
-const SPRITES = import.meta.glob<string>('./art/*.png', { eager: true, query: '?url', import: 'default' });
-const sprite = (toy: number) => SPRITES[`./art/${TOYS[toy - 1]!.id}.png`];
-
 const MAT_W = 100;
 const MAT_H = 64;
 const TEAM_NAMES = ['Red Box', 'Blue Box'] as const;
+/** Each team's avatar colour (Cherry, Sky), for the kit props that carry one. */
+const TEAM_COLORS = [7, 3] as const;
+/** The colour of a gem nobody has won yet (Honey). */
+const OPEN_COLOR = 4;
 const at = (node: number): CSSProperties => ({ left: `${NODES[node]![0]}%`, top: `${(NODES[node]![1] / MAT_H) * 100}%` });
 const secondsLeft = (until: number, now: number) => Math.max(0, Math.ceil((until - now) / 1000));
 
-function Toy({ toy, team }: { toy: number; team: Team }) {
+/**
+ * A toy on the mat, on its team's pad. It hops onto an empty spot; onto a weaker toy it lands a punch (the sneaky
+ * Chick a slash) and the toy underneath is knocked away. `mood` is how it takes the end of the game.
+ */
+function Toy({ toy, team, covered, mood }: { toy: number; team: Team; covered?: number; mood?: UnitClip }) {
+  const [clip, setClip] = useState<UnitClip>(covered === undefined ? 'jump' : 'punch');
+  const [knocked, setKnocked] = useState(covered !== undefined);
   return (
-    <span className={`tt-toy tt-toy--${team}`}>
-      <img className="tt-toy__face" src={sprite(toy)} alt={TOYS[toy - 1]!.name} />
+    <span className={`tt-toy tt-toy--${team}`} data-toy={toy}>
+      {knocked && <Unit className="tt-toy__unit tt-toy__unit--out" toy={covered!} clip="hit" play onEnd={() => setKnocked(false)} />}
+      <Unit className="tt-toy__unit" toy={toy} clip={mood ?? clip} play label onEnd={() => setClip('idle')} />
+      <EffectSprite className="tt-toy__fx" name={covered === undefined ? 'landing' : toy === 1 ? 'slash' : 'impact'} />
       <b className="tt-toy__rank">{toy}</b>
     </span>
   );
@@ -40,9 +51,9 @@ function ending(view: TvView): string {
   if (view.winner === null) return 'A draw!';
   const name = TEAM_NAMES[view.winner];
   if (view.ending === 'box') return `${name} stormed the toy box!`;
-  if (view.ending === 'stars') return `${name} grabbed ${STARS_TO_WIN} stars!`;
+  if (view.ending === 'stars') return `${name} grabbed ${STARS_TO_WIN} gems!`;
   if (view.ending === 'left') return `${name} wins: the other side went home`;
-  return `No moves left: ${name} wins on stars`;
+  return `No moves left: ${name} wins on gems`;
 }
 
 export const toyboxTussleUi: GameUi<Input, TvView, PadView> = {
@@ -80,7 +91,12 @@ export const toyboxTussleUi: GameUi<Input, TvView, PadView> = {
             <h1 className="tt__title">Toybox Tussle</h1>
             <p className="tt__news" data-testid="tt-news">
               {view.phase === 'done' ? ending(view) : news}
-              {view.phase === 'play' && view.last?.stars ? <b> +{view.last.stars}★</b> : null}
+              {view.phase === 'play' && view.last?.stars ? (
+                <b className="tt__won">
+                  +{view.last.stars}
+                  <PropSprite name="gem" color={TEAM_COLORS[view.turnTeam === 0 ? 1 : 0]} />
+                </b>
+              ) : null}
             </p>
             {view.phase === 'play' && (
               <p className={`tt__clock${seconds <= 5 ? ' tt__clock--low' : ''}`} data-testid="tt-clock">
@@ -93,7 +109,7 @@ export const toyboxTussleUi: GameUi<Input, TvView, PadView> = {
           <section key={team} className={`tt__team tt__team--${team}${view.phase === 'play' && view.turnTeam === team ? ' tt__team--turn' : ''}`}>
             <h2 className="tt__team-name">{TEAM_NAMES[team]}</h2>
             <p className="tt__stars" data-testid={`tt-stars-${team}`}>
-              <span className="tt__star">★</span>
+              <PropSprite className="tt__gem" name="gem" color={TEAM_COLORS[team]} play={view.phase === 'play' && view.turnTeam === team} />
               <b>{view.stars[team]}</b>
               <small>/ {STARS_TO_WIN}</small>
             </p>
@@ -128,36 +144,43 @@ export const toyboxTussleUi: GameUi<Input, TvView, PadView> = {
                 points={patch.corners.map((n) => NODES[n]!.join(',')).join(' ')}
               />
             ))}
-            {PATHS.map(([a, b]) => (
-              <line key={`${a}-${b}`} className="tt__path" x1={NODES[a]![0]} y1={NODES[a]![1]} x2={NODES[b]![0]} y2={NODES[b]![1]} />
-            ))}
           </svg>
+          <div className="tt__paths" />
           {PATCHES.map((patch, i) => {
             const x = patch.corners.reduce((sum, n) => sum + NODES[n]![0], 0) / patch.corners.length;
             const y = patch.corners.reduce((sum, n) => sum + NODES[n]![1], 0) / patch.corners.length;
+            const owner = view.patches[i] ?? null;
             return (
-              <span
-                key={i}
-                className={`tt__prize${view.patches[i] === null ? '' : ` tt__prize--${view.patches[i]}`}`}
-                style={{ left: `${x}%`, top: `${(y / MAT_H) * 100}%` }}
-              >
-                {'★'.repeat(patch.stars)}
+              <span key={i} className={`tt__prize${owner === null ? '' : ' tt__prize--won'}`} style={{ left: `${x}%`, top: `${(y / MAT_H) * 100}%` }}>
+                {Array.from({ length: patch.stars }, (_, gem) => (
+                  <PropSprite key={gem} name="gem" color={owner === null ? OPEN_COLOR : TEAM_COLORS[owner]} />
+                ))}
+                {owner !== null && <EffectSprite className="tt__prize-fx" name="burst" />}
               </span>
             );
           })}
           {NODES.map((_, n) => {
             const home = HOME.indexOf(n);
             const top = view.spots[n];
+            const fresh = view.last?.node === n;
             return (
               <div
                 key={n}
-                className={`tt__node${home >= 0 ? ` tt__node--box tt__node--box${home}` : ''}${aimed === n ? ' tt__node--cursor' : ''}${view.last?.node === n ? ' tt__node--fresh' : ''}`}
+                className={`tt__node${home >= 0 ? ` tt__node--box tt__node--box${home}` : ''}${aimed === n ? ' tt__node--cursor' : ''}`}
                 style={at(n)}
                 data-testid={aimed === n ? 'tt-cursor' : undefined}
                 data-node={n}
               >
-                {home >= 0 && <span className="tt__box-label">TOYS</span>}
-                {top && <Toy key={`${top.team}-${top.toy}`} toy={top.toy} team={top.team} />}
+                {home >= 0 && <PropSprite className="tt__chest" name="chest" label={`${TEAM_NAMES[home as Team]}'s toys`} />}
+                {top && (
+                  <Toy
+                    key={`${top.team}-${top.toy}`}
+                    toy={top.toy}
+                    team={top.team}
+                    covered={fresh && view.last?.kind === 'cover' ? view.last.covered : undefined}
+                    mood={view.winner === null ? undefined : view.winner === top.team ? 'win' : 'lose'}
+                  />
+                )}
               </div>
             );
           })}
@@ -177,7 +200,7 @@ export const toyboxTussleUi: GameUi<Input, TvView, PadView> = {
         <footer className="tt__legend">
           {TOYS.map((toy, i) => (
             <span key={toy.id} className="tt__legend-toy">
-              <img src={sprite(i + 1)} alt="" />
+              <Unit toy={i + 1} />
               <b>{i + 1}</b> {toy.name}
               {toy.power && <small>{toy.power}</small>}
             </span>
@@ -248,7 +271,7 @@ export const toyboxTussleUi: GameUi<Input, TvView, PadView> = {
           {status}
         </p>
         <p className="tt-pad__score">
-          {TEAM_NAMES[team]} · ★ <b>{view.stars[team]}</b> : {view.stars[team === 0 ? 1 : 0]}
+          {TEAM_NAMES[team]} · gems <b>{view.stars[team]}</b> : {view.stars[team === 0 ? 1 : 0]}
         </p>
         <GestureSurface
           className="tt-pad__surface"
@@ -289,7 +312,7 @@ export const toyboxTussleUi: GameUi<Input, TvView, PadView> = {
           <ol className="tt-pad__hand">
             {view.hand.map((toy, i) => (
               <li key={i} className={i === slot ? 'tt-pad__card tt-pad__card--pick' : 'tt-pad__card'} data-testid="tt-pad-card" data-toy={toy}>
-                <img src={sprite(toy)} alt={TOYS[toy - 1]!.name} />
+                <Unit toy={toy} label />
                 <b>{toy}</b>
               </li>
             ))}
@@ -298,7 +321,11 @@ export const toyboxTussleUi: GameUi<Input, TvView, PadView> = {
           <p className="tt-pad__hint">
             {view.hand.length ? TOYS[view.hand[slot]! - 1]!.power || 'A bigger number squashes a smaller one' : ''}
           </p>
-          <p className="tt-pad__how">Swipe ↔ toy · swipe ↕ spot · tap to drop</p>
+          <ul className="tt-pad__how" aria-hidden>
+            <li><CueSprite name="swipeRight" /> toy</li>
+            <li><CueSprite name="swipeUp" /> spot</li>
+            <li><CueSprite name="tap" /> drop</li>
+          </ul>
         </GestureSurface>
         <button type="button" className="tt-pad__draw" onClick={draw} disabled={!live || !view.canDraw} data-testid="tt-pad-draw">
           Draw 2 toys <small>({view.bag} in the bag)</small>
