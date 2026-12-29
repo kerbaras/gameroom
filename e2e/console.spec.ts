@@ -225,7 +225,7 @@ test('Go Go Freeze is played by holding on green, and touching on red sends the 
   const finger = { pointerId: 1, pointerType: 'touch', isPrimary: true, bubbles: true };
   const metres = (lane: number) =>
     tv
-      .locator('.ggf__runner')
+      .locator('.ggf__track')
       .nth(lane)
       .evaluate((el) => Number((el as HTMLElement).style.getPropertyValue('--ggf-at')));
   const annPad = ann.getByTestId('gesture');

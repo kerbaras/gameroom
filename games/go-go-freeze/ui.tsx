@@ -105,13 +105,10 @@ export const goGoFreezeUi: GameUi<Input, TvView, PadView> = {
             const pose = poseOf(r, place >= 0, light, waiting, t);
             return (
               <li key={p.id} className="ggf__lane" style={{ '--player': p.color } as CSSProperties}>
-                <span className="ggf__track">
+                <span className="ggf__track" style={{ '--ggf-at': metres / GOAL } as CSSProperties}>
                   <span className="ggf__finish" />
-                  <span
-                    className="ggf__runner"
-                    data-pose={pose}
-                    style={{ '--ggf-at': metres / GOAL } as CSSProperties}
-                  >
+                  <span className="ggf__trail" data-pose={pose} />
+                  <span className="ggf__runner" data-pose={pose}>
                     <Runner avatar={p.avatar} pose={pose} />
                     {r.out && <span className="ggf__oops">Caught!</span>}
                   </span>
