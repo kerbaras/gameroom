@@ -92,3 +92,34 @@ test('a phone whose room expired is told the room has closed', async ({ browser 
   await phone.waitForTimeout(3000);
   await expect(phone.getByText(`Room ${code} has closed.`)).toBeVisible();
 });
+
+test('a phone with storage blocked keeps its seat through a reconnect', async ({ browser }) => {
+  const base = await startServer(3196, {});
+  const relay = await startRelay(3197, 3196);
+  const tv = await (await browser.newContext({ viewport: { width: 1280, height: 720 } })).newPage();
+  await tv.goto(base);
+  await expect(tv.getByTestId('code')).toHaveText(/^\s*([A-Z]\s*){4}$/);
+  const code = (await tv.getByTestId('code').innerText()).replace(/\s/g, '');
+  const context = await browser.newContext(PHONE);
+  await context.addInitScript(() => {
+    Object.defineProperty(window, 'localStorage', {
+      get() {
+        throw new Error('blocked');
+      },
+    });
+  });
+  const phone = await context.newPage();
+  await phone.goto(`${relay.base}/j/${code}`);
+  await phone.getByLabel('Your name').fill('Ana');
+  await phone.getByRole('button', { name: 'Join' }).tap();
+  await expect(phone.getByRole('heading', { name: "You're in, Ana!" })).toBeVisible();
+
+  relay.cut();
+  await expect(tv.locator('.seat--away')).toHaveCount(1);
+  relay.restore();
+
+  await expect(tv.locator('.seat--away')).toHaveCount(0, { timeout: 20_000 });
+  await expect(phone.getByRole('heading', { name: "You're in, Ana!" })).toBeVisible();
+  await expect(tv.getByTestId('seat')).toHaveCount(1);
+  relay.close();
+});
