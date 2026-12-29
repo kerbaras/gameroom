@@ -17,6 +17,7 @@ import { memoryMatch } from './memory-match/logic';
 import { puffPop } from './puff-pop/logic';
 import { reactionDuel } from './reaction-duel/logic';
 import { sketchAndGuess } from './sketch-and-guess/logic';
+import { starCrew } from './star-crew/logic';
 import { starScoop } from './star-scoop/logic';
 import { tapDerby } from './tap-derby/logic';
 import { thinIce } from './thin-ice/logic';
@@ -50,6 +51,7 @@ export const GAMES: readonly GameDef[] = [
   jetskiDash as GameDef,
   boardwalkBowl as GameDef,
   thinIce as GameDef,
+  starCrew as GameDef,
 ];
 
 export const gameById = (id: string): GameDef | undefined => GAMES.find((g) => g.id === id);

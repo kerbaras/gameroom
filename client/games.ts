@@ -17,6 +17,7 @@ import { memoryMatchUi } from '../games/memory-match/ui';
 import { puffPopUi } from '../games/puff-pop/ui';
 import { reactionDuelUi } from '../games/reaction-duel/ui';
 import { sketchAndGuessUi } from '../games/sketch-and-guess/ui';
+import { starCrewUi } from '../games/star-crew/ui';
 import { starScoopUi } from '../games/star-scoop/ui';
 import { tapDerbyUi } from '../games/tap-derby/ui';
 import { thinIceUi } from '../games/thin-ice/ui';
@@ -50,4 +51,5 @@ export const GAME_UI: Record<string, GameUi> = {
   'jetski-dash': jetskiDashUi as GameUi,
   'boardwalk-bowl': boardwalkBowlUi as GameUi,
   'thin-ice': thinIceUi as GameUi,
+  'star-crew': starCrewUi as GameUi,
 };
