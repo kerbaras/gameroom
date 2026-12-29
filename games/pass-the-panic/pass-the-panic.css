@@ -1,0 +1,123 @@
+/* Pass the Panic. Prefix: ptp. The TV is a dusk meadow; one unit is a hundredth of the screen's width. */
+.ptp {
+  --ptp-u: 1vw;
+  --ptp-ink: #1b0d3c;
+  --ptp-sun: #ffdf4d;
+  /* An avatar's box: as big as the row allows, eight across at the most. */
+  --ptp-size: min(calc(88vw / var(--ptp-n)), 15vw, 30vh);
+  --ptp-floor: 15vh;
+  --ptp-badge: #7edcff; --ptp-badge-shade: #3aa0e0;
+  position: fixed; inset: 0; overflow: hidden; background: #3a1d7a; color: #fff;
+  font-family: var(--font-display); image-rendering: pixelated;
+}
+.ptp, .ptp-pad { --ptp-bomb: #4b3a9f; --ptp-bomb-light: #8f7bdc; --ptp-bomb-shade: #24184f; --ptp-cap: #c9b9ff; --ptp-rope: #ffdf4d; }
+.ptp[data-heat='1'], .ptp-pad[data-heat='1'] { --ptp-bomb: #b0478f; --ptp-bomb-light: #ff8fc0; --ptp-bomb-shade: #6a2468; }
+.ptp[data-heat='2'], .ptp[data-swell='true'], .ptp-pad[data-heat='2'] { --ptp-bomb: #ff5468; --ptp-bomb-light: #ffc0a8; --ptp-bomb-shade: #b3203f; }
+.ptp__sky { position: absolute; inset: 0; background: url('./art/dusk.webp') center 78% / cover no-repeat; }
+/* The sky reddens with the bomb. */
+.ptp__glow { position: absolute; inset: 0; background: #ff2d55; opacity: 0; transition: opacity 0.5s; mix-blend-mode: soft-light; }
+.ptp[data-heat='1'] .ptp__glow { opacity: 0.35; }
+.ptp[data-heat='2'] .ptp__glow, .ptp[data-swell='true'] .ptp__glow { opacity: 0.9; animation: ptp-throb 0.4s steps(2) infinite; }
+.ptp[data-phase='boom'] { animation: ptp-quake 0.5s steps(6); }
+
+.ptp__title {
+  position: absolute; top: 3vh; left: 3vw; font-size: 3.6vw; line-height: 1; rotate: -4deg; color: var(--ptp-sun);
+  -webkit-text-stroke: 0.9vw var(--ptp-ink); paint-order: stroke fill; filter: drop-shadow(0 0.4vw 0 var(--ptp-ink));
+}
+.ptp__round {
+  position: absolute; top: 3.5vh; right: 3vw; padding: 0.3vw 1.4vw; font-size: 2.6vw; line-height: 1.2; color: var(--ptp-ink);
+  background: var(--ptp-sun); border: 0.35vw solid var(--ptp-ink); border-radius: 1.2vw; box-shadow: 0 0.5vw 0 var(--ptp-ink);
+}
+.ptp__call {
+  position: absolute; top: 15vh; left: 50%; translate: -50% 0; max-width: 88vw; padding: 0.5vw 2.4vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  font-size: 4vw; line-height: 1.2; color: var(--ptp-ink); background: #fff; border: 0.45vw solid var(--ptp-ink); border-radius: 1.6vw; box-shadow: 0 0.7vw 0 var(--ptp-ink);
+}
+.ptp[data-heat='2'] .ptp__call, .ptp[data-swell='true'] .ptp__call { background: var(--ptp-sun); }
+.ptp[data-phase='boom'] .ptp__call { background: #ff5468; color: #fff; }
+
+/* ---- The row: everyone stands on the grass, left to right ---- */
+.ptp__row { position: absolute; left: 4vw; right: 4vw; bottom: 0; height: 100vh; display: flex; align-items: flex-end; }
+.ptp__seat { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; padding-bottom: 2.2vh; }
+.ptp__fig { position: relative; width: var(--ptp-size); height: var(--ptp-size); margin-bottom: 2.6vh; }
+.ptp__fig .avatar { width: 100%; filter: drop-shadow(0 0.5vh 0 rgb(27 13 60 / 0.4)); }
+.ptp__seat[data-pose='panic'] .ptp__fig { animation: ptp-rattle 0.12s steps(2) infinite; }
+/* Blown up: charred, then lying in the grass for the rest of the game. */
+.ptp__seat[data-pose='boom'] .avatar, .ptp__seat[data-pose='out'] .avatar { filter: brightness(0.32) saturate(0.5); }
+.ptp__seat[data-pose='out'] .ptp__name { opacity: 0.65; text-decoration: line-through; }
+.ptp__bubble { position: absolute; left: -12%; top: -22%; width: 124%; height: 124%; animation: ptp-pop 0.18s steps(3); }
+.ptp__name {
+  display: flex; align-items: center; gap: 0.5vw; max-width: 96%; height: 7.6vh; padding: 0 1vw; font-size: max(2.2vw, 3.6vh); line-height: 1; color: var(--ptp-ink);
+  background: #fff; border: 0.3vw solid var(--ptp-ink); border-radius: 1vw; box-shadow: inset 0 -0.8vh 0 var(--player), 0 0.5vh 0 var(--ptp-ink);
+}
+.ptp__name b { font-weight: 400; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-bottom: 0.6vh; }
+.ptp__seat[data-pose='hold'] .ptp__name, .ptp__seat[data-pose='panic'] .ptp__name { background: var(--ptp-sun); }
+.ptp__badge { flex: none; width: 2.2vw; margin-bottom: 0.6vh; }
+.ptp__badge[data-ready='false'] { --ptp-badge: #b9b2cf; --ptp-badge-shade: #8d85a8; opacity: 0.7; }
+
+/* ---- The bomb: over the holder's head, or in the air between two players ---- */
+.ptp__bomb {
+  --ptp-w: calc(var(--ptp-size) * 0.62);
+  position: absolute; width: var(--ptp-w); left: calc(var(--ptp-x) * 100% - var(--ptp-w) / 2);
+  bottom: calc(var(--ptp-floor) + var(--ptp-size) * 1.02 + var(--ptp-lift) * var(--ptp-size) * 0.3);
+}
+.ptp__bomb[data-far='true'] { bottom: calc(var(--ptp-floor) + var(--ptp-size) * 1.02 + var(--ptp-lift) * (62vh - var(--ptp-size))); }
+.ptp__bomb svg { display: block; width: 100%; overflow: visible; animation: ptp-tick 0.8s steps(2) infinite; }
+.ptp[data-heat='1'] .ptp__bomb svg { animation-duration: 0.4s; }
+.ptp[data-heat='2'] .ptp__bomb svg { animation: ptp-rattle 0.1s steps(2) infinite; }
+.ptp[data-swell='true'] .ptp__bomb svg { animation: ptp-swell 0.35s ease-in forwards; }
+.ptp[data-phase='ready'] .ptp-spark { display: none; }
+.ptp-spark { animation: ptp-spark 0.24s steps(2) infinite; transform-box: fill-box; transform-origin: center; }
+
+.ptp__blast {
+  --ptp-w: calc(var(--ptp-size) * 2.1);
+  position: absolute; width: var(--ptp-w); left: calc(var(--ptp-x) * 100% - var(--ptp-w) / 2); bottom: calc(var(--ptp-floor) + var(--ptp-size) * 0.15);
+  display: grid; place-items: center; animation: ptp-blast 3.2s steps(12) forwards; pointer-events: none;
+}
+.ptp__blast svg { grid-area: 1 / 1; width: 100%; }
+.ptp__blast span { grid-area: 1 / 1; font-size: calc(var(--ptp-size) * 0.42); rotate: -8deg; color: var(--ptp-ink); }
+
+/* Grass and earth, in pixels a third of a unit wide. */
+.ptp__ground {
+  --ptp-px: 0.35vw;
+  position: absolute; left: 0; right: 0; bottom: 0; height: var(--ptp-floor); z-index: -0;
+  background:
+    repeating-linear-gradient(90deg, #7be04a 0 calc(3 * var(--ptp-px)), #57c93c 0 calc(5 * var(--ptp-px)), #7be04a 0 calc(9 * var(--ptp-px)), #9af05c 0 calc(10 * var(--ptp-px))) top / 100% calc(2 * var(--ptp-px)) no-repeat,
+    linear-gradient(#57c93c 0 calc(5 * var(--ptp-px)), #2f9a3c 0 calc(7 * var(--ptp-px)), var(--ptp-ink) 0 calc(8 * var(--ptp-px)), #5b3aa8 0 calc(11 * var(--ptp-px)), #45298a 0);
+  border-top: var(--ptp-px) solid var(--ptp-ink);
+}
+.ptp__row { z-index: 1; }
+
+@keyframes ptp-tick { 50% { transform: translateY(-3%) rotate(-3deg); } }
+@keyframes ptp-rattle { 0% { transform: translate(-2%, 0) rotate(-3deg); } 100% { transform: translate(2%, 1%) rotate(3deg); } }
+@keyframes ptp-swell { to { transform: scale(1.45); filter: brightness(2.2); } }
+@keyframes ptp-spark { 50% { transform: rotate(45deg) scale(1.3); } }
+@keyframes ptp-throb { 50% { opacity: 0.55; } }
+@keyframes ptp-pop { from { transform: scale(0.4); } }
+@keyframes ptp-quake { 20%, 60% { transform: translate(-1vw, 0.6vw); } 40%, 80% { transform: translate(1vw, -0.6vw); } }
+@keyframes ptp-blast { 0% { transform: scale(0.2) rotate(-20deg); } 6% { transform: scale(1.15); } 12%, 70% { transform: scale(1); opacity: 1; } 100% { transform: scale(1.1); opacity: 0; } }
+
+/* ---- Phone: the console controller, one touch surface ---- */
+.ptp-pad {
+  flex: 1; width: 100%; min-height: 0; border-radius: var(--radius); border: 0.5rem solid transparent; color: var(--text);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.9rem; padding: 1rem 1.25rem; text-align: center;
+  background: var(--surface);
+}
+.ptp-pad[data-state='holder'] { background: var(--signal); color: var(--signal-fg); }
+.ptp-pad[data-state='holder'][data-heat='2'] { animation: ptp-pad-shake 0.12s steps(2) infinite; }
+.ptp-pad[data-state='incoming'] { border-color: var(--signal); }
+.ptp-pad[data-state='boom'] { border-color: var(--danger); }
+.ptp-pad[data-state='over'] { color: var(--text-muted); }
+.ptp-pad__art { width: 9rem; overflow: visible; image-rendering: pixelated; }
+.ptp-pad[data-state='incoming'] .ptp-pad__art { animation: ptp-rattle 0.2s steps(2) infinite; }
+.ptp-pad__big { font-family: var(--font-display); font-size: 4rem; line-height: 1; font-variant-numeric: tabular-nums; }
+.ptp-pad__hint { font-size: 1.4rem; font-weight: 800; min-height: 2.6em; }
+.ptp-pad__ways { display: flex; justify-content: space-between; gap: 0.75rem; width: 100%; font-size: 1.3rem; font-weight: 800; }
+.ptp-pad__ways span { flex: 1; min-width: 0; padding: 0.7rem 0.5rem; border: 3px solid currentColor; border-radius: var(--radius); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ptp-pad__ways [data-on='true'] { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
+.ptp-pad__shield { font-size: 1.1rem; font-weight: 800; }
+.ptp-pad__shield[data-ready='false'] { opacity: 0.6; text-decoration: line-through; }
+@keyframes ptp-pad-shake { 0% { transform: translateX(-2px); } 100% { transform: translateX(2px); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .ptp, .ptp .ptp__glow, .ptp .ptp__fig, .ptp .ptp__bomb svg, .ptp .ptp-spark, .ptp-pad { animation: none !important; }
+}
