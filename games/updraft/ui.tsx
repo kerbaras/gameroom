@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import type { GameUi } from '../../shared/game-sdk';
+import { AvatarSprite } from '../../client/avatar';
 import { useTicker } from '../../client/clock';
 import { GestureSurface } from '../../client/gestures';
 import { createScene, type SceneView } from './scene';
@@ -49,9 +50,8 @@ export const updraftUi: GameUi<Input, TvView, PadView> = {
         <ol className="ud__board">
           {board.map((p) => (
             <li key={p.id} className="ud__flyer" data-testid="ud-flyer" style={{ '--player': p.color } as CSSProperties}>
-              <span className="ud__name">
-                {p.glyph} {p.name}
-              </span>
+              <AvatarSprite className="ud__face" avatar={p.avatar} label="" />
+              <span className="ud__name">{p.name}</span>
               <span className="ud__score" data-testid="ud-score">
                 {view.flyers[p.id]!.score}
               </span>

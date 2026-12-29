@@ -5,9 +5,7 @@
 | File | Used for |
 | --- | --- |
 | `background.jpg` | The sky, scaled to cover the screen |
-| `flyer1.png`, `flyer3.png` | A climbing bird's two wing beats |
-| `flyer2.png` | A gliding bird |
 | `star.png` | Stars |
-| `puff.png` | Dust behind a climbing bird |
+| `puff.png` | Dust behind a climbing flyer |
 
-The red in the bird frames (the scarf) is dyed each player's colour, so keep that part pure red in a replacement.
+The flyers are not here: each one is its player's avatar, drawn by the framework (`avatarCanvas`) with its `flap`, `glide`, `dive` and `hit` clips.
