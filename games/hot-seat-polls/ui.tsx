@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties, type PointerEvent, typ
 import type { GameUi } from '../../shared/game-sdk';
 import { useTicker } from '../../client/clock';
 import type { hotSeatPolls } from './logic';
-import { character, emote } from './art';
+import { character } from './art';
 import './hot-seat-polls.css';
 
 type TvView = ReturnType<typeof hotSeatPolls.tvView>;
@@ -53,6 +53,7 @@ export const hotSeatPollsUi: GameUi<Input, TvView, PadView> = {
           <p className="hs__round">
             Round {view.round}/{view.rounds}
           </p>
+          <p className="hs__title">Hot Seat Polls</p>
           <p className="hs__clock" data-testid="hs-clock">
             {tally
               ? view.round === view.rounds
@@ -101,7 +102,7 @@ export const hotSeatPollsUi: GameUi<Input, TvView, PadView> = {
                   <b className="hs-seat__votes">{votes}</b>
                 ) : (
                   <span className={voted ? 'hs-seat__bubble hs-seat__bubble--in' : 'hs-seat__bubble'}>
-                    <Sprite src={emote(voted ? 'voted' : 'thinking')}>{voted ? '✓' : '…'}</Sprite>
+                    {voted ? '✓' : '…'}
                   </span>
                 )}
                 <span className="hs-seat__figure">
