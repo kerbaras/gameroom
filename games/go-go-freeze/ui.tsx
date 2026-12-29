@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import type { GameUi } from '../../shared/game-sdk';
+import type { Action, Avatar } from '../../shared/avatar';
+import { AvatarSprite } from '../../client/avatar';
 import { useTicker } from '../../client/clock';
 import { GestureSurface } from '../../client/gestures';
-import { RUNNER, SCENERY, SIGNAL } from './art';
+import { Ice, Signal } from './art';
 import { GOAL, SPEED, type Light } from './logic';
 import './go-go-freeze.css';
 
@@ -30,6 +32,9 @@ interface PadView extends Lights, Running {
 type Input = { run: boolean; at: number };
 type Pose = 'idle' | 'frozen' | 'run' | 'caught' | 'cheer';
 
+/** The avatar clip for each pose. Frozen is the clip's first frame, held. */
+const CLIP: Record<Pose, Action> = { idle: 'ready', frozen: 'freeze', run: 'runRight', caught: 'stun', cheer: 'dance' };
+
 const ORDINALS = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th'];
 const secondsLeft = (until: number, now: number) => Math.max(0, Math.ceil((until - now) / 1000));
 
@@ -51,9 +56,20 @@ function metresAt(r: Running, v: Lights, t: number): number {
   return Math.min(GOAL, r.pos + (SPEED * Math.max(0, until - r.since)) / 1000);
 }
 
-function Runner({ pose, stride }: { pose: Pose; stride: boolean }) {
-  const frame = pose === 'run' ? (stride ? 'run-a' : 'run-b') : pose === 'cheer' ? 'run-b' : pose;
-  return <img className="ggf-sprite" data-pose={pose} src={RUNNER[frame]} alt="" />;
+function poseOf(r: Running, home: boolean, light: Light, waiting: boolean, t: number): Pose {
+  if (home) return 'cheer';
+  if (r.out) return 'caught';
+  if (r.since !== null && r.since <= t) return 'run';
+  return light === 'red' && !waiting ? 'frozen' : 'idle';
+}
+
+function Runner({ avatar, pose }: { avatar: Avatar; pose: Pose }) {
+  return (
+    <>
+      <AvatarSprite avatar={avatar} action={CLIP[pose]} play={pose !== 'frozen'} label="" />
+      {pose === 'frozen' && <Ice />}
+    </>
+  );
 }
 
 export const goGoFreezeUi: GameUi<Input, TvView, PadView> = {
@@ -74,9 +90,8 @@ export const goGoFreezeUi: GameUi<Input, TvView, PadView> = {
             : 'Go go go!';
     return (
       <div className="ggf" data-light={light}>
-        <img className="ggf__scenery" src={SCENERY} alt="" />
         <header className="ggf__hud">
-          <img className="ggf__signal" src={SIGNAL[light]} alt="" />
+          <Signal light={light} />
           <p className="ggf__headline">{headline}</p>
           <p className="ggf__clock">
             {view.finished.length > 0 && !waiting ? `Last call ${secondsLeft(view.endsAt, t)}` : `${secondsLeft(view.endsAt, t)}s`}
@@ -87,9 +102,7 @@ export const goGoFreezeUi: GameUi<Input, TvView, PadView> = {
             const r = view.runners[p.id]!;
             const place = view.finished.indexOf(p.id);
             const metres = metresAt(r, view, t);
-            const running = r.since !== null && r.since <= t;
-            const pose: Pose =
-              place >= 0 ? 'cheer' : r.out ? 'caught' : running ? 'run' : light === 'red' && !waiting ? 'frozen' : 'idle';
+            const pose = poseOf(r, place >= 0, light, waiting, t);
             return (
               <li key={p.id} className="ggf__lane" style={{ '--player': p.color } as CSSProperties}>
                 <span className="ggf__track">
@@ -99,14 +112,12 @@ export const goGoFreezeUi: GameUi<Input, TvView, PadView> = {
                     data-pose={pose}
                     style={{ '--ggf-at': metres / GOAL } as CSSProperties}
                   >
-                    <Runner pose={pose} stride={Math.floor(t / 130) % 2 === 0} />
+                    <Runner avatar={p.avatar} pose={pose} />
                     {r.out && <span className="ggf__oops">Caught!</span>}
                   </span>
                 </span>
-                <span className="ggf__place">
-                  <span className="ggf__name">
-                    {p.glyph} {p.name}
-                  </span>
+                <span className="ggf__place" data-first={place === 0}>
+                  <span className="ggf__name">{p.name}</span>
                   <span>{place >= 0 ? ORDINALS[place] : `${Math.floor(metres)}m`}</span>
                 </span>
               </li>
@@ -117,7 +128,7 @@ export const goGoFreezeUi: GameUi<Input, TvView, PadView> = {
     );
   },
 
-  Pad({ view, send, now }) {
+  Pad({ view, me, send, now }) {
     useTicker(50);
     const [held, setHeld] = useState(false);
     const heldRef = useRef(false);
@@ -181,6 +192,9 @@ export const goGoFreezeUi: GameUi<Input, TvView, PadView> = {
         onPress={() => thumb(true)}
         onRelease={() => thumb(false)}
       >
+        <span className="ggf-pad__runner">
+          <Runner avatar={me.avatar} pose={poseOf(view, home, light, waiting, t)} />
+        </span>
         <span className="ggf-pad__big">{big}</span>
         <span className="ggf-pad__hint">{hint}</span>
         <span className="ggf-pad__track">
