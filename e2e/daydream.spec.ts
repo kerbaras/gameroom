@@ -10,20 +10,20 @@ const CAST = [
 ];
 const look = (name: string) => Object.values(CAST.find((p) => p.name === name)!.avatar).join('.');
 
-const status = (phone: Page) => phone.getByTestId('dd-pad-status');
-const press = async (phone: Page, key: string) => {
-  await phone.getByTestId('dd-deck').focus();
-  await phone.keyboard.press(key);
-};
+/** How long a phone or the TV may take to show what the server sent: seconds, over a slow link. */
+const SLOW_LINK_MS = 15_000;
 
-/** Plays the card in front, or the next one along when that card may not be played, until the phone's status moves on. */
+const status = (phone: Page) => phone.getByTestId('dd-pad-status');
+
+/**
+ * Flicks up the card in front once the phone asks for one, then waits for the phone to hear back.
+ * The deck opens on a card that may be played, and it leaves the screen as soon as the server answers,
+ * so one flick is all a phase takes: a second one would wait for the next deck and land in a later phase.
+ */
 async function play(phone: Page, asking: RegExp) {
-  for (let i = 0; i < 8 && asking.test(await status(phone).innerText()); i++) {
-    await press(phone, 'ArrowUp');
-    await phone.waitForTimeout(200);
-    if (asking.test(await status(phone).innerText())) await press(phone, 'ArrowRight');
-  }
-  await expect(status(phone)).not.toHaveText(asking);
+  await expect(status(phone)).toHaveText(asking, { timeout: SLOW_LINK_MS });
+  await phone.getByTestId('dd-deck').press('ArrowUp');
+  await expect(status(phone)).not.toHaveText(asking, { timeout: SLOW_LINK_MS });
 }
 
 test('each player sits at the table as the avatar they built, through to the results', async ({ browser }) => {
@@ -60,10 +60,10 @@ test('each player sits at the table as the avatar they built, through to the res
     await tellerPhone.getByLabel('Your clue').fill(`Clue ${round + 1}`);
     await play(tellerPhone, /storyteller/);
     for (const phone of others) await play(phone, /Bluff/);
-    await expect(sub).toContainText('Vote on your phone');
+    await expect(sub).toContainText('Vote on your phone', { timeout: SLOW_LINK_MS });
     for (const phone of others) await play(phone, /Which card/);
 
-    await expect(sub).toContainText('card was number');
+    await expect(sub).toContainText('card was number', { timeout: SLOW_LINK_MS });
     await expect(tv.locator('[data-testid="dd-player"]:is([data-action="cheer"], [data-action="lose"])')).toHaveCount(CAST.length);
     const owners = tv.getByTestId('dd-owner');
     await expect(owners).toHaveCount(CAST.length);
