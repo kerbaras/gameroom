@@ -15,7 +15,7 @@
   --accent-fg: #0f0f0e;
   --danger: #ff8f85;
   --ok: #6fcf8e;
-  --empty: #5a5852;
+  --empty: #6e6b64;
   --radius: 0.5rem;
   --font: 'Geist Variable', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --font-mono: 'Geist Mono Variable', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
@@ -87,7 +87,7 @@ h1, h2, p, ul { margin: 0; padding: 0; }
   transition: opacity 0.3s;
 }
 .tv__fullscreen:focus-visible { outline: calc(0.2 * var(--u)) solid var(--accent); outline-offset: calc(0.3 * var(--u)); }
-.tv__fullscreen kbd { font-family: var(--font-mono); font-size: calc(1.3 * var(--u)); color: var(--text-muted); }
+.tv__fullscreen kbd { font-family: var(--font-mono); font-size: calc(1.5 * var(--u)); color: var(--text-muted); }
 .tv--idle .tv__fullscreen { opacity: 0.55; }
 
 /* A console screen arriving: the lobby, the results, the busy notice. */
@@ -181,7 +181,7 @@ h1, h2, p, ul { margin: 0; padding: 0; }
   white-space: nowrap;
 }
 .seat__name--wrap { white-space: normal; overflow-wrap: anywhere; }
-.seat__tag { flex: none; font-size: calc(1.2 * var(--u)); color: var(--text-muted); }
+.seat__tag { flex: none; font-size: calc(1.5 * var(--u)); color: var(--text-muted); }
 .seat__tag--away { color: var(--danger); }
 
 @keyframes seat-in {

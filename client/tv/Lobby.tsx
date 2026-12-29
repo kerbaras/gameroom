@@ -33,22 +33,41 @@ function useReplacedRoom(code: string | null): string | null {
   return replaced;
 }
 
+/** False until the console's web fonts are in: text measured before that has the fallback font's widths. */
+function useFontsReady(): boolean {
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    void document.fonts.ready.then(() => setReady(true));
+  }, []);
+  return ready;
+}
+
 /** Below this share of its full size a name wraps onto two lines instead of shrinking further. */
 const NAME_MIN_SCALE = 0.75;
 
 /** A name is never cut: one too wide for its seat shrinks to fit, down to a floor, and then wraps. */
 function SeatName({ name }: { name: string }) {
   const ref = useRef<HTMLSpanElement>(null);
-  // Seats are sized in the same unit as their text, so the fit holds at every viewport size.
+  const fonts = useFontsReady();
+  // Refit when the room next to the name changes too: a tag arriving, or its font.
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
-    el.style.removeProperty('--fit');
-    el.classList.remove('seat__name--wrap');
-    const scale = el.clientWidth / el.scrollWidth;
-    el.style.setProperty('--fit', String(Math.max(Math.min(scale, 1), NAME_MIN_SCALE)));
-    el.classList.toggle('seat__name--wrap', scale < NAME_MIN_SCALE);
-  }, [name]);
+    const fit = () => {
+      el.classList.remove('seat__name--wrap');
+      // Glyph widths round to whole pixels, so text does not shrink exactly with its size: measure again.
+      let scale = 1;
+      for (let pass = 0; pass < 3; pass++) {
+        el.style.setProperty('--fit', String(Math.max(scale, NAME_MIN_SCALE)));
+        if (el.scrollWidth <= el.clientWidth || scale < NAME_MIN_SCALE) break;
+        scale *= el.clientWidth / el.scrollWidth;
+      }
+      el.classList.toggle('seat__name--wrap', scale < NAME_MIN_SCALE);
+    };
+    const watcher = new ResizeObserver(fit);
+    watcher.observe(el);
+    return () => watcher.disconnect();
+  }, [name, fonts]);
   return (
     <span className="seat__name" ref={ref}>
       {name}
