@@ -1,10 +1,3 @@
-.bb-mole__barrel { stroke: #20253f; stroke-width: 2.6; stroke-linecap: round; }
-.bb-mole__body { fill: #a8846a; }
-.bb-mole__belly { fill: #e3c7ad; }
-.bb-mole__eye { fill: #14162a; }
-.bb-mole__nose { fill: #ff7ac6; }
-.bb-mole__paw { fill: #6d5241; }
-
 /* TV: the game takes the whole screen with its own look, a comic-book dusk in thick ink outlines. */
 .bb {
   --ink: #1a0b2e;
@@ -27,8 +20,8 @@
 .bb__water rect { fill: #17c3e8; opacity: 0.82; }
 .bb__foam { fill: none; stroke: #eaffff; stroke-width: 1.4; stroke-linecap: round; animation: bb-waves 1.6s linear infinite; }
 
-.bb .bb-mole__body, .bb .bb-mole__hat { stroke: var(--ink); stroke-width: 0.9; stroke-linejoin: round; }
-.bb .bb-mole__barrel { stroke: var(--ink); stroke-width: 3; }
+/* Each player is their console avatar, filling a box sized in world units. */
+.bb__avatar, .bb-dial__me { width: 100%; }
 .bb__hp, .bb__damage { text-anchor: middle; paint-order: stroke; stroke: var(--ink); stroke-linejoin: round; }
 .bb__hp { font-size: 6.4px; font-variant-numeric: tabular-nums; stroke-width: 2px; }
 .bb__bar { fill: var(--ink); }
@@ -54,10 +47,12 @@
 .bb__wind { padding: 0.5cqw 1.4cqw; font-size: 2cqw; background: #fff3c4; transform: rotate(1.2deg); }
 .bb__wind--flood { background: #17c3e8; }
 .bb__moles { grid-column: 1 / -1; list-style: none; display: flex; flex-wrap: wrap; gap: 0.8cqw; }
-.bb__chip { padding: 0.25cqw 1.1cqw; border-radius: 99cqw; border: 0.3cqw solid var(--ink); background: var(--ink); color: var(--player); font-size: 1.6cqw; white-space: nowrap; }
-.bb__chip b { color: #fff; margin-left: 0.4cqw; font-variant-numeric: tabular-nums; }
+.bb__chip { display: flex; align-items: center; gap: 0.5cqw; padding: 0.25cqw 1.1cqw 0.25cqw 0.5cqw; border-radius: 99cqw; border: 0.3cqw solid var(--ink); background: var(--ink); color: var(--player); font-size: 1.6cqw; white-space: nowrap; }
+.bb__face { height: 2.6cqw; }
+.bb__chip b { color: #fff; font-variant-numeric: tabular-nums; }
 .bb__chip--turn { border-color: var(--player); }
 .bb__chip--out { opacity: 0.6; text-decoration: line-through; }
+.bb__chip--out .bb__face { filter: grayscale(0.7); }
 
 @keyframes bb-frame { from { opacity: 1; } to { opacity: 0; } }
 @keyframes bb-boom { 0% { transform: scale(0.1) rotate(-20deg); opacity: 1; } 35% { transform: scale(1.15) rotate(6deg); opacity: 1; } 70% { transform: scale(1) rotate(0); opacity: 1; } 100% { transform: scale(1.3); opacity: 0; } }
@@ -71,21 +66,21 @@
 /* Phone: the controller keeps the console's own look. */
 .bb-pad { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 0.8rem; }
 .bb-pad__status { font-size: 1.35rem; font-weight: 800; text-align: center; color: var(--text-muted); min-height: 2.6em; font-variant-numeric: tabular-nums; }
-.bb-pad__status--go { color: var(--player); }
+.bb-pad__status--go { color: var(--text); }
 .bb-pad__facts { display: flex; justify-content: space-between; font-size: 1.15rem; font-weight: 800; color: var(--text-muted); }
-.bb-pad__facts b { color: var(--player); font-variant-numeric: tabular-nums; }
+.bb-pad__facts b { color: var(--text); font-variant-numeric: tabular-nums; }
 .bb-dial {
-  width: 100%; border-radius: var(--radius); border: 2px solid var(--player); background: var(--surface);
+  width: 100%; border-radius: var(--radius); border: 2px solid var(--text); background: var(--surface);
   touch-action: none; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
 }
 .bb-dial--off { border-color: var(--border); opacity: 0.45; }
 .bb-dial__ring { fill: none; stroke: var(--border); stroke-width: 1.5; stroke-dasharray: 3 5; }
-.bb-dial__arrow { stroke: var(--player); stroke-width: 5; stroke-linecap: round; }
-.bb-dial__tip { fill: var(--player); stroke: var(--text); stroke-width: 2; }
+.bb-dial__arrow { stroke: var(--text); stroke-width: 5; stroke-linecap: round; }
+.bb-dial__tip { fill: var(--signal); stroke: var(--text); stroke-width: 2; }
 .bb-pad__aim { text-align: center; font-size: 1.2rem; color: var(--text-muted); font-variant-numeric: tabular-nums; }
 .bb-pad__aim b { color: var(--text); font-size: 1.5rem; }
 .bb-fire {
-  min-height: 84px; width: 100%; border: 0; border-radius: var(--radius); background: var(--player); color: #14162a;
+  min-height: 84px; width: 100%; border: 0; border-radius: var(--radius); background: var(--accent); color: var(--accent-fg);
   font: inherit; font-size: 2rem; font-weight: 900; touch-action: manipulation; user-select: none; -webkit-user-select: none;
 }
 .bb-fire:active { filter: brightness(1.15); }
