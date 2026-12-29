@@ -10,9 +10,10 @@ import { attachWebSocket } from './transport/ws';
 
 const PORT = Number(process.env.PORT ?? 3000);
 const ROOM_TTL_MIN = Number(process.env.ROOM_TTL_MIN ?? 180);
+const SEAT_GRACE_SEC = Number(process.env.SEAT_GRACE_SEC ?? 60);
 
 const app = Fastify({ logger: { level: process.env.LOG_LEVEL ?? 'info' }, disableRequestLogging: true });
-const store = new RoomStore({ roomTtlMs: ROOM_TTL_MIN * 60_000 });
+const store = new RoomStore({ roomTtlMs: ROOM_TTL_MIN * 60_000, seatGraceMs: SEAT_GRACE_SEC * 1000 });
 const hub = new Hub(store, (msg, extra) => app.log.info(extra === undefined ? {} : { extra }, msg));
 
 attachSse(app, hub);
