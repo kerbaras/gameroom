@@ -1,49 +1,117 @@
-.wb { flex: 1; min-height: 0; display: grid; grid-template-rows: 1fr auto; gap: 2vh; }
-.wb__stage { min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.6vh; text-align: center; }
-.wb__call { font-size: 3.2vw; font-weight: 800; }
-.wb__call b { color: var(--player); font-weight: 900; }
-
-.wb__bomb {
-  position: relative; width: 30vh; height: 30vh; border-radius: 50%; display: grid; place-items: center;
-  background: radial-gradient(circle at 32% 28%, #4a5180, #171a30 62%);
-  border: 0.5vw solid var(--player, var(--border));
-  box-shadow: 0 0 6vh color-mix(in srgb, var(--player, transparent) 35%, transparent);
-  font-size: 13vh; font-weight: 900; line-height: 1; letter-spacing: 0.04em; text-transform: uppercase; color: var(--accent);
-  animation: wb-tick 1s ease-in-out infinite;
+/*
+ * The TV is the game's own world: a comic-book page (hot yellow, thick ink outlines, hard shadows, Bangers lettering).
+ * It covers the whole screen. The phone keeps the console's look.
+ */
+@font-face {
+  font-family: 'Bangers';
+  src: url('./bangers.woff2') format('woff2'); /* SIL Open Font License, Latin subset */
+  font-display: swap;
 }
-.wb__bomb[data-low='true'] { animation-duration: 0.3s; border-color: var(--danger); color: var(--danger); }
-.wb__bomb [data-long='true'] { font-size: 9.5vh; }
-.wb[data-phase='boom'] .wb__bomb { animation: wb-boom 0.5s cubic-bezier(0.2, 1.6, 0.4, 1); background: #d93a40; border-color: #d93a40; }
-.wb[data-phase='done'] .wb__bomb { animation: none; }
 
-.wb__fuse, .wb-pad__fuse { border-radius: 99vw; background: var(--surface-2); overflow: hidden; }
-.wb__fuse { width: 44vw; height: 1.6vh; }
-.wb__fuse span, .wb-pad__fuse span { display: block; height: 100%; border-radius: inherit; background: var(--accent); transition: width 0.1s linear; }
-.wb__fuse[data-low='true'] span, .wb-pad__fuse[data-low='true'] span { background: var(--danger); }
+.wb {
+  --ink: #17120f; --paper: #fff8e7; --yellow: #ffd23f; --red: #ef3e36; --blue: #2e86de;
+  --line: 0.7vh; --drop: 1vh 1vh 0 var(--ink);
+  position: fixed; inset: 0; z-index: 5; overflow: hidden; display: grid; grid-template-rows: 1fr auto; gap: 2vh; padding: 3vh 3vw 4vh;
+  font-family: 'Bangers', Impact, 'Arial Black', sans-serif; font-weight: 400; letter-spacing: 0.04em; color: var(--ink);
+  background: radial-gradient(circle, rgb(23 18 15 / 0.16) 22%, transparent 24%) 0 0 / 2.4vh 2.4vh, var(--yellow);
+  transition: background-color 0.4s;
+}
+.wb[data-low='true'] { background-color: #ff9f1c; }
+.wb[data-phase='boom'] { background-color: var(--red); animation: wb-quake 0.5s; }
+.wb[data-phase='done'] { background-color: var(--blue); }
+.wb__rays {
+  position: absolute; left: 50%; top: 42%; width: 240vmax; height: 240vmax; margin: -120vmax; pointer-events: none;
+  background: repeating-conic-gradient(rgb(255 255 255 / 0.28) 0 7.5deg, transparent 7.5deg 15deg);
+  mask-image: radial-gradient(circle, #000 0, transparent 34%);
+  animation: wb-spin 60s linear infinite;
+}
+.wb__title {
+  position: absolute; top: 3vh; left: 3vw; font-size: 5vh; line-height: 1; color: var(--paper); background: var(--ink);
+  padding: 1vh 1.4vw 0.6vh; transform: rotate(-3deg); box-shadow: 0.6vh 0.6vh 0 var(--red);
+}
 
-.wb__typing { font-size: 5vw; font-weight: 900; line-height: 1.2; min-height: 6vw; letter-spacing: 0.03em; text-transform: uppercase; white-space: pre; }
-.wb__typing mark { background: none; color: var(--accent); }
-.wb__idle { color: var(--text-muted); }
-.wb__reject { display: inline-block; font-size: 3.2vw; color: var(--danger); text-transform: none; animation: wb-shake 0.4s; }
-.wb__reject s { text-transform: uppercase; opacity: 0.7; margin-right: 1vw; }
-.wb__last { font-size: 2.2vw; color: var(--text-muted); }
-.wb__last b { text-transform: uppercase; }
+.wb__stage { position: relative; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2.2vh; text-align: center; }
+.wb__call {
+  font-size: 6.5vh; line-height: 1; background: var(--paper); border: var(--line) solid var(--ink); box-shadow: var(--drop);
+  padding: 1.6vh 2.4vw 1.2vh; transform: rotate(-1.5deg);
+}
+.wb__call b { font-weight: 400; color: var(--paper); background: var(--ink); padding: 0.4vh 1vw 0; margin: 0 0.4vw; display: inline-block; transform: rotate(1.5deg); }
+.wb__call b::first-letter { color: var(--player); }
 
-.wb__players { list-style: none; display: flex; flex-wrap: wrap; justify-content: center; gap: 1vw; }
+.wb__bomb { position: relative; width: 34vh; height: 34vh; margin-top: 3vh; animation: wb-tick 1s ease-in-out infinite; }
+.wb__bomb[data-low='true'] { animation: wb-rattle 0.18s linear infinite; }
+.wb__ball {
+  position: absolute; inset: 0; border-radius: 50%; display: grid; place-items: center;
+  background: radial-gradient(circle at 30% 26%, #6b625c 0 9%, #2b2420 10% 100%);
+  border: var(--line) solid var(--ink); box-shadow: var(--drop);
+  font-size: 19vh; line-height: 1; text-transform: uppercase; color: var(--yellow); -webkit-text-stroke: 0.5vh var(--ink); paint-order: stroke fill;
+}
+.wb__ball span { padding-top: 2vh; }
+.wb__ball [data-long='true'] { font-size: 14vh; }
+.wb__bomb[data-low='true'] .wb__ball { color: var(--red); }
+/* The cap the fuse comes out of. */
+.wb__ball::before {
+  content: ''; position: absolute; top: -3.6vh; left: 50%; width: 9vh; height: 6vh; margin-left: -4.5vh;
+  background: #8d8580; border: var(--line) solid var(--ink); border-radius: 1vh; z-index: -1;
+}
+/* The fuse burns from the far end back to the bomb. */
+.wb__rope {
+  position: absolute; left: 50%; bottom: calc(100% + 0.6vh); width: 46vw; height: 2.6vh; transform-origin: left center; transform: rotate(3deg);
+}
+.wb__rope span {
+  display: block; height: 100%; border: 0.5vh solid var(--ink); border-left: 0; border-radius: 0 2vh 2vh 0; box-sizing: border-box;
+  background: repeating-linear-gradient(115deg, var(--paper) 0 1.2vh, #d9c9a3 1.2vh 2.4vh);
+}
+.wb__rope i {
+  position: absolute; top: 50%; width: 9vh; height: 9vh; margin: -4.5vh; background: var(--paper);
+  clip-path: polygon(50% 0, 61% 32%, 93% 18%, 72% 46%, 100% 60%, 67% 64%, 74% 98%, 50% 73%, 24% 100%, 32% 64%, 0 58%, 29% 45%, 8% 16%, 40% 32%);
+  animation: wb-spark 0.25s steps(2) infinite;
+}
+.wb__rope[data-low='true'] i { background: var(--red); }
+
+.wb__burst {
+  width: 78vh; height: 44vh; display: grid; place-items: center; background: var(--yellow);
+  clip-path: polygon(50% 0, 58% 20%, 74% 6%, 73% 26%, 95% 18%, 84% 38%, 100% 50%, 85% 60%, 96% 82%, 75% 74%, 76% 96%, 60% 80%, 50% 100%, 41% 80%, 24% 95%, 26% 74%, 4% 84%, 15% 61%, 0 50%, 15% 39%, 5% 17%, 27% 26%, 27% 5%, 42% 20%);
+  animation: wb-boom 0.45s cubic-bezier(0.2, 1.7, 0.4, 1);
+}
+.wb__burst span { font-size: 17vh; line-height: 1; color: var(--red); -webkit-text-stroke: 0.6vh var(--ink); paint-order: stroke fill; transform: rotate(-6deg); padding-top: 2vh; }
+.wb[data-phase='done'] .wb__burst span { color: var(--blue); font-size: 14vh; }
+
+.wb__typing {
+  min-width: 30vw; min-height: 12vh; padding: 1.4vh 3vw 0.6vh; font-size: 9vh; line-height: 1.1; text-transform: uppercase; white-space: pre;
+  background: var(--paper); border: var(--line) solid var(--ink); border-radius: 6vh; box-shadow: var(--drop);
+}
+.wb__typing[data-empty='true'] { visibility: hidden; }
+.wb__typing mark { background: none; color: var(--red); }
+.wb__idle { opacity: 0.35; }
+.wb__reject { display: inline-block; font-size: 6vh; color: var(--red); animation: wb-shake 0.4s; }
+.wb__reject s { color: var(--ink); opacity: 0.5; margin-right: 1vw; }
+.wb__last { font-size: 3.6vh; }
+.wb__last b { font-weight: 400; background: var(--ink); color: var(--yellow); padding: 0.3vh 0.8vw 0; text-transform: uppercase; }
+
+.wb__players { position: relative; list-style: none; display: flex; flex-wrap: wrap; justify-content: center; gap: 2vh 1.6vw; }
 .wb__players li {
-  display: flex; align-items: center; gap: 1vw; font-size: 2.2vw; font-weight: 800; white-space: nowrap;
-  padding: 0.6vw 1.4vw; border-radius: 99vw; background: var(--surface); border: 0.3vw solid transparent;
+  display: flex; align-items: center; gap: 1vw; font-size: 4vh; line-height: 1; white-space: nowrap; padding: 1.2vh 1.2vw 0.8vh;
+  background: var(--paper); border: 0.5vh solid var(--ink); box-shadow: 0.7vh 0.7vh 0 var(--ink); transition: transform 0.2s;
 }
-.wb__players li[data-turn='true'] { border-color: var(--player); }
-.wb__players li[data-out='true'] { opacity: 0.4; }
-.wb__name { color: var(--player); max-width: 14vw; overflow: hidden; text-overflow: ellipsis; }
-.wb__words { font-variant-numeric: tabular-nums; }
+.wb__players li:nth-child(odd) { transform: rotate(-1.5deg); }
+.wb__players li:nth-child(even) { transform: rotate(1.5deg); }
+.wb__players li[data-turn='true'] { background: var(--ink); color: var(--paper); transform: translateY(-1.6vh) scale(1.12); box-shadow: 0.7vh 0.7vh 0 var(--red); }
+.wb__players li[data-out='true'] { background: #cdbf9c; color: rgb(23 18 15 / 0.45); box-shadow: none; text-decoration: line-through; }
+.wb__name { max-width: 14vw; overflow: hidden; text-overflow: ellipsis; }
+.wb__name::first-letter { color: var(--player); -webkit-text-stroke: 0.25vh var(--ink); }
+.wb__players li[data-turn='true'] .wb__name::first-letter { -webkit-text-stroke: 0; }
+.wb__words { min-width: 1.6em; padding: 0.5vh 0.5vw 0; text-align: center; background: var(--yellow); color: var(--ink); border: 0.4vh solid var(--ink); border-radius: 99vh; }
+.wb .wb-hearts { color: var(--red); letter-spacing: 0.08em; font-family: system-ui, sans-serif; }
+.wb .wb-hearts [data-lost='true'] { color: rgb(23 18 15 / 0.22); }
+.wb__players li[data-turn='true'] .wb-hearts [data-lost='true'] { color: rgb(255 248 231 / 0.25); }
 
-.wb-hearts { color: #ff5d7a; letter-spacing: 0.1em; }
-.wb-hearts [data-lost='true'] { color: var(--border); }
-
-@keyframes wb-tick { 50% { transform: scale(1.04); } }
-@keyframes wb-boom { from { transform: scale(0.5); } to { transform: scale(1); } }
+@keyframes wb-tick { 50% { transform: scale(1.04) rotate(-2deg); } }
+@keyframes wb-rattle { 0% { transform: translate(0.5vh, 0) rotate(-2deg); } 50% { transform: translate(-0.5vh, 0.3vh) rotate(2deg); } 100% { transform: translate(0.5vh, 0) rotate(-2deg); } }
+@keyframes wb-spark { 50% { transform: rotate(40deg) scale(0.8); } }
+@keyframes wb-spin { to { transform: rotate(360deg); } }
+@keyframes wb-boom { from { transform: scale(0.3) rotate(-20deg); } to { transform: scale(1); } }
+@keyframes wb-quake { 20%, 60% { transform: translate(-1vh, 0.6vh); } 40%, 80% { transform: translate(1vh, -0.6vh); } }
 @keyframes wb-shake {
   20%, 60% { transform: translateX(-0.6em); }
   40%, 80% { transform: translateX(0.6em); }
@@ -79,3 +147,8 @@
 .wb-pad__note { font-size: 1.1rem; color: var(--text-muted); min-height: 1.4rem; overflow-wrap: anywhere; }
 .wb-pad__note[data-reject='true'] { color: var(--danger); font-weight: 800; animation: wb-shake 0.4s; }
 .wb-pad__me { display: flex; justify-content: center; gap: 1.2rem; font-size: 1.3rem; font-weight: 800; }
+.wb-pad__fuse { border-radius: 99vw; background: var(--surface-2); overflow: hidden; }
+.wb-pad__fuse span { display: block; height: 100%; border-radius: inherit; background: var(--accent); transition: width 0.1s linear; }
+.wb-pad__fuse[data-low='true'] span { background: var(--danger); }
+.wb-pad .wb-hearts { color: #ff5d7a; letter-spacing: 0.1em; }
+.wb-pad .wb-hearts [data-lost='true'] { color: var(--border); }

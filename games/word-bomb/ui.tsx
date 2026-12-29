@@ -66,8 +66,15 @@ export const wordBombUi: GameUi<Input, TvView, PadView> = {
     const lastBy = byId.get(view.last?.playerId ?? '');
     const left = view.phase === 'turn' ? fuseLeft(view, now()) : 0;
 
+    const low = view.phase === 'turn' && left < 0.3;
+
     return (
-      <div className="wb" data-phase={view.phase} style={{ '--player': (winner ?? holder)?.color } as CSSProperties}>
+      <div className="wb" data-phase={view.phase} data-low={low} style={{ '--player': (winner ?? holder)?.color } as CSSProperties}>
+        <div className="wb__rays" aria-hidden />
+        <p className="wb__title" aria-hidden>
+          Word Bomb
+        </p>
+
         <div className="wb__stage">
           <p className="wb__call" data-testid="wb-call">
             {view.phase === 'done' ? (
@@ -98,13 +105,25 @@ export const wordBombUi: GameUi<Input, TvView, PadView> = {
             )}
           </p>
 
-          <div className="wb__bomb" data-low={view.phase === 'turn' && left < 0.3} data-testid="wb-bomb">
-            {view.phase === 'turn' ? <span data-testid="wb-prompt" data-long={view.prompt.length > 2}>{view.prompt}</span> : view.phase === 'boom' ? '💥' : '🏆'}
-          </div>
+          {view.phase === 'turn' ? (
+            <div className="wb__bomb" data-testid="wb-bomb" data-low={low}>
+              <div className="wb__rope" data-testid="wb-fuse" data-low={low}>
+                <span style={{ width: `${left * 100}%` }} />
+                <i style={{ left: `${left * 100}%` }} />
+              </div>
+              <div className="wb__ball">
+                <span data-testid="wb-prompt" data-long={view.prompt.length > 2}>
+                  {view.prompt}
+                </span>
+              </div>
+            </div>
+          ) : (
+            <div className="wb__burst" data-testid="wb-bomb">
+              <span>{view.phase === 'boom' ? 'Boom!' : 'Winner!'}</span>
+            </div>
+          )}
 
-          {view.phase === 'turn' && <Fuse className="wb__fuse" left={left} />}
-
-          <p className="wb__typing" data-testid="wb-typing">
+          <p className="wb__typing" data-testid="wb-typing" data-empty={view.phase !== 'turn'}>
             {view.phase !== 'turn' ? (
               ' '
             ) : view.typing ? (
@@ -121,7 +140,7 @@ export const wordBombUi: GameUi<Input, TvView, PadView> = {
           <p className="wb__last" data-testid="wb-last">
             {view.last && lastBy ? (
               <>
-                Last word: <b style={{ color: lastBy.color }}>{view.last.word}</b> by {lastBy.name}
+                Last word: <b>{view.last.word}</b> by {lastBy.name}
               </>
             ) : (
               'Any real word of 3 letters or more. No repeats.'
