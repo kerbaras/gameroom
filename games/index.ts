@@ -6,6 +6,7 @@ import { countUp } from './count-up/logic';
 import { daydream } from './daydream/logic';
 import { goGoFreeze } from './go-go-freeze/logic';
 import { liarsDice } from './liars-dice/logic';
+import { hotSeatPolls } from './hot-seat-polls/logic';
 import { memoryMatch } from './memory-match/logic';
 import { reactionDuel } from './reaction-duel/logic';
 import { sketchAndGuess } from './sketch-and-guess/logic';
@@ -27,6 +28,7 @@ export const GAMES: readonly GameDef[] = [
   daydream as GameDef,
   burrowBlast as GameDef,
   liarsDice as GameDef,
+  hotSeatPolls as GameDef,
   starScoop as GameDef,
   countUp as GameDef,
   updraft as GameDef,

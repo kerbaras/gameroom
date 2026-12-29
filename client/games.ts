@@ -6,6 +6,7 @@ import { countUpUi } from '../games/count-up/ui';
 import { daydreamUi } from '../games/daydream/ui';
 import { goGoFreezeUi } from '../games/go-go-freeze/ui';
 import { liarsDiceUi } from '../games/liars-dice/ui';
+import { hotSeatPollsUi } from '../games/hot-seat-polls/ui';
 import { memoryMatchUi } from '../games/memory-match/ui';
 import { reactionDuelUi } from '../games/reaction-duel/ui';
 import { sketchAndGuessUi } from '../games/sketch-and-guess/ui';
@@ -27,6 +28,7 @@ export const GAME_UI: Record<string, GameUi> = {
   daydream: daydreamUi as GameUi,
   'burrow-blast': burrowBlastUi as GameUi,
   'liars-dice': liarsDiceUi as GameUi,
+  'hot-seat-polls': hotSeatPollsUi as GameUi,
   'star-scoop': starScoopUi as GameUi,
   'count-up': countUpUi as GameUi,
   updraft: updraftUi as GameUi,
