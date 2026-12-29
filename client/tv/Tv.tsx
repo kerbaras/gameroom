@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { gameById } from '../../games';
 import type { RoomState } from '../../shared/protocol';
-import { placeOf } from '../../shared/results';
+import { hasWinner, placeOf } from '../../shared/results';
 import { AvatarSprite } from '../avatar';
 import { serverNow } from '../clock';
 import { GAME_UI } from '../games';
@@ -17,6 +17,7 @@ function Results({ room }: { room: RoomState }) {
   const scores = room.results ?? {};
   const ranked = room.players.filter((p) => p.id in scores).sort((a, b) => scores[b.id]! - scores[a.id]!);
   const host = room.players.find((p) => p.id === room.hostId)?.name ?? 'Host';
+  const won = (playerId: string) => hasWinner(scores) && placeOf(scores, playerId) === 1;
   return (
     <section className="results" data-testid="results">
       <h2 className="results__title">{gameById(room.gameId ?? '')?.name ?? 'Game'} results</h2>
@@ -24,13 +25,13 @@ function Results({ room }: { room: RoomState }) {
         {ranked.map((p) => (
           <li
             key={p.id}
-            className={placeOf(scores, p.id) === 1 ? 'results__row--first' : undefined}
+            className={won(p.id) ? 'results__row--first' : undefined}
             style={{ '--player': p.color } as React.CSSProperties} data-testid="result">
-            <span className="results__rank">{placeOf(scores, p.id)}</span>
+            <span className="results__rank">{hasWinner(scores) ? placeOf(scores, p.id) : '–'}</span>
             <AvatarSprite
               className="results__avatar"
               avatar={p.avatar}
-              action={placeOf(scores, p.id) === 1 ? 'win' : 'idle'}
+              action={won(p.id) ? 'win' : 'idle'}
               play
               label=""
             />

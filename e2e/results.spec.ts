@@ -25,6 +25,22 @@ test('tied players share a place on the TV, the same one their phones tell them'
   await expect(phones[2]!.locator('.in__title')).toHaveText('You came 2nd');
 });
 
+test('a game nobody scored in crowns nobody, on the TV or on the phones', async ({ browser }) => {
+  const { tv, phones } = await countUp(browser, ['Ann', 'Bob', 'Cy']);
+  await expect(tv.locator('.results__rank')).toHaveText(['–', '–', '–']);
+  await expect(tv.locator('.results__row--first')).toHaveCount(0);
+  for (const phone of phones) await expect(phone.locator('.in__title')).toHaveText('No winner');
+});
+
+test('players tied on the top score all win', async ({ browser }) => {
+  const { tv, phones } = await countUp(browser, ['Ann', 'Bob', 'Cy'], 2);
+  await expect(tv.locator('.results__rank')).toHaveText(['1', '1', '3']);
+  await expect(tv.locator('.results__row--first')).toHaveCount(2);
+  await expect(phones[0]!.locator('.in__title')).toHaveText('You won!');
+  await expect(phones[1]!.locator('.in__title')).toHaveText('You won!');
+  await expect(phones[2]!.locator('.in__title')).toHaveText('You came 3rd');
+});
+
 test('eight players all fit on the results screen of a 720p TV', async ({ browser }) => {
   const { tv } = await countUp(browser, ['Ann', 'Bob', 'Cy', 'Dee', 'Eli', 'Fay', 'Gus', 'Hal']);
   await expect(tv.getByTestId('result')).toHaveCount(8);

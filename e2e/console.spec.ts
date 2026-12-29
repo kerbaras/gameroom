@@ -177,6 +177,24 @@ test('a phone that refuses motion access still plays Tap Derby by tapping', asyn
   await expect.poll(() => derbyTaps(tv, 0)).toBeGreaterThan(0);
 });
 
+test('each Tap Derby rider is drawn inside their own lane', async ({ browser }) => {
+  const { tv, ann } = await room(browser);
+  await chooseGame(ann, 'Tap Derby');
+  await gesture(ann.getByTestId('gesture'));
+  await expect(tv.locator('.td__horse')).toHaveCount(2);
+  const lanes = await tv.locator('.td__track').evaluateAll((tracks) =>
+    tracks.map((track) => {
+      const lane = track.getBoundingClientRect();
+      const rider = track.querySelector('.td__horse')!.getBoundingClientRect();
+      return { above: lane.top - rider.top, below: rider.bottom - lane.bottom };
+    }),
+  );
+  for (const { above, below } of lanes) {
+    expect(above).toBeLessThanOrEqual(0);
+    expect(below).toBeLessThanOrEqual(0);
+  }
+});
+
 test('Memory Match is played by swiping to a card and tapping, with no card buttons', async ({ browser }) => {
   const { tv, ann, bob } = await room(browser);
   await chooseGame(ann, 'Memory Match');

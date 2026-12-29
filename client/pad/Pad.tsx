@@ -8,7 +8,7 @@ import { Logo } from '../Logo';
 import { requestMotion } from '../gestures';
 import { storage } from '../storage';
 import { useRoom } from '../useRoom';
-import { placeOf } from '../../shared/results';
+import { hasWinner, placeOf } from '../../shared/results';
 import { useZoomLock } from '../viewport';
 import { EnterCode } from './EnterCode';
 import { Remote, focusedGame, playersShort } from './Remote';
@@ -207,14 +207,16 @@ export function Pad({ code }: { code: string }) {
     const scores = room!.results ?? {};
     const short = playersShort(room!, focusedGame(room!));
     const rank = placeOf(scores, me.id);
+    const won = hasWinner(scores) && rank === 1;
+    const place = `You came ${rank}${['th', 'st', 'nd', 'rd'][rank] ?? 'th'}`;
     return (
       <main className="pad pad--in" style={style}>
         <p className="room-tag">{gameById(room!.gameId ?? '')?.name ?? 'Game'} results</p>
         {notices}
         {me.id in scores ? (
           <>
-            <AvatarSprite className="badge" avatar={me.avatar} action={rank === 1 ? 'win' : 'idle'} play />
-            <h1 className="in__title">{rank === 1 ? 'You won!' : `You came ${rank}${['th', 'st', 'nd', 'rd'][rank] ?? 'th'}`}</h1>
+            <AvatarSprite className="badge" avatar={me.avatar} action={won ? 'win' : 'idle'} play />
+            <h1 className="in__title">{won ? 'You won!' : hasWinner(scores) ? place : 'No winner'}</h1>
             <p className="in__score">{scores[me.id]}</p>
           </>
         ) : (
