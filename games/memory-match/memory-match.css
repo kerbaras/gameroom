@@ -98,9 +98,19 @@
   background: var(--player); color: var(--mm-ink); font-weight: 900; font-variant-numeric: tabular-nums;
 }
 .mm__score--turn { border-color: #fff; translate: calc(-1.2 * var(--u)) 0; }
+/* The card the player in turn points at from their phone. */
+.mm-card--cursor { position: relative; z-index: 1; transform: scale(1.08); }
+.mm-card--cursor::after {
+  content: ''; position: absolute; inset: calc(-0.9 * var(--u)); border-radius: calc(2.2 * var(--u));
+  border: calc(0.7 * var(--u)) solid var(--player, #fff);
+  box-shadow: 0 0 0 calc(0.3 * var(--u)) var(--mm-ink), 0 0 calc(3 * var(--u)) var(--player, #fff);
+  animation: mm-point 0.9s ease-in-out infinite alternate; pointer-events: none;
+}
+@keyframes mm-point { to { inset: calc(-0.4 * var(--u)); } }
+
 @media (prefers-reduced-motion: reduce) {
   .mm-card__flip { transition: none; }
-  .mm-card--won .mm-card__front, .mm__board--miss .mm-card--up .mm-card__front, .mm__clock--low { animation: none; }
+  .mm-card--won .mm-card__front, .mm__board--miss .mm-card--up .mm-card__front, .mm__clock--low, .mm-card--cursor::after { animation: none; }
 }
 
 /* ---------- Phone ---------- */

@@ -11,6 +11,9 @@ export const DONE_MS = 2_500;
 export const FACES = ['🐶', '🐼', '🐸', '🐷', '🐵', '🐧', '🦉', '🐘', '🦒', '🐮', '🐰', '🐥'] as const;
 
 /** More players, more cards: 16, 20 or 24. */
+/** Cards sit in this many rows, on the TV and on the phone, so a swipe moves the same way on both. */
+export const ROWS = 4;
+
 export const pairsFor = (players: number): number => (players <= 3 ? 8 : players <= 5 ? 10 : 12);
 
 interface Card {
@@ -28,6 +31,8 @@ interface State {
   turn: number;
   names: Record<string, string>;
   scores: Record<string, number>;
+  /** The card each player's phone points at; a player who has not moved yet is on the first card. */
+  cursors: Record<string, number>;
   phase: 'pick' | 'miss' | 'done';
   /** When the current phase times out, in server epoch ms. */
   deadline: number;
@@ -59,11 +64,15 @@ function publicView(s: State) {
       owner: c.owner,
     })),
     turn: s.phase === 'done' ? null : (s.order[s.turn] ?? null),
+    /** Where the player whose turn it is points, so the room can watch them choose. */
+    cursor: s.phase === 'pick' ? (s.cursors[s.order[s.turn]!] ?? 0) : null,
     phase: s.phase,
     deadline: s.deadline,
     scores: s.scores,
   };
 }
+
+const CARD = z.number().int().min(0).max(FACES.length * 2 - 1);
 
 export const memoryMatch = defineGame({
   id: 'memory-match',
@@ -71,7 +80,7 @@ export const memoryMatch = defineGame({
   blurb: 'Take turns flipping two cards. Find a pair, keep it and go again.',
   minPlayers: 2,
   maxPlayers: 8,
-  input: z.object({ card: z.number().int().min(0).max(FACES.length * 2 - 1) }),
+  input: z.union([z.object({ card: CARD }).strict(), z.object({ cursor: CARD }).strict()]),
 
   init(ctx, players): State {
     const pairs = pairsFor(players.length);
@@ -87,6 +96,7 @@ export const memoryMatch = defineGame({
       turn: 0,
       names: Object.fromEntries(players.map((p) => [p.id, p.name])),
       scores: Object.fromEntries(players.map((p) => [p.id, 0])),
+      cursors: {},
       phase: 'pick',
       deadline: 0,
     };
@@ -95,10 +105,15 @@ export const memoryMatch = defineGame({
   },
 
   onInput(s, ctx, playerId, input) {
+    if ('cursor' in input) {
+      if (input.cursor < s.cards.length && playerId in s.scores) s.cursors[playerId] = input.cursor;
+      return;
+    }
     if (s.phase !== 'pick' || s.order[s.turn] !== playerId) return;
     const card = s.cards[input.card];
     if (!card || card.owner !== null || s.up.includes(input.card)) return;
 
+    s.cursors[playerId] = input.card;
     s.up.push(input.card);
     if (s.up.length < 2) {
       s.deadline = ctx.setTimer('turn', TURN_MS);
@@ -134,6 +149,7 @@ export const memoryMatch = defineGame({
     s.order.splice(seat, 1);
     delete s.scores[playerId];
     delete s.names[playerId];
+    delete s.cursors[playerId];
     if (s.phase === 'done') return;
     if (s.order.length < 2) {
       finish(s, ctx);
@@ -156,6 +172,8 @@ export const memoryMatch = defineGame({
       phase: view.phase,
       deadline: view.deadline,
       myTurn: view.turn === playerId,
+      /** Where this phone pointed last, so a reloaded phone picks up where it was. */
+      cursor: s.cursors[playerId] ?? 0,
       turnName: view.turn === null ? null : (s.names[view.turn] ?? null),
       score: s.scores[playerId] ?? 0,
     };
