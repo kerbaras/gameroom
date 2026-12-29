@@ -53,15 +53,38 @@ for (const [device, size] of Object.entries(SIZES)) {
   });
 }
 
+for (const [device, size] of Object.entries(SIZES)) {
+  test(`${device}: a notice on the form leaves it and Join above the keyboard`, async ({ browser }) => {
+    const { joinUrl, code } = await openTv(browser);
+    const phone = await newPhone(browser, size);
+    await phone.addInitScript((key) => localStorage.setItem(key, 'gone'), `gameroom.pad.${code}`);
+    await phone.goto(joinUrl);
+    const notice = phone.getByText('Your seat was given up while you were away. Join again.');
+    await expect(notice).toBeVisible();
+    await openKeyboard(phone, size.keyboard);
+
+    for (const part of [notice, phone.getByLabel('Your name'), phone.getByRole('button', { name: 'Join' })]) {
+      await expect.poll(() => bottom(part)).toBeLessThanOrEqual(size.height - size.keyboard);
+      expect(await part.evaluate((el) => el.getBoundingClientRect().top)).toBeGreaterThanOrEqual(0);
+    }
+  });
+}
+
 for (const device of ['Android on its side', 'iPhone on its side'] as const) {
   test(`${device}: the joined screens fit without scrolling`, async ({ browser }) => {
-    const { joinUrl } = await openTv(browser);
+    const { tv, joinUrl } = await openTv(browser);
     const host = await newPhone(browser, SIZES[device]);
     await join(host, joinUrl, 'Ann');
     const guest = await newPhone(browser, SIZES[device]);
     await join(guest, joinUrl, 'Bartholomew');
 
     for (const phone of [host, guest]) {
+      expect(await bottom(phone.getByText('of 8 players'))).toBeLessThanOrEqual(SIZES[device].height);
+    }
+
+    await tv.close();
+    for (const phone of [host, guest]) {
+      await expect(phone.getByTestId('tv-away')).toBeVisible();
       expect(await bottom(phone.getByText('of 8 players'))).toBeLessThanOrEqual(SIZES[device].height);
     }
   });
