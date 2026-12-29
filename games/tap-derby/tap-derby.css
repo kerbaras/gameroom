@@ -1,32 +1,14 @@
 /* TV: a racetrack scene. Every sprite is one variable here, so art can be swapped in one place (see CREDITS). */
 .td {
-  --td-horse: url('./assets/horse.svg');
-  --td-sun: url('./assets/sun.svg');
-  --td-cloud: url('./assets/cloud.svg');
-  --td-tree: url('./assets/tree.svg');
-  --td-pine: url('./assets/pine.svg');
-  --td-bush: url('./assets/bush.svg');
+  --td-horse: url('./assets/horse-run.png');
+  --td-dust: url('./assets/dust.png');
+  --td-stand: url('./assets/grandstand.webp');
   flex: 1; display: flex; flex-direction: column; overflow: hidden;
   border-radius: 2vw; border: 0.5vw solid #17324d; background: #1fb866;
 }
 .td__sky {
   flex: 1; min-height: 14vh; position: relative; display: grid; place-items: center;
-  background: linear-gradient(#35b6ff, #b8ecff);
-}
-.td__prop { position: absolute; background: center bottom / contain no-repeat; }
-.td__prop--sun { right: 4vw; top: 1.5vh; width: 10vh; height: 10vh; background-image: var(--td-sun); animation: td-spin 40s linear infinite; }
-.td__prop--cloud1 { left: 5vw; top: 2vh; width: 16vh; height: 9vh; background-image: var(--td-cloud); animation: td-drift 9s ease-in-out infinite alternate; }
-.td__prop--cloud2 { right: 20vw; top: 4vh; width: 11vh; height: 8vh; background-image: var(--td-cloud); animation: td-drift 13s ease-in-out infinite alternate-reverse; }
-.td__prop--trees {
-  left: 0; right: 0; bottom: 0; height: 11vh;
-  background:
-    var(--td-bush) 12% bottom / auto 4.5vh no-repeat,
-    var(--td-bush) 71% bottom / auto 5.5vh no-repeat,
-    var(--td-pine) 3% bottom / auto 10vh no-repeat,
-    var(--td-tree) 20% bottom / auto 8vh no-repeat,
-    var(--td-tree) 80% bottom / auto 10vh no-repeat,
-    var(--td-pine) 88% bottom / auto 8vh no-repeat,
-    var(--td-pine) 97% bottom / auto 11vh no-repeat;
+  background: var(--td-stand) center bottom / cover no-repeat, #35b6ff;
 }
 .td__headline {
   position: relative; font-size: 4.2vw; font-weight: 900; text-align: center; color: #ffd83d;
@@ -45,7 +27,7 @@
   box-sizing: border-box; max-height: 100%; line-height: 1.3; padding: 0 1.2vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .td__track {
-  --horse: calc(var(--lane) * 1.1);
+  --horse: calc(var(--lane) * 1.5);
   position: relative; box-sizing: border-box; height: var(--lane); border-radius: 1vw; border: 0.3vw solid #7a4a21;
   background:
     repeating-conic-gradient(#fff 0 25%, #14162a 0 50%) right / 1.6vw 1.6vw repeat-y,
@@ -54,33 +36,32 @@
   box-shadow: inset 0 0.8vh 0 rgb(122 74 33 / 0.35);
 }
 .td__horse {
-  position: absolute; top: 50%; width: var(--horse); height: var(--horse); margin-top: calc(var(--horse) / -2);
+  position: absolute; z-index: 0; bottom: 4%; width: var(--horse); height: var(--horse);
   left: calc(var(--run) * (100% - var(--horse)));
   display: grid; place-items: center; transition: left 0.2s linear;
 }
 /* Dust kicked up behind a galloping horse. */
 .td__horse::before {
-  content: ''; position: absolute; right: 85%; bottom: 12%; width: 45%; height: 30%; border-radius: 50%;
-  background: radial-gradient(closest-side, rgb(255 244 220 / 0.9), transparent); opacity: 0;
+  content: ''; position: absolute; right: 78%; bottom: 4%; width: 55%; height: 45%;
+  background: var(--td-dust) center / contain no-repeat; opacity: 0;
 }
 .td__horse--running::before { animation: td-dust 0.3s ease-out infinite; }
-.td__sprite {
-  width: 100%; height: 100%;
-  background:
-    var(--td-horse) center / 92% no-repeat,
-    radial-gradient(closest-side, var(--player) 92%, #17324d 93% 99%, transparent 100%) center / 100% 100% no-repeat;
-  filter: drop-shadow(0 0.5vh 0 rgb(23 50 77 / 0.35));
+/* The player's colour is the patch of turf the horse runs on. */
+.td__horse::after {
+  content: ''; position: absolute; z-index: -1; left: 8%; right: 8%; bottom: 0; height: 26%; border-radius: 50%;
+  background: var(--player); border: 0.25vw solid #17324d; box-sizing: border-box;
 }
-.td__horse--running .td__sprite { animation: td-gallop 0.3s ease-in-out infinite alternate; }
+/* horse-run.png is four gallop frames side by side. */
+.td__sprite {
+  width: 100%; height: 100%; margin-bottom: 14%;
+  background: var(--td-horse) 0 center / 400% auto no-repeat;
+  filter: drop-shadow(0 0.4vh 0 rgb(23 50 77 / 0.35));
+}
+.td__horse--running .td__sprite { animation: td-gallop 0.36s steps(4) infinite; }
 .td__place { color: #fff; text-align: center; font-variant-numeric: tabular-nums; }
 .td__place--in { background: #ffd83d; color: #14162a; border: 0.3vw solid #17324d; border-radius: 1vw; animation: td-pop 0.3s ease-out; }
-@keyframes td-gallop {
-  from { transform: translateY(8%) rotate(8deg); }
-  to { transform: translateY(-10%) rotate(-6deg); }
-}
+@keyframes td-gallop { to { background-position-x: 133.333%; } }
 @keyframes td-dust { from { opacity: 0.9; transform: scale(0.5); } to { opacity: 0; transform: translateX(-60%) scale(1.3); } }
-@keyframes td-drift { from { transform: translateX(-2vw); } to { transform: translateX(3vw); } }
-@keyframes td-spin { to { transform: rotate(360deg); } }
 @keyframes td-pop { from { transform: scale(0.3); } to { transform: scale(1); } }
 
 .td-pad {

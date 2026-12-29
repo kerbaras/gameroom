@@ -1,8 +1,12 @@
 Tap Derby art
 
-The SVG images in assets/ were drawn for this game and are part of this
-repository, under the repository's own licence. No third-party art is used.
+assets/grandstand.webp, assets/horse-run.png and assets/dust.png are owner
+supplied: they were cut from the GameRoom art bundle (backgrounds/tap-derby.png
+and sprites/sprite-sheet.png) that the project owner generated with GPT and
+provided for this game. They are part of this repository under its own licence.
 
-To swap in pack sprites (e.g. Kenney, CC0): put the files in assets/, point the
---td-* image variables at the top of tap-derby.css at them, and list each pack
-with its source URL and licence here.
+No third-party pack art is used. The Kenney pack (CC0) was considered; its
+Racing Pack is top-down cars, so it has nothing for a side-on horse race.
+
+To swap art: put the files in assets/, point the --td-* image variables at the
+top of tap-derby.css at them, and list each source with its licence here.
