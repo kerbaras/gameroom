@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } fr
 import type { GameUi, Player } from '../../shared/game-sdk';
 import { useTicker } from '../../client/clock';
 import { HEIGHT, MAX_HP, MAX_POWER, MIN_POWER, SAMPLE_MS, STEP, WIDTH, type burrowBlast } from './logic';
+import { sprite, spriteRun } from './sprites';
 import './burrow-blast.css';
 
 type TvView = ReturnType<typeof burrowBlast.tvView>;
@@ -35,6 +36,13 @@ function turnipAt(shot: NonNullable<TvView['shot']>, t: number): { x: number; y:
   return { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f };
 }
 
+/** Which way the shot points `t` ms into its flight, in degrees clockwise on screen. */
+function heading(shot: NonNullable<TvView['shot']>, t: number): number {
+  const a = turnipAt(shot, Math.max(0, t - 40));
+  const b = turnipAt(shot, t + 40);
+  return (Math.atan2(a.y - b.y, b.x - a.x) * 180) / Math.PI;
+}
+
 /** A mole in a hard hat with a turnip launcher, drawn around its feet at (0, 0), y down. */
 function MoleArt({ color, aim, facing }: { color: string; aim: number; facing: 1 | -1 }) {
   return (
@@ -52,6 +60,10 @@ function MoleArt({ color, aim, facing }: { color: string; aim: number; facing: 1
     </g>
   );
 }
+
+const CRITTERS = spriteRun('critter');
+const EXPLOSION = spriteRun('explosion');
+const ART = { background: sprite('background'), ground: sprite('ground'), water: sprite('water'), cannon: sprite('cannon'), shot: sprite('shot') };
 
 /** A comic starburst with `spikes` points around (0, 0). */
 function burst(spikes: number, outer: number, inner: number): string {
@@ -108,6 +120,16 @@ function Scene({ view, players, now }: { view: TvView; players: Map<string, Play
           <stop offset="0.35" stopColor="#1a0b2e" stopOpacity="0" />
           <stop offset="1" stopColor="#1a0b2e" stopOpacity="0.6" />
         </linearGradient>
+        {ART.water && (
+          <pattern id="bb-sea" width="16" height="16" patternUnits="userSpaceOnUse">
+            <image href={ART.water} width="16" height="16" />
+          </pattern>
+        )}
+        {ART.ground && (
+          <pattern id="bb-tile" width="16" height="16" patternUnits="userSpaceOnUse">
+            <image href={ART.ground} width="16" height="16" />
+          </pattern>
+        )}
         <pattern id="bb-dirt" width="26" height="18" patternUnits="userSpaceOnUse">
           <rect width="26" height="18" fill="#8a4a25" />
           <path d="M0 6 Q6.5 3 13 6 T26 6 V11 Q19.5 8 13 11 T0 11 Z" fill="#74391c" />
@@ -116,16 +138,17 @@ function Scene({ view, players, now }: { view: TvView; players: Map<string, Play
           <circle cx="21" cy="14" r="0.9" fill="#a86434" />
         </pattern>
       </defs>
-      <Backdrop />
+      {ART.background ? <image href={ART.background} width={WIDTH} height={HEIGHT} preserveAspectRatio="xMidYMid slice" /> : <Backdrop />}
 
       <g key={`world-${view.blast?.n}`} className={shake}>
-        <polygon points={`0,${HEIGHT} ${ground} ${WIDTH},${HEIGHT}`} fill="url(#bb-dirt)" />
+        <polygon points={`0,${HEIGHT} ${ground} ${WIDTH},${HEIGHT}`} fill={ART.ground ? 'url(#bb-tile)' : 'url(#bb-dirt)'} />
         <polygon points={`0,${HEIGHT} ${ground} ${WIDTH},${HEIGHT}`} fill="url(#bb-deep)" />
         <polyline className="bb__turf bb__turf--ink" points={ground} />
         <polyline className="bb__turf" points={ground} />
         <polyline className="bb__turf bb__turf--shine" points={ground} transform="translate(0 -1)" />
 
-        {view.moles.map((m) => {
+        {view.moles.map((m, seat) => {
+          const critter = CRITTERS[seat % CRITTERS.length];
           const player = players.get(m.id);
           const color = player?.color ?? '#fff';
           const facing = m.x < WIDTH / 2 ? 1 : -1;
@@ -154,24 +177,38 @@ function Scene({ view, players, now }: { view: TvView; players: Map<string, Play
                     <circle key={f} className="bb__aim" fill={color} r={0.9 + f * 0.9} cx={Math.cos(rad(aim)) * reach} cy={-4.5 - Math.sin(rad(aim)) * reach} />
                   );
                 })}
-              <MoleArt color={color} aim={aim} facing={facing} />
-              <text className="bb__hp" y={-15.5} fill={color}>
-                {player?.glyph} {m.hp}
-              </text>
-              <rect className="bb__bar" x={-8} y={-14} width={16} height={3} rx={1.5} />
-              <rect x={-7.3} y={-13.3} width={(14.6 * m.hp) / MAX_HP} height={1.6} rx={0.8} fill={color} />
-              {view.turn === m.id && view.phase === 'aim' && <path className="bb__pointer" d="M-4.5 -31 L4.5 -31 L0 -24.5 Z" fill={color} />}
-              {damage !== undefined && (
-                <text key={view.blast!.n} className="bb__damage" y={-24}>
-                  -{damage}
-                </text>
+              {critter ? (
+                <>
+                  {ART.cannon ? (
+                    <image href={ART.cannon} y={-8.75} width={11} height={3.5} transform={`rotate(${-aim} 0 -7)`} />
+                  ) : (
+                    <line className="bb-mole__barrel" y1={-7} x2={Math.cos(rad(aim)) * 11} y2={-7 - Math.sin(rad(aim)) * 11} />
+                  )}
+                  <circle className="bb__ring" cy={-7} r={7.6} fill={color} />
+                  <image href={critter} x={-7} y={-14} width={14} height={14} />
+                </>
+              ) : (
+                <MoleArt color={color} aim={aim} facing={facing} />
               )}
+              <g transform={critter && 'translate(0 -4.5)'}>
+                <text className="bb__hp" y={-15.5} fill={color}>
+                  {player?.glyph} {m.hp}
+                </text>
+                <rect className="bb__bar" x={-8} y={-14} width={16} height={3} rx={1.5} />
+                <rect x={-7.3} y={-13.3} width={(14.6 * m.hp) / MAX_HP} height={1.6} rx={0.8} fill={color} />
+                {view.turn === m.id && view.phase === 'aim' && <path className="bb__pointer" d="M-4.5 -31 L4.5 -31 L0 -24.5 Z" fill={color} />}
+                {damage !== undefined && (
+                  <text key={view.blast!.n} className="bb__damage" y={-24}>
+                    -{damage}
+                  </text>
+                )}
+              </g>
             </g>
           );
         })}
 
         <g className="bb__water" style={{ transform: `translateY(${HEIGHT - view.water}px)` }}>
-          <rect y={0} width={WIDTH} height={HEIGHT} />
+          <rect y={0} width={WIDTH} height={HEIGHT} style={ART.water ? { fill: 'url(#bb-sea)', opacity: 1 } : undefined} />
           <path className="bb__foam" d={`M-16 0 ${WAVES}`} />
         </g>
       </g>
@@ -181,19 +218,45 @@ function Scene({ view, players, now }: { view: TvView; players: Map<string, Play
           const at = turnipAt(view.shot!, Math.max(0, flown - back * 45));
           return <circle key={back} className="bb__trail" cx={at.x} cy={HEIGHT - at.y} r={2.2 - back * 0.5} />;
         })}
-      {flying && (
-        <g transform={`translate(${flying.x} ${HEIGHT - flying.y}) rotate(${flown * 0.5})`} data-testid="bb-turnip">
-          <path d="M0 -2.6 L-2 -5.6 M0 -2.6 L0 -6.2 M0 -2.6 L2 -5.6" className="bb__leaf" />
-          <path d="M-3 -1 A3 3 0 0 1 3 -1 C3 1.6 1 2.4 0 4 C-1 2.4 -3 1.6 -3 -1 Z" className="bb__turnip" />
-        </g>
-      )}
+      {flying &&
+        (ART.shot ? (
+          <image
+            href={ART.shot}
+            x={-4.5}
+            y={-3}
+            width={9}
+            height={6}
+            transform={`translate(${flying.x} ${HEIGHT - flying.y}) rotate(${heading(view.shot!, flown)})`}
+            data-testid="bb-turnip"
+          />
+        ) : (
+          <g transform={`translate(${flying.x} ${HEIGHT - flying.y}) rotate(${flown * 0.5})`} data-testid="bb-turnip">
+            <path d="M0 -2.6 L-2 -5.6 M0 -2.6 L0 -6.2 M0 -2.6 L2 -5.6" className="bb__leaf" />
+            <path d="M-3 -1 A3 3 0 0 1 3 -1 C3 1.6 1 2.4 0 4 C-1 2.4 -3 1.6 -3 -1 Z" className="bb__turnip" />
+          </g>
+        ))}
       {view.blast?.kind === 'boom' && (
         <g key={view.blast.n} transform={`translate(${view.blast.x} ${HEIGHT - view.blast.y})`} data-testid="bb-blast">
-          <g className="bb__blast">
-            <polygon className="bb__burst" points={BURST.outer} />
-            <polygon className="bb__burst bb__burst--hot" points={BURST.inner} />
-            <circle r={4.5} fill="#fff" />
-          </g>
+          {EXPLOSION.length > 0 ? (
+            EXPLOSION.map((frame, i) => (
+              <image
+                key={frame}
+                className="bb__frame"
+                href={frame}
+                x={-26}
+                y={-26}
+                width={52}
+                height={52}
+                style={{ animationDuration: `${900 / EXPLOSION.length}ms`, animationDelay: `${(900 / EXPLOSION.length) * i}ms` }}
+              />
+            ))
+          ) : (
+            <g className="bb__blast">
+              <polygon className="bb__burst" points={BURST.outer} />
+              <polygon className="bb__burst bb__burst--hot" points={BURST.inner} />
+              <circle r={4.5} fill="#fff" />
+            </g>
+          )}
         </g>
       )}
       {view.blast?.kind === 'splash' && (
