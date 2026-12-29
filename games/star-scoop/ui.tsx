@@ -106,7 +106,9 @@ export const starScoopUi: GameUi<Input, TvView, PadView> = {
                 style={vars({
                   '--player': p.color,
                   '--lane': ship.lane,
-                  '--nudge': sharing.indexOf(p) - (sharing.length - 1) / 2,
+                  // Ships in one lane fan out, and every other one drops its tag a row so they stay readable.
+                  '--nudge': (sharing.indexOf(p) - (sharing.length - 1) / 2) * Math.min(0.6, 1.6 / (sharing.length - 1)),
+                  '--row': sharing.length > 1 ? sharing.indexOf(p) % 2 : 0,
                 })}
               >
                 {hit && (
@@ -165,7 +167,8 @@ export const starScoopUi: GameUi<Input, TvView, PadView> = {
       return () => clearInterval(id);
     }, []);
 
-    const steer = (by: -1 | 1) => {
+    /** `pressedAt` is when the finger landed, on the `performance.now()` clock. */
+    const steer = (by: -1 | 1, pressedAt = performance.now()) => {
       if (over) return;
       const next = Math.min(LANES - 1, Math.max(0, lane + by));
       if (next === lane) {
@@ -175,7 +178,8 @@ export const starScoopUi: GameUi<Input, TvView, PadView> = {
       navigator.vibrate?.(8);
       setLane(next);
       state.current.movedAt = performance.now();
-      send({ lane: next, at: now() });
+      // The handler can run late on a busy phone; the move is dated to the touch itself.
+      send({ lane: next, at: now() - Math.max(0, performance.now() - pressedAt) });
     };
 
     const hit = view.last && t - view.last.at < FLASH_MS + 350 ? view.last : null;
@@ -202,7 +206,7 @@ export const starScoopUi: GameUi<Input, TvView, PadView> = {
           aria-label="Press the left or right half to steer"
           data-state={over ? 'over' : waiting ? 'waiting' : 'playing'}
           disabled={over}
-          onPress={(press) => steer(press.x < 0.5 ? -1 : 1)}
+          onPress={(press) => steer(press.x < 0.5 ? -1 : 1, press.at)}
         >
           <span className="ss-pad__half" aria-hidden>
             ‹
