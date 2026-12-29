@@ -14,6 +14,8 @@ const ACTIVE_SLACK_MS = 5 * 60_000;
 interface Attachment {
   code: string;
   binding?: Binding;
+  /** Set on a TV's socket that was given this code to open a room with and has not said hello yet. */
+  opening?: boolean;
 }
 
 /**
@@ -77,12 +79,13 @@ export class RoomObject extends DurableObject<Env> {
     const url = new URL(req.url);
     this.code ||= url.searchParams.get('room') ?? '';
     // A TV opening a new room is turned away from a code that is taken or about to be.
-    if (url.searchParams.has('open') && (this.store.size > 0 || this.ctx.getWebSockets().length > 0)) {
-      return new Response(null, { status: 409 });
-    }
+    // Only a room or another TV opening one holds the code: a socket that merely named it does not.
+    const opening = url.searchParams.has('open');
+    const held = () => this.ctx.getWebSockets().some((ws) => (ws.deserializeAttachment() as Attachment | null)?.opening);
+    if (opening && (this.store.size > 0 || held())) return new Response(null, { status: 409 });
     const [client, server] = Object.values(new WebSocketPair()) as [WebSocket, WebSocket];
     this.ctx.acceptWebSocket(server);
-    server.serializeAttachment({ code: this.code } satisfies Attachment);
+    server.serializeAttachment({ code: this.code, ...(opening && { opening }) } satisfies Attachment);
     return new Response(null, { status: 101, webSocket: client });
   }
 
