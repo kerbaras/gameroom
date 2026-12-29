@@ -174,21 +174,17 @@ export const peakPalsUi: GameUi<Input, TvView, PadView> = {
       return () => clearInterval(id);
     }, []);
 
-    const status = view.phase === 'clear'
-      ? 'Everyone made it!'
-      : view.inside
-        ? 'You made it! Jump to hop back out if a friend needs you.'
-        : view.hasKey
-          ? 'You have the key. Open the door!'
-          : view.doorOpen
-            ? 'The door is open. Get in!'
-            : view.keyTaken
-              ? 'A friend has the key. Head for the door.'
-              : LEVELS[view.level]!.hint;
+    // What happened is told by the TV and felt in the hand, so the phone has nothing to read.
+    const moment = view.phase === 'clear' ? 'clear' : view.inside ? 'inside' : view.hasKey ? 'key' : 'play';
+    useEffect(() => {
+      if (moment !== 'play') navigator.vibrate?.(40);
+    }, [moment]);
 
     return (
       <div
         className="pp-pad"
+        data-testid="pp-pad"
+        data-state={moment}
         style={vars({ '--player': me.color })}
         // The gesture kit's arrow keys are swipes; here they are held to walk, and Up or Space jumps.
         onKeyDownCapture={(e) => {
@@ -204,39 +200,32 @@ export const peakPalsUi: GameUi<Input, TvView, PadView> = {
           if ((e.key === 'ArrowLeft' && state.current.dir === -1) || (e.key === 'ArrowRight' && state.current.dir === 1)) walk(0);
         }}
       >
-        <p className="pp-pad__status" data-testid="pp-status">
-          <strong>
-            {view.level + 1}/{LEVELS.length} {LEVELS[view.level]!.name}
-          </strong>
-          {status}
-        </p>
-        <div className="pp-pad__controls">
-          <GestureSurface
-            className="pp-pad__walk"
-            aria-label="Hold the left or right half to walk, swipe up to jump"
-            data-state={view.inside ? 'inside' : dir < 0 ? 'left' : dir > 0 ? 'right' : 'still'}
-            onPress={(press) => walk(press.x < 0.5 ? -1 : 1)}
-            onSwipe={(swipe) => {
-              if (swipe === 'up') jump();
-              else if (swipe !== 'down') walk(swipe === 'left' ? -1 : 1);
-            }}
-            onRelease={() => walk(0)}
-          >
-            <span className={`pp-pad__half${dir < 0 ? ' pp-pad__half--on' : ''}`}>◀</span>
-            <span className={`pp-pad__half${dir > 0 ? ' pp-pad__half--on' : ''}`}>▶</span>
-          </GestureSurface>
-          <button
-            type="button"
-            className="pp-pad__jump"
-            // The jump goes out when the thumb lands, not when it lifts.
-            onPointerDown={jump}
-            onClick={(e) => {
-              if (e.detail === 0) jump();
-            }}
-          >
-            Jump
-          </button>
-        </div>
+        <GestureSurface
+          className="pp-pad__walk"
+          aria-label="Hold the left or right half to walk, swipe up to jump"
+          data-state={view.inside ? 'inside' : dir < 0 ? 'left' : dir > 0 ? 'right' : 'still'}
+          onPress={(press) => walk(press.x < 0.5 ? -1 : 1)}
+          onSwipe={(swipe) => {
+            if (swipe === 'up') jump();
+            else if (swipe !== 'down') walk(swipe === 'left' ? -1 : 1);
+          }}
+          onRelease={() => walk(0)}
+        >
+          <span className={`pp-pad__half${dir < 0 ? ' pp-pad__half--on' : ''}`}>◀</span>
+          <span className={`pp-pad__half${dir > 0 ? ' pp-pad__half--on' : ''}`}>▶</span>
+        </GestureSurface>
+        <button
+          type="button"
+          className="pp-pad__jump"
+          aria-label="Jump"
+          // The jump goes out when the thumb lands, not when it lifts.
+          onPointerDown={jump}
+          onClick={(e) => {
+            if (e.detail === 0) jump();
+          }}
+        >
+          ▲
+        </button>
       </div>
     );
   },
