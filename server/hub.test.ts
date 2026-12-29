@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LAUNCH_MS, type ServerMsg } from '../shared/protocol';
 import { Hub, type Conn } from './hub';
-import { RoomStore } from './rooms';
+import { HOST_GRACE_MS, RoomStore } from './rooms';
 
 function fakeConn() {
   const sent: ServerMsg[] = [];
@@ -108,6 +108,74 @@ describe('Hub', () => {
     hub.handle(host.conn, { t: 'menu', d: { action: 'focus', gameId: 'count-up' } });
     expect(tv.last('room')!.d.focus).toBe('count-up');
   });
+  describe('when the host disconnects', () => {
+    afterEach(() => vi.useRealTimers());
+
+    function room2() {
+      vi.useFakeTimers();
+      const { hub, tv, code } = setup();
+      const host = fakeConn();
+      const guest = fakeConn();
+      hub.handle(host.conn, { t: 'pad.hello', d: { code, name: 'Ann' } });
+      hub.handle(guest.conn, { t: 'pad.hello', d: { code, name: 'Bob' } });
+      const ids = { host: host.last('welcome')!.d.playerId, guest: guest.last('welcome')!.d.playerId };
+      return { hub, tv, code, host, guest, ids, token: host.last('welcome')!.d.token };
+    }
+
+    it('lets the next player end the game a few seconds later', () => {
+      const { hub, tv, host, guest, ids } = room2();
+      hub.handle(host.conn, { t: 'menu', d: { action: 'start', gameId: 'count-up' } });
+      vi.advanceTimersByTime(LAUNCH_MS);
+      hub.disconnected(host.conn);
+
+      hub.handle(guest.conn, { t: 'menu', d: { action: 'end' } });
+      expect(tv.last('room')!.d).toMatchObject({ phase: 'playing', hostId: ids.host });
+
+      vi.advanceTimersByTime(HOST_GRACE_MS);
+      expect(tv.last('room')!.d.hostId).toBe(ids.guest);
+      expect(guest.last('room')!.d.hostId).toBe(ids.guest);
+      hub.handle(guest.conn, { t: 'menu', d: { action: 'end' } });
+      expect(tv.last('room')!.d.phase).toBe('lobby');
+    });
+
+    it('still hands the room on when the timer fires before the grace is over', () => {
+      vi.useFakeTimers();
+      let lag = 1;
+      const store = new RoomStore({ now: () => Date.now() - lag });
+      const hub = new Hub(store);
+      const tv = fakeConn();
+      hub.handle(tv.conn, { t: 'tv.hello', d: {} });
+      const code = tv.last('welcome')!.d.code;
+      const host = fakeConn();
+      const guest = fakeConn();
+      hub.handle(host.conn, { t: 'pad.hello', d: { code, name: 'Ann' } });
+      hub.handle(guest.conn, { t: 'pad.hello', d: { code, name: 'Bob' } });
+      lag = 0;
+      hub.disconnected(host.conn);
+      lag = 1;
+      vi.advanceTimersByTime(HOST_GRACE_MS);
+      expect(tv.last('room')!.d.hostId).toBe(host.last('welcome')!.d.playerId);
+      vi.advanceTimersByTime(1);
+      expect(tv.last('room')!.d.hostId).toBe(guest.last('welcome')!.d.playerId);
+    });
+
+    it('keeps the host who reconnects in time, and returns the room to one who comes back later', () => {
+      const { hub, tv, code, host, ids, token } = room2();
+      hub.disconnected(host.conn);
+      vi.advanceTimersByTime(HOST_GRACE_MS - 1);
+      const again = fakeConn();
+      hub.handle(again.conn, { t: 'pad.hello', d: { code, playerToken: token } });
+      vi.advanceTimersByTime(HOST_GRACE_MS);
+      expect(tv.last('room')!.d.hostId).toBe(ids.host);
+
+      hub.disconnected(again.conn);
+      vi.advanceTimersByTime(HOST_GRACE_MS);
+      expect(tv.last('room')!.d.hostId).toBe(ids.guest);
+      hub.handle(fakeConn().conn, { t: 'pad.hello', d: { code, playerToken: token } });
+      expect(tv.last('room')!.d.hostId).toBe(ids.host);
+    });
+  });
+
   describe('launching a game', () => {
     afterEach(() => vi.useRealTimers());
 
