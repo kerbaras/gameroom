@@ -1,7 +1,8 @@
-/** One prompt: `q` has a `_____` blank, `a` fills it truthfully, `fakes` are house lies used when too few players wrote one. */
+/** One prompt: `q` has a `_____` blank, `a` fills it truthfully, `also` lists other spellings of `a`, `fakes` are house lies used when too few players wrote one. */
 export interface Question {
   q: string;
   a: string;
+  also?: readonly string[];
   fakes: readonly [string, string];
 }
 
@@ -33,10 +34,10 @@ export const QUESTIONS: readonly Question[] = [
   { q: 'The shortest war in history, between Britain and Zanzibar, lasted about 38 _____.', a: 'minutes', fakes: ['hours', 'seconds'] },
   { q: 'In the 1830s ketchup was sold as a _____.', a: 'medicine', fakes: ['hair tonic', 'shoe polish'] },
   { q: 'Botanically, bananas are berries but _____ are not.', a: 'strawberries', fakes: ['blueberries', 'grapes'] },
-  { q: 'The King of Hearts is the only king in a deck of cards without a _____.', a: 'moustache', fakes: ['sword', 'crown'] },
+  { q: 'The King of Hearts is the only king in a deck of cards without a _____.', a: 'moustache', also: ['mustache'], fakes: ['sword', 'crown'] },
   { q: 'A crocodile cannot stick out its _____.', a: 'tongue', fakes: ['claws', 'elbows'] },
   { q: "St. Paul, Alberta built the world's first landing pad for _____.", a: 'UFOs', fakes: ['hot air balloons', "Santa's sleigh"] },
-  { q: 'The Michelin restaurant guide was started by a company that sells _____.', a: 'tires', fakes: ['road maps', 'kitchen knives'] },
+  { q: 'The Michelin restaurant guide was started by a company that sells _____.', a: 'tires', also: ['tyres', 'tire', 'tyre'], fakes: ['road maps', 'kitchen knives'] },
   { q: 'Cows get stressed when they are separated from their _____.', a: 'best friend', fakes: ['favourite field', 'own reflection'] },
   { q: 'The Guinness Book of Records was created to settle arguments in _____.', a: 'pubs', fakes: ['courtrooms', 'schoolyards'] },
   { q: 'In Japan, farmers grow square _____.', a: 'watermelons', fakes: ['eggs', 'oranges'] },

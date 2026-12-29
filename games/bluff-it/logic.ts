@@ -46,7 +46,10 @@ interface State {
 }
 
 /** How an answer is shown: capitals hide who types neatly and who does not. */
-export const clean = (text: string): string => text.replace(/\s+/g, ' ').trim().toUpperCase();
+export const clean = (text: string): string => tidy(text).toUpperCase();
+
+/** One spelling per answer: composed accents, single spaces. Capitals can lengthen a text ("ß"), so length is checked on this. */
+const tidy = (text: string): string => text.normalize('NFC').replace(/\s+/g, ' ').trim();
 
 /** Two answers with the same key are the same answer: "a unicorn!" and "Unicorn". */
 export function answerKey(text: string): string {
@@ -134,7 +137,7 @@ export const bluffIt = defineGame({
   minPlayers: 3,
   maxPlayers: MAX_PLAYERS,
   input: z.union([
-    z.object({ lie: z.string().transform(clean).pipe(z.string().min(1).max(LIE_MAX)) }),
+    z.object({ lie: z.string().transform(tidy).pipe(z.string().min(1).max(LIE_MAX)).transform(clean) }),
     z.object({ vote: z.number().int().min(0).max(MAX_PLAYERS) }),
   ]),
 
@@ -161,7 +164,8 @@ export const bluffIt = defineGame({
   onInput(s, ctx, playerId, input) {
     if ('lie' in input) {
       if (s.phase !== 'write' || playerId in s.lies) return;
-      if (answerKey(input.lie) === answerKey(s.questions[s.round]!.a)) {
+      const { a, also = [] } = s.questions[s.round]!;
+      if ([a, ...also].some((truth) => answerKey(truth) === answerKey(input.lie))) {
         s.tooTrue[playerId] = true;
         return;
       }

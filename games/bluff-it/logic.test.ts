@@ -46,6 +46,7 @@ describe('Bluff It questions', () => {
     expect(answerKey('pocket-watch')).toBe(answerKey('Pocket Watch'));
     expect(answerKey('13')).not.toBe(answerKey('31'));
     expect(answerKey('!!')).toBe('!!');
+    expect(answerKey('cafe\u0301')).toBe(answerKey('caf\u00e9'));
   });
 });
 
@@ -111,6 +112,36 @@ describe('Bluff It', () => {
       expect(g.tv().waitingOn).toContain('p1');
       g.input(0, { lie: 'a real lie' });
       expect(g.pad(0)).toMatchObject({ lie: 'A REAL LIE', tooTrue: false });
+    });
+  });
+
+  it('refuses another spelling of the real answer', () => {
+    const spelt = QUESTIONS.filter((q) => q.also);
+    expect(spelt.length).toBeGreaterThan(0);
+    for (const q of spelt) expect(q.also!.map(answerKey)).not.toContain(answerKey(q.a));
+    let tried = 0;
+    for (let seed = 1; seed < 200 && !tried; seed++) {
+      playGame(
+        bluffIt,
+        3,
+        (g) => {
+          const q = QUESTIONS.find((x) => x.q === g.tv().question)!;
+          if (!q.also) return;
+          g.input(0, { lie: q.also[0]! });
+          expect(g.pad(0)).toMatchObject({ lie: null, tooTrue: true });
+          tried++;
+        },
+        { seed },
+      );
+    }
+    expect(tried).toBe(1);
+  });
+
+  it('measures a lie before capitals lengthen it', () => {
+    playGame(bluffIt, 3, (g) => {
+      const lie = 'ß'.repeat(LIE_MAX);
+      g.input(0, { lie });
+      expect(g.pad(0).lie).toBe(lie.toUpperCase());
     });
   });
 
