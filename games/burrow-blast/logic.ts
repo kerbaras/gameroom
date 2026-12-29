@@ -372,6 +372,8 @@ export const burrowBlast = defineGame({
       phase: s.phase,
       deadline: s.deadline,
       myTurn: turn?.id === playerId,
+      // Picks the weapon the TV shows this player with.
+      seat: s.moles.findIndex((m) => m.id === playerId),
       turnName: turn?.name ?? null,
       wind: s.wind,
       hp: mole?.hp ?? 0,

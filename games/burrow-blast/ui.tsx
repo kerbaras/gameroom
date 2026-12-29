@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
+import { memo, useEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
 import type { GameUi, Player } from '../../shared/game-sdk';
 import { AvatarSprite } from '../../client/avatar';
 import { useTicker } from '../../client/clock';
+import { EffectSprite } from '../../client/sprites';
 import type { Action } from '../../shared/avatar';
+import type { Effect } from '../../shared/sprites';
 import { HEIGHT, MAX_HP, MAX_POWER, MIN_POWER, SAMPLE_MS, STEP, WIDTH, type burrowBlast } from './logic';
-import { sprite, spriteRun } from './sprites';
+import { FIXTURES, FIXTURE_FRAME_MS, GEAR_FRAME_MS, PIXEL, TILE, TILES, TURF, gearOf, type Gear, type Sheet } from './sprites';
 import './burrow-blast.css';
 
 type TvView = ReturnType<typeof burrowBlast.tvView>;
@@ -25,8 +27,8 @@ function windLabel(wind: number): string {
   return wind < 0 ? `◀ Wind ${strength}` : `Wind ${strength} ▶`;
 }
 
-/** Where the turnip is `t` ms into its flight, in world units. */
-function turnipAt(shot: NonNullable<TvView['shot']>, t: number): { x: number; y: number } {
+/** Where the shot is `t` ms into its flight, in world units. */
+function shotAt(shot: NonNullable<TvView['shot']>, t: number): { x: number; y: number } {
   const last = shot.path.length / 2 - 1;
   const at = (i: number) => ({ x: shot.path[i * 2]!, y: shot.path[i * 2 + 1]! });
   const i = Math.min(Math.floor(t / SAMPLE_MS), last - 1);
@@ -40,14 +42,17 @@ function turnipAt(shot: NonNullable<TvView['shot']>, t: number): { x: number; y:
 
 /** Which way the shot points `t` ms into its flight, in degrees clockwise on screen. */
 function heading(shot: NonNullable<TvView['shot']>, t: number): number {
-  const a = turnipAt(shot, Math.max(0, t - 40));
-  const b = turnipAt(shot, t + 40);
+  const a = shotAt(shot, Math.max(0, t - 40));
+  const b = shotAt(shot, t + 40);
   return (Math.atan2(a.y - b.y, b.x - a.x) * 180) / Math.PI;
 }
 
 /** The edge of a player's avatar on the TV, in world units, and how far above its feet it throws from. */
 const AVATAR = 22;
 const GRIP = 8;
+/** How far to the firing side a launcher's grip and a lobbed weapon are held, clear of the face; and the size of a shot's pixel in the air, big enough to follow. */
+const HAND = [5, 10] as const;
+const SHOT = 0.7;
 
 /** What a player's avatar is doing: it reacts to its own turn, shot, hits and the result. */
 function actionOf(view: TvView, m: TvView['moles'][number]): Action {
@@ -58,124 +63,167 @@ function actionOf(view: TvView, m: TvView['moles'][number]): Action {
   return view.phase === 'flight' ? 'throw' : 'ready';
 }
 
-const EXPLOSION = spriteRun('explosion');
-const ART = { background: sprite('background'), ground: sprite('ground'), water: sprite('water'), shot: sprite('shot') };
-
-/** A comic starburst with `spikes` points around (0, 0). */
-function burst(spikes: number, outer: number, inner: number): string {
-  return Array.from({ length: spikes * 2 }, (_, i) => {
-    const r = i % 2 ? inner : outer;
-    const a = (i * Math.PI) / spikes;
-    return `${(Math.cos(a) * r).toFixed(1)},${(Math.sin(a) * r).toFixed(1)}`;
-  }).join(' ');
+/** One frame of a kit sheet, its pivot at (0, 0) of the group it is drawn in. `scale` is units per kit pixel. */
+function Frame({ sheet, frame, scale = PIXEL }: { sheet: Sheet; frame: number; scale?: number }) {
+  const [w, h] = sheet.cell;
+  const shown = ((Math.floor(frame) % sheet.frames) + sheet.frames) % sheet.frames;
+  return (
+    <svg x={-sheet.pivot[0] * scale} y={-sheet.pivot[1] * scale} width={w * scale} height={h * scale} viewBox={`${shown * w} 0 ${w} ${h}`}>
+      <image className="bb__pixels" href={sheet.href} width={sheet.frames * w} height={h} />
+    </svg>
+  );
 }
 
-const BURST = { outer: burst(12, 24, 14), inner: burst(10, 15, 8) };
-const STARS = [
-  [22, 14], [58, 30], [96, 10], [131, 24], [170, 8], [204, 20], [286, 12], [304, 34], [44, 50], [150, 44],
-] as const;
-const WAVES = Array.from({ length: WIDTH / 8 + 3 }, (_, i) => `Q${i * 8 - 12} -1.6 ${i * 8 - 8} 0 T${i * 8} 0`).join(' ');
-
-/** The backdrop never changes, so it is drawn once: dusk sky, setting sun, far hills. */
-function Backdrop() {
+/**
+ * A player's weapon in their hand, drawn around the grip. A launcher points along `aim`; the rest are held up on the
+ * side the shot will leave from. `fired` is how long ago it went off, in ms, or null while it is only held.
+ */
+function Held({ gear, aim, fired, now, scale }: { gear: Gear; aim: number; fired: number | null; now: number; scale?: number }) {
+  const left = aim > 90;
+  const frame = fired === null ? Math.floor(now / 320) % 3 : Math.min(7, 3 + Math.floor(fired / GEAR_FRAME_MS));
+  const pose = gear.launcher ? `rotate(${-aim})${left ? ' scale(1 -1)' : ''}` : left ? 'scale(-1 1)' : '';
   return (
-    <g>
-      <rect width={WIDTH} height={HEIGHT} fill="url(#bb-sky)" />
-      {STARS.map(([x, y], i) => (
-        <path key={i} className="bb__star" style={{ animationDelay: `${i * -0.37}s` }} d={`M${x} ${y - 2} L${x + 0.6} ${y - 0.6} L${x + 2} ${y} L${x + 0.6} ${y + 0.6} L${x} ${y + 2} L${x - 0.6} ${y + 0.6} L${x - 2} ${y} L${x - 0.6} ${y - 0.6} Z`} />
-      ))}
-      <circle cx={236} cy={112} r={52} fill="#ffd166" opacity={0.18} />
-      <circle cx={236} cy={112} r={40} fill="#ffd166" opacity={0.28} />
-      <circle className="bb__sun" cx={236} cy={112} r={29} />
-      <g className="bb__cloud">
-        <path d="M30 62 h46 a7 7 0 0 0 0 -14 h-6 a10 10 0 0 0 -19 -4 a8 8 0 0 0 -14 4 h-7 a7 7 0 0 0 0 14 Z" />
-        <path d="M176 40 h34 a5 5 0 0 0 0 -10 h-5 a8 8 0 0 0 -15 -3 a6 6 0 0 0 -10 3 h-4 a5 5 0 0 0 0 10 Z" />
-      </g>
-      <path className="bb__far" d="M0 128 C30 96 62 104 92 122 C120 138 150 92 190 106 C226 118 250 132 282 108 C298 98 312 104 320 110 V180 H0 Z" />
-      <path className="bb__near" d="M0 142 C24 130 50 150 84 136 C116 122 140 148 176 140 C210 132 236 150 268 138 C292 130 308 138 320 134 V180 H0 Z" />
+    <g transform={pose} data-testid="bb-gear" data-gear={gear.name}>
+      <Frame sheet={gear.held} frame={frame} scale={scale} />
     </g>
   );
 }
 
+/** A kit effect centred on (x, y), `size` world units to an avatar-sized cell. It plays once and is gone. */
+function Fx({ name, x, y, size }: { name: Effect; x: number; y: number; size: number }) {
+  return (
+    <foreignObject className="bb__fx" x={x - size / 2} y={y - size / 2} width={size} height={size}>
+      <EffectSprite name={name} />
+    </foreignObject>
+  );
+}
+
+/** Where the scenery stands, in world units from the left. It rides the ground down as craters open under it. */
+const SCENERY: readonly (readonly [keyof typeof FIXTURES, number])[] = [
+  ['oak', 22], ['flower', 50], ['bush', 78], ['mushroom', 104], ['spruce', 132], ['rock', 160],
+  ['flower', 186], ['sign', 210], ['bush', 238], ['oak', 268], ['mushroom', 296],
+];
+const CLOUDS = [
+  { x: 40, y: 58, drift: 70 },
+  { x: 214, y: 78, drift: 96 },
+] as const;
+
+/** The ground: the kit's meadow dirt under a cap of its grass, cut column by column to the heightmap. */
+const Ground = memo(function Ground({ terrain }: { terrain: readonly number[] }) {
+  const top = (i: number) => Math.round((HEIGHT - terrain[i]!) / PIXEL) * PIXEL;
+  const outline = terrain.map((_, i) => `${i * STEP - STEP / 2},${top(i)} ${i * STEP + STEP / 2},${top(i)}`).join(' ');
+  return (
+    <g data-testid="bb-ground">
+      <polygon points={`${-STEP},${HEIGHT} ${outline} ${WIDTH + STEP},${HEIGHT}`} fill="url(#bb-dirt)" />
+      <polygon points={`${-STEP},${HEIGHT} ${outline} ${WIDTH + STEP},${HEIGHT}`} fill="url(#bb-deep)" />
+      {terrain.map((_, i) => (
+        <svg
+          key={i}
+          x={i * STEP - STEP / 2}
+          y={top(i) - PIXEL}
+          width={STEP}
+          height={TURF.height * PIXEL}
+          viewBox={`${((i * STEP) / PIXEL) % TURF.width} 0 ${STEP / PIXEL} ${TURF.height}`}
+        >
+          <image className="bb__pixels" href={TILES.turf} width={TURF.width} height={TURF.height} />
+        </svg>
+      ))}
+    </g>
+  );
+});
+
 function Scene({ view, players, now }: { view: TvView; players: Map<string, Player>; now: number }) {
-  const ground = view.terrain.map((h, i) => `${i * STEP},${HEIGHT - h}`).join(' ');
   const flown = view.shot ? now - view.shot.t0 : -1;
-  const flying = view.shot && flown >= 0 ? turnipAt(view.shot, flown) : null;
+  const flying = view.shot && flown >= 0 ? shotAt(view.shot, flown) : null;
   const hits = new Map(view.blast?.hits.map((h) => [h.id, h.damage]));
   const shake = view.blast?.kind === 'boom' ? 'bb__world bb__world--shake' : 'bb__world';
+  const shooter = view.moles.find((m) => m.id === view.turn);
+  const sway = now / FIXTURE_FRAME_MS;
+  const col = (x: number) => clamp(Math.round(x / STEP), 0, view.terrain.length - 1);
   return (
     <svg className="bb__scene" viewBox={`0 0 ${WIDTH} ${HEIGHT}`} data-testid="bb-scene">
       <defs>
-        <linearGradient id="bb-sky" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#24105a" />
-          <stop offset="0.38" stopColor="#7b2a8f" />
-          <stop offset="0.62" stopColor="#ff5d6c" />
-          <stop offset="0.8" stopColor="#ffb347" />
-        </linearGradient>
         <linearGradient id="bb-deep" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0.35" stopColor="#1a0b2e" stopOpacity="0" />
-          <stop offset="1" stopColor="#1a0b2e" stopOpacity="0.6" />
+          <stop offset="0.45" stopColor="#2a1245" stopOpacity="0" />
+          <stop offset="1" stopColor="#2a1245" stopOpacity="0.55" />
         </linearGradient>
-        {ART.water && (
-          <pattern id="bb-sea" width="16" height="16" patternUnits="userSpaceOnUse">
-            <image href={ART.water} width="16" height="16" />
+        {(['dirt', 'sea', 'surf'] as const).map((id) => (
+          <pattern key={id} id={`bb-${id}`} width={TILE} height={TILE} patternUnits="userSpaceOnUse">
+            <image className="bb__pixels" href={{ dirt: TILES.ground, sea: TILES.water, surf: TILES.surf }[id]} width={TILE} height={TILE} />
           </pattern>
-        )}
-        {ART.ground && (
-          <pattern id="bb-tile" width="16" height="16" patternUnits="userSpaceOnUse">
-            <image href={ART.ground} width="16" height="16" />
-          </pattern>
-        )}
-        <pattern id="bb-dirt" width="26" height="18" patternUnits="userSpaceOnUse">
-          <rect width="26" height="18" fill="#8a4a25" />
-          <path d="M0 6 Q6.5 3 13 6 T26 6 V11 Q19.5 8 13 11 T0 11 Z" fill="#74391c" />
-          <ellipse cx="6" cy="14.5" rx="2.6" ry="1.5" fill="#5a2a14" />
-          <ellipse cx="19" cy="2.2" rx="2" ry="1.2" fill="#a86434" />
-          <circle cx="21" cy="14" r="0.9" fill="#a86434" />
-        </pattern>
+        ))}
       </defs>
-      {ART.background ? <image href={ART.background} width={WIDTH} height={HEIGHT} preserveAspectRatio="xMidYMid slice" /> : <Backdrop />}
+      <image className="bb__pixels" href={TILES.background} width={WIDTH} height={HEIGHT} preserveAspectRatio="xMidYMid slice" />
+      {CLOUDS.map((c) => (
+        <g key={c.x} className="bb__cloud" style={{ animationDuration: `${c.drift}s` }}>
+          <g transform={`translate(${c.x} ${c.y})`}>
+            <Frame sheet={FIXTURES.cloud} frame={sway / 2} />
+          </g>
+        </g>
+      ))}
 
       <g key={`world-${view.blast?.n}`} className={shake}>
-        <polygon points={`0,${HEIGHT} ${ground} ${WIDTH},${HEIGHT}`} fill={ART.ground ? 'url(#bb-tile)' : 'url(#bb-dirt)'} />
-        <polygon points={`0,${HEIGHT} ${ground} ${WIDTH},${HEIGHT}`} fill="url(#bb-deep)" />
-        <polyline className="bb__turf bb__turf--ink" points={ground} />
-        <polyline className="bb__turf" points={ground} />
-        <polyline className="bb__turf bb__turf--shine" points={ground} transform="translate(0 -1)" />
+        {SCENERY.map(([name, x]) => {
+          const base = Math.min(view.terrain[col(x - 3)]!, view.terrain[col(x)]!, view.terrain[col(x + 3)]!);
+          // Nothing grows under the sea or where somebody is standing.
+          const room = FIXTURES[name] === FIXTURES.oak || FIXTURES[name] === FIXTURES.spruce ? 26 : 14;
+          if (base <= view.water + 2 || view.moles.some((m) => Math.abs(m.x - x) < room)) return null;
+          return (
+            <g key={x} transform={`translate(${x} ${HEIGHT - base + 1})`}>
+              <Frame sheet={FIXTURES[name]} frame={sway + x} />
+            </g>
+          );
+        })}
+        <Ground terrain={view.terrain} />
 
         {view.moles.map((m) => {
           const player = players.get(m.id);
           const color = player?.color ?? '#fff';
           const hasTurn = view.turn === m.id && view.phase !== 'boom';
-          const aim = view.aim?.angle ?? (m.x < WIDTH / 2 ? 45 : 135);
+          const mine = view.turn === m.id;
+          const aim = (mine && view.aim?.angle) || (m.x < WIDTH / 2 ? 20 : 160);
           const top = HEIGHT - m.y;
           const damage = hits.get(m.id);
+          const gear = gearOf(m.seat);
+          // What is lobbed leaves the hand; a launcher stays and kicks.
+          const fired = mine && view.phase !== 'aim';
           if (m.out === 'drowned') {
-            return <path key={m.id} className="bb__grave" transform={`translate(${m.x} ${HEIGHT - view.water})`} d="M0 -9 C4 -4 3.4 0 0 0 C-3.4 0 -4 -4 0 -9 Z" fill={color} />;
+            return (
+              <g key={m.id} className="bb__buoy" transform={`translate(${m.x} ${HEIGHT - view.water + 3})`}>
+                <Frame sheet={FIXTURES.buoy} frame={sway + m.seat} />
+              </g>
+            );
           }
           return (
             <g key={m.id} transform={`translate(${m.x} ${top})`} data-testid="bb-mole">
               {hasTurn &&
                 view.aim &&
                 [0.25, 0.5, 0.75, 1].map((f) => {
-                  const reach = 15 + view.aim!.power * 0.3 * f;
-                  return <circle key={f} className="bb__aim" fill={color} r={0.9 + f * 0.9} cx={Math.cos(rad(aim)) * reach} cy={-GRIP - Math.sin(rad(aim)) * reach} />;
+                  const reach = 19 + view.aim!.power * 0.3 * f;
+                  return <rect key={f} className="bb__aim" fill={color} width={1.5 + f} height={1.5 + f} x={Math.cos(rad(aim)) * reach - 1} y={-GRIP - Math.sin(rad(aim)) * reach - 1} />;
                 })}
               {player && (
                 <foreignObject x={-AVATAR / 2} y={-AVATAR} width={AVATAR} height={AVATAR} opacity={m.out === null ? 1 : 0.55}>
                   <AvatarSprite className="bb__avatar" avatar={player.avatar} action={actionOf(view, m)} play label={player.name} />
                 </foreignObject>
               )}
+              {m.out === null && view.phase !== 'done' && !(fired && !gear.launcher) && (
+                <g transform={`translate(${aim > 90 ? -HAND[gear.launcher ? 0 : 1] : HAND[gear.launcher ? 0 : 1]} ${-GRIP})`}>
+                  <Held gear={gear} aim={aim} fired={fired ? Math.max(0, flown) : null} now={mine ? now : 0} />
+                </g>
+              )}
               {m.out === null && (
                 <g transform={`translate(0 ${-AVATAR})`}>
                   <text className="bb__hp" y={-4.5} fill={color}>
                     {m.hp}
                   </text>
-                  <rect className="bb__bar" x={-8} y={-3} width={16} height={3} rx={1.5} />
-                  <rect x={-7.3} y={-2.3} width={(14.6 * m.hp) / MAX_HP} height={1.6} rx={0.8} fill={color} />
-                  {view.turn === m.id && view.phase === 'aim' && <path className="bb__pointer" d="M-4.5 -20 L4.5 -20 L0 -13.5 Z" fill={color} />}
+                  <rect className="bb__bar" x={-8} y={-3} width={16} height={3} />
+                  <rect x={-7} y={-2} width={(14 * m.hp) / MAX_HP} height={1} fill={color} />
+                  {view.turn === m.id && view.phase === 'aim' && <path className="bb__pointer" d="M-4 -20 H4 V-18 H2 V-16 H1 V-14 H-1 V-16 H-2 V-18 H-4 Z" fill={color} />}
                 </g>
               )}
+              {damage !== undefined && <Fx key={`hit-${view.blast!.n}`} name="pop" x={0} y={-AVATAR / 2} size={AVATAR * 1.2} />}
+              {view.phase === 'done' && view.winner === m.id && <Fx name="confetti" x={0} y={-AVATAR} size={AVATAR * 1.6} />}
               {damage !== undefined && (
                 <text key={view.blast!.n} className="bb__damage" y={-AVATAR - 13}>
                   -{damage}
@@ -186,60 +234,40 @@ function Scene({ view, players, now }: { view: TvView; players: Map<string, Play
         })}
 
         <g className="bb__water" style={{ transform: `translateY(${HEIGHT - view.water}px)` }}>
-          <rect y={0} width={WIDTH} height={HEIGHT} style={ART.water ? { fill: 'url(#bb-sea)', opacity: 1 } : undefined} />
-          <path className="bb__foam" d={`M-16 0 ${WAVES}`} />
+          <rect y={TILE - 1} width={WIDTH} height={HEIGHT} fill="url(#bb-sea)" />
+          <rect className="bb__surf" x={-TILE} width={WIDTH + TILE * 2} height={TILE} fill="url(#bb-surf)" />
         </g>
       </g>
 
+      {view.shot && shooter && flown >= 0 && (
+        <Fx key={`fire-${view.shot.t0}`} name={gearOf(shooter.seat).launcher ? 'spark' : 'dust'} x={view.shot.path[0]!} y={HEIGHT - view.shot.path[1]!} size={16} />
+      )}
       {flying &&
+        shooter &&
         [3, 2, 1].map((back) => {
-          const at = turnipAt(view.shot!, Math.max(0, flown - back * 45));
-          return <circle key={back} className="bb__trail" cx={at.x} cy={HEIGHT - at.y} r={2.2 - back * 0.5} />;
+          const at = shotAt(view.shot!, Math.max(0, flown - back * 45));
+          return <rect key={back} className="bb__trail" x={at.x - 1} y={HEIGHT - at.y - 1} width={2.5 - back * 0.5} height={2.5 - back * 0.5} />;
         })}
-      {flying &&
-        (ART.shot ? (
-          <image
-            href={ART.shot}
-            x={-4.5}
-            y={-3}
-            width={9}
-            height={6}
-            transform={`translate(${flying.x} ${HEIGHT - flying.y}) rotate(${heading(view.shot!, flown)})`}
-            data-testid="bb-turnip"
-          />
-        ) : (
-          <g transform={`translate(${flying.x} ${HEIGHT - flying.y}) rotate(${flown * 0.5})`} data-testid="bb-turnip">
-            <path d="M0 -2.6 L-2 -5.6 M0 -2.6 L0 -6.2 M0 -2.6 L2 -5.6" className="bb__leaf" />
-            <path d="M-3 -1 A3 3 0 0 1 3 -1 C3 1.6 1 2.4 0 4 C-1 2.4 -3 1.6 -3 -1 Z" className="bb__turnip" />
-          </g>
-        ))}
+      {flying && shooter && (
+        <g
+          transform={`translate(${flying.x} ${HEIGHT - flying.y})${gearOf(shooter.seat).launcher ? ` rotate(${heading(view.shot!, flown)})` : ''}`}
+          data-testid="bb-shot"
+          data-gear={gearOf(shooter.seat).name}
+        >
+          <Frame sheet={gearOf(shooter.seat).shot} frame={flown / GEAR_FRAME_MS} scale={SHOT} />
+        </g>
+      )}
       {view.blast?.kind === 'boom' && (
-        <g key={view.blast.n} transform={`translate(${view.blast.x} ${HEIGHT - view.blast.y})`} data-testid="bb-blast">
-          {EXPLOSION.length > 0 ? (
-            EXPLOSION.map((frame, i) => (
-              <image
-                key={frame}
-                className="bb__frame"
-                href={frame}
-                x={-26}
-                y={-26}
-                width={52}
-                height={52}
-                style={{ animationDuration: `${900 / EXPLOSION.length}ms`, animationDelay: `${(900 / EXPLOSION.length) * i}ms` }}
-              />
-            ))
-          ) : (
-            <g className="bb__blast">
-              <polygon className="bb__burst" points={BURST.outer} />
-              <polygon className="bb__burst bb__burst--hot" points={BURST.inner} />
-              <circle r={4.5} fill="#fff" />
-            </g>
-          )}
+        <g key={view.blast.n} data-testid="bb-blast">
+          <Fx name="landing" x={view.blast.x} y={HEIGHT - view.blast.y + 2} size={40} />
+          <Fx name="smoke" x={view.blast.x} y={HEIGHT - view.blast.y - 10} size={40} />
+          <Fx name="impact" x={view.blast.x} y={HEIGHT - view.blast.y} size={46} />
         </g>
       )}
       {view.blast?.kind === 'splash' && (
-        <g key={view.blast.n} transform={`translate(${view.blast.x} ${HEIGHT - view.blast.y})`} data-testid="bb-blast">
-          <path className="bb__blast bb__splash" d="M-9 0 Q-8 -9 -3 -11 M0 0 V-14 M9 0 Q8 -9 3 -11" />
+        <g key={view.blast.n} data-testid="bb-blast">
+          <Fx name="ripple" x={view.blast.x} y={HEIGHT - view.blast.y} size={26} />
+          <Fx name="splash" x={view.blast.x} y={HEIGHT - view.blast.y - 5} size={26} />
         </g>
       )}
     </svg>
@@ -271,7 +299,7 @@ function tvStatus(view: TvView, players: Map<string, Player>, now: number) {
 
 export const burrowBlastUi: GameUi<Input, TvView, PadView> = {
   Tv({ view, players, now }) {
-    useTicker(view.phase === 'flight' ? 33 : 250);
+    useTicker(view.phase === 'flight' ? 33 : 130);
     const byId = new Map(players.map((p) => [p.id, p]));
     const t = now();
     return (
@@ -357,6 +385,7 @@ export const burrowBlastUi: GameUi<Input, TvView, PadView> = {
             : view.myTurn
               ? 'Watch the TV!'
               : `${view.turnName}'s turn. Line up your next shot.`;
+    const gear = gearOf(view.seat);
     const reach = (aim.power / MAX_POWER) * DIAL.reach;
     const tip = { x: DIAL.x + Math.cos(rad(aim.angle)) * reach, y: DIAL.y - Math.sin(rad(aim.angle)) * reach };
 
@@ -402,6 +431,9 @@ export const burrowBlastUi: GameUi<Input, TvView, PadView> = {
           <foreignObject x={DIAL.x - DIAL.me / 2} y={DIAL.y + 14 - DIAL.me} width={DIAL.me} height={DIAL.me}>
             <AvatarSprite className="bb-dial__me" avatar={me.avatar} action={canFire ? 'ready' : alive ? 'idle' : 'down'} play />
           </foreignObject>
+          <g transform={`translate(${DIAL.x + (aim.angle > 90 ? -1 : 1) * (gear.launcher ? 12 : 24)} ${DIAL.y - 5})`}>
+            <Held gear={gear} aim={aim.angle} fired={null} now={0} scale={DIAL.me / 44} />
+          </g>
           <line className="bb-dial__arrow" x1={DIAL.x} y1={DIAL.y} x2={tip.x} y2={tip.y} />
           <circle className="bb-dial__tip" cx={tip.x} cy={tip.y} r={9} />
         </svg>
