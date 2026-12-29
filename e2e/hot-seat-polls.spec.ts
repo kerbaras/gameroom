@@ -106,7 +106,8 @@ test('a full room swipes hard at the card and every vote lands once', async ({ b
   await gesture(card, 'right');
   await expect(name).toHaveText('Me');
 
-  // A slanted stroke and a swipe down choose nothing and vote for nothing.
+  // A touch, a slanted stroke and a swipe down choose nothing and vote for nothing.
+  await gesture(card);
   await gesture(card, 'diagonal');
   await gesture(card, 'down');
   await expect(name).toHaveText('Me');
@@ -117,8 +118,8 @@ test('a full room swipes hard at the card and every vote lands once', async ({ b
   await card.press('ArrowLeft');
   await expect(name).toHaveText('Bob');
 
-  // A tap votes, once. More taps and swipes on a locked card change neither the vote nor the card.
-  for (let i = 0; i < 3; i++) await gesture(card);
+  // Up votes once. More swipes on a locked card change neither the vote nor the card.
+  for (let i = 0; i < 3; i++) await gesture(card, 'up');
   await expect(card).toHaveAttribute('data-state', 'locked');
   await gesture(card, 'left');
   await gesture(card, 'up');

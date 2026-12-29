@@ -56,7 +56,7 @@ export const hotSeatPollsUi: GameUi<Input, TvView, PadView> = {
           <p className="hs__prompt" data-testid="hs-prompt">
             {view.prompt}?
           </p>
-          {tally ? null : <p className="hs__how">Swipe ← → to choose, tap or swipe ↑ to vote</p>}
+          {tally ? null : <p className="hs__how">Swipe ← → to choose, swipe ↑ to vote</p>}
           {tally ? (
             <p className={view.seat.length > 0 ? 'hs__verdict hs__verdict--hot' : 'hs__verdict'} data-testid="hs-verdict">
               {view.seat.length > 0 ? (
@@ -142,7 +142,13 @@ export const hotSeatPollsUi: GameUi<Input, TvView, PadView> = {
 
     // The question, the clock and how to vote are on the TV; the phone only shows whose card is up.
     return (
-      <div className="hs-pad">
+      <div
+        className="hs-pad"
+        // A finger votes only by swiping up, so a touch that falls short of a swipe never locks a vote in.
+        // Enter, Space and a screen reader's activation have no swipe, so they vote from here.
+        onClick={(e) => e.detail === 0 && vote()}
+        onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && !e.repeat && vote()}
+      >
         {view.phase === 'reveal' ? (
           <p
             className={view.scored ? 'hs-pad__result hs-pad__result--yes' : 'hs-pad__result'}
@@ -158,11 +164,10 @@ export const hotSeatPollsUi: GameUi<Input, TvView, PadView> = {
               data-testid="hs-card"
               data-state={locked ? 'locked' : 'open'}
               aria-label={
-                locked ? `Voted for ${cardName}` : `${cardName}. Swipe left or right to change player, tap or swipe up to vote.`
+                locked ? `Voted for ${cardName}` : `${cardName}. Swipe left or right to change player, swipe up to vote, or activate.`
               }
               disabled={locked}
               onSwipe={swipe}
-              onTap={vote}
             >
               <i className="hs-card__mark" aria-hidden />
               <AvatarSprite className="hs-card__avatar" avatar={card.avatar} action={locked ? 'cheer' : 'idle'} play label={card.name} />
