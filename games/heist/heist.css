@@ -56,7 +56,8 @@
 }
 .hst__body { position: absolute; left: 50%; bottom: 14%; height: calc(var(--c) * 1.45); translate: -50% 0; }
 .hst__tag {
-  position: absolute; left: 50%; top: 100%; translate: -50% -20%; padding: 0 0.5vw; border-radius: 99rem; white-space: nowrap;
+  position: absolute; left: 50%; top: 100%; z-index: 1;
+  translate: calc(-50% - var(--lane) * var(--c) * 0.22) calc(-20% + var(--rank) * 105%); padding: 0 0.5vw; border-radius: 99rem; white-space: nowrap;
   background: var(--player); color: #1b0d3c; border: 0.25vh solid #1b0d3c; font-size: 2.2vh; line-height: 1.3;
   max-width: calc(var(--c) * 2.6); overflow: hidden; text-overflow: ellipsis;
 }

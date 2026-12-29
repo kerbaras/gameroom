@@ -96,8 +96,11 @@ export const heistUi: GameUi<Input, TvView, PadView> = {
               {view.phase === 'play' && <i className="hst__alert" />}
             </i>
           ))}
-          {crew.map((p, i) => {
+          {crew.map((p) => {
             const k = view.thieves[p.id]!;
+            // Thieves on one tile fan out, and their names stack so each one can be read.
+            const here = crew.filter((q) => !view.thieves[q.id]!.out && view.thieves[q.id]!.at === k.at);
+            const rank = Math.max(0, here.indexOf(p));
             return (
               <span
                 key={p.id}
@@ -108,7 +111,7 @@ export const heistUi: GameUi<Input, TvView, PadView> = {
                 data-spotted={k.spotted}
                 data-out={k.out}
                 data-caught={k.caught}
-                style={at(k.at, { '--player': p.color, '--lane': i - (crew.length - 1) / 2 } as CSSProperties)}
+                style={at(k.at, { '--player': p.color, '--lane': rank - (here.length - 1) / 2, '--rank': rank } as CSSProperties)}
               >
                 <AvatarSprite key={k.caught} className="hst__body" avatar={p.avatar} label={p.name} action={k.spotted ? 'lose' : 'idle'} play />
                 <span className="hst__tag">{p.name}</span>

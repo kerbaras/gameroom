@@ -249,6 +249,22 @@ function watch(s: State, ctx: Ctx) {
   }
 }
 
+const seen = (s: State, at: number) => s.guards.some((g) => sightOf(s.plan, g.route[g.at]!, facing(g)).includes(at));
+
+/** Once the last gem is gone, everyone standing on the way out is out, whoever took the gem. */
+function escape(s: State) {
+  if (s.gems.length > 0) return;
+  for (const [, t] of active(s)) {
+    if (t.at !== s.exit) continue;
+    t.out = true;
+    t.spotted = false;
+    s.loot += ESCAPE_POINTS;
+  }
+}
+
+/** The player after `from` in seat order takes the lookout's phone. */
+const nextLookout = (s: State, from: number) => s.order[(from + 1) % s.order.length]!;
+
 function settle(s: State, ctx: Ctx) {
   if (s.phase === 'play' && active(s).length === 0) finish(s, ctx, 'clean');
 }
@@ -290,10 +306,10 @@ export const heist = defineGame({
     // Walking into a guard is the one thing that needs no second look.
     const guard = s.guards.find((g) => g.route[g.at] === t.at);
     if (guard && !jammed(s, ctx) && !safe(s, t.at)) catchThief(s, ctx, playerId, guard);
-    else if (t.at === s.exit && s.gems.length === 0) {
-      t.out = true;
-      t.spotted = false;
-      s.loot += ESCAPE_POINTS;
+    else {
+      // A warning is for the spot the thief was seen in: out of sight, the next sighting warns again.
+      if (!seen(s, t.at)) t.spotted = false;
+      escape(s);
       settle(s, ctx);
     }
   },
@@ -317,12 +333,13 @@ export const heist = defineGame({
     else if (s.round + 1 >= ROUNDS) ctx.end(scores(s));
     else {
       s.round++;
-      s.lookout = s.order[s.round % s.order.length]!;
+      s.lookout = nextLookout(s, s.order.indexOf(s.lookout));
       setUp(s, ctx);
     }
   },
 
   onLeave(s, ctx, playerId) {
+    const seat = s.order.indexOf(playerId);
     s.order = s.order.filter((id) => id !== playerId);
     delete s.thieves[playerId];
     if (s.order.length < 2) {
@@ -333,7 +350,7 @@ export const heist = defineGame({
     }
     if (playerId === s.lookout) {
       // Someone has to watch the guards: the next player puts their thief down and takes over.
-      s.lookout = s.order[s.round % s.order.length]!;
+      s.lookout = nextLookout(s, seat - 1);
       delete s.thieves[s.lookout];
     }
     settle(s, ctx);

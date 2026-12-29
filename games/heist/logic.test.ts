@@ -135,6 +135,8 @@ describe('heist', () => {
       for (let i = 0; i < 40 && !thief(g, 1).spotted && !thief(g, 1).caught; i++) g.advance(tick);
       expect(thief(g, 1)).toMatchObject({ spotted: true, caught: 0 });
       g.input(1, { act: 'down' });
+      // The warning ends with the step, so walking back into view is warned afresh rather than caught.
+      expect(thief(g, 1)).toMatchObject({ at: cell(8, 2), spotted: false, caught: 0 });
       g.advance(tick);
       expect(thief(g, 1)).toMatchObject({ at: cell(8, 2), spotted: false, caught: 0 });
       expect(g.tv().strikes).toBe(0);
@@ -215,6 +217,34 @@ describe('heist', () => {
     });
     const total = ROUNDS * (4 * GEM_POINTS + 2 * ESCAPE_POINTS);
     expect(g.scores).toEqual({ p1: total, p2: total, p3: total });
+  });
+
+  it('a thief already on the way out leaves when someone else takes the last gem', () => {
+    playGame(heist, 3, (g) => {
+      begin(g);
+      g.input(0, { act: 'jam' });
+      const gems = [...g.tv().gems];
+      for (const gem of gems.slice(0, -1)) sneak(g, 1, gem);
+      sneak(g, 2, find(g.tv().plan, 'X')[0]!);
+      expect(thief(g, 2).out).toBe(false);
+      const loot = g.tv().loot;
+      sneak(g, 1, gems.at(-1)!);
+      expect(thief(g, 2).out).toBe(true);
+      expect(g.tv().loot).toBe(loot + GEM_POINTS + ESCAPE_POINTS);
+    });
+  });
+
+  it('a seat that leaves does not cost the next player their turn as lookout', () => {
+    playGame(heist, 4, (g) => {
+      begin(g);
+      g.advance(ROUND_MS + RECAP_MS);
+      expect(g.tv().lookout).toBe('p2');
+      g.leave(0);
+      expect(g.tv().lookout).toBe('p2');
+      begin(g);
+      g.advance(ROUND_MS + RECAP_MS);
+      expect(g.tv().lookout).toBe('p3');
+    });
   });
 
   it('a round nobody finishes runs out of time', () => {
