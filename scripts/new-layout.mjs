@@ -29,6 +29,13 @@ const REFERENCE = /((?:from|import|import\(|mock\(|glob(?:<[^>]*>)?\(|url\()\s*[
 const IN_MARKDOWN = /(?<![\w./@-])(?:client|server|shared|games|worker|public)\/[\w<>./-]*/g;
 const IN_COMMENT = /(?<=`)(?:client|server|shared|games|worker|public)\/[\w<>./-]*(?=`)/g;
 
+// A link in the branch could send the writes and moves below outside the checkout.
+const links = execFileSync('git', ['ls-files', '-s'], { encoding: 'utf8' }).split('\n').filter((line) => line.startsWith('120000'));
+if (links.length) {
+  console.error(`Remove the symbolic links first:\n${links.join('\n')}`);
+  process.exit(1);
+}
+
 const files = execFileSync('git', ['ls-files', '-z'], { encoding: 'utf8' }).split('\0').filter(Boolean);
 for (const file of files) {
   const to = moved(file);
