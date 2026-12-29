@@ -17,8 +17,11 @@ export interface Press {
 }
 
 const SWIPE_MIN_PX = 28;
-/** A swipe travels at least this many times further along its direction than across it. */
-const SWIPE_AXIS_RATIO = 2;
+/**
+ * A swipe travels at least this many times further along its direction than across it: up to 38 degrees
+ * off straight, which is how a thumb swipes when its owner is watching the TV.
+ */
+const SWIPE_AXIS_RATIO = 1.25;
 const TAP_MAX_MS = 400;
 const HOLD_MS = 450;
 const KEY_DIRS: Record<string, SwipeDir> = {
@@ -41,8 +44,10 @@ export function swipeDir(dx: number, dy: number): SwipeDir | null {
 export interface GestureSurfaceProps {
   /** The finger touched down. Fires at once: use it where speed counts (mashing, reaction time). */
   onPress?: (press: Press) => void;
-  /** The finger that touched down first lifted, however long it stayed. With `onPress`, a hold with no wait. */
+  /** The last finger lifted, however long it stayed. With `onPress`, a hold with no wait. */
   onRelease?: () => void;
+  /** A finger lifted while others stay down: `press` is the latest one still down, which now speaks for the hold. */
+  onHandover?: (press: Press) => void;
   /** A short touch that did not move. */
   onTap?: () => void;
   /** The finger moved far enough in one direction; fires once per touch. A diagonal stroke is no swipe. */
@@ -66,6 +71,7 @@ export function GestureSurface(props: GestureSurfaceProps) {
   const latest = useRef(props);
   latest.current = props;
   const touch = useRef<{ id: number; x: number; y: number; at: number; moved: boolean; stroked: boolean; done: boolean; hold: number } | null>(null);
+  const fingers = useRef(new Map<number, Press>());
   const [held, setHeld] = useState(false);
 
   const endHold = () => {
@@ -74,13 +80,23 @@ export function GestureSurface(props: GestureSurfaceProps) {
       return false;
     });
   };
-  const release = () => {
-    if (touch.current) {
-      clearTimeout(touch.current.hold);
-      latest.current.onRelease?.();
-    }
+  const forget = () => {
+    if (touch.current) clearTimeout(touch.current.hold);
     touch.current = null;
     endHold();
+  };
+  const lift = (id: number) => {
+    if (touch.current?.id === id) forget();
+    if (!fingers.current.delete(id)) return;
+    const still = [...fingers.current.values()].pop();
+    if (still) latest.current.onHandover?.(still);
+    else latest.current.onRelease?.();
+  };
+  const release = () => {
+    forget();
+    if (!fingers.current.size) return;
+    fingers.current.clear();
+    latest.current.onRelease?.();
   };
   useEffect(() => release, []);
   useEffect(() => {
@@ -102,18 +118,20 @@ export function GestureSurface(props: GestureSurfaceProps) {
         const box = e.currentTarget.getBoundingClientRect();
         // The event carries when the finger landed, which is earlier than when this handler runs.
         const at = e.timeStamp > 0 && e.timeStamp <= performance.now() ? e.timeStamp : performance.now();
-        props.onPress?.({
+        const press = {
           at,
           x: box.width ? (e.clientX - box.left) / box.width : 0,
           y: box.height ? (e.clientY - box.top) / box.height : 0,
-        });
-        // Every finger presses; only the first one down is followed for tap, swipe and hold.
-        if (touch.current) return;
+        };
+        fingers.current.set(e.pointerId, press);
         try {
           e.currentTarget.setPointerCapture(e.pointerId);
         } catch {
           // a pointer that cannot be captured still taps and swipes while it stays on the surface
         }
+        props.onPress?.(press);
+        // Every finger presses; only the first one down is followed for tap, swipe and hold.
+        if (touch.current) return;
         const hold = window.setTimeout(() => {
           if (!touch.current || touch.current.done || !latest.current.onHoldStart) return;
           touch.current.done = true;
@@ -143,12 +161,11 @@ export function GestureSurface(props: GestureSurfaceProps) {
       }}
       onPointerUp={(e) => {
         const t = touch.current;
-        if (!t || t.id !== e.pointerId) return;
-        const tapped = !t.done && !t.moved && performance.now() - t.at <= TAP_MAX_MS;
-        release();
+        const tapped = t?.id === e.pointerId && !t.done && !t.moved && performance.now() - t.at <= TAP_MAX_MS;
+        lift(e.pointerId);
         if (tapped) props.onTap?.();
       }}
-      onPointerCancel={release}
+      onPointerCancel={(e) => lift(e.pointerId)}
       onClick={(e) => {
         // A screen reader activates the surface with a click that no pointer made; a finger's click is already a tap.
         if (props.disabled || e.detail !== 0) return;

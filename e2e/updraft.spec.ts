@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { buttonCount, chooseGame, expectSeats, gesture, openPhone, openTv, type Transport } from './harness';
+import { buttonCount, chooseGame, endGame, expectSeats, gesture, openPhone, openTv, type Transport } from './harness';
 
 const finger = { pointerId: 1, pointerType: 'touch', isPrimary: true, bubbles: true };
 const touchDown = (pad: Locator) => pad.dispatchEvent('pointerdown', finger);
@@ -75,7 +75,7 @@ for (const transport of ['ws', 'sse'] as const) {
     await expect(bob.getByTestId('gesture')).toHaveAttribute('data-state', 'off');
     await expect.poll(async () => (await planeRows()).top, { timeout: 8_000 }).toBeGreaterThan(0.75);
 
-    await ann.getByRole('button', { name: 'End game' }).tap();
+    await endGame(ann);
     await expect(tv.getByTestId('stage')).toHaveCount(0);
   });
 }

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { GAMES } from '../games';
-import { PHONE, buttonCount, chooseGame, expectSeats, gesture, openPhone, openTv } from './harness';
+import { PHONE, buttonCount, chooseGame, endGame, expectSeats, gesture, openPhone, openTv } from './harness';
 
 // The first two games on the home screen, whichever they are: the menu grows with every game added.
 const [FIRST, SECOND] = GAMES as [(typeof GAMES)[number], (typeof GAMES)[number]];
@@ -420,4 +420,76 @@ test('a diagonal stroke is not read as a swipe, and does not count as a tap eith
   await remote.dispatchEvent('pointermove', { ...pointer, clientX: from.clientX - 110, clientY: from.clientY - 30 });
   await remote.dispatchEvent('pointerup', { ...pointer, clientX: from.clientX - 110, clientY: from.clientY - 30 });
   await expect(ann.getByTestId('remote-game')).not.toHaveText(first);
+});
+
+test('a swipe that slants, as a thumb does when nobody is watching it, still moves the menu', async ({ browser }) => {
+  const { ann } = await room(browser);
+  const remote = ann.getByTestId('gesture');
+  const box = (await remote.boundingBox())!;
+  const from = { clientX: box.x + box.width / 2, clientY: box.y + box.height / 2 };
+  const pointer = { pointerId: 1, pointerType: 'touch', isPrimary: true, bubbles: true };
+
+  // 100 px left and 70 px up: 35 degrees off straight.
+  const to = { clientX: from.clientX - 100, clientY: from.clientY - 70 };
+  await remote.dispatchEvent('pointerdown', { ...pointer, ...from });
+  await remote.dispatchEvent('pointermove', { ...pointer, ...to });
+  await remote.dispatchEvent('pointerup', { ...pointer, ...to });
+  await expect(ann.getByTestId('remote-game')).toHaveText(SECOND.name);
+});
+
+test('a stray tap on End game does nothing: the host holds it to end the game for the room', async ({ browser }) => {
+  const { tv, ann, bob } = await room(browser);
+  await chooseGame(ann, 'Updraft');
+  await gesture(ann.getByTestId('gesture'));
+  const stage = tv.getByTestId('stage');
+  await expect(stage).toBeVisible();
+
+  const end = ann.getByRole('button', { name: 'End game' });
+  await end.tap();
+  await end.tap();
+  await ann.waitForTimeout(1_200);
+  await expect(stage).toBeVisible();
+  // It sits above the play surface, out from under the thumbs.
+  expect((await end.boundingBox())!.y).toBeLessThan((await ann.getByTestId('gesture').boundingBox())!.y);
+
+  // A thumb that lands on it and slides off onto the play surface is not holding it.
+  const box = (await end.boundingBox())!;
+  const pointer = { pointerId: 5, pointerType: 'touch', bubbles: true };
+  await end.dispatchEvent('pointerdown', { ...pointer, clientX: box.x + 10, clientY: box.y + 10 });
+  await end.dispatchEvent('pointermove', { ...pointer, clientX: box.x + 10, clientY: box.y + box.height + 80 });
+  await ann.waitForTimeout(1_200);
+  await expect(stage).toBeVisible();
+
+  await endGame(ann);
+  await expect(stage).toHaveCount(0);
+  await expect(bob.getByRole('heading', { name: "You're in, Bob!" })).toBeVisible();
+});
+
+test('a held surface follows the thumb that is still down when the other one lifts', async ({ browser }) => {
+  const { ann, bob } = await room(browser);
+  await chooseGame(ann, 'Jetski Dash');
+  await gesture(ann.getByTestId('gesture'));
+  const pad = bob.getByTestId('gesture');
+  await expect(pad).toHaveAttribute('data-state', 'straight');
+  const box = (await pad.boundingBox())!;
+  const thumb = (pointerId: number, side: 'left' | 'right') => ({
+    pointerId,
+    pointerType: 'touch',
+    bubbles: true,
+    clientX: box.x + box.width * (side === 'left' ? 0.25 : 0.75),
+    clientY: box.y + box.height / 2,
+  });
+
+  await pad.dispatchEvent('pointerdown', thumb(1, 'left'));
+  await pad.dispatchEvent('pointerdown', thumb(2, 'right'));
+  await expect(pad).toHaveAttribute('data-state', 'right');
+  // The second thumb lifts: the first is still holding left.
+  await pad.dispatchEvent('pointerup', thumb(2, 'right'));
+  await expect(pad).toHaveAttribute('data-state', 'left');
+  // And the other way round: the first thumb lifts while a new one holds right.
+  await pad.dispatchEvent('pointerdown', thumb(3, 'right'));
+  await pad.dispatchEvent('pointerup', thumb(1, 'left'));
+  await expect(pad).toHaveAttribute('data-state', 'right');
+  await pad.dispatchEvent('pointerup', thumb(3, 'right'));
+  await expect(pad).toHaveAttribute('data-state', 'straight');
 });

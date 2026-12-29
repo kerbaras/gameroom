@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTicker } from '../../client/clock';
 import { GestureSurface } from '../../client/gestures';
+import { CueSprite } from '../../client/sprites';
 import type { Control, ControlInput, Controls } from './controls';
 import type { PhoneView } from './game';
 import './controller.css';
+
+const CUES = { hold: 'hold', tap: 'tap', swipe: 'swipeRight' } as const;
 
 interface Props {
   controls: Controls;
@@ -77,7 +80,8 @@ function Surface({ control, stuck, disabled, send }: {
       onRelease={() => press(false)}
       onSwipe={(dir) => control.kind === 'swipe' && send(dir)}
     >
-      {on && control.kind === 'hold' ? control.held : control.label}
+      <CueSprite name={CUES[control.kind]} className="controller__cue" />
+      <span>{on && control.kind === 'hold' ? control.held : control.label}</span>
     </GestureSurface>
   );
 }

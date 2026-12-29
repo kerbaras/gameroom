@@ -161,8 +161,8 @@ export const fizzShakeUi: GameUi<Input, TvView, PadView> = {
       : over
         ? 'Time! Counting the caps…'
         : canShake
-          ? 'Shake till it pops!'
-          : 'Swipe up and down till it pops!';
+          ? 'Shake!'
+          : 'Swipe fast!';
     return (
       <GestureSurface
         className="fz-pad"
