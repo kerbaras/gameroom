@@ -98,11 +98,65 @@ export const ServerMsg = z.discriminatedUnion('t', [
 ]);
 export type ServerMsg = z.infer<typeof ServerMsg>;
 
+/** Splits text into whole characters; by code point on the few browsers without `Intl.Segmenter`. */
+const characters: (text: string) => string[] =
+  typeof Intl.Segmenter === 'function'
+    ? ((graphemes) => (text: string) => Array.from(graphemes.segment(text), (g) => g.segment))(
+        new Intl.Segmenter(undefined, { granularity: 'grapheme' }),
+      )
+    : (text) => Array.from(text);
+/** UTF-16 budget of a name, the size `pad.hello` accepts, so one endless emoji chain cannot pass as a character. */
+const NAME_MAX_UNITS = 64;
+/** Code points that draw nothing: controls, direction marks, zero-width characters, fillers, separators. */
+const INVISIBLE = /[\p{C}\p{Z}\p{Default_Ignorable_Code_Point}\u2800]/gu;
+
+/** Zero-width joiner and non-joiner: they shape the letters of joining scripts and build emoji, and draw nothing elsewhere. */
+const JOINERS = /[\u200c\u200d]/;
+const JOINABLE = String.raw`[\p{Extended_Pictographic}\p{Script=Arabic}\p{Script=Syriac}\p{Script=Mongolian}\p{Script=Nko}\p{Script=Devanagari}\p{Script=Bengali}\p{Script=Gurmukhi}\p{Script=Gujarati}\p{Script=Oriya}\p{Script=Tamil}\p{Script=Telugu}\p{Script=Kannada}\p{Script=Malayalam}\p{Script=Sinhala}]`;
+/** A joiner that is not between two characters it can shape. */
+const IDLE_JOINER = new RegExp(String.raw`(?<!${JOINABLE}[\p{M}\p{Emoji_Modifier}\ufe0f]*)[\u200c\u200d]|[\u200c\u200d](?!${JOINABLE})`, 'gu');
+
+/** The emoji selector after a character that is drawn as an emoji without it: "☕" and "☕\ufe0f" look the same. */
+const REDUNDANT_SELECTOR = /(?<=\p{Emoji_Presentation})\ufe0f/gu;
+
+/** A character without the invisible code points riding on it; joiners stay, and an emoji keeps the selectors that draw it. */
+function visible(character: string): string {
+  if (/\p{Extended_Pictographic}|\p{Regional_Indicator}/u.test(character)) return character;
+  return character.replace(INVISIBLE, (mark) => (JOINERS.test(mark) ? mark : ''));
+}
+
+/** The leading whole characters (an emoji or a letter with its accents counts once) that fit in a name. */
+function fit(characters: string[], max = NAME_MAX): string[] {
+  let units = 0;
+  const end = characters.findIndex((c, i) => i >= max || (units += c.length) > NAME_MAX_UNITS);
+  return end === -1 ? characters : characters.slice(0, end);
+}
+
+/** Cuts what is typed in the name field at the name limit, never through a character. */
+export function clipName(raw: string): string {
+  return fit(characters(raw)).join('');
+}
+
+/** The name as it is shown: no invisible or direction-reversing characters, single spaces, 12 characters at most. */
 export function cleanName(raw: string): string {
-  return raw
-    .replace(/[\u0000-\u001f\u007f]/g, '')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, NAME_MAX)
-    .trim();
+  const shown: string[] = [];
+  for (const character of characters(raw.normalize('NFC'))) {
+    if (/^\s+$/.test(character)) {
+      if (shown.length > 0 && shown.at(-1) !== ' ') shown.push(' ');
+    } else if (character.replace(INVISIBLE, '') !== '') {
+      shown.push(visible(character).replace(/(\p{M}{3})\p{M}+/gu, '$1'));
+    }
+  }
+  return fit(shown).join('').replace(IDLE_JOINER, '').replace(REDUNDANT_SELECTOR, '').trim();
+}
+
+/** Names that read the same: "Ana", "ana" and "ＡＮＡ" share a key. Takes names already through `cleanName`. */
+export function nameKey(name: string): string {
+  return name.normalize('NFKC').toLowerCase();
+}
+
+/** `name` followed by a number, shortened so the result still fits the name limit: "Ana 2". */
+export function numberedName(name: string, n: number): string {
+  const suffix = ` ${n}`;
+  return fit(characters(name), NAME_MAX - suffix.length).join('').trimEnd() + suffix;
 }

@@ -1,15 +1,17 @@
 import { useEffect, useState } from 'react';
 import { gameById } from '../../games';
-import { NAME_MAX, cleanName } from '../../shared/protocol';
+import { NAME_MAX, cleanName, clipName } from '../../shared/protocol';
 import { serverNow } from '../clock';
 import { GAME_UI } from '../games';
 import { requestMotion } from '../gestures';
 import { storage } from '../storage';
 import { useRoom } from '../useRoom';
+import { useZoomLock } from '../viewport';
 import { EnterCode } from './EnterCode';
 import { Remote, focusedGame, playersShort } from './Remote';
 
 const NAME = 'gameroom.name';
+const UNSEEN_NAME = 'That name would not show on the TV. Use letters, numbers or emoji.';
 const tokenKey = (code: string) => `gameroom.pad.${code}`;
 
 export function Pad({ code }: { code: string }) {
@@ -17,6 +19,9 @@ export function Pad({ code }: { code: string }) {
   const { room, welcome, error, errors, status, link, view } = useRoom((l) =>
     l.send({ t: 'pad.hello', d: { code, playerToken: storage.get(tokenKey(code)) } }),
   );
+
+  // True while the name field holds less than was typed or pasted into it.
+  const [cut, setCut] = useState(false);
 
   // True from the Join tap until the server answers, so a second tap cannot seat a second player.
   const [joining, setJoining] = useState(false);
@@ -43,10 +48,13 @@ export function Pad({ code }: { code: string }) {
     if (gone) storage.remove(tokenKey(code));
   }, [gone, code]);
 
+  useZoomLock(room?.phase === 'playing');
+
   if (gone) {
     return (
       <EnterCode
-        message={
+        initial={code}
+        problem={
           error === 'room_closed' || hadSeat ? `Room ${code} has closed.` : `Room ${code} was not found. Check the TV.`
         }
       />
@@ -55,6 +63,18 @@ export function Pad({ code }: { code: string }) {
 
   const me = room?.players.find((p) => p.id === welcome?.playerId);
   const offline = status !== 'open';
+
+  // Until the server refuses its token, a phone that had a seat is still seated: do not ask for a name.
+  if (!me && hadSeat && errors === 0) {
+    return (
+      <main className="pad pad--in pad--returning">
+        <p className="room-tag">Room {code}</p>
+        <div className="badge" />
+        <h1 className="in__title">Welcome back{name && `, ${name}`}!</h1>
+        <p className="in__sub" role="status">Getting your seat back…</p>
+      </main>
+    );
+  }
 
   if (!me) {
     const full = error === 'room_full';
@@ -83,11 +103,12 @@ export function Pad({ code }: { code: string }) {
             className="field"
             value={name}
             onChange={(e) => {
-              const typed = e.target.value.slice(0, NAME_MAX);
-              setName(typed);
-              storage.set(NAME, typed);
+              const clipped = clipName(e.target.value);
+              setName(clipped);
+              setCut(clipped !== e.target.value);
+              storage.set(NAME, clipped);
             }}
-            maxLength={NAME_MAX}
+            aria-describedby="name-hint"
             autoComplete="off"
             autoCorrect="off"
             spellCheck={false}
@@ -95,6 +116,18 @@ export function Pad({ code }: { code: string }) {
             placeholder="Up to 12 letters"
             autoFocus
           />
+          {cut ? (
+            <p className="hint hint--note" id="name-hint" role="status">
+              That is as long as a name can be.
+            </p>
+          ) : (
+            name !== '' &&
+            !clean && (
+              <p className="hint hint--note" id="name-hint" role="status">
+                {UNSEEN_NAME}
+              </p>
+            )
+          )}
           {error === 'need_name' && hadSeat && (
             <p className="alert" role="alert">
               Your seat was given up while you were away. Join again.
@@ -107,7 +140,7 @@ export function Pad({ code }: { code: string }) {
           )}
           {error === 'bad_name' && (
             <p className="alert" role="alert">
-              Pick a name with at least one letter.
+              {UNSEEN_NAME}
             </p>
           )}
           <button className="big" disabled={!clean || offline || error === null || joining}>
