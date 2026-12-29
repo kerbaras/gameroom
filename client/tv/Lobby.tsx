@@ -1,0 +1,199 @@
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import QRCode from 'qrcode';
+import { GAMES } from '../../games';
+import type { Player, RoomState } from '../../shared/protocol';
+import { storage } from '../storage';
+import { joinPath } from '../site';
+import { Home } from './Home';
+
+const LAST_CODE = 'gameroom.tv.code';
+
+function useQr(text: string | null): string | null {
+  const [src, setSrc] = useState<string | null>(null);
+  useEffect(() => {
+    if (!text) return setSrc(null);
+    let live = true;
+    void QRCode.toDataURL(text, { margin: 1, width: 720, errorCorrectionLevel: 'M' }).then(
+      (url) => live && setSrc(url),
+    );
+    return () => {
+      live = false;
+    };
+  }, [text]);
+  return src;
+}
+
+/** The code of the room this TV showed before, when the server gave it a different one. */
+function useReplacedRoom(code: string | null): string | null {
+  const [replaced, setReplaced] = useState<string | null>(null);
+  useEffect(() => {
+    if (!code) return;
+    const last = storage.get(LAST_CODE);
+    if (last && last !== code) setReplaced(last);
+    storage.set(LAST_CODE, code);
+  }, [code]);
+  return replaced;
+}
+
+/** False until the console's web fonts are in: text measured before that has the fallback font's widths. */
+function useFontsReady(): boolean {
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    void document.fonts.ready.then(() => setReady(true));
+  }, []);
+  return ready;
+}
+
+/** Below this share of its full size a name wraps onto two lines instead of shrinking further. */
+const NAME_MIN_SCALE = 0.75;
+
+/** A name is never cut: one too wide for its seat shrinks to fit, down to a floor, and then wraps. */
+function SeatName({ name }: { name: string }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const fonts = useFontsReady();
+  // Refit when the room next to the name changes too: a tag arriving, or its font.
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const fit = () => {
+      el.classList.remove('seat__name--wrap');
+      // Glyph widths round to whole pixels, so text does not shrink exactly with its size: measure again.
+      let scale = 1;
+      for (let pass = 0; pass < 3; pass++) {
+        el.style.setProperty('--fit', String(Math.max(scale, NAME_MIN_SCALE)));
+        if (el.scrollWidth <= el.clientWidth || scale < NAME_MIN_SCALE) break;
+        scale *= el.clientWidth / el.scrollWidth;
+      }
+      el.classList.toggle('seat__name--wrap', scale < NAME_MIN_SCALE);
+    };
+    const watcher = new ResizeObserver(fit);
+    watcher.observe(el);
+    return () => watcher.disconnect();
+  }, [name, fonts]);
+  return (
+    <span className="seat__name" ref={ref}>
+      {name}
+    </span>
+  );
+}
+
+function Seat({ player, host }: { player?: Player; host: boolean }) {
+  if (!player) return <li className="seat seat--empty" aria-hidden />;
+  const away = !player.connected;
+  return (
+    <li
+      className={`seat${away ? ' seat--away' : ''}`}
+      style={{ '--player': player.color } as React.CSSProperties}
+      data-testid="seat"
+    >
+      <span className="seat__glyph">{player.glyph}</span>
+      <SeatName name={player.name} />
+      {away ? <span className="seat__tag seat__tag--away">Away</span> : host && <span className="seat__tag">Host</span>}
+    </li>
+  );
+}
+
+/** What the room should do next, in words readable from the couch. */
+function lobbyHint(room: RoomState): string {
+  const host = room.players.find((p) => p.id === room.hostId);
+  if (!host) return 'Waiting for players';
+  if (!host.connected) return `Waiting for ${host.name} to reconnect`;
+  const needed = Math.min(...GAMES.map((g) => g.minPlayers)) - room.players.filter((p) => p.connected).length;
+  if (needed > 0) return `${needed} more player${needed === 1 ? '' : 's'} needed to start`;
+  return `${host.name}, swipe on your phone to pick a game`;
+}
+
+/** The typed-join address, with a break allowed after each dot so a long host never splits inside a label. */
+function JoinAddress() {
+  return (
+    <span className="tv__url" data-testid="join-address">
+      {location.host.split('.').map((label, i) => (
+        <Fragment key={i}>
+          {i > 0 && (
+            <>
+              .<wbr />
+            </>
+          )}
+          <span className="tv__label">{label}</span>
+        </Fragment>
+      ))}
+      <b>{joinPath()}</b>
+    </span>
+  );
+}
+
+export function Lobby({ room }: { room: RoomState | null }) {
+  const code = room?.code ?? null;
+  const joinUrl = code ? location.origin + joinPath(code) : null;
+  const qr = useQr(joinUrl);
+  const replaced = useReplacedRoom(code);
+  const players = room?.players ?? [];
+  const seats = Array.from({ length: room?.maxPlayers ?? 8 }, (_, i) => players[i]);
+  const present = players.filter((p) => p.connected).length;
+  const away = players.length - present;
+  const full = players.length >= seats.length;
+
+  // Once someone is in, the games take the middle of the screen and joining shrinks to a strip.
+  const home = room !== null && players.length > 0;
+
+  return (
+    <div className={`lobby${home ? ' lobby--home' : ''}`}>
+      <section className={`tv__join${full ? ' tv__join--full' : ''}`}>
+        <div className="qr">{qr && <img src={qr} alt={`QR code to join room ${code}`} data-testid="qr" data-url={joinUrl} />}</div>
+        <div className="tv__how">
+          {full ? (
+            <>
+              <p className="tv__step" data-testid="join-step">
+                Room full
+              </p>
+              <p className="tv__or">All {seats.length} seats are taken.</p>
+              <p className="tv__or">Lost your seat? Scan again to get it back.</p>
+            </>
+          ) : (
+            <>
+              <p className="tv__step" data-testid="join-step">
+                Scan to join with your phone
+              </p>
+              <p className="tv__or">
+                or open <JoinAddress />
+              </p>
+              <p className="tv__or">and enter the room code</p>
+            </>
+          )}
+          <p className="code" data-testid="code" aria-label={`Room code ${code ?? ''}`}>
+            {(code ?? '····').split('').map((ch, i) => (
+              <span key={i}>{ch}</span>
+            ))}
+          </p>
+        </div>
+      </section>
+
+      {home && <Home room={room} />}
+
+      <section className="tv__players">
+        <header className="tv__status">
+          {replaced && players.length === 0 ? (
+            <p className="tv__hint tv__hint--alert" role="status" data-testid="new-room">
+              Room {replaced} has closed. This is a new room: scan again to join.
+            </p>
+          ) : (
+            <p className={`tv__hint${players.length === 0 ? ' tv__hint--quiet' : ''}`} data-testid="hint">
+              {room ? lobbyHint(room) : 'Waiting for players'}
+            </p>
+          )}
+          {players.length > 0 && (
+            <h2 data-testid="count">
+              {present} of {seats.length} players in
+              {away > 0 && <span className="tv__away"> · {away} away</span>}
+            </h2>
+          )}
+        </header>
+        <ul className="seats">
+          {seats.map((p, i) => (
+            <Seat key={p?.id ?? `empty-${i}`} player={p} host={p?.id === room?.hostId} />
+          ))}
+        </ul>
+      </section>
+    </div>
+  );
+}

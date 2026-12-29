@@ -4,14 +4,17 @@ import {
   CODE_LENGTH,
   MAX_PLAYERS,
   cleanName,
+  nameKey,
+  numberedName,
   type ErrorCode,
   type RoomPhase,
   type RoomState,
 } from '../shared/protocol';
 
+/** Flat and light enough that near-black text reads on each: a seated phone fills with its player's colour. */
 export const PLAYER_COLORS = [
-  '#ff5d5d', '#ffa23f', '#ffd93d', '#5fe08a',
-  '#3fd6ff', '#6c8cff', '#c77dff', '#ff7ac6',
+  '#e8564f', '#ee9440', '#e6c33a', '#5cba7d',
+  '#49b5d0', '#6f8df2', '#a97be6', '#e279b4',
 ];
 export const PLAYER_GLYPHS = ['★', '♥', '♦', '♣', '♠', '▲', '●', '■'];
 
@@ -49,6 +52,7 @@ export interface Room {
   /** True once any player has joined, even if every seat has expired since. */
   everJoined: boolean;
   gameId: string | null;
+  focus: string | null;
   results: Record<string, number> | null;
   tvConnected: boolean;
   tvDisconnectedAt: number | null;
@@ -60,6 +64,7 @@ export type JoinResult = { ok: true; seat: Seat } | { ok: false; error: ErrorCod
 export interface StoreOptions {
   now?: () => number;
   roomTtlMs?: number;
+  seatGraceMs?: number;
   randomCode?: () => string;
   maxRooms?: number;
 }
@@ -70,6 +75,14 @@ function randomCode(): string {
   return code;
 }
 
+/** `name`, or `name` with the first free number when someone in the room already reads the same. */
+function distinctName(name: string, seats: Seat[]): string {
+  const taken = new Set(seats.map((s) => nameKey(s.name)));
+  let distinct = name;
+  for (let n = 2; taken.has(nameKey(distinct)); n++) distinct = numberedName(name, n);
+  return distinct;
+}
+
 const newToken = () => randomBytes(18).toString('base64url');
 
 export class RoomStore {
@@ -77,12 +90,14 @@ export class RoomStore {
   private readonly byTvToken = new Map<string, string>();
   private readonly now: () => number;
   private readonly roomTtlMs: number;
+  private readonly seatGraceMs: number;
   private readonly randomCode: () => string;
   private readonly maxRooms: number;
 
   constructor(opts: StoreOptions = {}) {
     this.now = opts.now ?? Date.now;
     this.roomTtlMs = opts.roomTtlMs ?? 180 * 60_000;
+    this.seatGraceMs = opts.seatGraceMs ?? SEAT_GRACE_MS;
     this.randomCode = opts.randomCode ?? randomCode;
     this.maxRooms = opts.maxRooms ?? MAX_ROOMS;
   }
@@ -117,6 +132,7 @@ export class RoomStore {
       hostId: null,
       everJoined: false,
       gameId: null,
+      focus: null,
       results: null,
       tvConnected: false,
       tvDisconnectedAt: null,
@@ -156,7 +172,7 @@ export class RoomStore {
     const created: Seat = {
       id: randomBytes(6).toString('base64url'),
       token: newToken(),
-      name,
+      name: distinctName(name, room.seats),
       color: PLAYER_COLORS.find((c) => !colors.has(c)) ?? PLAYER_COLORS[0]!,
       glyph: PLAYER_GLYPHS.find((g) => !glyphs.has(g)) ?? PLAYER_GLYPHS[0]!,
       connected: true,
@@ -203,7 +219,7 @@ export class RoomStore {
         continue;
       }
       const expired = room.seats.filter(
-        (s) => s.disconnectedAt !== null && now - s.disconnectedAt >= SEAT_GRACE_MS,
+        (s) => s.disconnectedAt !== null && now - s.disconnectedAt >= this.seatGraceMs,
       );
       for (const seat of expired) {
         this.removeSeat(room, seat.id);
@@ -220,7 +236,9 @@ export class RoomStore {
       phase: room.phase,
       players: room.seats.map(({ id, name, color, glyph, connected }) => ({ id, name, color, glyph, connected })),
       hostId: room.hostId,
+      tvConnected: room.tvConnected,
       gameId: room.gameId,
+      focus: room.focus,
       results: room.results,
       maxPlayers: MAX_PLAYERS,
     };

@@ -1,63 +1,101 @@
-import { useEffect, useState, type CSSProperties } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import type { GameUi } from '../../shared/game-sdk';
 import { useTicker } from '../../client/clock';
-import type { memoryMatch } from './logic';
+import { GestureSurface, type SwipeDir } from '../../client/gestures';
+import { ROWS, type memoryMatch } from './logic';
+import { sprite } from './art';
 import './memory-match.css';
 
 type TvView = ReturnType<typeof memoryMatch.tvView>;
 type PadView = ReturnType<typeof memoryMatch.padView>;
-type Input = { card: number };
+type Input = { card: number } | { cursor: number };
 
-const ROWS = 4;
-const PAD_COLUMNS = 4;
+const STEP: Record<SwipeDir, [column: number, row: number]> = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] };
 
 const secondsLeft = (until: number, now: number) => Math.max(0, Math.ceil((until - now) / 1000));
+
+function Face({ face }: { face: string }) {
+  const src = sprite(face);
+  return src ? <img className="mm-card__sprite" src={src} alt="" /> : <span className="mm-card__emoji">{face}</span>;
+}
+
+function TvCard({ number, face, owner, cursor }: { number: number; face: string | null; owner: string | undefined; cursor: boolean }) {
+  // The face stays painted while the card turns back over.
+  const shown = useRef(face);
+  if (face) shown.current = face;
+  const back = sprite('back');
+  return (
+    <li
+      className={`mm-card${face ? ' mm-card--up' : ''}${owner ? ' mm-card--won' : ''}${cursor ? ' mm-card--cursor' : ''}`}
+      data-testid={cursor ? 'mm-cursor' : undefined}
+      style={owner ? ({ '--owner': owner } as CSSProperties) : undefined}
+    >
+      <div className="mm-card__flip">
+        <div className="mm-card__back" style={back ? { backgroundImage: `url(${back})` } : undefined}>
+          <span className="mm-card__number">{number}</span>
+        </div>
+        <div className="mm-card__front" aria-hidden={!face}>{shown.current && <Face face={shown.current} />}</div>
+      </div>
+    </li>
+  );
+}
 
 export const memoryMatchUi: GameUi<Input, TvView, PadView> = {
   Tv({ view, players, now }) {
     useTicker(250);
     const byId = new Map(players.map((p) => [p.id, p]));
     const current = view.turn === null ? undefined : byId.get(view.turn);
-    const left = view.cards.filter((c) => c.owner === null).length / 2;
+    const seconds = secondsLeft(view.deadline, now());
     return (
       <div className="mm" style={{ '--player': current?.color } as CSSProperties}>
-        <p className="mm__status" data-testid="mm-status">
-          {view.phase === 'done' ? (
-            'All pairs found!'
-          ) : (
-            <>
-              <b>
-                {current?.glyph} {current?.name}
-              </b>
-              {view.phase === 'miss' ? ' missed. Remember these!' : `, flip a card · ${secondsLeft(view.deadline, now())}`}
-            </>
-          )}
-        </p>
-        <ol className="mm__board" style={{ '--columns': view.cards.length / ROWS } as CSSProperties}>
+        <ol
+          className={`mm__board${view.phase === 'miss' ? ' mm__board--miss' : ''}`}
+          style={{ '--columns': view.cards.length / ROWS } as CSSProperties}
+        >
           {view.cards.map((card, i) => (
-            <li
-              key={i}
-              className={`mm-card${card.face ? ' mm-card--up' : ''}${card.owner ? ' mm-card--won' : ''}`}
-              style={card.owner ? ({ '--owner': byId.get(card.owner)?.color } as CSSProperties) : undefined}
-            >
-              {card.face ?? i + 1}
-            </li>
+            <TvCard key={i} number={i + 1} face={card.face} owner={card.owner ? byId.get(card.owner)?.color : undefined}
+              cursor={view.cursor === i}
+            />
           ))}
         </ol>
-        <ul className="mm__scores">
-          {players
-            .filter((p) => p.id in view.scores)
-            .map((p) => (
-              <li
-                key={p.id}
-                className={p.id === view.turn ? 'mm__score mm__score--turn' : 'mm__score'}
-                style={{ '--player': p.color } as CSSProperties}
-              >
-                {p.glyph} {p.name} <b>{view.scores[p.id]}</b>
-              </li>
-            ))}
-          <li className="mm__score mm__score--left">{left} left</li>
-        </ul>
+        <aside className="mm__side">
+          <h2 className="mm__title">Memory Match</h2>
+          <div className="mm__turn">
+            <p className="mm__status" data-testid="mm-status">
+              {view.phase === 'done' ? (
+                'All pairs found!'
+              ) : (
+                <>
+                  <b>
+                    {current?.glyph} {current?.name}
+                  </b>
+                  {view.phase === 'miss' ? 'missed. Remember these!' : 'flip a card'}
+                </>
+              )}
+            </p>
+            {view.phase === 'pick' && (
+              <p className={`mm__clock${seconds <= 5 ? ' mm__clock--low' : ''}`} data-testid="mm-clock">
+                {seconds}
+              </p>
+            )}
+          </div>
+          <ul className="mm__scores">
+            {players
+              .filter((p) => p.id in view.scores)
+              .map((p) => (
+                <li
+                  key={p.id}
+                  className={p.id === view.turn ? 'mm__score mm__score--turn' : 'mm__score'}
+                  style={{ '--player': p.color } as CSSProperties}
+                >
+                  <span className="mm__name">
+                    {p.glyph} {p.name}
+                  </span>
+                  <b>{view.scores[p.id]}</b>
+                </li>
+              ))}
+          </ul>
+        </aside>
       </div>
     );
   },
@@ -69,6 +107,23 @@ export const memoryMatchUi: GameUi<Input, TvView, PadView> = {
     useEffect(() => setTapped(null), [view]);
 
     const canFlip = view.myTurn && view.phase === 'pick';
+    // The card a tap would flip. Swipes move it one card at a time and stop at the edges.
+    const [cursor, setCursor] = useState(view.cursor);
+    const columns = view.cards.length / ROWS;
+    const move = (dir: SwipeDir) => {
+      const column = (cursor % columns) + STEP[dir][0];
+      const next = cursor + STEP[dir][0] + STEP[dir][1] * columns;
+      if (column < 0 || column >= columns || next < 0 || next >= view.cards.length) return;
+      setCursor(next);
+      send({ cursor: next });
+      navigator.vibrate?.(5);
+    };
+    const flip = () => {
+      if (!canFlip || view.cards[cursor]?.face !== null) return;
+      setTapped(cursor);
+      send({ card: cursor });
+      navigator.vibrate?.(8);
+    };
     const status =
       view.phase === 'done'
         ? 'All pairs found!'
@@ -77,7 +132,7 @@ export const memoryMatchUi: GameUi<Input, TvView, PadView> = {
             ? 'No match. Remember them!'
             : `${view.turnName} missed. Remember them!`
           : view.myTurn
-            ? `Your turn: flip a card · ${secondsLeft(view.deadline, now())}`
+            ? `Your turn: swipe to a card, tap to flip · ${secondsLeft(view.deadline, now())}`
             : `${view.turnName}'s turn. Watch the TV.`;
 
     return (
@@ -85,23 +140,23 @@ export const memoryMatchUi: GameUi<Input, TvView, PadView> = {
         <p className={canFlip ? 'mm-pad__status mm-pad__status--go' : 'mm-pad__status'} data-testid="mm-pad-status">
           {status}
         </p>
-        <div className="mm-pad__board" style={{ '--columns': PAD_COLUMNS } as CSSProperties}>
+        <GestureSurface
+          className="mm-pad__board"
+          style={{ '--columns': columns } as CSSProperties}
+          aria-label={`Card ${cursor + 1} selected. Swipe to move, tap to flip.`}
+          onSwipe={move}
+          onTap={flip}
+        >
           {view.cards.map((card, i) => (
-            <button
+            <span
               key={i}
-              className={`mm-key${card.face ? ' mm-key--up' : ''}${card.owner ? ' mm-key--won' : ''}${tapped === i ? ' mm-key--tapped' : ''}`}
-              disabled={!canFlip || card.face !== null}
-              aria-label={card.face ? `Card ${i + 1}: ${card.face}` : `Card ${i + 1}`}
-              onClick={() => {
-                setTapped(i);
-                send({ card: i });
-                navigator.vibrate?.(8);
-              }}
+              className={`mm-key${canFlip && card.face === null ? '' : ' mm-key--off'}${card.face ? ' mm-key--up' : ''}${card.owner ? ' mm-key--won' : ''}${tapped === i ? ' mm-key--tapped' : ''}${cursor === i ? ' mm-key--cursor' : ''}`}
+              data-testid="mm-key"
             >
               {card.face ?? i + 1}
-            </button>
+            </span>
           ))}
-        </div>
+        </GestureSurface>
         <p className="mm-pad__score">
           Your pairs: <b>{view.score}</b>
         </p>

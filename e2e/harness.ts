@@ -1,4 +1,4 @@
-import { expect, type Browser, type Page } from '@playwright/test';
+import { expect, type Browser, type Locator, type Page } from '@playwright/test';
 
 export const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true };
 
@@ -17,8 +17,18 @@ export async function openTv(browser: Browser, transport?: Transport) {
 }
 
 /** Opens a phone on the join URL and submits a name. */
-export async function openPhone(browser: Browser, joinUrl: string, name: string, transport?: Transport): Promise<Page> {
+export async function openPhone(
+  browser: Browser,
+  joinUrl: string,
+  name: string,
+  transport?: Transport,
+  denyMotion = false,
+): Promise<Page> {
   const context = await browser.newContext(PHONE);
+  // Motion is asked for once, on the Join tap, the way an iPhone requires; the test decides the answer.
+  await context.addInitScript((answer) => {
+    Object.assign(DeviceMotionEvent, { requestPermission: () => Promise.resolve(answer) });
+  }, denyMotion ? 'denied' : 'granted');
   const phone = await context.newPage();
   await phone.goto(joinUrl + query(transport));
   await phone.getByLabel('Your name').fill(name);
@@ -29,3 +39,19 @@ export async function openPhone(browser: Browser, joinUrl: string, name: string,
 export async function expectSeats(tv: Page, names: string[]) {
   await expect(tv.getByTestId('seat').locator('.seat__name')).toHaveText(names);
 }
+
+const STEPS = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] } as const;
+
+/** Drags one finger across a gesture surface, or with no direction touches and lifts it. */
+export async function gesture(surface: Locator, dir?: keyof typeof STEPS) {
+  const box = (await surface.boundingBox())!;
+  const from = { clientX: box.x + box.width / 2, clientY: box.y + box.height / 2 };
+  const pointer = { pointerId: 1, pointerType: 'touch', isPrimary: true, bubbles: true };
+  await surface.dispatchEvent('pointerdown', { ...pointer, ...from });
+  const to = dir ? { clientX: from.clientX + STEPS[dir][0] * 80, clientY: from.clientY + STEPS[dir][1] * 80 } : from;
+  if (dir) await surface.dispatchEvent('pointermove', { ...pointer, ...to });
+  await surface.dispatchEvent('pointerup', { ...pointer, ...to });
+}
+
+/** How many buttons a phone shows; the controller never shows more than two. */
+export const buttonCount = (phone: Page) => phone.locator('button:visible').count();

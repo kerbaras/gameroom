@@ -7,6 +7,8 @@ A game is two halves that share nothing but JSON views:
 
 Count Up (`games/count-up/`) is the reference: everyone taps for 15 seconds, most taps wins.
 
+What a game may draw, and what belongs to the console, is in [CONSOLE_AND_GAMES.md](CONSOLE_AND_GAMES.md).
+
 ## Files a game touches
 
 ```
@@ -70,7 +72,60 @@ export const countUpUi: GameUi<Input, TvView, PadView> = {
 - `view` is the latest value of `tvView` / `padView`. Treat it as the truth; keep local state only for what has not reached the server yet (Count Up keeps unsent taps).
 - `now()` is the **server** clock, corrected for this device. Compare it with deadlines from the view; call `useTicker()` from `client/clock` to re-render while counting down.
 - `send(input)` goes to `onInput`. Anything that fails the `input` schema is dropped, so send exactly that shape. On a slow link, batch (Count Up sends taps every 150 ms).
-- TV text is sized in `vw` and never smaller than 2.2vw. Phone controls are at least 56 px tall. Use the player's color through the `--player` CSS variable.
+- TV text is sized in `vw` and never smaller than 2.2vw. Use the player's color through the `--player` CSS variable.
+- The TV screen and the phone controls each have rules of their own: see the next two sections.
+
+## The console and your game
+
+GameRoom is a console: it runs many games, and each one may look nothing like the console or like the other games.
+
+**What the console owns.** The TV home screen, the lobby, the results screen, connection notices and everything on the phone around your controls. It alone starts a game (the host swipes to it on the home screen and taps) and ends one (your logic calls `ctx.end`, or the host taps End game). A game never navigates, never draws a "back" control and never reads or writes the room.
+
+**What your game owns on the TV.** The whole screen. While your game runs, the console draws nothing: your `Tv` component is the only child of `<main class="stage" data-game="<id>">`, which fills the viewport. Fill it however you like (`position: fixed; inset: 0` on your root is fine), with your own palette, fonts, backgrounds and motion.
+
+**What your game owns on the phone.** The area inside `<div class="pad__game" data-game="<id>">`. The phone is the console's controller, so it keeps the console look: use the console tokens (`--bg`, `--surface`, `--surface-2`, `--border`, `--text`, `--text-muted`, `--accent`, `--accent-fg`, `--danger`, `--radius`, `--player`) there rather than your TV art.
+
+**Keeping styles apart.** Put your CSS in `games/<id>/<id>.css` and import it from `ui.tsx`. Pick a short prefix that no other game uses (`td` for Tap Derby) and start every selector with a class of that prefix: `.td`, `.td__lane`, `.td-pad .td__count`. Do not style `html`, `body`, `main`, `:root`, bare elements or console classes, and define your own custom properties on your root class, not on `:root`. `games/styles.test.ts` fails the build when a game's rule does not start at one of its own classes or two games share a prefix.
+
+**Real game art.** A game's TV screen is drawn with real, colourful 2D game art (sprites, tiles, backgrounds), not flat panels and text. Use [Kenney](https://kenney.nl/assets) packs (CC0) unless you have a reason not to, and list every pack or file you ship, with its author, licence and source link, in `games/<id>/CREDITS`.
+
+**Assets.** Keep images, fonts and sounds inside `games/<id>/` and nowhere else. Import them from `ui.tsx` (`import horse from './art/horse.png'`, then `<img src={horse} />`) or point at them from your CSS (`url('./art/track.png')`). The build copies each one to `/assets/<name>-<fingerprint>.<ext>` and the server sends it with a one-year cache, so a changed file gets a new address and nothing stale is shown. Do not put files in `client/public` or build URLs by hand: only imported files are served. Keep each file small (aim under 200 KB, sprite sheets over many single images), since phones and TVs fetch everything at page load. Name `@font-face` families and `@keyframes` with your prefix too, since those names are global.
+
+## Phone controls: gestures first
+
+A phone in someone's hand on a couch is looked at rarely. Controls are gestures on one big surface, and **a phone screen never shows more than two buttons**, counting the console's own (the host has End game during a game, so a game gets at most one button of its own, and should aim for none).
+
+Everything comes from `client/gestures`:
+
+```tsx
+import { GestureSurface, useShake, useTilt, useMotionAccess } from '../../client/gestures';
+
+<GestureSurface
+  aria-label="Tap to gallop"
+  onPress={(press) => ...}   // finger down, at once; press.at is performance.now(). For mashing and reaction time.
+  onTap={() => ...}           // a short touch that did not move
+  onSwipe={(dir) => ...}      // 'left' | 'right' | 'up' | 'down', once per touch
+  onHoldStart={() => ...}     // finger stayed down without moving
+  onHoldEnd={() => ...}
+  disabled={!myTurn}
+>
+  {/* whatever the player should see: it is your drawing area too */}
+</GestureSurface>
+```
+
+- **Swipe** to move or choose (Memory Match moves a cursor over the cards), **tap** to act, **hold** for charge or aim. `onPress` fires for every finger; tap, swipe and hold follow the first finger only.
+- The surface is focusable and announces its `aria-label`; arrow keys act as swipes and Enter or Space as a tap, so always pass a label that says what the gesture does.
+- It carries `data-testid="gesture"` and the classes `gesture` and, while held, `gesture--held`.
+
+**Shake and tilt** are extras, never the only way to play:
+
+```ts
+useShake(() => gallop(), racing);            // one call per jolt
+useTilt(({ x, y }) => steer(x), steering);   // each about -1..1, x is left/right
+const canShake = useMotionAccess() === 'granted';
+```
+
+The console asks for motion access once, on the Join tap (an iPhone only allows the question during a tap, and only over HTTPS). When the player refuses, or the phone has no sensor, both hooks simply never fire: every game must be fully playable by swipe and tap alone, and should mention shake or tilt in its hints only when `useMotionAccess()` is `'granted'`. Volume buttons cannot be read by a phone browser.
 
 ## Tests
 
