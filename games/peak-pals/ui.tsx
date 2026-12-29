@@ -146,7 +146,6 @@ export const peakPalsUi: GameUi<Input, TvView, PadView> = {
       tell();
     };
     const jump = () => {
-      if (state.current.view.inside) return;
       navigator.vibrate?.(8);
       state.current.jumps++;
       tell();
@@ -162,7 +161,7 @@ export const peakPalsUi: GameUi<Input, TvView, PadView> = {
     }, []);
 
     const status = view.inside
-      ? 'You made it! Cheer the others on.'
+      ? 'You made it! Jump to hop back out if a friend needs you.'
       : view.phase === 'clear'
         ? 'Everyone made it!'
         : view.hasKey
@@ -202,7 +201,6 @@ export const peakPalsUi: GameUi<Input, TvView, PadView> = {
             className="pp-pad__walk"
             aria-label="Hold the left or right half to walk, swipe up to jump"
             data-state={view.inside ? 'inside' : dir < 0 ? 'left' : dir > 0 ? 'right' : 'still'}
-            disabled={view.inside}
             onPress={(press) => walk(press.x < 0.5 ? -1 : 1)}
             onSwipe={(swipe) => {
               if (swipe === 'up') jump();
@@ -216,7 +214,6 @@ export const peakPalsUi: GameUi<Input, TvView, PadView> = {
           <button
             type="button"
             className="pp-pad__jump"
-            disabled={view.inside}
             // The jump goes out when the thumb lands, not when it lifts.
             onPointerDown={jump}
             onClick={(e) => {

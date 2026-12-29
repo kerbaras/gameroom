@@ -8,8 +8,9 @@ import { COLS, LEVELS, PARSED, ROWS, type Parsed } from './levels';
  *
  * The server runs the whole world in fixed steps and the TV draws what it is sent. A phone only
  * says which way its player is walking and how many times it has jumped, so a message that is
- * late, repeated or out of order cannot move anyone twice. Nothing in the world kills: water puts
- * you back on the last ground you stood on, and a jump pressed a moment early or late still counts.
+ * late, repeated or out of order cannot move anyone twice. Nothing in the world kills or traps:
+ * water puts you back on the last ground you stood on, a jump pressed a moment early or late still
+ * counts, and a player through the door can hop back out to help.
  */
 
 export const TICK_MS = 50;
@@ -319,9 +320,13 @@ export const peakPals = defineGame({
     const p = s.pals[playerId];
     if (!p) return;
     p.dir = input.dir;
-    if (input.jumps > p.jumps) {
-      p.jumps = input.jumps;
-      p.jumpAt = ctx.now();
+    if (input.jumps <= p.jumps) return;
+    p.jumps = input.jumps;
+    if (!p.inside) p.jumpAt = ctx.now();
+    else if (s.phase === 'play') {
+      // A jump hops back out of the door, for when a friend still needs a hand.
+      const [x, y] = PARSED[s.level]!.door;
+      Object.assign(p, { inside: false, x: x + 0.5, y: y + 1, vy: -JUMP, ground: false, on: null, groundAt: -Infinity });
     }
   },
 
@@ -345,7 +350,8 @@ export const peakPals = defineGame({
     delete s.pals[playerId];
     if (s.holder === playerId) s.holder = null;
     for (const p of Object.values(s.pals)) if (p.on === playerId) p.on = null;
-    if (!Object.keys(s.pals).length) ctx.end({});
+    // Every level takes two, so one player left on their own is the end of the climb.
+    if (Object.keys(s.pals).length < 2) ctx.end(scores(s));
     else checkCleared(s, ctx);
   },
 

@@ -267,6 +267,48 @@ describe('Peak Pals', () => {
     expect(game.scores).toBeNull();
   });
 
+  it('lets a player who went through the door too soon hop back out for a friend stuck behind the gate', () => {
+    two((g, p) => {
+      solve[0]!(g, p);
+      p.wait(3_000);
+      const toTheDoor = (i: number) => {
+        p.walkTo(i, 18.4);
+        p.hop(i, 1, 600);
+        p.walkTo(i, 22.5);
+        p.wait(300);
+      };
+      for (const i of [1, 0]) {
+        p.walkTo(i, 8.4);
+        p.hop(i, 1, 600);
+        p.walkTo(i, i ? 13.4 : 11.5);
+      }
+      // Ann holds the gate; Bob takes the key straight through the door and leaves her behind it.
+      toTheDoor(1);
+      expect(p.pal(1).pose).toBe('inside');
+      p.walkTo(0, 13.4);
+      expect(g.tv().gateOpen).toBe(false);
+      expect(p.pal(0).x).toBeLessThan(14);
+
+      p.hop(1, -1, 600);
+      expect(p.pal(1).pose).not.toBe('inside');
+      p.walkTo(1, 16.5);
+      expect(g.tv().gateOpen).toBe(true);
+      p.walkTo(0, 15.4);
+      toTheDoor(1);
+      toTheDoor(0);
+      expect(g.tv().phase).toBe('clear');
+    });
+  });
+
+  it('ends with the score so far when a player is left on their own', () => {
+    const game = two((g, p) => {
+      solve[0]!(g, p);
+      p.wait(3_000);
+      g.leave(0);
+    });
+    expect(game.scores).toEqual({ p2: LEVEL_POINTS + game.tv().pals.p2!.coins * COIN_POINTS });
+  });
+
   it('ends when the time is up, with what the team has so far', () => {
     const game = two((g, p) => {
       solve[0]!(g, p);
