@@ -143,12 +143,14 @@ export const starScoop = defineGame({
 
   onInput(s, ctx, playerId, input) {
     const ship = s.ships[playerId];
-    if (!ship || input.lane === ship.lane) return;
+    if (!ship) return;
     const now = ctx.now();
-    // The phone's own time is trusted only within the grace window, and never out of order.
-    const at = Math.max(ship.moves.at(-1)!.at, Math.min(now, Math.max(now - GRACE_MS, input.at)));
-    ship.lane = input.lane;
-    ship.moves.push({ at, lane: input.lane });
+    // The phone's own time is trusted only within the grace window.
+    const at = Math.min(now, Math.max(now - GRACE_MS, input.at));
+    // Moves can overtake each other on the way here, so each goes where its time puts it.
+    const after = ship.moves.findIndex((move) => move.at > at);
+    ship.moves.splice(after < 0 ? ship.moves.length : after, 0, { at, lane: input.lane });
+    ship.lane = ship.moves.at(-1)!.lane;
   },
 
   onTimer(s, ctx, name) {

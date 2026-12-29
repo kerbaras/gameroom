@@ -106,6 +106,23 @@ describe('star scoop', () => {
     });
   });
 
+  it('counts an in-time move that is overtaken by a later one on the way', () => {
+    playGame(starScoop, 1, (g) => {
+      g.advance(READY_MS);
+      const wave = nextWave(g);
+      const star = wave.drops.find((d) => d[1] !== 2)!;
+      const start = star[0] > 0 ? star[0] - 1 : star[0] + 1;
+      move(g, 0, start);
+      g.advance(wave.at - g.now() + 200);
+      // Pressed onto the star before it landed and off it after; the second press arrives first.
+      move(g, 0, start, wave.at + 100);
+      move(g, 0, star[0], wave.at - 30);
+      g.advance(GRACE_MS - 200);
+      expect(g.pad(0).score).toBeGreaterThan(0);
+      expect(g.pad(0).lane).toBe(start);
+    });
+  });
+
   it('does not let a phone date a move further back than the grace window', () => {
     playGame(starScoop, 1, (g) => {
       g.advance(READY_MS);
