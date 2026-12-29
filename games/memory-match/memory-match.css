@@ -1,41 +1,134 @@
-.mm { min-height: 0; display: grid; grid-template-rows: auto 1fr auto; gap: 1.6vw; }
-.mm__status { font-size: 3.2vw; font-weight: 800; text-align: center; font-variant-numeric: tabular-nums; }
-.mm__status b { color: var(--player); font-weight: 900; }
+/* ---------- TV: a card table that fills the screen, sized in --u (1% of the largest 16:9 box that fits) ---------- */
+
+.mm {
+  --u: min(1vw, 1.7778vh);
+  --mm-felt: #0fa37f;
+  --mm-ink: #0b2a3a;
+  --mm-sun: #ffd23f;
+  --mm-paper: #fff8e7;
+  position: fixed; inset: 0; overflow: hidden;
+  display: grid; grid-template-columns: 1fr calc(30 * var(--u)); gap: calc(3 * var(--u));
+  padding: calc(2.6 * var(--u)) calc(4 * var(--u));
+  color: #fff;
+  background:
+    radial-gradient(ellipse at 35% 45%, #2fe0a8 0%, transparent 62%),
+    repeating-linear-gradient(45deg, rgb(255 255 255 / 0.045) 0 calc(1.2 * var(--u)), transparent 0 calc(2.4 * var(--u))),
+    linear-gradient(160deg, #12b98e, #0a6f7a);
+  box-shadow: inset 0 0 calc(12 * var(--u)) rgb(4 30 45 / 0.55);
+}
 
 .mm__board {
-  list-style: none; margin: 0; padding: 0; min-height: 0;
-  display: grid; grid-template-columns: repeat(var(--columns), 1fr); grid-template-rows: repeat(4, 1fr); gap: 1vw;
+  list-style: none; margin: 0; padding: 0; min-height: 0; align-self: center; justify-self: center;
+  height: 100%; max-width: 100%; aspect-ratio: calc(var(--columns) * 3) / 16;
+  display: grid; grid-template-columns: repeat(var(--columns), 1fr); grid-template-rows: repeat(4, 1fr);
+  gap: calc(1.1 * var(--u));
 }
-.mm-card {
-  min-height: 0; display: flex; align-items: center; justify-content: center;
-  border-radius: 1.2vw; border: 0.35vw solid var(--border); background: var(--surface-2);
-  color: var(--text-muted); font-size: 3vw; font-weight: 900; line-height: 1;
-  transition: background 0.2s, border-color 0.2s;
-}
-.mm-card--up { background: var(--text); border-color: var(--accent); font-size: 6vw; }
-.mm-card--won { background: color-mix(in srgb, var(--owner, var(--text)) 28%, var(--bg)); border-color: var(--owner, var(--border)); }
 
-.mm__scores { list-style: none; display: flex; flex-wrap: wrap; justify-content: center; gap: 1vw; }
-.mm__score {
-  font-size: 2.2vw; font-weight: 800; white-space: nowrap; color: var(--player);
-  padding: 0.5vw 1.4vw; border-radius: 99vw; border: 0.25vw solid transparent; background: var(--surface);
+.mm-card { min-height: 0; min-width: 0; perspective: calc(60 * var(--u)); }
+.mm-card__flip {
+  position: relative; width: 100%; height: 100%; transform-style: preserve-3d;
+  transition: transform 0.45s cubic-bezier(0.3, 1.4, 0.5, 1);
 }
-.mm__score b { color: var(--text); margin-left: 0.5vw; font-variant-numeric: tabular-nums; }
-.mm__score--turn { border-color: var(--player); }
-.mm__score--left { color: var(--text-muted); }
+.mm-card--up .mm-card__flip { transform: rotateY(180deg); }
+.mm-card__back, .mm-card__front {
+  position: absolute; inset: 0; display: grid; place-items: center; backface-visibility: hidden;
+  border-radius: calc(1.3 * var(--u)); border: calc(0.45 * var(--u)) solid #fff;
+  box-shadow: 0 calc(0.6 * var(--u)) 0 var(--mm-ink), 0 calc(1.2 * var(--u)) calc(1.6 * var(--u)) rgb(4 30 45 / 0.45);
+}
+.mm-card__back {
+  background:
+    radial-gradient(circle, #ff8a3d 0 34%, transparent 35%) center / calc(2.4 * var(--u)) calc(2.4 * var(--u)),
+    linear-gradient(150deg, #ff4f79, #c2185b);
+  background-size: calc(2.4 * var(--u)) calc(2.4 * var(--u)), 100% 100%;
+}
+.mm-card__back[style] { background-size: 100% 100%; }
+.mm-card__number {
+  min-width: calc(4.6 * var(--u)); padding: calc(0.3 * var(--u)) calc(0.9 * var(--u)); text-align: center;
+  border-radius: 99vw; background: var(--mm-ink); color: var(--mm-sun); border: calc(0.3 * var(--u)) solid #fff;
+  font-size: calc(2.6 * var(--u)); font-weight: 900; line-height: 1.2; font-variant-numeric: tabular-nums;
+}
+.mm-card__front { transform: rotateY(180deg); background: var(--mm-paper); border-color: var(--mm-sun); }
+.mm-card__sprite { width: 82%; height: 82%; object-fit: contain; }
+.mm-card__emoji { font-size: calc(6 * var(--u)); line-height: 1; color: var(--mm-ink); }
+
+.mm-card--won .mm-card__front {
+  border-color: var(--owner); background: color-mix(in srgb, var(--owner) 30%, var(--mm-paper));
+  animation: mm-pop 0.5s cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+.mm__board--miss .mm-card--up:not(.mm-card--won) .mm-card__front { border-color: #ff4f5e; animation: mm-shake 0.5s 0.45s; }
+
+@keyframes mm-pop { 0% { scale: 1; } 45% { scale: 1.16; } 100% { scale: 1; } }
+@keyframes mm-shake {
+  0%, 100% { translate: 0; } 20% { translate: calc(-0.7 * var(--u)) 0; } 40% { translate: calc(0.7 * var(--u)) 0; }
+  60% { translate: calc(-0.4 * var(--u)) 0; } 80% { translate: calc(0.4 * var(--u)) 0; }
+}
+@keyframes mm-tick { 50% { scale: 1.14; } }
+
+.mm__side { min-height: 0; display: flex; flex-direction: column; align-items: stretch; gap: calc(1.2 * var(--u)); }
+.mm__title {
+  margin: 0; text-align: center; font-size: calc(3.6 * var(--u)); font-weight: 900; line-height: 1; letter-spacing: -0.02em;
+  color: var(--mm-sun); -webkit-text-stroke: calc(0.9 * var(--u)) var(--mm-ink); paint-order: stroke fill;
+  rotate: -3deg; text-shadow: 0 calc(0.5 * var(--u)) 0 var(--mm-ink);
+}
+.mm__turn {
+  display: flex; align-items: center; gap: calc(1.2 * var(--u)); min-height: calc(10 * var(--u));
+  padding: calc(1 * var(--u)) calc(1.4 * var(--u)); border-radius: calc(1.6 * var(--u));
+  background: var(--mm-ink); border: calc(0.4 * var(--u)) solid var(--player, #fff);
+  box-shadow: 0 calc(0.6 * var(--u)) 0 rgb(4 30 45 / 0.6);
+}
+.mm__status { flex: 1; min-width: 0; font-size: calc(2.3 * var(--u)); font-weight: 800; line-height: 1.2; text-align: center; text-wrap: balance; }
+.mm__status b { display: block; color: var(--player); font-weight: 900; font-size: calc(3 * var(--u)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mm__clock {
+  flex: none; width: calc(6.4 * var(--u)); height: calc(6.4 * var(--u)); display: grid; place-items: center;
+  border-radius: 50%; background: var(--mm-sun); color: var(--mm-ink); border: calc(0.4 * var(--u)) solid #fff;
+  font-size: calc(3.4 * var(--u)); font-weight: 900; font-variant-numeric: tabular-nums;
+}
+.mm__clock--low { background: #ff4f5e; color: #fff; animation: mm-tick 1s infinite; }
+
+.mm__scores { list-style: none; margin: auto 0 0; padding: 0; display: grid; gap: calc(0.5 * var(--u)); }
+.mm__score {
+  display: flex; align-items: center; justify-content: space-between; gap: calc(1 * var(--u));
+  font-size: calc(2.2 * var(--u)); font-weight: 800; color: var(--player);
+  padding: calc(0.2 * var(--u)) calc(0.5 * var(--u)) calc(0.2 * var(--u)) calc(1.4 * var(--u));
+  border-radius: 99vw; background: var(--mm-ink); border: calc(0.3 * var(--u)) solid transparent;
+}
+.mm__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mm__score b {
+  flex: none; min-width: calc(3.6 * var(--u)); text-align: center; border-radius: 99vw;
+  background: var(--player); color: var(--mm-ink); font-weight: 900; font-variant-numeric: tabular-nums;
+}
+.mm__score--turn { border-color: #fff; translate: calc(-1.2 * var(--u)) 0; }
+/* The card the player in turn points at from their phone. */
+.mm-card--cursor { position: relative; z-index: 1; transform: scale(1.08); }
+.mm-card--cursor::after {
+  content: ''; position: absolute; inset: calc(-0.9 * var(--u)); border-radius: calc(2.2 * var(--u));
+  border: calc(0.7 * var(--u)) solid var(--player, #fff);
+  box-shadow: 0 0 0 calc(0.3 * var(--u)) var(--mm-ink), 0 0 calc(3 * var(--u)) var(--player, #fff);
+  animation: mm-point 0.9s ease-in-out infinite alternate; pointer-events: none;
+}
+@keyframes mm-point { to { inset: calc(-0.4 * var(--u)); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .mm-card__flip { transition: none; }
+  .mm-card--won .mm-card__front, .mm__board--miss .mm-card--up .mm-card__front, .mm__clock--low, .mm-card--cursor::after { animation: none; }
+}
+
+/* ---------- Phone ---------- */
 
 .mm-pad { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 1rem; }
-.mm-pad__status { font-size: 1.35rem; font-weight: 800; text-align: center; color: var(--text-muted); min-height: 2.6em; font-variant-numeric: tabular-nums; }
-.mm-pad__status--go { color: var(--player); }
+.mm-pad__status { font-size: 1.35rem; font-weight: 550; text-align: center; color: var(--text-muted); min-height: 2.6em; font-variant-numeric: tabular-nums; }
+.mm-pad__status--go { color: var(--text); }
 .mm-pad__board { display: grid; grid-template-columns: repeat(var(--columns), 1fr); gap: 0.5rem; }
 .mm-key {
-  min-height: 60px; border: 2px solid var(--player); border-radius: 0.9rem; background: var(--surface-2);
-  color: var(--text); font: inherit; font-size: 1.4rem; font-weight: 900; line-height: 1;
+  min-height: 60px; border: 1px solid var(--text); border-radius: 0.9rem; background: transparent;
+  color: var(--text); font: inherit; font-size: 1.4rem; font-weight: 600; line-height: 1;
+  display: grid; place-items: center;
   touch-action: manipulation; user-select: none; -webkit-user-select: none;
 }
-.mm-key:disabled { border-color: var(--border); color: var(--text-muted); }
-.mm-key--up, .mm-key--up:disabled { background: var(--text); border-color: var(--accent); font-size: 2rem; }
-.mm-key--won, .mm-key--won:disabled { background: var(--surface); border-color: transparent; opacity: 0.45; }
-.mm-key--tapped { background: var(--player); color: var(--accent-fg); }
+.mm-key--off { border-color: var(--border); color: var(--text-muted); }
+.mm-key--up, .mm-key--up.mm-key--off { background: var(--signal); border-color: var(--signal); color: var(--signal-fg); font-size: 2rem; }
+.mm-key--won, .mm-key--won.mm-key--off { background: var(--surface); border-color: transparent; opacity: 0.45; }
+.mm-key--tapped { background: var(--accent); color: var(--accent-fg); }
 .mm-pad__score { text-align: center; font-size: 1.2rem; color: var(--text-muted); }
-.mm-pad__score b { color: var(--player); font-size: 1.6rem; font-variant-numeric: tabular-nums; }
+.mm-pad__score b { color: var(--text); font-size: 1.6rem; font-variant-numeric: tabular-nums; }
+.mm-key--cursor, .mm-key--cursor.mm-key--off { outline: 4px solid var(--text); outline-offset: 2px; opacity: 1; }

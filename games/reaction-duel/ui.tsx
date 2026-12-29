@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { GameUi } from '../../shared/game-sdk';
 import { useTicker } from '../../client/clock';
 import { WINDOW_MS, type reactionDuel, type Result } from './logic';
+import { GestureSurface, type Press } from '../../client/gestures';
 import './reaction-duel.css';
 
 type Input = Parameters<typeof reactionDuel.onInput>[3];
@@ -105,10 +106,8 @@ export const reactionDuelUi: GameUi<Input, TvView, PadView> = {
     const open = !reveal && !result && !tooSlow;
     const state = result ? ('ms' in result ? 'done' : 'early') : tooSlow ? 'slow' : greenAt === null ? 'wait' : 'go';
 
-    const tap = (e: React.PointerEvent) => {
+    const tap = ({ at }: Press) => {
       if (!open) return;
-      // The event carries when the finger landed, which is earlier than when this handler runs.
-      const at = e.timeStamp > 0 && e.timeStamp <= performance.now() ? e.timeStamp : performance.now();
       const input: Input =
         greenAt === null
           ? { round: view.round, early: true }
@@ -119,7 +118,7 @@ export const reactionDuelUi: GameUi<Input, TvView, PadView> = {
     };
 
     return (
-      <button className="rd-pad" data-state={state} data-testid="rd-pad" onPointerDown={tap}>
+      <GestureSurface className="rd-pad" data-state={state} data-testid="rd-pad" onPress={tap}>
         <span className="rd-pad__round">
           Round {view.round} of {view.rounds}
         </span>
@@ -131,7 +130,7 @@ export const reactionDuelUi: GameUi<Input, TvView, PadView> = {
           {state === 'slow' && 'Too slow!'}
         </span>
         <span className="rd-pad__hint">
-          {state === 'wait' && 'Tap when it turns green'}
+          {state === 'wait' && 'Tap when the screen flashes'}
           {state === 'done' && !reveal && 'Locked in'}
           {state === 'early' && !reveal && 'You are out this round'}
           {reveal && view.place !== null && `${ORDINALS[view.place - 1]} · +${view.points}`}
@@ -140,7 +139,7 @@ export const reactionDuelUi: GameUi<Input, TvView, PadView> = {
           {view.total} {view.total === 1 ? 'point' : 'points'}
           {view.best !== null && ` · best ${view.best} ms`}
         </span>
-      </button>
+      </GestureSurface>
     );
   },
 };
