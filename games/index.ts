@@ -5,6 +5,7 @@ import { butterChurn } from './butter-churn/logic';
 import { countUp } from './count-up/logic';
 import { daydream } from './daydream/logic';
 import { goGoFreeze } from './go-go-freeze/logic';
+import { jetskiDash } from './jetski-dash/logic';
 import { liarsDice } from './liars-dice/logic';
 import { hotSeatPolls } from './hot-seat-polls/logic';
 import { peakPals } from './peak-pals/logic';
@@ -36,6 +37,7 @@ export const GAMES: readonly GameDef[] = [
   countUp as GameDef,
   updraft as GameDef,
   toyboxTussle as GameDef,
+  jetskiDash as GameDef,
 ];
 
 export const gameById = (id: string): GameDef | undefined => GAMES.find((g) => g.id === id);

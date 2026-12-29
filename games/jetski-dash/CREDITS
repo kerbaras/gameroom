@@ -1,0 +1,14 @@
+Jetski Dash art
+
+art/bay.jpg, art/rock.png, art/buoy.png, art/log.png, art/crate.png,
+art/jetski.png, art/splash.png
+  Made for GameRoom with an AI image generator (Google Gemini image model),
+  from prompts written for this game, and covered by this repository's own
+  licence. The sprites are cut out of one generated sheet.
+
+thumbnail.webp
+  A screenshot of the game running.
+
+The riders are the players' own avatars, drawn by the console.
+Everything else on the TV (the foam, the wakes, the lane floats, the finish
+line, the lettering) is drawn in code by scene.ts. No third-party art is used.
