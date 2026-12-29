@@ -44,10 +44,10 @@ function heading(shot: NonNullable<TvView['shot']>, t: number): number {
 }
 
 /** A mole in a hard hat with a turnip launcher, drawn around its feet at (0, 0), y down. */
-function MoleArt({ color, aim, facing }: { color: string; aim: number; facing: 1 | -1 }) {
+function MoleArt({ color, aim, facing, launcher = true }: { color: string; aim: number; facing: 1 | -1; launcher?: boolean }) {
   return (
     <g>
-      <line className="bb-mole__barrel" x1={0} y1={-4.5} x2={Math.cos(rad(aim)) * 8} y2={-4.5 - Math.sin(rad(aim)) * 8} />
+      {launcher && <line className="bb-mole__barrel" x1={0} y1={-4.5} x2={Math.cos(rad(aim)) * 8} y2={-4.5 - Math.sin(rad(aim)) * 8} />}
       <ellipse className="bb-mole__body" cx={0} cy={-4} rx={4.6} ry={4.6} />
       <ellipse className="bb-mole__belly" cx={facing * 0.8} cy={-2.6} rx={2.8} ry={2.6} />
       <path className="bb-mole__hat" d="M-4.9 -5.4 A4.9 4.9 0 0 1 4.9 -5.4 Z" fill={color} />
@@ -147,8 +147,9 @@ function Scene({ view, players, now }: { view: TvView; players: Map<string, Play
         <polyline className="bb__turf" points={ground} />
         <polyline className="bb__turf bb__turf--shine" points={ground} transform="translate(0 -1)" />
 
-        {view.moles.map((m, seat) => {
-          const critter = CRITTERS[seat % CRITTERS.length];
+        {view.moles.map((m) => {
+          const critter = CRITTERS[m.seat % CRITTERS.length];
+          const pivot = critter ? -7 : -4.5;
           const player = players.get(m.id);
           const color = player?.color ?? '#fff';
           const facing = m.x < WIDTH / 2 ? 1 : -1;
@@ -177,18 +178,15 @@ function Scene({ view, players, now }: { view: TvView; players: Map<string, Play
                     <circle key={f} className="bb__aim" fill={color} r={0.9 + f * 0.9} cx={Math.cos(rad(aim)) * reach} cy={-4.5 - Math.sin(rad(aim)) * reach} />
                   );
                 })}
+              {ART.cannon && <image href={ART.cannon} y={pivot - 1.75} width={11} height={3.5} transform={`rotate(${-aim} 0 ${pivot})`} />}
               {critter ? (
                 <>
-                  {ART.cannon ? (
-                    <image href={ART.cannon} y={-8.75} width={11} height={3.5} transform={`rotate(${-aim} 0 -7)`} />
-                  ) : (
-                    <line className="bb-mole__barrel" y1={-7} x2={Math.cos(rad(aim)) * 11} y2={-7 - Math.sin(rad(aim)) * 11} />
-                  )}
+                  {!ART.cannon && <line className="bb-mole__barrel" y1={-7} x2={Math.cos(rad(aim)) * 11} y2={-7 - Math.sin(rad(aim)) * 11} />}
                   <circle className="bb__ring" cy={-7} r={7.6} fill={color} />
                   <image href={critter} x={-7} y={-14} width={14} height={14} />
                 </>
               ) : (
-                <MoleArt color={color} aim={aim} facing={facing} />
+                <MoleArt color={color} aim={aim} facing={facing} launcher={!ART.cannon} />
               )}
               <g transform={critter && 'translate(0 -4.5)'}>
                 <text className="bb__hp" y={-15.5} fill={color}>
