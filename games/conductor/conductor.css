@@ -29,6 +29,7 @@
 .cnd__song small, .cnd__crowd small {
   font-family: var(--font); font-weight: 900; font-size: calc(1.2 * var(--cnd-u)); letter-spacing: 0.08em; text-transform: uppercase; color: #6a56a8;
 }
+.cnd__song small[data-muted] { color: var(--ink); background: var(--sun); margin: 0 calc(-0.6 * var(--cnd-u)); padding: 0 calc(0.6 * var(--cnd-u)); border-radius: calc(0.6 * var(--cnd-u)); }
 .cnd__crowd span { display: flex; gap: calc(0.3 * var(--cnd-u)); }
 .cnd-star { width: calc(2.6 * var(--cnd-u)); height: calc(2.6 * var(--cnd-u)); opacity: 0.22; filter: grayscale(1); transition: opacity 0.3s, filter 0.3s; }
 .cnd-star--on { opacity: 1; filter: none; }
@@ -37,6 +38,7 @@
   color: var(--sun); -webkit-text-stroke: calc(1.1 * var(--cnd-u)) var(--ink); paint-order: stroke fill;
   filter: drop-shadow(0 calc(0.6 * var(--cnd-u)) 0 var(--ink)); animation: cnd-slam 0.3s ease-out;
 }
+.cnd__headline[data-long] { font-size: calc(4.2 * var(--cnd-u)); }
 .cnd__headline[data-count] { font-size: calc(9 * var(--cnd-u)); color: #fff; }
 .cnd[data-section='solo'] .cnd__headline { color: var(--mint); }
 .cnd[data-phase='encore'] .cnd__headline { color: #fff; }
@@ -110,12 +112,6 @@
 
 .cnd__progress { height: calc(1.2 * var(--cnd-u)); background: var(--ink); }
 .cnd__progress i { display: block; height: 100%; background: var(--sun); }
-.cnd__muted {
-  position: absolute; left: calc(3 * var(--cnd-u)); top: calc(12.5 * var(--cnd-u)); margin: 0; z-index: 2;
-  padding: calc(0.5 * var(--cnd-u)) calc(1.6 * var(--cnd-u)); background: var(--ink); color: #fff; border-radius: 99rem;
-  font-family: var(--font); font-weight: 800; font-size: calc(1.5 * var(--cnd-u));
-}
-
 /* ---- The phone: the whole screen is the instrument ---- */
 .cnd-pad {
   --cnd-u: 0.62rem;

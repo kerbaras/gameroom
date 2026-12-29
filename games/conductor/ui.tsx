@@ -167,15 +167,16 @@ function Tv({ view, players, now }: { view: TvView; players: Player[]; now: () =
   const beat = t >= 0 && !encore ? Math.floor(t / chart.beatMs) : -1;
   const stars = Math.round(view.hype * 5);
 
+  const title = encore ? verdict : t < 0 && !count ? 'Get ready!' : headline(section, count, who);
   return (
     <div className="cnd" data-phase={encore ? 'encore' : t < 0 ? 'ready' : 'play'} data-section={section.kind} data-crowded={view.lineup.length > 5 || undefined}>
       <header className="cnd__top">
         <p className="cnd__song">
-          <small>Now playing</small>
+          <small data-muted={muted || undefined}>{muted ? 'Press a key for sound' : 'Now playing'}</small>
           {chart.song.name}
         </p>
-        <h2 className="cnd__headline" key={encore ? 'encore' : count || `${section.kind}${section.solo ?? ''}`} data-count={count > 0 || undefined}>
-          {encore ? verdict : t < 0 && !count ? 'Find your instrument' : headline(section, count, who)}
+        <h2 className="cnd__headline" key={encore ? 'encore' : count || `${section.kind}${section.solo ?? ''}`} data-count={count > 0 || undefined} data-long={title.length > 13 || undefined}>
+          {title}
         </h2>
         <div className="cnd__crowd" aria-label={`Crowd: ${stars} of 5 stars`}>
           <small>Crowd</small>
@@ -238,7 +239,6 @@ function Tv({ view, players, now }: { view: TvView; players: Player[]; now: () =
       <div className="cnd__progress" aria-hidden>
         <i style={{ width: `${Math.min(100, Math.max(0, (t / chart.lengthMs) * 100))}%` }} />
       </div>
-      {muted && <p className="cnd__muted">Press any key on the TV for sound</p>}
     </div>
   );
 }
