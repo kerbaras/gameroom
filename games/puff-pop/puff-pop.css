@@ -1,0 +1,112 @@
+/* Puff Pop. TV sizes are in --pf-u, 1% of the largest 16:9 box that fits the screen. */
+.pf {
+  --pf-u: min(1vw, 1.7778vh);
+  --pf-skin: var(--sun);
+  position: fixed; inset: 0; overflow: hidden;
+  font-family: var(--font-display); color: #fff;
+  background: url('./art/sunset.webp') center bottom / cover no-repeat, var(--night);
+  image-rendering: pixelated;
+}
+.pf-art__ink { fill: var(--ink); }
+.pf-art__skin { fill: var(--pf-skin); }
+.pf-art__shade { fill: var(--ink); opacity: 0.22; }
+.pf-art__shine { fill: #fff; opacity: 0.85; }
+
+.pf__logo {
+  /* Rotating about the top left lifts the right end, so the top margin leaves room for it and the outline. */
+  position: absolute; left: calc(3 * var(--pf-u)); top: calc(3.6 * var(--pf-u)); margin: 0; display: flex; flex-direction: column;
+  font-size: calc(6.2 * var(--pf-u)); font-weight: 400; line-height: 0.86; letter-spacing: 0.02em; text-transform: uppercase;
+  color: var(--sun); -webkit-text-stroke: calc(1.4 * var(--pf-u)) var(--ink); paint-order: stroke fill;
+  filter: drop-shadow(0 calc(0.8 * var(--pf-u)) 0 var(--ink)); transform: rotate(-4deg); transform-origin: left top;
+}
+.pf__logo span:last-child { color: #ff6f9f; margin-left: calc(3.4 * var(--pf-u)); }
+.pf__headline {
+  position: absolute; left: 30vw; right: 18vw; top: calc(4.4 * var(--pf-u)); margin: 0; text-align: center;
+  font-size: calc(4.4 * var(--pf-u)); line-height: 1; white-space: nowrap;
+  -webkit-text-stroke: calc(1 * var(--pf-u)) var(--ink); paint-order: stroke fill;
+  filter: drop-shadow(0 calc(0.6 * var(--pf-u)) 0 var(--ink));
+}
+.pf[data-state='blowing'] .pf__headline { color: var(--mint); animation: pf-pulse 0.5s ease-in-out infinite alternate; }
+.pf__clock {
+  position: absolute; right: calc(3 * var(--pf-u)); top: calc(2.6 * var(--pf-u)); margin: 0;
+  width: calc(10 * var(--pf-u)); height: calc(10 * var(--pf-u)); display: grid; place-items: center;
+  font-size: calc(5.4 * var(--pf-u)); line-height: 1; font-variant-numeric: tabular-nums; color: var(--ink);
+  background: #fff; border: calc(0.7 * var(--pf-u)) solid var(--ink); border-radius: 50%;
+  box-shadow: 0 calc(0.7 * var(--pf-u)) 0 var(--ink);
+}
+.pf[data-state='blowing'] .pf__clock { background: var(--sun); }
+
+/* The players stand in a row on the grass, each under their own balloon. */
+.pf__row {
+  --pf-seat: min(calc(19 * var(--pf-u)), calc(94vw / var(--pf-seats)));
+  --pf-avatar: calc(var(--pf-seat) * 0.62);
+  position: absolute; left: 0; right: 0; bottom: calc(1.6 * var(--pf-u)); margin: 0; padding: 0 3vw; list-style: none;
+  display: flex; justify-content: space-evenly; align-items: flex-end;
+}
+.pf__seat { position: relative; width: var(--pf-seat); display: flex; flex-direction: column; align-items: center; }
+/* The balloon's box is as tall as a full one, so a growing balloon rises from the hand and nothing below it moves. */
+.pf__air {
+  position: relative; width: calc(var(--pf-seat) * 0.92); aspect-ratio: 44 / 60;
+  /* The string ends in the player's raised hand, clear of ears and hats. */
+  margin: 0 0 calc(var(--pf-avatar) * -0.38) calc(var(--pf-seat) * 0.42);
+}
+.pf__balloon {
+  display: block; width: 100%; height: 100%; overflow: visible; transform-origin: 50% 82%;
+  filter: drop-shadow(0 calc(0.4 * var(--pf-u)) 0 rgb(27 13 60 / 0.35));
+  animation: pf-sway 2.2s ease-in-out infinite alternate;
+}
+.pf__balloon--straining { animation: pf-strain 0.12s steps(2) infinite alternate; }
+.pf__burst {
+  position: absolute; left: 0; bottom: 30%; width: 100%; overflow: visible; pointer-events: none;
+  animation: pf-burst 0.5s steps(5) forwards;
+}
+.pf__burst .pf-art__scraps { transform-origin: 50% 50%; animation: pf-scraps 0.5s ease-out forwards; }
+.pf__avatar {
+  position: relative; width: var(--pf-avatar); margin-right: calc(var(--pf-seat) * 0.2);
+  filter: drop-shadow(0 calc(0.4 * var(--pf-u)) 0 rgb(27 13 60 / 0.35));
+}
+.pf__plate {
+  box-sizing: border-box; max-width: 100%; margin-top: calc(0.4 * var(--pf-u)); display: flex; align-items: stretch;
+  /* Shrinks with a full row so an ordinary name still fits its seat. */
+  font-size: min(calc(2.4 * var(--pf-u)), var(--pf-seat) * 0.19); line-height: 1.4; color: var(--ink);
+  border: calc(0.4 * var(--pf-u)) solid var(--ink); border-radius: calc(1.2 * var(--pf-u)); overflow: hidden;
+  box-shadow: 0 calc(0.5 * var(--pf-u)) 0 var(--ink); background: var(--ink);
+}
+.pf__name { min-width: 0; padding: 0 0.5em; background: var(--pf-skin); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pf__count {
+  flex: none; min-width: 1.6em; padding: 0 0.35em; text-align: center; font-variant-numeric: tabular-nums;
+  background: #fff; border-left: calc(0.4 * var(--pf-u)) solid var(--ink);
+}
+.pf__seat[data-leads='true'] .pf__count { background: var(--sun); }
+
+@keyframes pf-pulse { to { transform: scale(1.06); } }
+@keyframes pf-sway { from { transform: rotate(-4deg); } to { transform: rotate(4deg); } }
+@keyframes pf-strain { from { transform: translate(-1.5%, 0) rotate(-3deg); } to { transform: translate(1.5%, -1%) rotate(3deg); } }
+@keyframes pf-burst { from { transform: scale(0.4); opacity: 1; } 60% { transform: scale(1); opacity: 1; } to { transform: scale(1.15); opacity: 0; } }
+@keyframes pf-scraps { to { transform: scale(1.5) rotate(40deg); } }
+
+/* Phone: the console's controller, one surface and no buttons. */
+.pf-pad {
+  --pf-skin: var(--accent-fg);
+  flex: 1; width: 100%; min-height: 60vh; border: 0; border-radius: var(--radius);
+  background: var(--accent); color: var(--accent-fg); font-family: inherit;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.6rem; padding: 1.25rem;
+  touch-action: none; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
+}
+.pf-pad[aria-disabled] { --pf-skin: var(--text-muted); background: var(--surface); color: var(--text-muted); }
+.pf-pad .pf-art__ink { fill: var(--pf-skin); }
+.pf-pad .pf-art__shade { fill: var(--accent); }
+.pf-pad .pf-art__shine { fill: var(--accent); opacity: 0.5; }
+.pf-pad__big { font-size: 4.5rem; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
+.pf-pad__air { position: relative; height: min(34vh, 16rem); aspect-ratio: 44 / 60; }
+.pf-pad__balloon { display: block; width: 100%; height: 100%; }
+.pf-pad__burst { position: absolute; left: 0; bottom: 30%; width: 100%; overflow: visible; animation: pf-burst 0.5s steps(5) forwards; }
+.pf-pad__hint { font-size: 1.5rem; font-weight: 550; text-align: center; }
+.pf-pad__alt { min-height: 1.4em; font-size: 1rem; opacity: 0.8; text-align: center; }
+.pf-pad__meter, .pf-pad__track {
+  width: 100%; border-radius: 99rem; background: color-mix(in srgb, currentColor 25%, transparent); overflow: hidden;
+}
+.pf-pad__meter { height: 1.4rem; }
+.pf-pad__track { height: 0.9rem; }
+.pf-pad__level, .pf-pad__fill { display: block; height: 100%; background: currentColor; border-radius: inherit; }
+.pf-pad__fill { transition: width 0.1s linear; }

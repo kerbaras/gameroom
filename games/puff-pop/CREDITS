@@ -1,0 +1,11 @@
+Puff Pop art
+
+art/sunset.webp  Owner supplied: the Sunset Club backdrop the repository owner provided for this
+                 project (the console's client/assets/sunset.webp), scaled down to 1280 x 720.
+art.tsx          Original pixel art drawn for this game: the balloon, drawn in code so it grows a
+                 pixel at a time, and the burst.
+thumbnail.webp   A capture of this game running.
+Players          The console's avatars (shared/avatar), drawn by the framework; none of this game's own.
+Type             The console's display font (Lilita One, SIL Open Font License 1.1), not shipped here.
+
+No third-party pack art is used.
