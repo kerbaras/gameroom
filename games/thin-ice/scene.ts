@@ -278,7 +278,10 @@ export function createScene(canvas: HTMLCanvasElement) {
         const [rx, ry] = ROCK[s.dir];
         const sink = doomed ? Math.min(1, (now - goneAt) / SINK_MS) * th * 0.25 : 0;
         avatar(player.avatar, spot.x + rx * rock * tw, spot.y + ry * rock * th - lift + sink, bodyH, action, ms);
-        tag(spot.x, spot.y - bodyH * 1.12 - lift);
+        // Over the head, or under the feet when someone is on the tile above: never across a face.
+        const taken = (dy: number) => actors.some((other) => !other.k.fellAt && other.k.x === k.x && other.k.y === k.y + dy);
+        if (!taken(-1)) tag(spot.x, spot.y - bodyH * 1.12 - lift);
+        else if (!taken(1)) tag(spot.x, spot.y + th * 0.17 + h * 0.032);
       }
       for (const id of shown.keys()) if (!(id in view.skaters)) shown.delete(id);
 
