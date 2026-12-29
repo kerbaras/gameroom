@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
 import type { GameUi, Player } from '../../shared/game-sdk';
+import { AvatarSprite } from '../../client/avatar';
 import { useTicker } from '../../client/clock';
+import type { Action } from '../../shared/avatar';
 import { HEIGHT, MAX_HP, MAX_POWER, MIN_POWER, SAMPLE_MS, STEP, WIDTH, type burrowBlast } from './logic';
 import { sprite, spriteRun } from './sprites';
 import './burrow-blast.css';
@@ -10,8 +12,8 @@ type PadView = ReturnType<typeof burrowBlast.padView>;
 type Input = { angle: number; power: number; fire: boolean };
 type Aim = { angle: number; power: number };
 
-/** The aim dial's own coordinates: the mole sits at (x, y) and full power reaches `reach` away. */
-const DIAL = { width: 240, height: 150, x: 120, y: 128, reach: 112 };
+/** The aim dial's own coordinates: the player's avatar, `me` wide, stands at (x, y) and full power reaches `reach` away. */
+const DIAL = { width: 240, height: 150, x: 120, y: 128, reach: 112, me: 52 };
 
 const secondsLeft = (until: number, now: number) => Math.max(0, Math.ceil((until - now) / 1000));
 const rad = (angle: number) => (angle * Math.PI) / 180;
@@ -43,27 +45,21 @@ function heading(shot: NonNullable<TvView['shot']>, t: number): number {
   return (Math.atan2(a.y - b.y, b.x - a.x) * 180) / Math.PI;
 }
 
-/** A mole in a hard hat with a turnip launcher, drawn around its feet at (0, 0), y down. */
-function MoleArt({ color, aim, facing, launcher = true }: { color: string; aim: number; facing: 1 | -1; launcher?: boolean }) {
-  return (
-    <g>
-      {launcher && <line className="bb-mole__barrel" x1={0} y1={-4.5} x2={Math.cos(rad(aim)) * 8} y2={-4.5 - Math.sin(rad(aim)) * 8} />}
-      <ellipse className="bb-mole__body" cx={0} cy={-4} rx={4.6} ry={4.6} />
-      <ellipse className="bb-mole__belly" cx={facing * 0.8} cy={-2.6} rx={2.8} ry={2.6} />
-      <path className="bb-mole__hat" d="M-4.9 -5.4 A4.9 4.9 0 0 1 4.9 -5.4 Z" fill={color} />
-      <rect className="bb-mole__hat" x={-5.6} y={-6.1} width={11.2} height={1.3} rx={0.65} fill={color} />
-      <circle className="bb-mole__eye" cx={facing * 1.7} cy={-4} r={0.6} />
-      <circle className="bb-mole__eye" cx={facing * 3.5} cy={-4} r={0.6} />
-      <ellipse className="bb-mole__nose" cx={facing * 4.4} cy={-2.6} rx={1.3} ry={1} />
-      <ellipse className="bb-mole__paw" cx={-2.4} cy={-0.2} rx={1.7} ry={0.8} />
-      <ellipse className="bb-mole__paw" cx={2.4} cy={-0.2} rx={1.7} ry={0.8} />
-    </g>
-  );
+/** The edge of a player's avatar on the TV, in world units, and how far above its feet it throws from. */
+const AVATAR = 22;
+const GRIP = 8;
+
+/** What a player's avatar is doing: it reacts to its own turn, shot, hits and the result. */
+function actionOf(view: TvView, m: TvView['moles'][number]): Action {
+  if (m.out !== null) return 'down';
+  if (view.phase === 'done') return view.winner === m.id ? 'win' : 'idle';
+  if (view.phase === 'boom') return view.blast?.hits.some((h) => h.id === m.id) ? 'hit' : 'idle';
+  if (view.turn !== m.id) return 'idle';
+  return view.phase === 'flight' ? 'throw' : 'ready';
 }
 
-const CRITTERS = spriteRun('critter');
 const EXPLOSION = spriteRun('explosion');
-const ART = { background: sprite('background'), ground: sprite('ground'), water: sprite('water'), cannon: sprite('cannon'), shot: sprite('shot') };
+const ART = { background: sprite('background'), ground: sprite('ground'), water: sprite('water'), shot: sprite('shot') };
 
 /** A comic starburst with `spikes` points around (0, 0). */
 function burst(spikes: number, outer: number, inner: number): string {
@@ -148,59 +144,43 @@ function Scene({ view, players, now }: { view: TvView; players: Map<string, Play
         <polyline className="bb__turf bb__turf--shine" points={ground} transform="translate(0 -1)" />
 
         {view.moles.map((m) => {
-          const critter = CRITTERS[m.seat % CRITTERS.length];
-          const pivot = critter ? -7 : -4.5;
           const player = players.get(m.id);
           const color = player?.color ?? '#fff';
-          const facing = m.x < WIDTH / 2 ? 1 : -1;
-          const aiming = view.aim !== null && view.turn === m.id;
-          const aim = aiming ? view.aim!.angle : facing === 1 ? 45 : 135;
+          const hasTurn = view.turn === m.id && view.phase !== 'boom';
+          const aim = view.aim?.angle ?? (m.x < WIDTH / 2 ? 45 : 135);
           const top = HEIGHT - m.y;
           const damage = hits.get(m.id);
-          if (m.out !== null) {
-            return (
-              <path
-                key={m.id}
-                className="bb__grave"
-                transform={`translate(${m.x} ${Math.min(top, HEIGHT - view.water)})`}
-                // A headstone for a knocked-out mole, a droplet for a drowned one.
-                d={m.out === 'drowned' ? 'M0 -9 C4 -4 3.4 0 0 0 C-3.4 0 -4 -4 0 -9 Z' : 'M-3.5 0 V-5.5 A3.5 3.5 0 0 1 3.5 -5.5 V0 Z'}
-                fill={color}
-              />
-            );
+          if (m.out === 'drowned') {
+            return <path key={m.id} className="bb__grave" transform={`translate(${m.x} ${HEIGHT - view.water})`} d="M0 -9 C4 -4 3.4 0 0 0 C-3.4 0 -4 -4 0 -9 Z" fill={color} />;
           }
           return (
             <g key={m.id} transform={`translate(${m.x} ${top})`} data-testid="bb-mole">
-              {aiming &&
+              {hasTurn &&
+                view.aim &&
                 [0.25, 0.5, 0.75, 1].map((f) => {
-                  const reach = 11 + view.aim!.power * 0.3 * f;
-                  return (
-                    <circle key={f} className="bb__aim" fill={color} r={0.9 + f * 0.9} cx={Math.cos(rad(aim)) * reach} cy={-4.5 - Math.sin(rad(aim)) * reach} />
-                  );
+                  const reach = 15 + view.aim!.power * 0.3 * f;
+                  return <circle key={f} className="bb__aim" fill={color} r={0.9 + f * 0.9} cx={Math.cos(rad(aim)) * reach} cy={-GRIP - Math.sin(rad(aim)) * reach} />;
                 })}
-              {ART.cannon && <image href={ART.cannon} y={pivot - 1.75} width={11} height={3.5} transform={`rotate(${-aim} 0 ${pivot})`} />}
-              {critter ? (
-                <>
-                  {!ART.cannon && <line className="bb-mole__barrel" y1={-7} x2={Math.cos(rad(aim)) * 13} y2={-7 - Math.sin(rad(aim)) * 13} />}
-                  <circle className="bb__ring" cy={-7} r={7.6} fill={color} />
-                  <image href={critter} x={-7} y={-14} width={14} height={14} />
-                </>
-              ) : (
-                <MoleArt color={color} aim={aim} facing={facing} launcher={!ART.cannon} />
+              {player && (
+                <foreignObject x={-AVATAR / 2} y={-AVATAR} width={AVATAR} height={AVATAR} opacity={m.out === null ? 1 : 0.55}>
+                  <AvatarSprite className="bb__avatar" avatar={player.avatar} action={actionOf(view, m)} play label={player.name} />
+                </foreignObject>
               )}
-              <g transform={critter && 'translate(0 -8)'}>
-                <text className="bb__hp" y={-15.5} fill={color}>
-                  {player?.glyph} {m.hp}
-                </text>
-                <rect className="bb__bar" x={-8} y={-14} width={16} height={3} rx={1.5} />
-                <rect x={-7.3} y={-13.3} width={(14.6 * m.hp) / MAX_HP} height={1.6} rx={0.8} fill={color} />
-                {view.turn === m.id && view.phase === 'aim' && <path className="bb__pointer" d="M-4.5 -31 L4.5 -31 L0 -24.5 Z" fill={color} />}
-                {damage !== undefined && (
-                  <text key={view.blast!.n} className="bb__damage" y={-24}>
-                    -{damage}
+              {m.out === null && (
+                <g transform={`translate(0 ${-AVATAR})`}>
+                  <text className="bb__hp" y={-4.5} fill={color}>
+                    {m.hp}
                   </text>
-                )}
-              </g>
+                  <rect className="bb__bar" x={-8} y={-3} width={16} height={3} rx={1.5} />
+                  <rect x={-7.3} y={-2.3} width={(14.6 * m.hp) / MAX_HP} height={1.6} rx={0.8} fill={color} />
+                  {view.turn === m.id && view.phase === 'aim' && <path className="bb__pointer" d="M-4.5 -20 L4.5 -20 L0 -13.5 Z" fill={color} />}
+                </g>
+              )}
+              {damage !== undefined && (
+                <text key={view.blast!.n} className="bb__damage" y={-AVATAR - 13}>
+                  -{damage}
+                </text>
+              )}
             </g>
           );
         })}
@@ -269,19 +249,12 @@ function Scene({ view, players, now }: { view: TvView; players: Map<string, Play
 function tvStatus(view: TvView, players: Map<string, Player>, now: number) {
   const name = (id: string | null) => (id === null ? undefined : players.get(id));
   const current = name(view.turn);
-  const who = (
-    <b>
-      {current?.glyph} {current?.name}
-    </b>
-  );
+  const who = <b>{current?.name}</b>;
   if (view.phase === 'done') {
     const winner = name(view.winner);
     return winner ? (
       <>
-        <b>
-          {winner.glyph} {winner.name}
-        </b>{' '}
-        wins!
+        <b>{winner.name}</b> wins!
       </>
     ) : (
       'Nobody made it out!'
@@ -324,7 +297,8 @@ export const burrowBlastUi: GameUi<Input, TvView, PadView> = {
                     className={`bb__chip${m.out ? ' bb__chip--out' : ''}${m.id === view.turn ? ' bb__chip--turn' : ''}`}
                     style={{ '--player': p?.color } as CSSProperties}
                   >
-                    {p?.glyph} {p?.name} <b>{m.out ? 'out' : m.hp}</b>
+                    {p && <AvatarSprite className="bb__face" avatar={p.avatar} />}
+                    {p?.name} <b>{m.out ? 'out' : m.hp}</b>
                   </li>
                 );
               })}
@@ -335,7 +309,7 @@ export const burrowBlastUi: GameUi<Input, TvView, PadView> = {
     );
   },
 
-  Pad({ view, send, now }) {
+  Pad({ view, me, send, now }) {
     useTicker(250);
     // The phone owns the aim: the server's copy only seeds it, on first render and after a reload.
     const [aim, setAim] = useState<Aim>({ angle: view.angle, power: view.power });
@@ -370,7 +344,7 @@ export const burrowBlastUi: GameUi<Input, TvView, PadView> = {
     const status =
       view.phase === 'done'
         ? view.won
-          ? 'Last mole standing!'
+          ? 'Last one standing!'
           : view.winnerName
             ? `${view.winnerName} wins.`
             : 'Nobody made it out!'
@@ -425,11 +399,11 @@ export const burrowBlastUi: GameUi<Input, TvView, PadView> = {
               d={`M${DIAL.x - DIAL.reach * f} ${DIAL.y} A${DIAL.reach * f} ${DIAL.reach * f} 0 0 1 ${DIAL.x + DIAL.reach * f} ${DIAL.y}`}
             />
           ))}
+          <foreignObject x={DIAL.x - DIAL.me / 2} y={DIAL.y + 14 - DIAL.me} width={DIAL.me} height={DIAL.me}>
+            <AvatarSprite className="bb-dial__me" avatar={me.avatar} action={canFire ? 'ready' : alive ? 'idle' : 'down'} play />
+          </foreignObject>
           <line className="bb-dial__arrow" x1={DIAL.x} y1={DIAL.y} x2={tip.x} y2={tip.y} />
           <circle className="bb-dial__tip" cx={tip.x} cy={tip.y} r={9} />
-          <g transform={`translate(${DIAL.x} ${DIAL.y + 9}) scale(2.4)`}>
-            <MoleArt color="var(--player)" aim={aim.angle} facing={aim.angle <= 90 ? 1 : -1} />
-          </g>
         </svg>
         <p className="bb-pad__aim" data-testid="bb-pad-aim">
           Angle <b>{aim.angle}°</b> · Power <b>{aim.power}</b>

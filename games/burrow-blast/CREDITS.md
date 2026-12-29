@@ -5,10 +5,9 @@ All of them are by Kenney (www.kenney.nl) and licensed Creative Commons Zero (CC
 
 | Files | Pack | Source file | Changes |
 | --- | --- | --- | --- |
-| `critter-1.png` ... `critter-8.png` | Animal Pack Remastered | `PNG/Round (outline)/` penguin, frog, chick, panda, parrot, hippo, bear, pig | Padded to a square |
 | `explosion-1.png` ... `explosion-9.png` | Explosion Pack 1.0 | `PNG/Regular explosion/regularExplosion00` ... `08` | Centred on a 192 px square |
 | `shot.png` | Tank Pack 1.0 | `PNG/Retina/tank_bullet3.png` | None |
 | `ground.png` | New Platformer Pack 1.1 | `Sprites/Tiles/Double/terrain_grass_block_center.png` | None |
 | `water.png` | New Platformer Pack 1.1 | `Sprites/Tiles/Double/water.png` | None |
 
-The backdrop, turf, launcher barrel, HUD and the phone controller art are drawn in code for this game.
+The players are their console avatars. The backdrop, turf, HUD and the phone controller art are drawn in code for this game.
