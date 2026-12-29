@@ -287,11 +287,15 @@ function step(s: State, now: number): void {
  * ago. A walk always keeps its first `TAP`.
  */
 function unwalk(s: State, id: string, now: number, lag: number): void {
+  if (s.phase !== 'play') return;
   const p = s.pals[id]!;
   const since = now - 2 * Math.min(lag, MAX_LAG_MS);
   const late = p.trail.reduce((sum, [at, dx]) => (at > since ? sum + dx : sum), 0);
   const back = Math.sign(late) * Math.min(Math.abs(late), Math.max(0, Math.abs(p.run) - TAP));
-  if (Math.abs(back) > EPS) shift(s, id, -back);
+  if (Math.abs(back) <= EPS) return;
+  // Walking on is what took them through the door, so they are back outside it.
+  p.inside = false;
+  shift(s, id, -back);
 }
 
 /** Slides a player sideways as far as there is room, along with anyone standing on them. */
@@ -299,7 +303,7 @@ function shift(s: State, id: string, by: number): void {
   const p = s.pals[id]!;
   const r = palRect(p, id);
   const others = Object.entries(s.pals).filter(([o, pal]) => o !== id && !pal.inside);
-  const solids = [...tilesNear(PARSED[s.level]!, s.gateOpen, r), ...others.map(([o, pal]) => palRect(pal, o)), ...(s.crate ? [crateRect(s.crate)] : [])];
+  const solids = [...tilesNear(PARSED[s.level]!, s.gateOpen, { ...r, l: Math.min(r.l, r.l + by), r: Math.max(r.r, r.r + by) }), ...others.map(([o, pal]) => palRect(pal, o)), ...(s.crate ? [crateRect(s.crate)] : [])];
   const dx = sweep(r, by, 'x', solids).by;
   p.x += dx;
   for (const [o, pal] of others) if (pal.on === id) shift(s, o, dx);
@@ -365,7 +369,7 @@ export const peakPals = defineGame({
     if (at >= p.dirAt) {
       p.dirAt = at;
       if (input.dir !== p.dir) {
-        if (!p.inside && s.phase === 'play') unwalk(s, playerId, now, now - at);
+        unwalk(s, playerId, now, now - at);
         Object.assign(p, { dir: input.dir, run: 0, trail: [] });
       }
     }

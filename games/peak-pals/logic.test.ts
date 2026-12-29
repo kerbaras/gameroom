@@ -381,6 +381,52 @@ describe('Peak Pals', () => {
       });
     });
 
+    /** Level one up to Ann standing on the ledge with the key. */
+    const onLedge = (g: Game, p: ReturnType<typeof pilot>) => {
+      p.walkTo(1, 8.5);
+      p.climbOn(0, 1);
+      p.hop(0, 1, 300, 250);
+      p.walkTo(0, 11.5);
+    };
+
+    it('does not pull a player who walked off a ledge back inside it', () => {
+      two((g, p) => {
+        onLedge(g, p);
+        p.hold(0, 1);
+        while (p.pal(0).x < 14.5) g.advance(TICK_MS);
+        g.advance(150);
+        p.hold(0, 0, 300);
+        expect(p.pal(0).x).toBeGreaterThan(14.3);
+        g.advance(1_000);
+        expect(p.pal(0).y).toBe(11);
+      });
+    });
+
+    it('brings a player back out of the door they only reached after letting go', () => {
+      two((g, p) => {
+        onLedge(g, p);
+        p.hold(0, 1);
+        while (p.pal(0).pose !== 'inside') g.advance(TICK_MS);
+        g.advance(100);
+        p.hold(0, 0, 200);
+        expect(p.pal(0).pose).not.toBe('inside');
+        expect(p.pal(0).x).toBeLessThan(21);
+        g.advance(500);
+        expect(p.pal(0).pose).toBe('idle');
+      });
+    });
+
+    it('leaves a player inside the door they were shown walking through', () => {
+      two((g, p) => {
+        onLedge(g, p);
+        p.hold(0, 1);
+        while (p.pal(0).pose !== 'inside') g.advance(TICK_MS);
+        g.advance(400);
+        p.hold(0, 0, 200);
+        expect(p.pal(0).pose).toBe('inside');
+      });
+    });
+
     it('ignores a walk message older than the one it already acted on', () => {
       two((g, p) => {
         const from = p.pal(1).x;
