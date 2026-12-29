@@ -9,14 +9,28 @@
   -webkit-text-stroke: 0.9vw var(--cu-ink); paint-order: stroke fill; text-shadow: 0 0.6vh 0 var(--cu-ink);
 }
 /* Rows shrink with the player count so eight players still fit under the clock. */
-.cu__bars { --row: min(10.5vh, 64vh / var(--rows)); list-style: none; display: flex; flex-direction: column; }
+.cu__bars { --row: min(13vh, 64vh / var(--rows)); list-style: none; display: flex; flex-direction: column; }
 .cu__bars li { display: grid; grid-template-columns: 18vw 1fr 8vw; align-items: center; gap: 2vw; height: var(--row); font-size: min(2.6vw, var(--row) * 0.42); font-weight: 800; }
 .cu__name, .cu__count {
   background: var(--player); color: #14162a; border: 0.3vw solid var(--cu-ink); border-radius: 99vw;
   padding: 0 1.2vw; line-height: 1.4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .cu__track {
-  position: relative; height: calc(var(--row) * 0.52); margin-right: calc(var(--row) * 0.55); border-radius: 99vw; border: 0.3vw solid var(--cu-ink);
+  position: relative; height: calc(var(--row) * 0.42); margin-right: calc(var(--row) * 0.55); border-radius: 99vw; border: 0.3vw solid var(--cu-ink);
+  background: rgb(255 255 255 / 0.75); box-shadow: 0 0.6vh 0 rgb(23 50 77 / 0.35);
+}
+.cu__fill { position: relative; display: block; height: 100%; min-width: 1vw; background: var(--player); border-radius: 99vw; transition: width 0.15s linear; }
+/* The player's avatar stands on the end of the bar; its ears and hat reach above the row. */
+.cu__avatar {
+  position: absolute; right: calc(var(--row) * -0.5); bottom: calc(var(--row) * -0.06); height: var(--row);
+  filter: drop-shadow(0 0.4vh 0 rgb(23 50 77 / 0.4));
+}
+.cu__count {
+  background: var(--player); color: #14162a; border: 0.3vw solid var(--cu-ink); border-radius: 99vw;
+  padding: 0 1.2vw; line-height: 1.4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.cu__track {
+  position: relative; height: calc(var(--row) * 0.42); margin-right: calc(var(--row) * 0.55); border-radius: 99vw; border: 0.3vw solid var(--cu-ink);
   background: rgb(255 255 255 / 0.75); box-shadow: 0 0.6vh 0 rgb(23 50 77 / 0.35);
 }
 .cu__fill { position: relative; display: block; height: 100%; min-width: 1vw; background: var(--player); border-radius: 99vw; transition: width 0.15s linear; }

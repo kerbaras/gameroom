@@ -101,9 +101,13 @@ test('the host starts Count Up with two phones, it is scored, and the room retur
   const remote = ann.getByTestId('gesture');
   await chooseGame(ann, 'Count Up');
   await expect(tv.locator('.home__tile--focus')).toContainText('Count Up');
+  // Each player races as the character the lobby seated, not as art of the game's own.
+  const looks = await tv.getByTestId('seat').locator('.avatar').evaluateAll((seats) => seats.map((seat) => seat.getAttribute('data-avatar')));
   await gesture(remote);
 
   await expect(tv.getByText('Get ready')).toBeVisible();
+  expect(new Set(looks).size).toBe(2);
+  for (const [i, look] of looks.entries()) await expect(tv.getByTestId('cu-racer').nth(i).locator('.avatar')).toHaveAttribute('data-avatar', look!);
   const tap = (phone: Page) => phone.getByRole('button', { name: /Tap anywhere/ });
   await expect(tap(ann)).toBeEnabled({ timeout: 6_000 });
   for (let i = 0; i < 5; i++) await tap(ann).dispatchEvent('pointerdown');
