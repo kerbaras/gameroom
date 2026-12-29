@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import type { GameUi } from '../../shared/game-sdk';
+import { AvatarSprite } from '../../client/avatar';
 import { useTicker } from '../../client/clock';
 import { GestureSurface, useMotionAccess, useShake } from '../../client/gestures';
+import { HobbyHorse } from './hobby-horse';
 import './tap-derby.css';
 
 interface TvView {
@@ -50,17 +52,20 @@ export const tapDerbyUi: GameUi<Input, TvView, PadView> = {
           {racers.map((p) => {
             const place = view.finished.indexOf(p.id);
             const running = !waiting && place < 0 && view.taps[p.id]! > 0;
+            const action = place >= 0 ? 'win' : running ? 'runRight' : waiting ? 'ready' : 'idle';
             return (
               <li key={p.id} className="td__lane" style={{ '--player': p.color } as React.CSSProperties}>
-                <span className="td__name">
-                  {p.glyph} {p.name}
-                </span>
+                <span className="td__name">{p.name}</span>
                 <span className="td__track">
                   <span
                     className={`td__horse${running ? ' td__horse--running' : ''}`}
                     style={{ '--run': view.taps[p.id]! / view.goal } as React.CSSProperties}
                   >
-                    <span className="td__sprite" />
+                    <span className="td__mount">
+                      <HobbyHorse part="stick" className="td__steed" />
+                      <AvatarSprite className="td__avatar" avatar={p.avatar} action={action} play label={p.name} />
+                      <HobbyHorse part="head" className="td__steed" />
+                    </span>
                   </span>
                 </span>
                 <span className={`td__place${place >= 0 ? ' td__place--in' : ''}`}>
@@ -74,7 +79,7 @@ export const tapDerbyUi: GameUi<Input, TvView, PadView> = {
     );
   },
 
-  Pad({ view, send, now }) {
+  Pad({ view, me, send, now }) {
     useTicker();
     // Taps not yet sent, and taps sent that the server has not shown back yet.
     const pending = useRef(0);
@@ -122,6 +127,16 @@ export const tapDerbyUi: GameUi<Input, TvView, PadView> = {
               : 'Tap anywhere to gallop!';
     return (
       <GestureSurface className={`td-pad${home ? ' td-pad--home' : ''}`} disabled={!racing} onPress={gallop}>
+        <span className={`td-pad__rider${racing ? ' td-pad__rider--running' : ''}`}>
+          <HobbyHorse part="stick" className="td__steed" />
+          <AvatarSprite
+            className="td__avatar"
+            avatar={me.avatar}
+            action={home ? 'win' : racing ? 'runRight' : waiting ? 'ready' : 'idle'}
+            play
+          />
+          <HobbyHorse part="head" className="td__steed" />
+        </span>
         <span className="td-pad__big">{big}</span>
         <span className="td-pad__hint">{hint}</span>
         <span className="td-pad__track">
