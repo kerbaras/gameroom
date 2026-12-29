@@ -1,7 +1,7 @@
 import { useEffect, useState, type CSSProperties } from 'react';
 import type { GameUi, Player } from '../../shared/game-sdk';
+import { AvatarSprite } from '../../client/avatar';
 import { useTicker } from '../../client/clock';
-import { CHARACTERS } from './art';
 import { FOOL_POINTS, LIE_MAX, REVEAL_STEP_MS, TRUTH_POINTS, type bluffIt } from './logic';
 import './bluff-it.css';
 
@@ -19,11 +19,13 @@ function Clock({ deadline, now }: { deadline: number; now: () => number }) {
   return <span className={left <= 10 ? 'bi-clock bi-clock--low' : 'bi-clock'}>{left}</span>;
 }
 
+/** A player on an answer card: their character standing beside their name, in their colour. */
 function Chip({ player }: { player: Player | undefined }) {
   if (!player) return null;
   return (
-    <span className="bi-chip" style={{ '--player': player.color } as CSSProperties}>
-      {player.glyph} {player.name}
+    <span className="bi-chip" style={{ '--player': player.color } as CSSProperties} data-testid="bi-voter">
+      <AvatarSprite avatar={player.avatar} className="bi-chip__face" />
+      {player.name}
     </span>
   );
 }
@@ -115,13 +117,21 @@ export const bluffItUi: GameUi<Input, TvView, PadView> = {
                   <span className="bi-option__text">{option.text}</span>
                   {open && (
                     <span className="bi-option__who">
-                      <b>
-                        {option.truth
-                          ? 'The truth!'
-                          : option.authors.length
+                      {option.authors.length > 0 && (
+                        <span className="bi-option__liars" data-testid="bi-author">
+                          {option.authors.map((id) => {
+                            const liar = byId.get(id);
+                            return liar && <AvatarSprite key={id} avatar={liar.avatar} className="bi-chip__face" />;
+                          })}
+                        </span>
+                      )}
+                      {!option.truth && (
+                        <b>
+                          {option.authors.length
                             ? `${list(option.authors.map((id) => byId.get(id)?.name ?? '?'))}'s lie`
                             : 'Our lie'}
-                      </b>
+                        </b>
+                      )}
                       {option.voters.map((id) => (
                         <Chip key={id} player={byId.get(id)} />
                       ))}
@@ -136,22 +146,25 @@ export const bluffItUi: GameUi<Input, TvView, PadView> = {
         {view.phase === 'vote' && <p className="bi__hint">Which one is true? Vote on your phone.</p>}
 
         <ul className="bi__stage">
-          {playing.map((p, seat) => {
+          {playing.map((p) => {
             const gain = allOut ? (view.gains[p.id] ?? 0) : 0;
             const done = !revealing && !view.waitingOn.includes(p.id);
+            // Thinking until their answer is in, then waiting; once the round is scored, winners cheer and the rest sulk.
+            const mood = allOut ? (gain > 0 ? 'win' : 'lose') : revealing || done ? 'idle' : 'look';
             return (
               <li
                 key={p.id}
                 className={done ? 'bi-seat bi-seat--done' : 'bi-seat'}
                 style={{ '--player': p.color } as CSSProperties}
+                data-testid="bi-seat"
+                data-done={done}
+                data-mood={mood}
               >
                 {gain > 0 && <em className="bi-seat__gain">+{gain}</em>}
                 {!revealing && <span className="bi-seat__emote">{done ? '✓' : '…'}</span>}
-                <img className="bi-seat__body" src={CHARACTERS[seat % CHARACTERS.length]} alt="" />
+                <AvatarSprite avatar={p.avatar} action={mood} play label={p.name} className="bi-seat__body" />
                 <span className="bi-seat__podium">
-                  <span className="bi-seat__name">
-                    {p.glyph} {p.name}
-                  </span>
+                  <span className="bi-seat__name">{p.name}</span>
                   {revealing && <b>{(view.scores[p.id] ?? 0) - (allOut ? 0 : (view.gains[p.id] ?? 0))}</b>}
                 </span>
               </li>
