@@ -48,11 +48,16 @@ describe('questions', () => {
 });
 
 describe('catcher', () => {
-  const s = { seats: ['a', 'b', 'c', 'd'], holder: 'a', answer: 'up' as const, holds: {} };
+  const s = { seats: ['a', 'b', 'c', 'd'], away: [] as string[], holder: 'a', answer: 'up' as const, holds: {} };
   it('is someone who got it wrong, else someone who did not answer, else the slowest', () => {
     expect(catcher({ ...s, answers: { b: { dir: 'up', at: 1 }, c: { dir: 'left', at: 2 } } })).toBe('c');
     expect(catcher({ ...s, answers: { b: { dir: 'up', at: 1 }, c: { dir: 'up', at: 2 } } })).toBe('d');
     expect(catcher({ ...s, answers: { b: { dir: 'up', at: 1 }, c: { dir: 'up', at: 9 }, d: { dir: 'up', at: 3 } } })).toBe('c');
+  });
+  it('is nobody whose phone is away, unless nobody else is there', () => {
+    const answers = { b: { dir: 'left' as const, at: 1 } };
+    expect(catcher({ ...s, answers, away: ['b', 'c'] })).toBe('d');
+    expect(catcher({ ...s, answers, away: ['b', 'c', 'd'] })).toBe('b');
   });
   it('goes around: whoever held it least comes first', () => {
     const answers = { b: { dir: 'left' as const, at: 1 }, c: { dir: 'left' as const, at: 2 } };
@@ -202,7 +207,7 @@ describe('Hot Potato Quiz', () => {
       toShout(g);
       const from = holder(g);
       g.leave(from);
-      expect(g.tv().reveal?.how).toBe('left');
+      expect(g.tv().reveal?.how).toBe('lost');
       expect(holder(g)).not.toBe(from);
       g.advance(REVEAL_MS);
       expect(g.tv().phase).toBe('read');
@@ -211,6 +216,53 @@ describe('Hot Potato Quiz', () => {
       g.advance(10_000);
     });
     expect(Object.keys(g.scores!)).toHaveLength(1);
+  });
+
+  it('hands the potato on when the holder’s phone drops, before or during the shouting', () => {
+    play(4, (g) => {
+      g.advance(READY);
+      const first = holder(g);
+      g.connection(first, false);
+      expect(holder(g)).not.toBe(first);
+      expect(g.tv()).toMatchObject({ phase: 'read', round: 1 });
+      expect(g.pad(first).choices).toEqual([]);
+      g.advance(READ_MS);
+      const second = holder(g);
+      g.connection(second, false);
+      expect(g.tv().reveal).toMatchObject({ how: 'lost', holder: g.players[second]!.id });
+      expect([first, second]).not.toContain(holder(g));
+      g.connection(first, true);
+      g.advance(REVEAL_MS);
+      expect(g.tv()).toMatchObject({ phase: 'read', round: 2 });
+    });
+  });
+
+  it('does not wait for a phone that is away, nor hold it against the holder', () => {
+    play(4, (g) => {
+      toShout(g);
+      const from = holder(g);
+      const [a, b, c] = others(g) as [number, number, number];
+      g.connection(b, false);
+      g.connection(c, false);
+      shoutAll(g);
+      answer(g, a, rightDir(g));
+      expect(g.pad(from).allIn).toBe(true);
+      act(g, 'throw');
+      g.advance(LAG_MS);
+      expect(g.tv().scores[g.players[from]!.id]).toBe(1);
+      expect(holder(g)).toBe(a);
+    });
+  });
+
+  it('keeps going to the results when every phone is away', () => {
+    const g = play(3, (g) => {
+      toShout(g);
+      for (const i of [0, 1, 2]) g.connection(i, false);
+      for (let i = 0; i < 20_000 && g.tv().phase !== 'done'; i++) g.advance(100);
+      expect(g.tv().phase).toBe('done');
+      g.advance(10_000);
+    });
+    expect(Object.keys(g.scores!)).toHaveLength(3);
   });
 
   it.each([2, 3, 8])('plays a whole game with %i players', (players) => {

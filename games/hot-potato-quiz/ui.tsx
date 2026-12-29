@@ -39,7 +39,7 @@ function call(view: TvView, name: (id: string | null) => string): string {
   const holder = name(view.holder);
   if (reveal) {
     if (reveal.how === 'boom') return `Kaboom, ${reveal.holderName}! ${holder} is next`;
-    if (reveal.how === 'left') return `${reveal.holderName} left. ${holder} is next`;
+    if (reveal.how === 'lost') return `We lost ${reveal.holderName}! ${holder} is next`;
     return `${holder} catches it!`;
   }
   switch (view.phase) {
@@ -213,6 +213,7 @@ export const hotPotatoQuizUi: GameUi<Input, TvView, PadView> = {
       const next = holding ? 'The potato is yours next!' : `${view.holderName ?? 'Someone'} has the potato next.`;
       state = result.gain > 0 ? 'good' : result.held === 'boom' ? 'bad' : 'wait';
       if (result.held === 'boom') big = 'Kaboom!';
+      else if (result.held === 'lost') big = 'You’re back!';
       else if (result.held) big = result.gain > 0 ? 'Well shouted!' : 'Shout louder!';
       else big = view.pick === result.answer ? 'Right!' : view.pick ? 'Wrong!' : 'Too slow!';
       hint = `${result.gain ? `${signed(result.gain)}. ` : ''}${next}`;

@@ -32,8 +32,8 @@ interface Answer {
 }
 
 interface Result {
-  /** How the question ended: the holder threw it, it blew up, or the holder left the room. */
-  how: 'thrown' | 'boom' | 'left';
+  /** How the question ended: the holder threw it, it blew up, or the holder left or lost their connection. */
+  how: 'thrown' | 'boom' | 'lost';
   holder: string;
   /** Points won or lost on this question. */
   gains: Record<string, number>;
@@ -45,6 +45,8 @@ interface State {
   until: number;
   round: number;
   seats: string[];
+  /** Seated, but their phone is away: they are not waited for, and get the potato only if nobody else can. */
+  away: string[];
   names: Record<string, string>;
   scores: Record<string, number>;
   /** How often each player has held the potato, so it goes around. */
@@ -143,8 +145,10 @@ function toss(s: State, ctx: Ctx, at: number): void {
  * Who the potato lands on: somebody who got it wrong, else somebody who did not answer, else (all right) anyone.
  * Among those, whoever has held it least, then whoever answered last.
  */
-export function catcher(s: Pick<State, 'seats' | 'holder' | 'answers' | 'answer' | 'holds'>): string {
-  const others = s.seats.filter((id) => id !== s.holder);
+export function catcher(s: Pick<State, 'seats' | 'away' | 'holder' | 'answers' | 'answer' | 'holds'>): string {
+  const seated = s.seats.filter((id) => id !== s.holder);
+  const here = seated.filter((id) => !s.away.includes(id));
+  const others = here.length ? here : seated;
   const wrong = others.filter((id) => s.answers[id] && s.answers[id].dir !== s.answer);
   const silent = others.filter((id) => !s.answers[id]);
   const pool = wrong.length ? wrong : silent.length ? silent : others;
@@ -157,8 +161,9 @@ function judge(s: State, ctx: Ctx, how: Result['how']): void {
   const others = s.seats.filter((id) => id !== holder);
   const right = others.filter((id) => s.answers[id]?.dir === s.answer);
   const gains: Record<string, number> = Object.fromEntries(right.map((id) => [id, 1]));
+  const heard = others.filter((id) => s.answers[id] || !s.away.includes(id));
   // The holder is paid for being understood: that is why they shout clearly, and do not lie.
-  if (how === 'thrown' && right.length * 2 >= others.length) gains[holder] = 1;
+  if (how === 'thrown' && right.length > 0 && right.length * 2 >= heard.length) gains[holder] = 1;
   if (how === 'boom') gains[holder] = -Math.min(BOOM_POINTS, s.scores[holder] ?? 0);
   for (const [id, gain] of Object.entries(gains)) if (id in s.scores) s.scores[id]! += gain;
 
@@ -185,6 +190,20 @@ function act(s: State, ctx: Ctx, what: 'next' | 'throw', at: number): void {
   else if (what === 'throw') toss(s, ctx, at);
 }
 
+/** The holder is gone, for good or for now: somebody else takes the potato. */
+function replaceHolder(s: State, ctx: Ctx): void {
+  if (s.phase === 'ready' || s.phase === 'read' || s.phase === 'reveal') {
+    s.holder = catcher({ ...s, answers: {} });
+    // `askNext` counts the hold of whoever has it by then; the question on the TV has been counted already.
+    if (s.phase === 'read') s.holds[s.holder] = (s.holds[s.holder] ?? 0) + 1;
+    return;
+  }
+  // They had begun to shout: the question is over, and what was answered counts.
+  for (const timer of ['blow', 'judge']) ctx.clearTimer(timer);
+  if (s.phase === 'shout') s.fuseLeft = Math.max(0, s.blowAt - ctx.now());
+  judge(s, ctx, 'lost');
+}
+
 export const hotPotatoQuiz = defineGame({
   id: 'hot-potato-quiz',
   name: 'Hot Potato Quiz',
@@ -206,6 +225,7 @@ export const hotPotatoQuiz = defineGame({
       until: ctx.setTimer('next', READY_MS),
       round: 0,
       seats,
+      away: seats.filter((id) => !ctx.connected(id)),
       names: Object.fromEntries(players.map((p) => [p.id, p.name])),
       scores: Object.fromEntries(seats.map((id) => [id, 0])),
       holds: {},
@@ -296,22 +316,22 @@ export const hotPotatoQuiz = defineGame({
     const wasHolder = s.holder === playerId;
     if (s.seats.length <= 1 || !s.seats.includes(playerId)) return;
     s.seats = s.seats.filter((id) => id !== playerId);
+    s.away = s.away.filter((id) => id !== playerId);
     delete s.scores[playerId];
     delete s.holds[playerId];
     delete s.answers[playerId];
     if (s.phase === 'done') return;
     if (s.seats.length < 2) return finish(s, ctx);
-    if (!wasHolder) return;
-    if (s.phase === 'ready' || s.phase === 'read' || s.phase === 'reveal') {
-      s.holder = catcher({ ...s, answers: {} });
-      // `askNext` counts the hold of whoever has it by then; the question on the TV has been counted already.
-      if (s.phase === 'read') s.holds[s.holder] = (s.holds[s.holder] ?? 0) + 1;
-      return;
-    }
-    // They had begun to shout: the question is over, and what was answered counts.
-    for (const timer of ['blow', 'judge']) ctx.clearTimer(timer);
-    if (s.phase === 'shout') s.fuseLeft = Math.max(0, s.blowAt - ctx.now());
-    judge(s, ctx, 'left');
+    if (wasHolder) replaceHolder(s, ctx);
+  },
+
+  onConnection(s, ctx, playerId, connected) {
+    s.away = s.away.filter((id) => id !== playerId);
+    if (connected) return;
+    s.away.push(playerId);
+    const othersHere = s.seats.some((id) => id !== playerId && !s.away.includes(id));
+    // A potato already thrown lands as it would have.
+    if (s.holder === playerId && othersHere && s.phase !== 'toss' && s.phase !== 'done') replaceHolder(s, ctx);
   },
 
   tvView: (s) => {
@@ -348,7 +368,7 @@ export const hotPotatoQuiz = defineGame({
       shown: s.shown,
       queued: holding ? s.queued : null,
       /** Everyone has answered, so there is nothing left to wait for. */
-      allIn: holding && others.every((id) => s.answers[id]),
+      allIn: holding && others.every((id) => s.answers[id] || s.away.includes(id)),
       pick: s.answers[playerId]?.dir ?? null,
       heat: s.heat,
       holderName: s.names[s.holder] ?? null,
