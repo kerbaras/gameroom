@@ -270,15 +270,24 @@ export const sketchAndGuessUi: GameUi<Input, TvView, PadView> = {
     useTicker(250);
     const byId = new Map(players.map((p) => [p.id, p]));
     const drawer = byId.get(view.drawer);
+    const left = secondsLeft(view.deadline, now());
     return (
       <div className="sg" style={{ '--player': drawer?.color } as CSSProperties}>
-        <div className="sg__paper">
-          <Drawing strokes={view.strokes} />
+        <div className="sg__easel">
+          <div className="sg__paper">
+            <Drawing strokes={view.strokes} />
+            {view.phase === 'choose' && <p className="sg__blank">?</p>}
+          </div>
         </div>
         <div className="sg__side">
-          <p className="sg__turn">
-            Turn {view.turn} of {view.turn + view.turnsLeft}
-          </p>
+          <header className="sg__head">
+            <p className="sg__turn">
+              Turn {view.turn} of {view.turn + view.turnsLeft}
+            </p>
+            {view.phase !== 'reveal' && (
+              <p className={left <= 10 && view.phase === 'draw' ? 'sg__clock sg__clock--late' : 'sg__clock'}>{left}</p>
+            )}
+          </header>
           <p className="sg__status" data-testid="sg-status">
             {view.phase === 'reveal' ? (
               'The word was'
@@ -288,7 +297,6 @@ export const sketchAndGuessUi: GameUi<Input, TvView, PadView> = {
                   {drawer?.glyph} {view.drawerName}
                 </b>
                 {view.phase === 'choose' ? ' is picking a word' : ' is drawing'}
-                <span className="sg__clock"> · {secondsLeft(view.deadline, now())}</span>
               </>
             )}
           </p>
@@ -321,7 +329,7 @@ export const sketchAndGuessUi: GameUi<Input, TvView, PadView> = {
                   className={p.id === view.drawer ? 'sg__score sg__score--drawer' : 'sg__score'}
                   style={{ '--player': p.color } as CSSProperties}
                 >
-                  {p.glyph} {p.name} <b>{view.scores[p.id]}</b>
+                  <span className="sg__glyph">{p.glyph}</span> {p.name} <b>{view.scores[p.id]}</b>
                   {view.gained[p.id] !== undefined && <i>+{view.gained[p.id]}</i>}
                 </li>
               ))}
