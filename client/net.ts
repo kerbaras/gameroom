@@ -54,7 +54,7 @@ function openSse(ev: TransportEvents): Transport {
     send: (msg) => {
       // One POST at a time: they arrive in order, so a pong means the inputs before its ping arrived,
       // and a backlog sent again after a reconnect stays under the browser's limit on keepalive bodies.
-      posted = posted.then(() => closed || post(msg));
+      posted = posted.then(() => (closed ? undefined : post(msg)));
     },
     close,
   };
