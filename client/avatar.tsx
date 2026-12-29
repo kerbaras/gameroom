@@ -1,5 +1,5 @@
-import { memo, useMemo } from 'react';
-import { CELL, X, animals, character, clips, type Action, type Avatar, type Socket, type Sockets } from '../shared/avatar';
+import { memo, useMemo, useSyncExternalStore } from 'react';
+import { CELL, X, animals, awayArt, character, clips, type Action, type Avatar, type Socket, type Sockets } from '../shared/avatar';
 import { item, itemClip, type Prop } from '../shared/sprites';
 import { cellCanvases, pixelPaths, useClipFrame } from './pixel-art';
 
@@ -11,9 +11,34 @@ const VIEW = 44;
 const LEFT = (CELL - VIEW) / 2;
 const TOP = CELL - VIEW - 9;
 
+/** Avatar colours of the players whose phones are away. No two players in a room share a colour. */
+let awayColors: ReadonlySet<number> = new Set();
+const awayWatchers = new Set<() => void>();
+const watchAway = (watcher: () => void) => {
+  awayWatchers.add(watcher);
+  return () => void awayWatchers.delete(watcher);
+};
+
+/**
+ * The console's call, not a game's: names the players whose phones are away while a game runs. Every avatar drawn
+ * for them, by `AvatarSprite` or `avatarCanvas`, then carries the away marker.
+ */
+export function showAway(avatars: Avatar[]): void {
+  const next = new Set(avatars.map((avatar) => avatar.color));
+  if (next.size === awayColors.size && [...next].every((color) => awayColors.has(color))) return;
+  awayColors = next;
+  for (const watcher of awayWatchers) watcher();
+}
+
+/** One frame's art and sockets, the art with the away marker when `away`. */
+function frameOf(avatar: Avatar, action: Action, frame: number, away: boolean) {
+  const { art, sockets } = character(avatar, action, frame);
+  return { art: away ? awayArt(art) : art, sockets };
+}
+
 /** One frame as SVG paths in `VIEW` coordinates. */
-export function paths(avatar: Avatar, action: Action, frame: number): Array<{ fill: string; d: string }> {
-  return pixelPaths(character(avatar, action, frame).art.pixels, LEFT, TOP);
+export function paths(avatar: Avatar, action: Action, frame: number, away = false): Array<{ fill: string; d: string }> {
+  return pixelPaths(frameOf(avatar, action, frame, away).art.pixels, LEFT, TOP);
 }
 
 /** Something a player holds or wears: a prop drawn on one of the avatar's sockets, moving with it. */
@@ -79,10 +104,11 @@ export const AvatarSprite = memo(function AvatarSprite({
     if (event && onEvent) onEvent(event, character(avatar, action, entered).sockets);
   });
   const shown = (play ? playing : frame) % clip.frames.length;
+  const away = useSyncExternalStore(watchAway, () => awayColors.has(color));
   const [art, at] = useMemo(() => {
-    const drawn = character({ animal, color, outfit, accessory }, action, shown);
-    return [pixelPaths(drawn.art.pixels, LEFT, TOP), drawn.sockets];
-  }, [animal, color, outfit, accessory, action, shown]);
+    const drawn = frameOf({ animal, color, outfit, accessory }, action, shown, away);
+    return [pixelPaths(drawn.art.pixels, LEFT, TOP), drawn.sockets] as const;
+  }, [animal, color, outfit, accessory, action, shown, away]);
   const attached = (behind: boolean) =>
     attach?.map((attachment) =>
       Boolean(attachment.behind) === behind ? (
@@ -97,6 +123,7 @@ export const AvatarSprite = memo(function AvatarSprite({
       role="img"
       aria-label={label ?? animals[animal]}
       data-avatar={`${animal}.${color}.${outfit}.${accessory}`}
+      data-away={away || undefined}
     >
       {attached(true)}
       {art.map(({ fill, d }) => (
@@ -123,6 +150,7 @@ const canvas = cellCanvases();
  * `imageSmoothingEnabled` off. The feet are at (36, 60). Frames are painted once and kept.
  */
 export function avatarCanvas(avatar: Avatar, action: Action = 'idle', frame = 0): HTMLCanvasElement {
-  const key = `${avatar.animal}.${avatar.color}.${avatar.outfit}.${avatar.accessory}.${action}.${frame}`;
-  return canvas(key, () => character(avatar, action, frame).art.bytes());
+  const away = awayColors.has(avatar.color);
+  const key = `${avatar.animal}.${avatar.color}.${avatar.outfit}.${avatar.accessory}.${action}.${frame}${away ? '.away' : ''}`;
+  return canvas(key, () => frameOf(avatar, action, frame, away).art.bytes());
 }
