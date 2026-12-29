@@ -248,25 +248,64 @@ export function useShake(onShake: (force: number) => void, enabled = true): void
 }
 
 const TILT_FULL_DEG = 35;
-const clamp = (v: number) => Math.max(-1, Math.min(1, v));
+// Adding 0 turns the -0 of a flipped axis at rest into 0.
+const clamp = (v: number) => Math.max(-1, Math.min(1, v)) + 0;
+
+type Tilt = { x: number; y: number };
+type TiltSource = Pick<Window, 'addEventListener' | 'removeEventListener'>;
+
+/** Degrees the browser has turned the page from the phone's upright pose: 0, 90, 180 or 270. */
+function screenAngle(): number {
+  const angle =
+    (typeof screen === 'undefined' ? undefined : screen.orientation?.angle) ??
+    // iPhones before 16.4 have no screen.orientation.
+    (typeof window === 'undefined' ? undefined : (window as { orientation?: number }).orientation) ??
+    0;
+  return (((Math.round(angle / 90) * 90) % 360) + 360) % 360;
+}
+
+/**
+ * The sensors measure against the phone's own edges, the player steers against the picture: turns
+ * `beta` (top edge raised) and `gamma` (right edge dropped) into degrees of lean as seen on a
+ * page turned by `angle`.
+ */
+function leanOnScreen(beta: number, gamma: number, angle: number): Tilt {
+  if (angle === 90) return { x: beta, y: -gamma };
+  if (angle === 180) return { x: -gamma, y: -beta };
+  if (angle === 270) return { x: -beta, y: gamma };
+  return { x: gamma, y: beta };
+}
+
+/**
+ * Reports each reading of `source` as a lean from -1 to 1: `x` left to right, `y` away to toward
+ * the player, both as the player sees the screen however the phone is turned. `y` is measured
+ * from how the phone was first held, and again from the new pose after each turn of the screen.
+ * Returns the function that stops it.
+ */
+export function watchTilt(onTilt: (tilt: Tilt) => void, source: TiltSource = window): () => void {
+  let rest: { angle: number; y: number } | null = null;
+  const onOrientation = (e: DeviceOrientationEvent) => {
+    if (e.beta === null || e.gamma === null) return;
+    const angle = screenAngle();
+    const lean = leanOnScreen(e.beta, e.gamma, angle);
+    if (rest?.angle !== angle) rest = { angle, y: lean.y };
+    onTilt({ x: clamp(lean.x / TILT_FULL_DEG), y: clamp((lean.y - rest.y) / TILT_FULL_DEG) });
+  };
+  source.addEventListener('deviceorientation', onOrientation);
+  return () => source.removeEventListener('deviceorientation', onOrientation);
+}
 
 /**
  * Calls `onTilt` with how far the phone leans, each from -1 to 1: `x` left to right, `y` away to
- * toward the player, measured from how the phone was held when the hook started.
+ * toward the player, as the player sees the screen in portrait and in either landscape. `y` is
+ * measured from how the phone was held when the hook started.
  */
-export function useTilt(onTilt: (tilt: { x: number; y: number }) => void, enabled = true): void {
+export function useTilt(onTilt: (tilt: Tilt) => void, enabled = true): void {
   const cb = useRef(onTilt);
   cb.current = onTilt;
   const granted = useMotionAccess() === 'granted';
   useEffect(() => {
     if (!enabled || !granted) return;
-    let rest: number | null = null;
-    const onOrientation = (e: DeviceOrientationEvent) => {
-      if (e.beta === null || e.gamma === null) return;
-      rest ??= e.beta;
-      cb.current({ x: clamp(e.gamma / TILT_FULL_DEG), y: clamp((e.beta - rest) / TILT_FULL_DEG) });
-    };
-    window.addEventListener('deviceorientation', onOrientation);
-    return () => window.removeEventListener('deviceorientation', onOrientation);
+    return watchTilt((tilt) => cb.current(tilt));
   }, [enabled, granted]);
 }
