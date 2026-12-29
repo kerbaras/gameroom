@@ -1,5 +1,9 @@
 import { expect, test, type Page } from '@playwright/test';
+import { PLAYER_H, PLAYER_W } from '../games/peak-pals/logic';
 import { buttonCount, chooseGame, expectSeats, gesture, openPhone, openTv } from './harness';
+
+/** The left end of the first level's ledge, in tiles. */
+const LEDGE = 9;
 
 const POINTER = { pointerId: 1, pointerType: 'touch', isPrimary: true, bubbles: true };
 
@@ -23,11 +27,48 @@ const where = (tv: Page, i: number) =>
     return { x: Number(style.getPropertyValue('--x')), y: Number(style.getPropertyValue('--y')) };
   });
 
-/** Walks right until the TV shows the player at `x`. */
-async function walkTo(tv: Page, phone: Page, i: number, x: number) {
-  await hold(phone, 'right');
-  await expect.poll(async () => (await where(tv, i)).x, { intervals: [30] }).toBeGreaterThanOrEqual(x);
-  await lift(phone);
+/** Jumps and starts walking in the same instant, as two thumbs landing together do. */
+const leap = (phone: Page, side: 'left' | 'right') =>
+  phone.evaluate(
+    ({ side, pointer }) => {
+      const surface = document.querySelector('[data-testid="gesture"]')!;
+      const box = surface.getBoundingClientRect();
+      const jump = [...document.querySelectorAll('button')].find((button) => button.textContent?.trim() === 'Jump')!;
+      jump.dispatchEvent(new PointerEvent('pointerdown', pointer));
+      surface.dispatchEvent(
+        new PointerEvent('pointerdown', { ...pointer, clientX: box.x + box.width * (side === 'left' ? 0.25 : 0.75), clientY: box.y + box.height / 2 }),
+      );
+    },
+    { side, pointer: POINTER },
+  );
+
+/**
+ * Walks until the TV shows the player between `from` and `to`, turning back after walking past.
+ * How far a walk overshoots depends on how busy the machine is, so one walk is not relied on.
+ */
+async function walkBetween(tv: Page, phone: Page, i: number, from: number, to: number) {
+  await expect(async () => {
+    const { x } = await where(tv, i);
+    if (x >= from && x <= to) return;
+    const nowAt = async () => (await where(tv, i)).x;
+    if (x < from) {
+      await hold(phone, 'right');
+      await expect.poll(nowAt, { intervals: [30] }).toBeGreaterThanOrEqual(from);
+    } else {
+      await hold(phone, 'left');
+      await expect.poll(nowAt, { intervals: [30] }).toBeLessThanOrEqual(to);
+    }
+    await lift(phone);
+    const stopped = await nowAt();
+    expect(stopped).toBeGreaterThanOrEqual(from);
+    expect(stopped).toBeLessThanOrEqual(to);
+  }).toPass({ timeout: 30_000 });
+}
+
+/** Holds a direction until the TV shows the player stopped at `x`, by a wall or by a friend. */
+async function walkUntilStoppedAt(tv: Page, phone: Page, i: number, side: 'left' | 'right', x: number) {
+  await hold(phone, side);
+  await expect.poll(async () => (await where(tv, i)).x, { timeout: 10_000 }).toBeCloseTo(x, 1);
 }
 
 test('Peak Pals: one player stands on the other to reach the key, and both go through the door', async ({ browser }, testInfo) => {
@@ -57,37 +98,42 @@ test('Peak Pals: one player stands on the other to reach the key, and both go th
   await expect.poll(async () => (await where(tv, 1)).x).toBeGreaterThan(bobStart + 0.5);
   await bob.keyboard.up('ArrowRight');
 
-  // Bob stops short of the ledge. Alone, Ann cannot jump high enough to get on it.
-  await walkTo(tv, bob, 1, 8);
-  await walkTo(tv, ann, 0, (await where(tv, 1)).x - 1.2);
+  // Nothing below depends on when an input lands: walls and friends stop the walks, and the one
+  // walk that stops in the open has a window to stop in and turns back if it misses.
 
-  // Ann hops onto Bob's head...
-  await jump(ann);
-  await hold(ann, 'right');
-  await expect.poll(async () => (await where(tv, 0)).x, { intervals: [30] }).toBeGreaterThan((await where(tv, 1)).x - 0.5);
+  // Ann backs up against the left wall and Bob walks up to her.
+  await walkUntilStoppedAt(tv, ann, 0, 'left', PLAYER_W / 2);
   await lift(ann);
-  await expect.poll(async () => (await where(tv, 0)).y).toBeCloseTo(ground - 0.9, 1);
+  await walkUntilStoppedAt(tv, bob, 1, 'left', PLAYER_W / 2 + PLAYER_W);
+
+  // Still walking at her, Bob jumps: the wall stops him right above Ann, and he lands on her head.
+  await jump(bob);
+  await expect.poll(async () => (await where(tv, 1)).y).toBeCloseTo(ground - PLAYER_H, 1);
+  await lift(bob);
+  expect((await where(tv, 1)).x).toBeCloseTo((await where(tv, 0)).x, 1);
   await shot('2-stacked');
 
-  // ...and from there she reaches the ledge, where the key is.
-  await jump(ann);
-  await ann.waitForTimeout(250);
-  await hold(ann, 'right');
-  await expect(ann.getByTestId('pp-status')).toContainText('You have the key', { timeout: 10_000 });
-  await expect(bob.getByTestId('pp-status')).toContainText('A friend has the key');
+  // Ann carries him to within a jump of the ledge, short of standing under it. Alone, neither can jump that high.
+  await walkBetween(tv, ann, 0, LEDGE - 2.5, LEDGE - 1);
+  expect((await where(tv, 1)).y).toBeCloseTo(ground - PLAYER_H, 1);
+
+  // From her head he reaches the ledge, where the key is.
+  await leap(bob, 'right');
+  await expect(bob.getByTestId('pp-status')).toContainText('You have the key', { timeout: 10_000 });
+  await expect(ann.getByTestId('pp-status')).toContainText('A friend has the key');
   await shot('3-key');
-  await ann.screenshot({ path: testInfo.outputPath('phone-key.png') });
-  await bob.screenshot({ path: testInfo.outputPath('phone-waiting.png') });
+  await bob.screenshot({ path: testInfo.outputPath('phone-key.png') });
+  await ann.screenshot({ path: testInfo.outputPath('phone-waiting.png') });
 
   // The key opens the door, and the level ends when both are through it.
   await expect(tv.getByTestId('pp-door')).toHaveAttribute('data-open', 'true', { timeout: 15_000 });
-  await expect(ann.getByTestId('pp-status')).toContainText('You made it');
-  await lift(ann);
+  await expect(bob.getByTestId('pp-status')).toContainText('You made it');
+  await lift(bob);
   await expect(tv.getByTestId('pp-clear')).toHaveCount(0);
   await shot('4-door-open');
-  await hold(bob, 'right');
+  await hold(ann, 'right');
   await expect(tv.getByTestId('pp-clear')).toBeVisible({ timeout: 15_000 });
-  await lift(bob);
+  await lift(ann);
   await shot('5-cleared');
 
   await expect(tv.getByTestId('pp-world')).toHaveAttribute('data-level', '1', { timeout: 10_000 });
