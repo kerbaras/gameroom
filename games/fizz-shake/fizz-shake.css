@@ -1,0 +1,138 @@
+/* TV: a soda bar on the boardwalk at dusk. The backdrop is one variable, so it can be swapped here (see CREDITS). */
+.fz {
+  --fz-backdrop: url('./art/boardwalk.svg');
+  --fz-ink: #1b0d3c;
+  position: fixed; inset: 0; overflow: hidden;
+  font-family: var(--font-display, system-ui, sans-serif); color: #fff;
+  background: var(--fz-backdrop) center bottom / cover no-repeat, #a03bd0;
+}
+.fz__logo {
+  /* Rotating about the top left lifts the right end, so the top margin leaves room for it and the outline. */
+  position: absolute; left: 3vw; top: 7vh; margin: 0; display: flex; flex-direction: column;
+  font-size: 6.6vw; font-weight: 400; line-height: 0.86; letter-spacing: 0.02em; text-transform: uppercase;
+  color: #ffe14d; -webkit-text-stroke: 1.5vw var(--fz-ink); paint-order: stroke fill;
+  text-shadow: 0 0.9vw 0 var(--fz-ink); transform: rotate(-4deg); transform-origin: left top;
+}
+.fz__logo span:last-child { color: #ff4f8b; margin-left: 2.4vw; }
+.fz__clock {
+  position: absolute; right: 3vw; top: 4vh; margin: 0; width: 11vw; height: 11vw; display: grid; place-items: center;
+  font-size: 6vw; line-height: 1; font-variant-numeric: tabular-nums; color: var(--fz-ink);
+  background: #fffdf2; border: 0.8vw solid var(--fz-ink); border-radius: 50%; box-shadow: 0 0.8vw 0 var(--fz-ink);
+}
+.fz[data-state='shaking'] .fz__clock { background: #ffe14d; }
+.fz__headline {
+  /* Centred in the sky between the logo and the clock. */
+  position: absolute; left: 34vw; right: 17vw; top: 7vh; margin: 0; text-align: center;
+  font-size: 3.6vw; letter-spacing: 0.03em; color: #fff;
+  -webkit-text-stroke: 0.9vw var(--fz-ink); paint-order: stroke fill; text-shadow: 0 0.5vw 0 var(--fz-ink);
+}
+.fz[data-state='shaking'] .fz__headline { animation: fz-pulse 0.5s ease-in-out infinite alternate; }
+
+/* The bar: planks along the bottom. Each player stands at its top edge with a bottle in their hands. */
+.fz__bar {
+  --seat: min(20vw, 88vw / var(--seats));
+  --avatar: calc(var(--seat) * 0.66);
+  position: absolute; left: 0; right: 0; bottom: 0; height: 17vh; margin: 0; padding: 0 4vw; list-style: none;
+  display: flex; justify-content: space-evenly; align-items: flex-start;
+  border-top: 0.8vw solid var(--fz-ink);
+  background:
+    linear-gradient(#ffcf6b 0 2.2vh, transparent 0),
+    repeating-linear-gradient(90deg, #c9682f 0 9.6vw, var(--fz-ink) 0 10vw);
+  box-shadow: inset 0 -3vh 0 rgb(27 13 60 / 0.25);
+}
+.fz__seat {
+  width: var(--seat); display: flex; flex-direction: column; align-items: center;
+  /* Stands the player and the bottle on the edge of the bar; the name plate stays on the planks. */
+  margin-top: calc(var(--avatar) * -1 - 0.5vw);
+}
+.fz__pair { position: relative; display: flex; align-items: flex-end; justify-content: center; height: var(--avatar); }
+.fz__avatar {
+  /* In front of the bottle and overlapping it, so the leading hand is on the glass. The sprite has 3 of its 44 pixels under the feet. */
+  position: relative; z-index: 1; width: var(--avatar);
+  margin: 0 calc(var(--seat) * -0.14) calc(var(--avatar) * -3 / 44) 0;
+  filter: drop-shadow(0 0.4vw 0 rgb(27 13 60 / 0.35));
+}
+.fz__score {
+  /* Over the pair, clear of ears, hats, the winner's jump and the geyser's foot. */
+  position: absolute; left: 30%; bottom: 96%; z-index: 3; transform: translateX(-50%);
+  display: flex; flex-direction: column; align-items: center;
+}
+.fz__pops {
+  display: flex; align-items: center; gap: 0.3em;
+  font-size: min(3.4vw, var(--seat) * 0.24); line-height: 1.2; font-variant-numeric: tabular-nums; white-space: nowrap;
+  color: #ffe14d; -webkit-text-stroke: 0.7vw var(--fz-ink); paint-order: stroke fill;
+}
+.fz__cap-icon { width: 1em; height: 1em; }
+.fz__crown {
+  /* One size at any bar, readable from the couch. Hiding waits a beat, so a lead that flips back and forth does not blink. */
+  width: 5vw; aspect-ratio: 80 / 54; margin-bottom: -0.4vw; overflow: visible;
+  transform: rotate(-8deg) scale(0); transition: transform 0.2s ease-out 0.3s;
+}
+.fz__crown[data-on='true'] { transform: rotate(-8deg) scale(1); transition-delay: 0s; }
+.fz__bottle { position: relative; width: calc(var(--seat) * 0.3); height: calc(var(--seat) * 0.75); }
+.fz__glass { display: block; width: 100%; height: 100%; transform-origin: 50% 100%; animation: fz-fresh 0.3s ease-out; }
+.fz__bottle-art { display: block; width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 0.4vw 0 rgb(27 13 60 / 0.35)); }
+.fz__foam { transition: d 0.2s ease-out; }
+.fz__seat--shaking .fz__bottle-art { animation: fz-shake 0.2s ease-in-out infinite alternate; transform-origin: 50% 100%; }
+.fz__seat--wild .fz__bottle-art { animation: fz-wild 0.1s ease-in-out infinite alternate; transform-origin: 50% 100%; }
+.fz__seat--shaking .fz__bubble, .fz__seat--wild .fz__bubble { animation: fz-bubble 0.5s linear infinite; }
+.fz__bubble:nth-child(2) { animation-delay: -0.2s; }
+.fz__bubble:nth-child(3) { animation-delay: -0.35s; }
+
+/* The pop stands on the bottle's mouth and is twice its width. It plays once and stays hidden. */
+.fz__pop {
+  position: absolute; left: -50%; bottom: 88%; z-index: 2; width: 200%; overflow: visible; pointer-events: none;
+}
+.fz__geyser { transform-origin: 50% 100%; transform-box: fill-box; animation: fz-geyser 0.75s ease-out both; }
+.fz__drops { transform-origin: 50% 100%; transform-box: fill-box; animation: fz-drops 0.75s ease-out both; }
+.fz__cap { transform-origin: 50% 50%; transform-box: fill-box; animation: fz-cap 0.9s cubic-bezier(0.2, 0.7, 0.4, 1) both; }
+
+.fz__name {
+  box-sizing: border-box; max-width: 100%; margin-top: 2.6vh; padding: 0.2vh min(1.1vw, var(--seat) * 0.05);
+  /* Shrinks with a full bar so an ordinary name still fits its seat. */
+  font-size: min(2.4vw, var(--seat) * 0.2); line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  color: var(--fz-ink); background: var(--player); border: 0.4vw solid var(--fz-ink); border-radius: 99vw;
+  box-shadow: 0 0.4vw 0 var(--fz-ink);
+}
+@keyframes fz-pulse { to { transform: scale(1.06); } }
+@keyframes fz-shake { from { transform: rotate(-6deg); } to { transform: rotate(6deg); } }
+@keyframes fz-wild { from { transform: translateY(-7%) rotate(-12deg); } to { transform: translateY(0) rotate(12deg); } }
+@keyframes fz-bubble { from { transform: translateY(0); } to { transform: translateY(-40px); opacity: 0; } }
+@keyframes fz-fresh { from { transform: translateY(-30%) scale(0.6); opacity: 0; } }
+@keyframes fz-geyser {
+  0% { transform: scale(0.4, 0); opacity: 1; }
+  30% { transform: scale(1, 1.1); opacity: 1; }
+  70% { transform: scale(1, 0.9); opacity: 1; }
+  100% { transform: scale(0.7, 0.2); opacity: 0; }
+}
+@keyframes fz-drops {
+  0% { transform: scale(0.2); opacity: 0; }
+  30% { transform: scale(1.1); opacity: 1; }
+  100% { transform: scale(1.5) translateY(18%); opacity: 0; }
+}
+@keyframes fz-cap {
+  0% { transform: translateY(900%) rotate(0); opacity: 1; }
+  60% { transform: translate(120%, -500%) rotate(300deg); opacity: 1; }
+  100% { transform: translate(200%, -300%) rotate(520deg); opacity: 0; }
+}
+
+/* Phone: the console's controller, one surface and no buttons. */
+.fz-pad {
+  flex: 1; width: 100%; min-height: 60vh; border: 0; border-radius: var(--radius);
+  background: var(--accent); color: var(--accent-fg); font-family: inherit;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.75rem; padding: 1.5rem;
+  touch-action: none; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
+}
+.fz-pad[aria-disabled] { background: var(--surface); color: var(--text-muted); }
+.fz-pad__big { font-size: 5.5rem; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
+.fz-pad__unit { font-size: 1.1rem; font-weight: 600; margin-top: -0.5rem; }
+/* The bottle in hand: full is a pop. */
+.fz-pad__gauge {
+  width: 100%; height: 2.4rem; border-radius: 99rem; border: 0.25rem solid currentColor; overflow: hidden;
+  background: color-mix(in srgb, currentColor 15%, transparent);
+}
+.fz-pad__fizz { display: block; height: 100%; background: currentColor; transition: width 0.08s linear; }
+.fz-pad__hint { font-size: 1.5rem; font-weight: 550; text-align: center; }
+.fz-pad__alt { font-size: 1rem; opacity: 0.8; text-align: center; }
+.fz-pad__track { width: 100%; height: 0.9rem; border-radius: 99rem; background: color-mix(in srgb, currentColor 25%, transparent); overflow: hidden; }
+.fz-pad__fill { display: block; height: 100%; background: currentColor; border-radius: inherit; transition: width 0.1s linear; }
