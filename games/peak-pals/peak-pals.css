@@ -1,0 +1,108 @@
+/* TV: the game owns the whole screen. One tile is --u. */
+.pp {
+  flex: 1; position: relative; overflow: hidden; container-type: size; color: #fff; font-weight: 900;
+  --u: min(calc(100cqw / var(--cols)), calc(100cqh / var(--rows))); --ink: #1d1a3a;
+  --sky: linear-gradient(#1493ff, #7fe0ff 60%, #d8fff0);
+  background: var(--sky);
+}
+.pp--level-1 { --sky: linear-gradient(#ff5a3c, #ff9e3d 45%, #ffe27a); }
+.pp--level-2 { --sky: linear-gradient(#5a2bd6, #d94bc0 55%, #ffb199); }
+.pp--level-3 { --sky: linear-gradient(#0b2a8f, #2f7bff 50%, #9ff3ff); }
+/* The pack's hills sit on white; multiplied, the white becomes the sky and the hills take its light. */
+.pp__backdrop {
+  position: absolute; inset: auto 0 0; height: 62%; mix-blend-mode: multiply;
+  background: var(--backdrop) repeat-x bottom / auto 100%; image-rendering: auto;
+}
+.pp__world {
+  position: absolute; left: 50%; bottom: 0; translate: -50% 0;
+  width: calc(var(--u) * var(--cols)); height: calc(var(--u) * var(--rows));
+}
+.pp__tile {
+  position: absolute; left: calc(var(--x) * var(--u)); top: calc(var(--y) * var(--u));
+  /* A hair over one tile, so no seam shows between neighbours. */
+  width: calc(var(--u) + 0.6px); height: calc(var(--u) + 0.6px);
+}
+.pp__tile--water { opacity: 0.92; animation: pp-bob 1.6s ease-in-out infinite alternate; }
+.pp__gate { transition: opacity 0.2s, scale 0.2s; }
+.pp__gate--open { opacity: 0.22; scale: 0.8; }
+.pp__coin { scale: 0.62; animation: pp-bob 0.9s ease-in-out infinite alternate; }
+.pp__key { scale: 0.85; animation: pp-bob 0.7s ease-in-out infinite alternate; filter: drop-shadow(0 0 calc(var(--u) * 0.25) #fff38a); }
+
+/* Things that move: placed by their feet, and eased between the server's steps. */
+.pp__body {
+  position: absolute; left: 0; top: 0; width: 0; height: 0;
+  transform: translate(calc(var(--x) * var(--u)), calc(var(--y) * var(--u))); transition: transform 70ms linear;
+}
+.pp__crate img { position: absolute; left: calc(var(--u) * -0.5); bottom: 0; width: var(--u); height: var(--u); }
+.pp__need {
+  position: absolute; left: 0; bottom: calc(var(--u) * 1.1); translate: -50% 0; padding: 0 calc(var(--u) * 0.18);
+  font-size: calc(var(--u) * 0.42); line-height: 1.5; white-space: nowrap; border-radius: calc(var(--u) * 0.2);
+  background: var(--ink); color: #fff; opacity: 0.75;
+}
+.pp__need--trying { opacity: 1; background: #ffd21f; color: var(--ink); animation: pp-nudge 0.3s ease-in-out infinite alternate; }
+.pp__sprite {
+  position: absolute; left: calc(var(--u) * -0.6); bottom: 0; width: calc(var(--u) * 1.2); height: calc(var(--u) * 1.2);
+  scale: var(--facing) 1; filter: drop-shadow(0 calc(var(--u) * 0.04) 0 rgb(0 0 0 / 0.25));
+}
+.pp__tag {
+  position: absolute; left: 0; bottom: calc(var(--u) * 1.02); translate: -50% 0; min-width: calc(var(--u) * 0.5);
+  padding: 0 calc(var(--u) * 0.1); text-align: center; font-size: calc(var(--u) * 0.36); line-height: 1.35;
+  border-radius: calc(var(--u) * 0.14); background: var(--player); color: #fff; border: calc(var(--u) * 0.05) solid var(--ink);
+}
+.pp__pal[data-under] .pp__tag { bottom: calc(var(--u) * 0.06); scale: 0.8; transform-origin: bottom; }
+.pp__held {
+  position: absolute; left: calc(var(--u) * -0.35); bottom: calc(var(--u) * 1.5); width: calc(var(--u) * 0.7); height: calc(var(--u) * 0.7);
+  animation: pp-bob 0.5s ease-in-out infinite alternate; filter: drop-shadow(0 0 calc(var(--u) * 0.2) #fff38a);
+}
+
+.pp__hud {
+  position: absolute; inset: 0 0 auto; display: flex; align-items: flex-start; gap: 2cqw; padding: 1.6cqh 2cqw;
+  -webkit-text-stroke: 0.5cqw var(--ink); paint-order: stroke fill;
+}
+.pp__level { flex: 1; display: flex; flex-direction: column; }
+.pp__level strong { font-size: 3.4cqw; line-height: 1.1; color: #ffd21f; }
+.pp__level span { font-size: 2.1cqw; line-height: 1.3; }
+.pp__coins { display: flex; align-items: center; gap: 0.6cqw; font-size: 3.4cqw; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.pp__coins img { width: 3.4cqw; height: 3.4cqw; }
+.pp__clock { font-size: 3.4cqw; line-height: 1.1; font-variant-numeric: tabular-nums; color: #ffd21f; }
+.pp__door-list {
+  position: absolute; right: 2cqw; top: 7.5cqh; list-style: none; margin: 0; padding: 0; display: flex; gap: 0.6cqw; font-size: 1.5cqw;
+}
+.pp__door-list li { padding: 0.2cqh 0.8cqw; border-radius: 99px; background: var(--ink); border: 0.25cqw solid var(--player); opacity: 0.8; }
+.pp__door-list .pp__in { background: var(--player); opacity: 1; }
+.pp__door-list .pp__in::after { content: ' ✓'; }
+
+.pp__banner {
+  position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
+  background: rgb(29 26 58 / 0.55); -webkit-text-stroke: 0.9cqw var(--ink); paint-order: stroke fill; animation: pp-pop 0.35s ease-out;
+}
+.pp__banner img { width: 12cqw; height: 12cqw; }
+.pp__banner p { margin: 0; font-size: 7cqw; line-height: 1.1; color: #ffd21f; }
+.pp__banner span { font-size: 3.2cqw; -webkit-text-stroke-width: 0.5cqw; }
+
+@keyframes pp-bob { to { translate: 0 calc(var(--u) * -0.12); } }
+@keyframes pp-nudge { to { translate: -50% calc(var(--u) * -0.1); } }
+@keyframes pp-pop { from { opacity: 0; scale: 1.15; } }
+@media (prefers-reduced-motion: reduce) {
+  .pp__tile--water, .pp__coin, .pp__key, .pp__held, .pp__need--trying, .pp__banner { animation: none; }
+}
+
+/* Phone: the console's look. One thumb walks, the other jumps. */
+.pp-pad { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 0.75rem; }
+.pp-pad__status {
+  margin: 0; display: flex; flex-direction: column; gap: 0.2rem; padding: 0.75rem 1rem; min-height: 5.2rem;
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); color: var(--text-muted); font-size: 1rem; line-height: 1.3;
+}
+.pp-pad__status strong { color: var(--text); font-size: 1.15rem; }
+.pp-pad__controls { flex: 1; min-height: 50vh; display: grid; grid-template-columns: 1.7fr 1fr; gap: 0.75rem; }
+.pp-pad__walk {
+  display: grid; grid-template-columns: 1fr 1fr; align-items: center; touch-action: none; user-select: none;
+  border: 2px solid var(--player); border-radius: var(--radius); background: linear-gradient(90deg, var(--surface) 50%, var(--surface-2) 50%);
+}
+.pp-pad__half { font-size: 4.5rem; font-weight: 900; line-height: 1; text-align: center; color: var(--text-muted); pointer-events: none; }
+.pp-pad__half--on { color: var(--text); scale: 1.15; }
+.pp-pad__jump {
+  touch-action: none; user-select: none; border: 0; border-radius: var(--radius); background: var(--accent); color: var(--accent-fg);
+  font: inherit; font-size: 1.6rem; font-weight: 900;
+}
+.pp-pad__jump:active { scale: 0.97; }
