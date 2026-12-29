@@ -221,7 +221,7 @@ h1, h2, p, ul { margin: 0; padding: 0; }
   font-weight: 550;
 }
 .results__rank { font-size: calc(1.5 * var(--u)); color: var(--text-muted); }
-.results__list li:first-child .results__rank { color: var(--accent); }
+.results__row--first .results__rank { color: var(--accent); }
 .results__name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .results__score { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
 .results .tv__hint { margin: 0; color: var(--text-muted); }
