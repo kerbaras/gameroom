@@ -74,7 +74,11 @@ export const updraftUi: GameUi<Input, TvView, PadView> = {
   Pad({ view, send, now }) {
     useTicker();
     // What the finger is doing now; the view only catches up after a round trip.
-    const [held, setHeld] = useState(view.hold);
+    const [held, setHeld] = useState(false);
+    // A phone that reloaded mid-climb has no finger on it yet, and the lift it missed will never come.
+    useEffect(() => {
+      if (view.hold) send({ hold: false, at: Date.now() });
+    }, []);
     const steer = (hold: boolean) => {
       if (hold === held) return;
       setHeld(hold);

@@ -62,6 +62,13 @@ for (const transport of ['ws', 'sse'] as const) {
     await expect(pad).toHaveAttribute('data-state', 'sinking');
     await expect.poll(async () => (await planeRows()).top, { timeout: 5_000 }).toBeGreaterThan(0.75);
 
+    // A phone reloaded mid-climb comes back with no finger on it: the plane must not stay stuck climbing.
+    await touchDown(pad);
+    await expect.poll(async () => (await planeRows()).top, { timeout: 5_000 }).toBeLessThan(0.3);
+    await bob.reload();
+    await expect(bob.getByTestId('gesture')).toHaveAttribute('data-state', 'sinking');
+    await expect.poll(async () => (await planeRows()).top, { timeout: 8_000 }).toBeGreaterThan(0.75);
+
     await ann.getByRole('button', { name: 'End game' }).tap();
     await expect(tv.getByTestId('stage')).toHaveCount(0);
   });
