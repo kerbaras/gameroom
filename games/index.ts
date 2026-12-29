@@ -1,6 +1,7 @@
 import type { GameDef } from '../shared/game-sdk';
 import { bluffIt } from './bluff-it/logic';
 import { bumperBuddies } from './bumper-buddies/logic';
+import { boardwalkBowl } from './boardwalk-bowl/logic';
 import { burrowBlast } from './burrow-blast/logic';
 import { butterChurn } from './butter-churn/logic';
 import { countUp } from './count-up/logic';
@@ -44,6 +45,7 @@ export const GAMES: readonly GameDef[] = [
   toyboxTussle as GameDef,
   bumperBuddies as GameDef,
   jetskiDash as GameDef,
+  boardwalkBowl as GameDef,
 ];
 
 export const gameById = (id: string): GameDef | undefined => GAMES.find((g) => g.id === id);
