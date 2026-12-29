@@ -1,5 +1,5 @@
 import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
-  test: { include: ['{server,shared,games,client}/**/*.test.ts'] },
+  test: { include: ['{server,shared,games,client,assets}/**/*.test.ts'] },
 });
