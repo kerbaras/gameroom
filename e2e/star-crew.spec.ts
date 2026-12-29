@@ -10,6 +10,31 @@ async function touchDown(pad: Locator, x: number, y: number, pointerId = 1) {
 }
 const lift = (pad: Locator, pointerId = 1) => pad.dispatchEvent('pointerup', { ...finger, pointerId });
 
+/**
+ * What a phone's pad shows at this instant, or nothing once the pad is gone. The game leaves the screen on its own
+ * clock, so a loop that plays until then reads and touches only what is there: a locator would wait for the pad to come back.
+ */
+const padNow = (phone: Page) =>
+  phone.getByTestId('gesture').evaluateAll(([pad]) =>
+    pad
+      ? {
+          job: pad.querySelector('[data-testid="sc-pad-job"]')?.textContent,
+          live: !pad.hasAttribute('aria-disabled'),
+          state: pad.getAttribute('data-state'),
+        }
+      : null,
+  );
+/** Puts a finger down at (x, y) of a phone's pad or lifts it, if the pad is still there. */
+const touchNow = (phone: Page, type: 'pointerdown' | 'pointerup', pointerId = 1, x = 0.5, y = 0.5) =>
+  phone.getByTestId('gesture').evaluateAll(
+    ([pad], { type, init, x, y }) => {
+      if (!pad) return;
+      const box = pad.getBoundingClientRect();
+      pad.dispatchEvent(new PointerEvent(type, { ...init, clientX: box.x + box.width * x, clientY: box.y + box.height * y }));
+    },
+    { type, init: { ...finger, pointerId }, x, y },
+  );
+
 async function startStarCrew(browser: Parameters<typeof openTv>[0], names: string[], transport?: Transport) {
   const { tv, joinUrl } = await openTv(browser, transport);
   const phones: Page[] = [];
@@ -162,19 +187,16 @@ test('Star Crew: a crew of two flies, shoots, swaps seats every wave and lands o
   // Whoever is the gunner keeps shooting straight ahead while the pilot sweeps the ship up and down: together they score.
   const score = async () => Number(await tv.getByTestId('sc-score').innerText());
   const crew = async () => {
-    for (const [pilot, shooter] of [[ann, bob], [bob, ann]] as const) {
-      if ((await pilot.getByTestId('sc-pad-job').count()) === 0) return;
-      if ((await pilot.getByTestId('sc-pad-job').innerText()) !== 'Pilot') continue;
-      const stick = pilot.getByTestId('gesture');
-      if ((await stick.getAttribute('aria-disabled')) !== null) return;
-      const up = Math.floor(Date.now() / 1300) % 2 === 0;
-      if ((await stick.getAttribute('data-state')) !== (up ? 'y-1' : 'y1')) {
-        await lift(stick);
-        await touchDown(stick, 0.5, up ? 0.05 : 0.95);
-      }
-      await touchDown(shooter.getByTestId('gesture'), 0.5, 0.5, 2);
-      await lift(shooter.getByTestId('gesture'), 2);
+    const pads = await Promise.all([ann, bob].map(padNow));
+    const pilot = pads.findIndex((pad) => pad?.job === 'Pilot');
+    if (pilot < 0 || !pads[pilot]!.live) return;
+    const up = Math.floor(Date.now() / 1300) % 2 === 0;
+    if (pads[pilot]!.state !== (up ? 'y-1' : 'y1')) {
+      await touchNow(phones[pilot]!, 'pointerup');
+      await touchNow(phones[pilot]!, 'pointerdown', 1, 0.5, up ? 0.05 : 0.95);
     }
+    await touchNow(phones[1 - pilot]!, 'pointerdown', 2);
+    await touchNow(phones[1 - pilot]!, 'pointerup', 2);
   };
   await expect.poll(async () => (await crew(), await score()), { timeout: 30_000, intervals: [150] }).toBeGreaterThan(0);
   if (SHOTS) await tv.screenshot({ path: `${SHOTS}/tv-two.png` });
