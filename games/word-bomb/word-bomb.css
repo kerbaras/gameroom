@@ -103,13 +103,14 @@
 .wb__name::first-letter { color: var(--player); }
 .wb [data-pose='turn'] .wb__name { background: var(--yellow); }
 .wb [data-pose='out'] .wb__name { text-decoration: line-through; opacity: 0.6; }
-.wb__stats { display: flex; align-items: center; gap: 0.6vw; margin-top: 1.3vh; }
+/* Sized by the narrower of height and seat width, so eight seats never run into each other on a squarer screen. */
+.wb__stats { --s: min(3.4vh, 1.9vw); display: flex; align-items: center; gap: 0.6vw; margin-top: 1.3vh; font-size: var(--s); }
 .wb .wb-hearts { display: flex; }
-.wb .wb-hearts span { width: 3.4vh; height: 3.4vh; font-size: 0; background: url('./art/hud_heart.svg') center / contain no-repeat; }
+.wb .wb-hearts span { width: var(--s); height: var(--s); font-size: 0; background: url('./art/hud_heart.svg') center / contain no-repeat; }
 .wb .wb-hearts [data-lost='true'] { background-image: url('./art/hud_heart_empty.svg'); }
 .wb__words {
-  padding: 0.3vh 0 0 4vh; min-height: 3.4vh; display: flex; align-items: center; color: var(--paper); -webkit-text-stroke: 0.7vh var(--ink); paint-order: stroke fill;
-  background: url('./art/coin_gold.svg') left center / 3.4vh no-repeat;
+  padding: 0.3vh 0 0 calc(var(--s) * 1.18); min-height: var(--s); display: flex; align-items: center; color: var(--paper); -webkit-text-stroke: 0.7vh var(--ink); paint-order: stroke fill;
+  background: url('./art/coin_gold.svg') left center / var(--s) no-repeat;
 }
 
 .wb [data-skin='0'] { --idle: url('./art/character_green_idle.svg'); --walk-a: url('./art/character_green_walk_a.svg'); --walk-b: url('./art/character_green_walk_b.svg'); --hit: url('./art/character_green_hit.svg'); --duck: url('./art/character_green_duck.svg'); --jump: url('./art/character_green_jump.svg'); }
