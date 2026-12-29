@@ -1,4 +1,4 @@
-.td { flex: 1; display: flex; flex-direction: column; gap: 2.5vh; justify-content: center; }
+.td { flex: 1; padding: 3vw 4vw; display: flex; flex-direction: column; gap: 2.5vh; justify-content: center; }
 .td__headline { font-size: 5vw; font-weight: 900; text-align: center; color: var(--accent); font-variant-numeric: tabular-nums; }
 .td__lanes { list-style: none; display: flex; flex-direction: column; gap: 1.2vh; }
 .td__lane { display: grid; grid-template-columns: 17vw 1fr 7vw; align-items: center; gap: 1.5vw; font-size: 2.6vw; font-weight: 800; }
@@ -33,8 +33,8 @@
   touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
 }
 .td-pad:active { filter: brightness(1.15); }
-.td-pad:disabled { background: var(--surface); color: var(--text-muted); }
-.td-pad--home:disabled { background: var(--player); color: #14162a; }
+.td-pad[aria-disabled] { background: var(--surface); color: var(--text-muted); }
+.td-pad--home[aria-disabled] { background: var(--player); color: #14162a; }
 .td-pad__big { font-size: 6rem; font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; }
 .td-pad__hint { font-size: 1.5rem; font-weight: 800; }
 .td-pad__track { width: 100%; height: 0.9rem; border-radius: 99rem; background: rgb(20 22 42 / 0.25); overflow: hidden; }

@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
-import { GAMES, gameById } from '../../games';
+import { gameById } from '../../games';
 import { NAME_MAX, cleanName } from '../../shared/protocol';
 import { serverNow } from '../clock';
 import { GAME_UI } from '../games';
+import { requestMotion } from '../gestures';
 import { storage } from '../storage';
 import { useRoom } from '../useRoom';
 import { EnterCode } from './EnterCode';
+import { Remote, focusedGame } from './Remote';
 
 const NAME = 'gameroom.name';
 const tokenKey = (code: string) => `gameroom.pad.${code}`;
@@ -61,6 +63,8 @@ export function Pad({ code }: { code: string }) {
             e.preventDefault();
             if (!clean || joining) return;
             setJoining(true);
+            // iPhone only grants tilt and shake when asked from a tap, so this is the one place to ask.
+            void requestMotion();
             storage.set(NAME, clean);
             link?.send({ t: 'pad.hello', d: { code, name: clean } });
           }}
@@ -119,36 +123,26 @@ export function Pad({ code }: { code: string }) {
     </>
   );
   const style = { '--player': me.color } as React.CSSProperties;
-  const menu = (d: { action: 'start'; gameId: string } | { action: 'end' } | { action: 'lobby' }) =>
+  const menu = (d: { action: 'focus' | 'start'; gameId: string } | { action: 'end' } | { action: 'lobby' }) =>
     link?.send({ t: 'menu', d });
-  const ready = room!.players.filter((p) => p.connected).length;
-  const startButtons = GAMES.map((game) => {
-    const short = game.minPlayers - ready;
-    return (
-      <button
-        key={game.id}
-        className="big"
-        disabled={offline || short > 0}
-        onClick={() => menu({ action: 'start', gameId: game.id })}
-      >
-        {short > 0 ? `${game.name}: needs ${short} more` : `Start ${game.name}`}
-      </button>
-    );
-  });
 
   if (room!.phase === 'playing') {
     const Game = GAME_UI[room!.gameId ?? '']?.Pad;
     return (
       <main className="pad pad--game" style={style}>
         {Game && view !== null ? (
-          <Game view={view} me={me} send={(d) => link?.send({ t: 'input', d })} now={serverNow} />
+          <div className="pad__game" data-game={room!.gameId}>
+            <Game view={view} me={me} send={(d) => link?.send({ t: 'input', d })} now={serverNow} />
+          </div>
         ) : (
           <p className="in__sub">A game is running. You are in the next one.</p>
         )}
         {isHost && (
-          <button className="quiet" onClick={() => menu({ action: 'end' })}>
-            End game
-          </button>
+          <div className="actions">
+            <button className="action action--quiet" data-testid="action" onClick={() => menu({ action: 'end' })}>
+              End game
+            </button>
+          </div>
         )}
         {notices}
       </main>
@@ -171,10 +165,17 @@ export function Pad({ code }: { code: string }) {
           <h1 className="in__title">Game over</h1>
         )}
         {isHost ? (
-          <div className="stack">
-            {startButtons}
-            <button className="quiet" onClick={() => menu({ action: 'lobby' })}>
-              Back to lobby
+          <div className="actions">
+            <button
+              className="action"
+              data-testid="action"
+              disabled={offline}
+              onClick={() => menu({ action: 'start', gameId: focusedGame(room!).id })}
+            >
+              Play again
+            </button>
+            <button className="action action--quiet" data-testid="action" onClick={() => menu({ action: 'lobby' })}>
+              Home
             </button>
           </div>
         ) : (
@@ -185,17 +186,28 @@ export function Pad({ code }: { code: string }) {
   }
 
   return (
-    <main className="pad pad--in" style={style}>
+    <main className={`pad pad--in${isHost ? ' pad--remote' : ''}`} style={style}>
       <p className="room-tag">Room {code}</p>
       {notices}
-      <div className="badge" data-testid="in">
-        <span className="badge__glyph">{me.glyph}</span>
-      </div>
+      {!isHost && (
+        <div className="badge" data-testid="in">
+          <span className="badge__glyph">{me.glyph}</span>
+        </div>
+      )}
       <h1 className="in__title">You're in, {me.name}!</h1>
-      <p className="in__sub">
-        {isHost ? 'You are the host. Start when everyone is in.' : 'Look at the TV. The host starts the game.'}
-      </p>
-      {isHost && <div className="stack">{startButtons}</div>}
+      {isHost ? (
+        <>
+          <p className="in__sub">You are the host. Pick the game on the TV.</p>
+          <Remote
+            room={room!}
+            disabled={offline}
+            onFocus={(gameId) => menu({ action: 'focus', gameId })}
+            onStart={(gameId) => menu({ action: 'start', gameId })}
+          />
+        </>
+      ) : (
+        <p className="in__sub">Look at the TV. The host picks the game.</p>
+      )}
       <p className="in__count">
         {room!.players.length} of {room!.maxPlayers} players
       </p>

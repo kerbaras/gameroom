@@ -6,6 +6,7 @@ import { serverNow } from '../clock';
 import { GAME_UI } from '../games';
 import { storage } from '../storage';
 import { useRoom } from '../useRoom';
+import { Home } from './Home';
 
 const TV_TOKEN = 'gameroom.tv';
 
@@ -46,7 +47,7 @@ function lobbyHint(room: RoomState | null): string {
   const host = players.find((p) => p.id === room?.hostId)?.name ?? 'Host';
   const needed = Math.min(...GAMES.map((g) => g.minPlayers)) - players.filter((p) => p.connected).length;
   if (needed > 0) return `${needed} more player${needed === 1 ? '' : 's'} needed to start`;
-  return `${host}, press Start on your phone. No need to wait for more players.`;
+  return `${host}, swipe on your phone to choose a game, tap to start.`;
 }
 
 function Results({ room }: { room: RoomState }) {
@@ -92,8 +93,19 @@ export function Tv() {
 
   const Game = room?.phase === 'playing' && view !== null ? GAME_UI[room.gameId ?? '']?.Tv : undefined;
 
+  // A running game owns the whole screen: nothing of the console is drawn around it.
+  if (Game) {
+    return (
+      <main className="stage" data-game={room!.gameId} data-testid="stage">
+        <Game view={view} players={players} now={serverNow} />
+      </main>
+    );
+  }
+
+  const home = !busy && players.length > 0 && room?.phase !== 'playing' && room?.phase !== 'results';
+
   return (
-    <main className="tv">
+    <main className={`tv${home ? ' tv--home' : ''}`}>
       <header className="tv__bar">
         <h1 className="brand">
           Game<span>Room</span>
@@ -108,7 +120,6 @@ export function Tv() {
           GameRoom is full right now. Reload this page in a minute.
         </p>
       )}
-      {Game && <Game view={view} players={players} now={serverNow} />}
       {room?.phase === 'results' && <Results room={room} />}
       {!busy && room?.phase !== 'playing' && room?.phase !== 'results' && (
         <>
@@ -129,6 +140,8 @@ export function Tv() {
               </p>
             </div>
           </section>
+
+          {home && <Home room={room!} />}
 
           <section className="tv__players">
             <h2>

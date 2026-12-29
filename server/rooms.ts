@@ -49,6 +49,7 @@ export interface Room {
   /** True once any player has joined, even if every seat has expired since. */
   everJoined: boolean;
   gameId: string | null;
+  focus: string | null;
   results: Record<string, number> | null;
   tvConnected: boolean;
   tvDisconnectedAt: number | null;
@@ -120,6 +121,7 @@ export class RoomStore {
       hostId: null,
       everJoined: false,
       gameId: null,
+      focus: null,
       results: null,
       tvConnected: false,
       tvDisconnectedAt: null,
@@ -225,6 +227,7 @@ export class RoomStore {
       hostId: room.hostId,
       tvConnected: room.tvConnected,
       gameId: room.gameId,
+      focus: room.focus,
       results: room.results,
       maxPlayers: MAX_PLAYERS,
     };

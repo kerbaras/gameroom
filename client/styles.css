@@ -236,3 +236,59 @@ h1, h2, p, ul { margin: 0; padding: 0; }
   background: transparent; color: var(--text-muted); font: inherit; font-size: 1.15rem; font-weight: 800;
 }
 .in__score { font-size: 4.5rem; font-weight: 900; line-height: 1; color: var(--player); font-variant-numeric: tabular-nums; }
+
+/* ---------- Console home, game stage and gesture controller (plain on purpose: tokens only) ---------- */
+
+/* A running game is given the whole TV and draws everything on it, padding included. */
+.stage { position: fixed; inset: 0; overflow: hidden; display: flex; flex-direction: column; }
+/* A game's phone surface fills the controller between the console's own lines. */
+.pad__game { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+
+.tv--home { grid-template-rows: auto auto 1fr auto; gap: 1.6vw; }
+.tv--home .tv__join { justify-content: flex-start; gap: 2.5vw; }
+.tv--home .qr { height: 11vw; border-radius: 1vw; padding: 0.6vw; }
+.tv--home .tv__how { flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 0.3vw 1vw; }
+.tv--home .tv__step { font-size: 2.2vw; flex-basis: 100%; }
+.tv--home .code { font-size: 4vw; }
+.tv--home .seat { height: 6.5vw; flex-direction: row; gap: 0.6vw; }
+
+.home { min-height: 0; display: flex; flex-direction: column; justify-content: center; gap: 1.6vw; }
+.home__rail { list-style: none; display: flex; gap: 1.6vw; overflow: hidden; padding: 0.6vw; }
+.home__tile {
+  flex: 0 0 21vw; height: 15vw; padding: 1.6vw; border-radius: var(--radius);
+  background: var(--surface); border: 0.3vw solid var(--border); color: var(--text);
+  display: flex; flex-direction: column; justify-content: flex-end; gap: 0.5vw;
+}
+.home__tile--focus { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
+.home__tile--locked:not(.home__tile--focus) { color: var(--text-muted); }
+.home__title { font-size: 2.6vw; font-weight: 900; line-height: 1.05; }
+.home__meta { font-size: 2.2vw; font-weight: 700; }
+.home__hint { font-size: 2.4vw; font-weight: 700; color: var(--text-muted); }
+
+.gesture {
+  touch-action: none; user-select: none; -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; cursor: pointer;
+}
+.gesture:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+.gesture__hint { font-size: 1.15rem; font-weight: 700; color: var(--text-muted); }
+.gesture--held { border-color: var(--accent); }
+
+.pad--remote { justify-content: flex-start; }
+.remote {
+  flex: 1; width: 100%; min-height: 16rem; padding: 1.5rem;
+  border: 2px solid var(--player); border-radius: var(--radius); background: var(--surface);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.8rem; text-align: center;
+}
+.remote[aria-disabled] { border-color: var(--border); }
+.remote__count { font-size: 1rem; font-weight: 700; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.remote__name { font-size: 2.4rem; font-weight: 900; line-height: 1.05; }
+.remote__blurb { font-size: 1.2rem; color: var(--text-muted); max-width: 18rem; }
+
+.actions { display: flex; flex-direction: column; gap: 0.8rem; width: 100%; }
+.action {
+  min-height: 60px; width: 100%; border: 2px solid var(--accent); border-radius: var(--radius);
+  background: var(--accent); color: var(--accent-fg); font: inherit; font-size: 1.3rem; font-weight: 800;
+  touch-action: manipulation;
+}
+.action:disabled { opacity: 0.5; }
+.action--quiet { background: transparent; border-color: var(--border); color: var(--text-muted); font-size: 1.15rem; }

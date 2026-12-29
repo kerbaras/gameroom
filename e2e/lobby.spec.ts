@@ -95,9 +95,12 @@ test('the host starts Count Up with two phones, it is scored, and the room retur
   }
   const [ann, bob] = phones as [Page, Page];
 
-  await expect(tv.getByTestId('hint')).toContainText('Ann, press Start on your phone');
-  await expect(bob.getByRole('button', { name: 'Start Count Up' })).toHaveCount(0);
-  await ann.getByRole('button', { name: 'Start Count Up' }).click();
+  await expect(tv.getByTestId('hint')).toContainText('Ann, swipe on your phone to choose a game');
+  await expect(bob.getByTestId('gesture')).toHaveCount(0);
+  const remote = ann.getByTestId('gesture');
+  while ((await ann.getByTestId('remote-game').innerText()) !== 'Count Up') await gesture(remote, 'left');
+  await expect(tv.locator('.home__tile--focus')).toContainText('Count Up');
+  await gesture(remote);
 
   await expect(tv.getByText('Get ready')).toBeVisible();
   const tap = (phone: Page) => phone.getByRole('button', { name: /Tap anywhere/ });
@@ -113,7 +116,7 @@ test('the host starts Count Up with two phones, it is scored, and the room retur
   await expect(ann.getByRole('heading', { name: 'You won!' })).toBeVisible();
   await expect(bob.getByRole('heading', { name: 'You came 2nd' })).toBeVisible();
 
-  await ann.getByRole('button', { name: 'Back to lobby' }).click();
+  await ann.getByRole('button', { name: 'Home' }).click();
   await expect(tv.getByTestId('qr')).toBeVisible();
   await expect(tv.getByTestId('seat')).toHaveCount(2);
 });

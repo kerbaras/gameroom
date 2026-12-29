@@ -1,0 +1,229 @@
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+
+/**
+ * The gesture kit: what a phone uses instead of buttons. A game's Pad renders one `GestureSurface`
+ * and reads motion with `useShake` / `useTilt`. Motion is optional on every phone, so a game must
+ * stay playable with touch alone.
+ */
+
+export type SwipeDir = 'left' | 'right' | 'up' | 'down';
+
+/** When and where a finger landed. `at` is on the `performance.now()` clock. */
+export interface Press {
+  at: number;
+  /** 0..1 across and down the surface. */
+  x: number;
+  y: number;
+}
+
+const SWIPE_MIN_PX = 28;
+const TAP_MAX_MS = 400;
+const HOLD_MS = 450;
+const KEY_DIRS: Record<string, SwipeDir> = {
+  ArrowLeft: 'left',
+  ArrowRight: 'right',
+  ArrowUp: 'up',
+  ArrowDown: 'down',
+};
+
+export interface GestureSurfaceProps {
+  /** The finger touched down. Fires at once: use it where speed counts (mashing, reaction time). */
+  onPress?: (press: Press) => void;
+  /** A short touch that did not move. */
+  onTap?: () => void;
+  /** The finger moved far enough in one direction; fires once per touch. */
+  onSwipe?: (dir: SwipeDir) => void;
+  /** The finger stayed down without moving. */
+  onHoldStart?: () => void;
+  onHoldEnd?: () => void;
+  disabled?: boolean;
+  className?: string;
+  style?: CSSProperties;
+  'data-testid'?: string;
+  'data-state'?: string;
+  'aria-label'?: string;
+  children?: ReactNode;
+}
+
+/** A touch area that turns fingers into taps, swipes and holds. Arrow keys, Enter and Space do the same on a keyboard. */
+export function GestureSurface(props: GestureSurfaceProps) {
+  const latest = useRef(props);
+  latest.current = props;
+  const touch = useRef<{ id: number; x: number; y: number; at: number; done: boolean; hold: number } | null>(null);
+  const [held, setHeld] = useState(false);
+
+  const endHold = () => {
+    setHeld((was) => {
+      if (was) latest.current.onHoldEnd?.();
+      return false;
+    });
+  };
+  const release = () => {
+    if (touch.current) clearTimeout(touch.current.hold);
+    touch.current = null;
+    endHold();
+  };
+  useEffect(() => release, []);
+  useEffect(() => {
+    if (props.disabled) release();
+  }, [props.disabled]);
+
+  return (
+    <div
+      role="button"
+      tabIndex={0}
+      aria-disabled={props.disabled || undefined}
+      aria-label={props['aria-label']}
+      className={`gesture${held ? ' gesture--held' : ''}${props.className ? ` ${props.className}` : ''}`}
+      style={props.style}
+      data-testid={props['data-testid'] ?? 'gesture'}
+      data-state={props['data-state']}
+      onPointerDown={(e) => {
+        if (props.disabled) return;
+        const box = e.currentTarget.getBoundingClientRect();
+        // The event carries when the finger landed, which is earlier than when this handler runs.
+        const at = e.timeStamp > 0 && e.timeStamp <= performance.now() ? e.timeStamp : performance.now();
+        props.onPress?.({
+          at,
+          x: box.width ? (e.clientX - box.left) / box.width : 0,
+          y: box.height ? (e.clientY - box.top) / box.height : 0,
+        });
+        // Every finger presses; only the first one down is followed for tap, swipe and hold.
+        if (touch.current) return;
+        try {
+          e.currentTarget.setPointerCapture(e.pointerId);
+        } catch {
+          // a pointer that cannot be captured still taps and swipes while it stays on the surface
+        }
+        const hold = window.setTimeout(() => {
+          if (!touch.current || touch.current.done || !latest.current.onHoldStart) return;
+          touch.current.done = true;
+          setHeld(true);
+          latest.current.onHoldStart();
+        }, HOLD_MS);
+        touch.current = { id: e.pointerId, x: e.clientX, y: e.clientY, at, done: false, hold };
+      }}
+      onPointerMove={(e) => {
+        const t = touch.current;
+        if (!t || t.id !== e.pointerId || t.done) return;
+        const dx = e.clientX - t.x;
+        const dy = e.clientY - t.y;
+        if (Math.max(Math.abs(dx), Math.abs(dy)) < SWIPE_MIN_PX) return;
+        t.done = true;
+        clearTimeout(t.hold);
+        props.onSwipe?.(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : dy > 0 ? 'down' : 'up');
+      }}
+      onPointerUp={(e) => {
+        const t = touch.current;
+        if (!t || t.id !== e.pointerId) return;
+        const tapped = !t.done && performance.now() - t.at <= TAP_MAX_MS;
+        release();
+        if (tapped) props.onTap?.();
+      }}
+      onPointerCancel={release}
+      onKeyDown={(e) => {
+        if (props.disabled || e.repeat) return;
+        const dir = KEY_DIRS[e.key];
+        if (dir) props.onSwipe?.(dir);
+        else if (e.key === 'Enter' || e.key === ' ') {
+          props.onPress?.({ at: performance.now(), x: 0.5, y: 0.5 });
+          props.onTap?.();
+        } else return;
+        e.preventDefault();
+      }}
+    >
+      {props.children}
+    </div>
+  );
+}
+
+// ---------- Motion: tilt and shake ----------
+
+export type MotionAccess = 'unknown' | 'granted' | 'denied' | 'unsupported';
+
+type Askable = { requestPermission?: () => Promise<'granted' | 'denied'> };
+
+let access: MotionAccess =
+  typeof window === 'undefined' || typeof DeviceMotionEvent === 'undefined'
+    ? 'unsupported'
+    : typeof (DeviceMotionEvent as Askable).requestPermission === 'function'
+      ? 'unknown'
+      : 'granted';
+const watchers = new Set<(access: MotionAccess) => void>();
+
+/**
+ * Asks for motion access where the phone needs asking (iPhone). Must run inside a tap handler.
+ * The shell calls it once on the Join tap, so games never have to.
+ */
+export async function requestMotion(): Promise<MotionAccess> {
+  if (access !== 'unknown') return access;
+  try {
+    access = (await (DeviceMotionEvent as Askable).requestPermission!()) === 'granted' ? 'granted' : 'denied';
+  } catch {
+    access = 'denied';
+  }
+  watchers.forEach((watch) => watch(access));
+  return access;
+}
+
+/** Whether tilt and shake will arrive. Offer the motion control only while this is 'granted'. */
+export function useMotionAccess(): MotionAccess {
+  const [value, setValue] = useState(access);
+  useEffect(() => {
+    watchers.add(setValue);
+    setValue(access);
+    return () => void watchers.delete(setValue);
+  }, []);
+  return value;
+}
+
+const SHAKE_MIN = 9; // m/s² of change between two readings
+const SHAKE_GAP_MS = 90;
+
+/** Calls `onShake` for each jolt of the phone, a few times per second at most. */
+export function useShake(onShake: () => void, enabled = true): void {
+  const cb = useRef(onShake);
+  cb.current = onShake;
+  const granted = useMotionAccess() === 'granted';
+  useEffect(() => {
+    if (!enabled || !granted) return;
+    let last: { x: number; y: number; z: number } | null = null;
+    let lastAt = 0;
+    const onMotion = (e: DeviceMotionEvent) => {
+      const a = e.accelerationIncludingGravity;
+      if (!a || a.x === null || a.y === null || a.z === null) return;
+      const now = { x: a.x, y: a.y, z: a.z };
+      const jolt = last ? Math.hypot(now.x - last.x, now.y - last.y, now.z - last.z) : 0;
+      last = now;
+      if (jolt < SHAKE_MIN || e.timeStamp - lastAt < SHAKE_GAP_MS) return;
+      lastAt = e.timeStamp;
+      cb.current();
+    };
+    window.addEventListener('devicemotion', onMotion);
+    return () => window.removeEventListener('devicemotion', onMotion);
+  }, [enabled, granted]);
+}
+
+const TILT_FULL_DEG = 35;
+const clamp = (v: number) => Math.max(-1, Math.min(1, v));
+
+/**
+ * Calls `onTilt` with how far the phone leans, each from -1 to 1: `x` left to right, `y` away to
+ * toward the player, measured from how the phone was held when the hook started.
+ */
+export function useTilt(onTilt: (tilt: { x: number; y: number }) => void, enabled = true): void {
+  const cb = useRef(onTilt);
+  cb.current = onTilt;
+  const granted = useMotionAccess() === 'granted';
+  useEffect(() => {
+    if (!enabled || !granted) return;
+    let rest: number | null = null;
+    const onOrientation = (e: DeviceOrientationEvent) => {
+      if (e.beta === null || e.gamma === null) return;
+      rest ??= e.beta;
+      cb.current({ x: clamp(e.gamma / TILT_FULL_DEG), y: clamp((e.beta - rest) / TILT_FULL_DEG) });
+    };
+    window.addEventListener('deviceorientation', onOrientation);
+    return () => window.removeEventListener('deviceorientation', onOrientation);
+  }, [enabled, granted]);
+}
