@@ -360,7 +360,7 @@ export const burrowBlastUi: GameUi<Input, TvView, PadView> = {
     };
 
     const read = (from: { x: number; y: number }, e: PointerEvent<HTMLElement>) =>
-      readDrag(e.clientX - from.x, from.y - e.clientY, e.currentTarget.clientWidth * FULL_DRAG);
+      readDrag(e.clientX - from.x, from.y - e.clientY, Math.min(window.innerWidth, window.innerHeight) * FULL_DRAG);
 
     const status =
       view.phase === 'done'
