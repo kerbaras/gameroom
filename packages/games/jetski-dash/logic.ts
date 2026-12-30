@@ -1,5 +1,4 @@
 import { game, steer } from '@tapup/engine';
-import { ordinal } from '@tapup/shared/results';
 
 /**
  * Jetski Dash: everyone rides the same bay at the same fixed speed and only steers, by tilting the
@@ -297,10 +296,6 @@ export const jetskiDash = game({
       riders: bodies,
       final: called(bodies) ? Object.fromEntries(Object.entries(bodies).map(([id, f]) => [id, f.final!])) : null,
     }),
-    phone(f, { bodies }, { t }) {
-      const ridden = (o: Rider) => o.final ?? o.d;
-      const place = 1 + Object.values(bodies).filter((o) => ridden(o) > ridden(f)).length;
-      const spinning = t < f.spinUntil;
-      return { big: ordinal(place), note: spinning ? 'Splash! Hang on…' : undefined, buzz: spinning };
-    },
+    // A wordless controller: the place and the splash are on the TV, and a hit is felt as a buzz.
+    phone: (f, _race, { t }) => ({ buzz: t < f.spinUntil }),
   });

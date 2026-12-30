@@ -119,7 +119,6 @@ describe('Updraft', () => {
       const after = g.tv().flyers.p1!;
       expect(after).toMatchObject({ streak: 0, bumps: 1 });
       expect(after.score).toBeGreaterThanOrEqual(before.score);
-      expect(g.pad(0)).toMatchObject({ big: String(after.score), note: undefined });
     });
   });
 
@@ -183,6 +182,18 @@ describe('Updraft', () => {
       expect(g.scores).not.toBeNull();
     });
     expect(Object.keys(game.scores!)).toEqual(['p1', 'p3']);
+  });
+
+  it('the phone is a wordless controller: the score and the streak are on the TV only', () => {
+    playGame(updraft, 2, (g) => {
+      g.advance(READY);
+      const pilot = autopilot(g as unknown as Game, 0, 100);
+      while (g.tv().flyers.p1!.streak < 2) pilot();
+      expect(g.tv().flyers.p1!.score).toBeGreaterThan(0);
+      const pad = g.pad(0);
+      expect(pad.big).toBeUndefined();
+      expect(pad.note).toBeUndefined();
+    });
   });
 
   it('a flyer whose phone dropped mid-hold lets go and sinks, and climbs again once the phone is back', () => {

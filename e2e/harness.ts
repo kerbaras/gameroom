@@ -106,12 +106,14 @@ export async function chooseGame(host: Page, name: string) {
 export const buttons = (phone: Page) => phone.locator('button:visible');
 export const buttonCount = (phone: Page) => buttons(phone).count();
 
-/** The host ends the game: a hold, since a stray tap must not end it for the room. */
-export async function endGame(host: Page): Promise<void> {
-  const end = host.getByRole('button', { name: 'End game' });
-  await end.dispatchEvent('pointerdown', { pointerId: 9, pointerType: 'touch', bubbles: true });
-  await expect(end).toHaveCount(0);
+/** Presses a hold button and keeps the finger down until the hold has done its work and the button is gone. */
+export async function hold(button: Locator): Promise<void> {
+  await button.dispatchEvent('pointerdown', { pointerId: 9, pointerType: 'touch', bubbles: true });
+  await expect(button).toHaveCount(0);
 }
+
+/** The host ends the game: a hold, since a stray tap must not end it for the room. */
+export const endGame = (host: Page) => hold(host.getByRole('button', { name: 'End game' }));
 
 /** Neither covers any of the other, once the page has settled: a phone that was just turned lays out twice. */
 export async function expectApart(one: Locator, other: Locator) {

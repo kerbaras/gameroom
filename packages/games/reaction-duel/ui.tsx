@@ -1,9 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { GameUi, Player } from '@tapup/engine/game-sdk';
 import { AvatarSprite, socketPosition } from '@tapup/engine/client/avatar';
 import { CueSprite, EffectSprite, PropSprite, useEffects } from '@tapup/engine/client/sprites';
 import { useTicker } from '@tapup/engine/client/clock';
-import type { reactionDuel, Result } from './logic';
+import { REVEAL_MS, WINDOW_MS, type reactionDuel, type Result } from './logic';
 import './reaction-duel.css';
 
 type TvView = ReturnType<typeof reactionDuel.tvView>;
@@ -12,29 +12,49 @@ type TvView = ReturnType<typeof reactionDuel.tvView>;
 const RUN_MS = 900;
 
 /**
- * When this screen turned green, on the `performance.now()` clock; null while it is red.
+ * Whether the server's clock has passed `at`, drawn again at that moment.
  * The view carries the moment ahead of time, so a slow link does not delay the light.
- * A screen that opens after that moment (a reload) counts from when green began, not from now.
+ * A screen that opens after that moment (a reload) is past it from its first frame.
  */
-function useGreenAt(round: number, goAt: number, now: () => number): number | null {
-  const [green, setGreen] = useState<{ round: number; at: number } | null>(null);
+function usePast(at: number, now: () => number): boolean {
+  const [, draw] = useState(0);
   useEffect(() => {
-    const late = Math.max(0, now() - goAt);
-    const id = window.setTimeout(() => setGreen({ round, at: performance.now() - late }), Math.max(0, goAt - now()));
+    const id = window.setTimeout(() => draw(at), Math.max(0, at - now()));
     return () => clearTimeout(id);
-  }, [round, goAt, now]);
-  return green?.round === round ? green.at : null;
+  }, [at, now]);
+  return now() >= at;
 }
 
-/** The round whose reveal run has finished: the runners stop running and take their bows. */
-function useArrived(round: number, reveal: boolean): boolean {
-  const [arrived, setArrived] = useState(0);
-  useEffect(() => {
-    if (!reveal) return;
-    const id = window.setTimeout(() => setArrived(round), RUN_MS);
-    return () => clearTimeout(id);
-  }, [round, reveal]);
-  return reveal && arrived === round;
+/** Text that is never cut: a line too wide for its box is set smaller until it fits. */
+function Fit({ as: Tag, className, children }: { as: 'p' | 'span'; className: string; children: string }) {
+  const ref = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const fit = () => {
+      // Glyph widths round to whole pixels, so text does not shrink exactly with its size: measure again.
+      let scale = 1;
+      for (let pass = 0; pass < 6; pass++) {
+        el.style.setProperty('--rd-fit', String(scale));
+        if (el.scrollWidth <= el.clientWidth) break;
+        scale *= el.clientWidth / el.scrollWidth;
+      }
+    };
+    // The box's room follows the TV's size and what sits beside it; the line's width follows its font.
+    const watcher = new ResizeObserver(fit);
+    watcher.observe(el);
+    watcher.observe(el.parentElement!);
+    document.fonts.addEventListener('loadingdone', fit);
+    return () => {
+      watcher.disconnect();
+      document.fonts.removeEventListener('loadingdone', fit);
+    };
+  }, [children, className]);
+  return (
+    <Tag className={className} ref={ref as React.Ref<never>}>
+      {children}
+    </Tag>
+  );
 }
 
 type Run = 'ready' | 'stun' | 'sleep' | 'runRight' | 'win' | 'idle';
@@ -78,9 +98,12 @@ const status = (r: Result | undefined | null, over: boolean): string =>
 export const reactionDuelUi: GameUi<never, TvView> = {
   Tv({ view, players, now }) {
     useTicker(250);
-    const green = useGreenAt(view.round, view.goAt, now) !== null;
     const reveal = view.phase === 'reveal';
-    const arrived = useArrived(view.round, reveal);
+    const green = usePast(view.goAt, now);
+    // The phones stop taking taps here; the round stays open a little longer for taps still on their way.
+    const closed = usePast(view.goAt + WINDOW_MS, now);
+    // The reveal run is over: the runners stop running and take their bows.
+    const arrived = usePast(view.nextAt - REVEAL_MS + RUN_MS, now) && reveal;
     const time = (id: string) => {
       const r = view.results[id];
       return r && 'ms' in r ? r.ms : Infinity;
@@ -89,22 +112,26 @@ export const reactionDuelUi: GameUi<never, TvView> = {
     const fastest = Math.min(...rows.map((p) => time(p.id)));
     const winners = fastest < Infinity ? rows.filter((p) => time(p.id) === fastest).map((p) => p.name) : [];
     const last = view.round >= view.rounds;
-    const light = reveal ? 'reveal' : green ? 'go' : 'wait';
+    // A tie between everyone who ran pays nobody, so nobody celebrates it.
+    const won = (id: string) => time(id) === fastest && view.points[id]! > 0;
+    const light = reveal ? 'reveal' : closed ? 'closed' : green ? 'go' : 'wait';
     const call =
       light === 'wait'
         ? 'Wait for green…'
         : light === 'go'
           ? 'TAP!'
-          : winners.length === 0
-            ? 'Nobody wins!'
-            : winners.length === 1
-              ? `${winners[0]} wins!`
-              : `${winners.length}-way tie!`;
+          : light === 'closed'
+            ? 'Time’s up!'
+            : winners.length === 0
+              ? 'Nobody wins!'
+              : winners.length === 1
+                ? `${winners[0]} wins!`
+                : `${winners.length}-way tie!`;
     // The kit's stoplight is red on its first frames and green on its last; the winner's cup takes its place.
     const lamp = reveal ? (
-      <PropSprite name={winners.length > 0 ? 'trophy' : 'bell'} play className="rd__lamp" />
+      <PropSprite name={rows.some((p) => won(p.id)) ? 'trophy' : 'bell'} play className="rd__lamp" />
     ) : (
-      <PropSprite name="stoplight" frame={green ? 4 : 0} className="rd__lamp" />
+      <PropSprite name="stoplight" frame={light === 'go' ? 4 : 0} className="rd__lamp" />
     );
     return (
       <div
@@ -119,13 +146,13 @@ export const reactionDuelUi: GameUi<never, TvView> = {
           </p>
           <div className="rd__sign" data-testid="rd-light" data-state={light}>
             {lamp}
-            <p className="rd__call" data-long={(reveal && call.length > 13) || undefined}>
+            <Fit as="p" className="rd__call">
               {call}
-            </p>
+            </Fit>
             {lamp}
           </div>
           <p className="rd__next">
-            {reveal && `${last ? 'Final results' : 'Next round'} in ${Math.max(0, Math.ceil((view.nextAt - now()) / 1000))}`}
+            {reveal && `${last ? 'Results' : 'Next round'} in ${Math.max(0, Math.ceil((view.nextAt - now()) / 1000))}`}
           </p>
         </div>
         <ul className="rd__track">
@@ -143,16 +170,18 @@ export const reactionDuelUi: GameUi<never, TvView> = {
                     ? 'sleep'
                     : !arrived
                       ? 'runRight'
-                      : ran === fastest
+                      : won(p.id)
                         ? 'win'
                         : 'idle';
             return (
               <li key={p.id} style={{ '--player': p.color, '--drive': drive } as React.CSSProperties}>
-                <span className="rd__name">{p.name}</span>
+                <Fit as="span" className="rd__name">
+                  {p.name}
+                </Fit>
                 <span className="rd__lane">
                   {i === 0 && <i className="rd__flag" />}
                   <span className="rd__runner" data-testid="rd-runner" data-action={action}>
-                    <Runner player={p} action={action} alert={green && !reveal && !r} />
+                    <Runner player={p} action={action} alert={light === 'go' && !r} />
                   </span>
                 </span>
                 <span className="rd__time">{status(r, reveal)}</span>
