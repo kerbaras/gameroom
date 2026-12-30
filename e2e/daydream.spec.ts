@@ -63,7 +63,7 @@ test('each player sits at the table as the avatar they built, through to the res
     // Only whoever has a card to flick up is shown the cue for it.
     await expect(tellerPhone.locator('[data-sprite="swipeUp"]')).toBeVisible();
     await expect(others[0]!.locator('[data-sprite="swipeUp"]')).toHaveCount(0);
-    await play(tellerPhone, /storyteller/);
+    await play(tellerPhone, /Give a clue/);
     // The headline is the storyteller and words, and the cards are kit sprites: nothing is left to a system emoji font.
     const title = tv.getByTestId('dd-title');
     await expect(title).toHaveText(round > 0 ? `“Clue ${round + 1}”` : `Listen to ${teller}`, { timeout: SLOW_LINK_MS });
