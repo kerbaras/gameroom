@@ -419,6 +419,14 @@ describe('the phone', () => {
     expect(draw(controls, 5_000)).toContain('aria-disabled="true"');
   });
 
+  it('says how it ended in the words the game gives, or else that it ended', () => {
+    const controls = { a: tap('Jump') };
+    const said = { note: 'Hurry!', outcome: 'Won!', outcomeNote: 'You stayed dry!' };
+    expect(draw(controls, 2_000, said)).toMatch(/>7<.*>Hurry!</);
+    expect(draw(controls, 5_000, said)).toMatch(/>Won!<.*>You stayed dry!</);
+    expect(draw(controls, 5_000, { more: true })).toMatch(/>7<.*>Round over</);
+  });
+
   it("has only the touch areas of the player's seat", () => {
     expect(labels(draw({ a: tap('Jump'), b: tap('Duck'), c: tap('Fire') }, 2_000, { use: ['c'] }))).toEqual(['Fire']);
   });

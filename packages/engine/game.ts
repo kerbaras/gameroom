@@ -65,6 +65,8 @@ export interface PhoneText {
   outcome?: string;
   /** A short line under it. */
   note?: string;
+  /** What takes the note's place once play has ended, instead of "Round over" or "Finish!". */
+  outcomeNote?: string;
   /** How full the bar under the controls' cue is, 0 to 1. */
   fill?: number;
   /** Ms between the beats this player taps along to, the first as the round starts: the phone counts them in, shows them and ticks. */

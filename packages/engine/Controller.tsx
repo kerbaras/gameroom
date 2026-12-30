@@ -73,7 +73,7 @@ export function Controller({ controls, view, send, now }: Props) {
             {big}
           </p>
         )}
-        <p className="controller__note">{finished ? (view.more ? 'Round over' : 'Finish!') : !waiting && view.note}</p>
+        <p className="controller__note">{finished ? (view.outcomeNote ?? (view.more ? 'Round over' : 'Finish!')) : !waiting && view.note}</p>
       </div>
       <div
         className="controller__controls"
