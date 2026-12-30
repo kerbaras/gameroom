@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type FC } from 'react';
 import { useTicker } from './client/clock';
-import { GestureSurface, SHAKE_MIN, useMotionAccess, useShake, useTilt, type Press } from './client/gestures';
+import { GestureSurface, SHAKE_MIN, requestMotion, useMotionAccess, useShake, useTilt, type Press } from './client/gestures';
 import { useBlow } from './client/mic';
 import { Die } from './client/die';
 import { CueSprite } from './client/sprites';
@@ -233,7 +233,17 @@ function Surface({ control, stuck, made, fill, into, waiting, startsIn, disabled
     if (whole) add(whole);
   }, kind === 'blow' && !over);
   const hears = access === 'on';
-  const canShake = useMotionAccess() === 'granted';
+  const motion = useMotionAccess();
+  const canShake = motion === 'granted';
+  // A reloaded iPhone that will not say again whether it may feel motion has to be touched first: the touch asks.
+  const touchFirst = motion === 'unknown' && (kind === 'shake' || orShake);
+  // Asked as a finger lifts, tap or swipe: a hold that the page ended by itself is no touch to ask from.
+  useEffect(() => {
+    if (!touchFirst) return;
+    const ask = () => void requestMotion();
+    window.addEventListener('pointerup', ask);
+    return () => window.removeEventListener('pointerup', ask);
+  }, [touchFirst]);
   // A phone that reloaded during a hold has no finger on it yet, and the lift it missed will never come.
   useEffect(() => {
     if (stuck && kind === 'hold') send(false);
@@ -316,9 +326,9 @@ function Surface({ control, stuck, made, fill, into, waiting, startsIn, disabled
       {!over && !open && (
         <span className="controller__cues">
           {into !== undefined && <i className="controller__ring" data-testid="controller-ring" data-into={into.toFixed(3)} style={{ scale: 1 - into * 0.35 }} />}
-          {kind === 'swipe' ? control.ways.map((way) => <CueSprite key={way} name={SWIPE_CUES[way]} className="controller__cue" />) : <CueSprite name={bySwipe ? 'swipeUp' : byTap ? 'tap' : kind === 'steer' && steering.leaning ? (control.axis === 'y' ? 'tiltY' : 'tilt') : CUES[kind]} className="controller__cue" />}
+          {kind === 'swipe' ? control.ways.map((way) => <CueSprite key={way} name={SWIPE_CUES[way]} className="controller__cue" />) : <CueSprite name={touchFirst ? 'tap' : bySwipe ? 'swipeUp' : byTap ? 'tap' : kind === 'steer' && steering.leaning ? (control.axis === 'y' ? 'tiltY' : 'tilt') : CUES[kind]} className="controller__cue" />}
           {touch && <CueSprite name="tap" className="controller__cue" />}
-          {orShake && canShake && <CueSprite name="shake" className="controller__cue" />}
+          {(touchFirst || (orShake && canShake)) && <CueSprite name="shake" className="controller__cue" />}
           {kind === 'steer' && <Stick axis={control.axis} steer={steering.steer} way={steering.way} leaning={steering.leaning} />}
         </span>
       )}
