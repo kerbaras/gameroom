@@ -97,9 +97,9 @@ export class GameRuntime<S = unknown, In = unknown> {
     this.step(() => this.def.onInput(this.state, this.ctx, playerId, parsed.data));
   }
 
-  /** A player's phone dropped or came back; the seat is still theirs. */
+  /** A player's phone dropped, came back, or another page took over from it; the seat is still theirs. */
   connection(playerId: string, connected: boolean): void {
-    if (this.over || !this.players.has(playerId) || connected !== this.away.has(playerId)) return;
+    if (this.over || !this.players.has(playerId) || (!connected && this.away.has(playerId))) return;
     if (connected) this.away.delete(playerId);
     else this.away.add(playerId);
     this.step(() => this.def.onConnection?.(this.state, this.ctx, playerId, connected));

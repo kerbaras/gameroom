@@ -38,7 +38,8 @@ export interface GameDef<S = unknown, In = unknown, TvV = unknown, PadV = unknow
   onTimer?(s: S, ctx: Ctx, name: string): void;
   /**
    * A player's phone dropped (`connected` false) or came back. They keep their seat and stay in the game: let go of
-   * anything they were holding and stop waiting on them.
+   * anything they were holding and stop waiting on them. A page that takes over from one still connected counts as
+   * coming back, so `connected` can be true twice in a row.
    */
   onConnection?(s: S, ctx: Ctx, playerId: string, connected: boolean): void;
   /** A player's seat was lost after the grace period. */
