@@ -33,7 +33,8 @@ interface Props {
  * the whole phone, and so are a swipe and a tap together. Before the round it counts down, and after it the controls are off.
  */
 export function Controller({ controls, view, send, now }: Props) {
-  useTicker();
+  const { beatMs } = view;
+  useTicker(beatMs ? 33 : undefined);
   const lastAt = useRef(0);
   const t = now();
   const waiting = t < view.startsAt;
@@ -43,6 +44,11 @@ export function Controller({ controls, view, send, now }: Props) {
   useEffect(() => {
     if (buzz) navigator.vibrate?.([40, 60, 40]);
   }, [buzz]);
+  const beats = beatMs ? (t - view.startsAt) / beatMs : null;
+  const beat = beats === null ? null : Math.floor(beats);
+  useEffect(() => {
+    if (beat !== null && !over) navigator.vibrate?.(12);
+  }, [beat]);
   const sendAs = (name: string) => (value: ControlInput['value']) => {
     // The server's clock, as this phone knows it, says when each input was made; no two share a time.
     lastAt.current = Math.max(Math.round(now()), lastAt.current + 1);
@@ -51,7 +57,7 @@ export function Controller({ controls, view, send, now }: Props) {
   const all = Object.entries(controls);
   // A stroke and a touch cannot be mistaken for each other, so they need no area of their own.
   const touch = all.some(([, { kind }]) => kind === 'swipe') ? all.find(([, { kind }]) => kind === 'tap') : undefined;
-  const big = waiting ? Math.ceil((view.startsAt - t) / 1000) : view.big;
+  const big = waiting ? Math.ceil((view.startsAt - t) / (beatMs ?? 1000)) : view.big;
   return (
     <div className="controller">
       <div className="controller__status">
@@ -70,6 +76,7 @@ export function Controller({ controls, view, send, now }: Props) {
             stuck={view.held.includes(name)}
             made={view.made[name] ?? 0}
             fill={view.fill}
+            into={beats === null ? undefined : beats - Math.floor(beats)}
             waiting={waiting}
             startsIn={view.startsAt - t}
             disabled={over}

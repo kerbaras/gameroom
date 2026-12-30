@@ -17,7 +17,7 @@ export interface World<Level, Body> {
 export interface EngineCtx extends Ctx {
   /** Ms since the round started; negative during the countdown. */
   t: number;
-  /** When the phone made this input, on the same clock as `t` and at most `LATE_MS` before it. */
+  /** When the phone made this input, on the same clock as `t` and at most `LATE_MS` before it, or the round's `lateMs`. */
   madeAt: number;
   /** Ends play `ms` from now instead of when it was going to end. */
   finishIn(ms: number): void;
@@ -26,8 +26,8 @@ export interface EngineCtx extends Ctx {
 export interface WorldDef<Level, Body> {
   /** Makes a round's map, for a game that has one. Draw every random number from `rng`, so a seed always gives the same map. */
   map?(rng: () => number, players: number, round: number): Level;
-  /** Puts player `index` of `count` into the world, at the start of each round. */
-  spawn(index: number, count: number, map: Level): Body;
+  /** Puts player `index` of `count` into the world, at the start of each round. `before` is what they were as the last one ended. */
+  spawn(index: number, count: number, map: Level, before?: Body): Body;
   /** A player left for good. Without it their body is taken out of the world. */
   leave?(world: World<Level, Body>, playerId: string, ctx: EngineCtx): void;
   /** For a world that moves by itself; without it only the players' controls change anything. */
@@ -43,11 +43,15 @@ export interface WorldDef<Level, Body> {
 export interface RoundDef<Level, Body> {
   /** How many rounds are played, each in a new world; a player's scores add up. One without it. */
   count?: number;
+  /** True once no further round can change who wins, checked as a round ends. */
+  decided?(world: World<Level, Body>, scores: Record<string, number>): boolean;
   /** The countdown before anything moves. */
-  readyMs: number;
+  readyMs: number | ((round: number) => number);
   playMs: number;
   /** The world keeps moving this long after play ends, before the next round or the results. */
   outroMs: number;
+  /** How far back a phone may date its input, when waiting longer than `LATE_MS` for one spoils nothing. */
+  lateMs?: number;
   score(body: Body, world: World<Level, Body>): number;
   /** Ends play as soon as this is true after a step or a leave, instead of at `playMs`. */
   over?(world: World<Level, Body>): boolean;
@@ -61,6 +65,8 @@ export interface PhoneText {
   note?: string;
   /** How full the bar under the controls' cue is, 0 to 1. */
   fill?: number;
+  /** Ms between the beats this player taps along to, the first as the round starts: the phone counts them in, shows them and ticks. */
+  beatMs?: number;
   /** This player is done before the others: their controls switch off. */
   done?: boolean;
   /** Something to feel as well as read: a phone that can buzzes each time this turns true. iPhones cannot, so say it in `note` too. */
@@ -173,29 +179,31 @@ class Builder<Level, Body> {
     const clockOf = ({ startsAt, finishAt, endsAt, t, round }: State<Level, Body>): Clock => ({ startsAt, finishAt, endsAt, t, round });
     const scoresOf = ({ world, banked }: State<Level, Body>) =>
       Object.fromEntries(Object.entries(world.bodies).map(([p, body]) => [p, (banked[p] ?? 0) + round.score(body, world)]));
-    const more = (s: State<Level, Body>) => s.round < rounds && Object.keys(s.holds).length >= minPlayers;
+    const more = (s: State<Level, Body>) =>
+      s.round < rounds && Object.keys(s.holds).length >= minPlayers && !round.decided?.(s.world, scoresOf(s));
 
-    const startRound = (ctx: Ctx, players: string[], number: number, banked: Record<string, number>): State<Level, Body> => {
-      const startsAt = ctx.now() + round.readyMs;
-      if (physics) ctx.setTimer('view', round.readyMs + viewMs);
+    const startRound = (ctx: Ctx, players: string[], number: number, last?: State<Level, Body>): State<Level, Body> => {
+      const readyMs = typeof round.readyMs === 'number' ? round.readyMs : round.readyMs(number);
+      const startsAt = ctx.now() + readyMs;
+      if (physics) ctx.setTimer('view', readyMs + viewMs);
       const map = worldDef.map?.(ctx.rng, players.length, number) as Level;
       return {
         startsAt,
         finishAt: startsAt + round.playMs,
-        endsAt: ctx.setTimer('end', round.readyMs + round.playMs + round.outroMs),
+        endsAt: ctx.setTimer('end', readyMs + round.playMs + round.outroMs),
         t: 0,
         round: number,
-        world: { map, bodies: Object.fromEntries(players.map((p, i) => [p, worldDef.spawn(i, players.length, map)])) },
+        world: { map, bodies: Object.fromEntries(players.map((p, i) => [p, worldDef.spawn(i, players.length, map, last?.world.bodies[p])])) },
         holds: Object.fromEntries(players.map((p) => [p, {}])),
         made: Object.fromEntries(players.map((p) => [p, {}])),
-        banked,
+        banked: last ? scoresOf(last) : {},
       };
     };
 
     const engineCtx = (s: State<Level, Body>, ctx: Ctx, at = ctx.now()): EngineCtx => ({
       ...ctx,
       t: ctx.now() - s.startsAt,
-      madeAt: Math.max(at, ctx.now() - LATE_MS) - s.startsAt,
+      madeAt: Math.max(at, ctx.now() - (round.lateMs ?? LATE_MS)) - s.startsAt,
       finishIn(ms) {
         s.finishAt = ctx.now() + ms;
         s.endsAt = ctx.setTimer('end', ms + round.outroMs);
@@ -234,7 +242,7 @@ class Builder<Level, Body> {
       maxPlayers,
       input: controlInput(controls),
 
-      init: (ctx, players) => startRound(ctx, players.map((p) => p.id), 1, {}),
+      init: (ctx, players) => startRound(ctx, players.map((p) => p.id), 1),
 
       onInput(s, ctx, playerId, { control, value, at }) {
         const holds = s.holds[playerId];
@@ -259,7 +267,7 @@ class Builder<Level, Body> {
       onTimer(s, ctx, timer) {
         advance(s, ctx);
         if (timer === 'view') ctx.setTimer('view', viewMs);
-        else if (more(s)) Object.assign(s, startRound(ctx, Object.keys(s.holds), s.round + 1, scoresOf(s)));
+        else if (more(s)) Object.assign(s, startRound(ctx, Object.keys(s.holds), s.round + 1, s));
         else ctx.end(scoresOf(s));
       },
 
