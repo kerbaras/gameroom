@@ -6,6 +6,7 @@ import { AvatarSprite, showAway } from '@tapup/engine/client/avatar';
 import { serverNow } from '@tapup/engine/client/clock';
 import { useGameUi, useLoadedReport, usePreloadedGameUi } from '../games';
 import { Logo } from '../Logo';
+import { pickedLevel } from '../pad/Remote';
 import { storage } from '../storage';
 import { useRoom } from '../useRoom';
 import { Join, Lobby } from './Lobby';
@@ -86,6 +87,7 @@ export function Tv() {
 
   // A running game owns the whole screen: nothing of the console is drawn around it.
   if (playing) {
+    const launching = gameById(room.gameId ?? '');
     return (
       <>
         <main className={`stage${idle ? ' tv--idle' : ''}`} data-game={room!.gameId} data-testid="stage">
@@ -94,7 +96,10 @@ export function Tv() {
         {/* The system layer sits beside the stage, not in it, so it keeps the console's look. */}
         <div className={Game ? 'launch launch--out' : 'launch'} key={room!.gameId} aria-hidden>
           <p className="label launch__label">Starting</p>
-          <p className="launch__title">{gameById(room!.gameId ?? '')?.name}</p>
+          <p className="launch__title">{launching?.name}</p>
+          <p className="launch__level" data-testid="launch-level">
+            {launching && pickedLevel(room!, launching)?.name}
+          </p>
           <p className="launch__wait" data-testid="launch-wait">
             <i />
             <i />

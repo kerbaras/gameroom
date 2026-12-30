@@ -32,7 +32,7 @@ export function playGame<S, In, TvV, PadV>(
   def: GameDef<S, In, TvV, PadV>,
   players: number | string[],
   script: (game: Played<In, TvV, PadV>) => void,
-  opts: { seed?: number; startAt?: number } = {},
+  opts: { seed?: number; startAt?: number; level?: string } = {},
 ): Played<In, TvV, PadV> {
   const names = typeof players === 'number' ? Array.from({ length: players }, (_, i) => `P${i + 1}`) : players;
   const roster: Player[] = names.map((name, i) => ({
@@ -90,6 +90,7 @@ export function playGame<S, In, TvV, PadV>(
       ended: (scores, left) => void Object.assign(game, { scores, left }),
     },
     BigInt(opts.seed ?? 1),
+    opts.level,
   );
 
   script(game);

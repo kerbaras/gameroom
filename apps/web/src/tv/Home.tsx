@@ -1,6 +1,6 @@
 import { GAMES } from '../catalog';
 import type { RoomState } from '@tapup/shared/protocol';
-import { focusedGame, playersShort } from '../pad/Remote';
+import { focusedGame, pickedLevel, playersShort } from '../pad/Remote';
 import { thumbnailOf } from '../thumbnails';
 
 /** The console's home screen: every game on a rail, the host's phone moves the selection. */
@@ -20,6 +20,18 @@ export function Home({ room }: { room: RoomState }) {
               ref={game.id === focus.id ? (el) => el?.scrollIntoView({ inline: 'center', block: 'nearest' }) : undefined}
             >
               <img className="home__thumb" src={thumbnailOf(game.id)} alt="" />
+              {game.levels && game.id === focus.id && (
+                <ol className="home__levels" data-testid="home-levels">
+                  {game.levels.map((level) => {
+                    const picked = level.id === pickedLevel(room, game)!.id;
+                    return (
+                      <li key={level.id} className={`home__level${picked ? ' home__level--picked' : ''}`} data-testid="home-level" aria-current={picked || undefined}>
+                        {level.name}
+                      </li>
+                    );
+                  })}
+                </ol>
+              )}
               <span className="home__title">{game.name}</span>
               <span className="home__meta">
                 {short > 0

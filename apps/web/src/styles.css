@@ -331,6 +331,7 @@ h1, h2, p, ul { margin: 0; padding: 0; }
 /* Three whole tiles, each with one line of title and one of meta, so nothing moves or is cut off with the selection. */
 .home__tile {
   flex: 0 0 calc((100% - 3.2 * var(--u)) / 3);
+  position: relative;
   padding: calc(0.7 * var(--u));
   display: flex;
   flex-direction: column;
@@ -345,6 +346,11 @@ h1, h2, p, ul { margin: 0; padding: 0; }
 .home__tile--locked:not(.home__tile--focus) { color: var(--text-muted); }
 .home__tile--locked:not(.home__tile--focus) .home__thumb { opacity: 0.5; }
 .home__thumb { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border: calc(0.3 * var(--u)) solid var(--ink); border-radius: calc(1.2 * var(--u)); background: var(--surface-2); image-rendering: auto; }
+/* The selected game's levels lie over its picture, so a tile is the same size with them or without. They are stacked
+   first at the bottom, so the host's swipe up moves the lit one up. */
+.home__levels { position: absolute; top: calc(1.8 * var(--u)); right: calc(1.8 * var(--u)); list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column-reverse; align-items: flex-end; gap: calc(0.5 * var(--u)); }
+.home__level { padding: calc(0.2 * var(--u)) calc(1.1 * var(--u)); font-size: calc(1.5 * var(--u)); font-weight: 900; white-space: nowrap; color: var(--lilac); background: var(--ink); border: calc(0.3 * var(--u)) solid var(--ink); border-radius: calc(1.2 * var(--u)); transform-origin: right center; transition: transform 0.15s; }
+.home__level--picked { color: var(--ink); background: var(--sun); transform: scale(1.2); }
 .home__title { margin: calc(0.9 * var(--u)) calc(0.6 * var(--u)) 0; font-family: var(--font-display); font-size: calc(2.4 * var(--u)); line-height: 1.05; white-space: nowrap; }
 .home__meta { margin: calc(0.3 * var(--u)) calc(0.6 * var(--u)) calc(0.4 * var(--u)); font-size: calc(1.5 * var(--u)); font-weight: 800; white-space: nowrap; }
 
@@ -390,6 +396,7 @@ h1, h2, p, ul { margin: 0; padding: 0; }
 .launch { pointer-events: none; }
 .launch--out { animation: launch-out 0.2s ease-in both; }
 .launch__label { font-size: calc(1.8 * var(--u)); color: var(--mint); }
+.launch__level { min-height: calc(3.4 * var(--u)); font-family: var(--font-display); font-size: calc(3.4 * var(--u)); line-height: 1; color: var(--text); }
 .launch__title { animation: launch-in 0.45s cubic-bezier(0.3, 1.5, 0.5, 1); }
 @keyframes launch-in {
   from { opacity: 0; transform: scale(0.8); }

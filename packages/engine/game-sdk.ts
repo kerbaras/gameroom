@@ -23,6 +23,12 @@ export interface Ctx {
   end(scores: Record<string, number>): void;
 }
 
+/** What the console shows of a level: the host picks one on the TV before the game starts. */
+export interface GameLevel {
+  id: string;
+  name: string;
+}
+
 /** The server half of a game: pure logic over a state `S` it may mutate in place. */
 export interface GameDef<S = unknown, In = unknown, TvV = unknown, PadV = unknown> {
   id: string;
@@ -38,7 +44,10 @@ export interface GameDef<S = unknown, In = unknown, TvV = unknown, PadV = unknow
   scene?: boolean;
   /** Its phone also works out its own next screen, with `ahead` in the game's `GameUi`. */
   ahead?: boolean;
-  init(ctx: Ctx, players: Player[]): S;
+  /** For a game that can be played more than one way, the first being the one a room gets without picking. */
+  levels?: GameLevel[];
+  /** `level` is the id of the one the host picked, for a game with `levels`. */
+  init(ctx: Ctx, players: Player[], level?: string): S;
   onInput(s: S, ctx: Ctx, playerId: string, input: In): void;
   onTimer?(s: S, ctx: Ctx, name: string): void;
   /**
@@ -58,7 +67,7 @@ export interface GameDef<S = unknown, In = unknown, TvV = unknown, PadV = unknow
 }
 
 /** What the console shows of a game before it is loaded: its place in the menu and, for an engine game, its phone. */
-export type GameCard = Pick<GameDef, 'id' | 'name' | 'blurb' | 'minPlayers' | 'maxPlayers' | 'controls' | 'scene' | 'ahead'>;
+export type GameCard = Pick<GameDef, 'id' | 'name' | 'blurb' | 'minPlayers' | 'maxPlayers' | 'controls' | 'scene' | 'ahead' | 'levels'>;
 
 /** Keeps a game's types intact while storing it in the registry. */
 export function defineGame<S, In, TvV, PadV>(def: GameDef<S, In, TvV, PadV>): GameDef<S, In, TvV, PadV> {

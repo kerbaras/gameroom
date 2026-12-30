@@ -95,13 +95,17 @@ export class Hub {
     const room = binding && this.store.get(binding.code);
     if (!room || binding.role !== 'pad' || binding.seatId !== room.hostId) return;
     if (d.action === 'focus') {
-      if (room.phase === 'playing' || !gameById(d.gameId) || room.focus === d.gameId) return;
-      room.focus = d.gameId;
+      const def = gameById(d.gameId);
+      if (room.phase === 'playing' || !def) return;
+      const level = room.levels[def.id];
+      this.pickLevel(room, def, d.level);
+      if (room.focus === def.id && room.levels[def.id] === level) return;
+      room.focus = def.id;
       this.broadcast(room);
       return;
     }
     if (d.action === 'start') {
-      if (!this.start(room, d.gameId)) conn.send({ t: 'error', d: { code: 'cannot_start' } });
+      if (!this.start(room, d.gameId, d.level)) conn.send({ t: 'error', d: { code: 'cannot_start' } });
       return;
     }
     if (d.action === 'end' && room.phase !== 'playing') return;
@@ -109,9 +113,15 @@ export class Hub {
     this.toLobby(room);
   }
 
-  private start(room: Room, gameId: string): boolean {
+  /** Remembers the level the host picked for a game; one the game does not have changes nothing. */
+  private pickLevel(room: Room, def: GameDef, level?: string): void {
+    if (def.levels?.some(({ id }) => id === level)) room.levels[def.id] = level!;
+  }
+
+  private start(room: Room, gameId: string, level?: string): boolean {
     const def = gameById(gameId);
     if (!def || room.phase === 'playing' || !this.dealtIn(room, def)) return false;
+    this.pickLevel(room, def, level);
 
     room.phase = 'playing';
     room.gameId = def.id;
@@ -184,7 +194,7 @@ export class Hub {
           this.broadcast(room);
         },
         log: this.log,
-      }),
+      }, undefined, room.levels[def.id]),
     );
     this.log(`${def.id} started in room ${code} with ${players.length} players`);
   }

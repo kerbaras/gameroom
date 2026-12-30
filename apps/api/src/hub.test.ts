@@ -135,6 +135,40 @@ describe('Hub', () => {
     hub.handle(host.conn, { t: 'menu', d: { action: 'focus', gameId: 'count-up' } });
     expect(tv.last('room')!.d.focus).toBe('count-up');
   });
+  it('picks a level of a game for the host, remembers it per game, and starts the game on it', () => {
+    vi.useFakeTimers();
+    const { hub, tv, code } = setup();
+    const host = fakeConn();
+    const guest = fakeConn();
+    hub.handle(host.conn, { t: 'pad.hello', d: { code, name: 'Ann' } });
+    hub.handle(guest.conn, { t: 'pad.hello', d: { code, name: 'Bob' } });
+    const room = () => tv.last('room')!.d;
+
+    hub.handle(host.conn, { t: 'menu', d: { action: 'focus', gameId: 'updraft' } });
+    expect(room()).toMatchObject({ focus: 'updraft', levels: {} });
+    // Not the host's to pick, not a level of this game, and a game that has none.
+    hub.handle(guest.conn, { t: 'menu', d: { action: 'focus', gameId: 'updraft', level: 'quake' } });
+    hub.handle(host.conn, { t: 'menu', d: { action: 'focus', gameId: 'updraft', level: 'no-such-level' } });
+    expect(room().levels).toEqual({});
+    hub.handle(host.conn, { t: 'menu', d: { action: 'focus', gameId: 'count-up', level: 'quake' } });
+    expect(room()).toMatchObject({ focus: 'count-up', levels: {} });
+
+    hub.handle(host.conn, { t: 'menu', d: { action: 'focus', gameId: 'updraft', level: 'narrows' } });
+    expect(room()).toMatchObject({ focus: 'updraft', levels: { updraft: 'narrows' } });
+    // Moving away and back keeps the level.
+    hub.handle(host.conn, { t: 'menu', d: { action: 'focus', gameId: 'count-up' } });
+    hub.handle(host.conn, { t: 'menu', d: { action: 'focus', gameId: 'updraft' } });
+    expect(room()).toMatchObject({ focus: 'updraft', levels: { updraft: 'narrows' } });
+
+    hub.handle(host.conn, { t: 'menu', d: { action: 'start', gameId: 'updraft', level: 'quake' } });
+    expect(room()).toMatchObject({ phase: 'playing', gameId: 'updraft', levels: { updraft: 'quake' } });
+    vi.advanceTimersByTime(LOAD_CAP_MS);
+    const { course } = tv.last('view')!.d.v as { course: Array<{ half: number; sway?: number }> };
+    expect(course.filter((mark) => mark.half > 0)).toHaveLength(26);
+    expect(course.some((mark) => mark.sway)).toBe(true);
+    vi.useRealTimers();
+  });
+
   describe('when the host disconnects', () => {
     afterEach(() => vi.useRealTimers());
 

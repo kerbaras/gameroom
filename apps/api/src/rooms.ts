@@ -53,6 +53,8 @@ export interface Room {
   everJoined: boolean;
   gameId: string | null;
   focus: string | null;
+  /** By game id: the level the host last picked for it. */
+  levels: Record<string, string>;
   results: Record<string, number> | null;
   /** The seats lost by players of the running game or of the one in `results`. */
   leavers: Seat[];
@@ -149,6 +151,7 @@ export class RoomStore {
       everJoined: false,
       gameId: null,
       focus: null,
+      levels: {},
       results: null,
       leavers: [],
       tvConnected: false,
@@ -317,6 +320,7 @@ export class RoomStore {
       gameId: room.gameId,
       sittingOut: inGame ? room.seats.filter((s) => !inGame(s.id)).map((s) => s.id) : [],
       focus: room.focus,
+      levels: room.levels,
       results: room.results,
       leavers: room.leavers.filter((s) => room.results && s.id in room.results).map(player),
       maxPlayers: MAX_PLAYERS,
