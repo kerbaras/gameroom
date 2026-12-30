@@ -52,12 +52,15 @@
   content: ''; position: absolute; z-index: 1; left: calc(50% - 100% / 88); top: 100%;
   width: calc(100% / 44); height: calc(var(--pf-avatar) * 0.34); background: var(--ink);
 }
+/* The balloons are gone at the bell, and their strings with them. */
+.pf[data-state='over'] .pf__air::after { display: none; }
 .pf__balloon {
   display: block; width: 100%; height: 100%; overflow: visible; transform-origin: 50% 82%;
   filter: drop-shadow(0 calc(0.4 * var(--pf-u)) 0 rgb(27 13 60 / 0.35));
   animation: pf-sway 2.2s ease-in-out infinite alternate;
 }
-.pf__balloon--straining { animation: pf-strain 0.12s steps(2) infinite alternate; }
+/* `jump-none` shows both ends of the shake; plain `steps(2)` never reaches the far one. */
+.pf__balloon--straining { animation: pf-strain 0.12s steps(2, jump-none) infinite alternate; }
 /* Kit effects are 72 pixels square around their pivot; these keep them at the pixel size of what they belong to. */
 .pf__pop { position: absolute; left: 50%; top: 45%; width: calc(100% * 72 / 44); transform: translate(-50%, -50%); pointer-events: none; }
 .pf__player { position: relative; margin-right: calc(var(--pf-seat) * 0.2); }
@@ -68,8 +71,8 @@
 }
 .pf__plate {
   box-sizing: border-box; max-width: 100%; margin-top: calc(0.4 * var(--pf-u)); display: flex; align-items: stretch;
-  /* Shrinks with a full row so an ordinary name still fits its seat. */
-  font-size: min(calc(2.4 * var(--pf-u)), var(--pf-seat) * 0.19); line-height: 1.4; color: var(--ink);
+  /* Shrinks with a full row and with the longest name in it, so every plate is one size and each name fits its seat whole: a letter is about 0.54em wide, the count and padding 3.3em. */
+  font-size: min(calc(2.4 * var(--pf-u)), var(--pf-seat) * 0.19, var(--pf-seat) * 0.9 / (var(--pf-letters) * 0.54 + 3.3)); line-height: 1.4; color: var(--ink);
   border: calc(0.4 * var(--pf-u)) solid var(--ink); border-radius: calc(1.2 * var(--pf-u)); overflow: hidden;
   box-shadow: 0 calc(0.5 * var(--pf-u)) 0 var(--ink); background: var(--ink);
 }
@@ -82,5 +85,10 @@
 
 @keyframes pf-pulse { to { transform: scale(1.06); } }
 @keyframes pf-sway { from { transform: rotate(-4deg); } to { transform: rotate(4deg); } }
-@keyframes pf-strain { from { transform: translate(-1.5%, 0) rotate(-3deg); } to { transform: translate(1.5%, -1%) rotate(3deg); } }
+/* One art pixel either way, so the shaking balloon stays on the pixel grid. */
+@keyframes pf-strain { from { transform: translateX(calc(-100% / 44)); } to { transform: translateX(calc(100% / 44)); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .pf__balloon, .pf[data-state='blowing'] .pf__headline { animation: none; }
+}
 

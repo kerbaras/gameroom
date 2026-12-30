@@ -9,20 +9,22 @@ import './memory-match.css';
 
 type TvView = ReturnType<typeof memoryMatch.tvView>;
 
-/** How long a pair that was just found, and the player who found it, celebrate on the TV. */
-const CHEER_MS = 1600;
+/** How long a pair that was just found, and the player who found it, celebrate on the TV: one whole cheer of the kit's clip. */
+const CHEER_MS = 1132;
 /** Where the confetti bursts over the finished board, in % of its width and height. */
 const CONFETTI = [[14, 30], [38, 62], [62, 26], [86, 58]] as const;
 
 const secondsLeft = (until: number, now: number) => Math.max(0, Math.ceil((until - now) / 1000));
 
-function TvCard({ number, face, owner, pointer, fresh, missed }: {
+function TvCard({ number, face, won, owner, pointed, fresh, missed }: {
   number: number;
   face: string | null;
-  /** Whoever matched this card. */
+  /** Its pair was found. */
+  won: boolean;
+  /** Whoever found it, unless they left the room since. */
   owner: Player | undefined;
-  /** The player in turn, when their phone points at this card. */
-  pointer: Player | undefined;
+  /** The phone of the player in turn points at this card. */
+  pointed: boolean;
   /** Its pair was found a moment ago. */
   fresh: boolean;
   /** It is one of two cards that did not match. */
@@ -33,8 +35,8 @@ function TvCard({ number, face, owner, pointer, fresh, missed }: {
   if (face) shown.current = face;
   return (
     <li
-      className={`mm-card${face ? ' mm-card--up' : ''}${owner ? ' mm-card--won' : ''}${pointer ? ' mm-card--cursor' : ''}`}
-      data-testid={pointer ? 'mm-cursor' : undefined}
+      className={`mm-card${face ? ' mm-card--up' : ''}${won ? ' mm-card--won' : ''}${fresh ? ' mm-card--fresh' : ''}${pointed ? ' mm-card--cursor' : ''}`}
+      data-testid={pointed ? 'mm-cursor' : undefined} aria-current={pointed || undefined}
       style={owner ? ({ '--owner': owner.color } as CSSProperties) : undefined}
     >
       <div className="mm-card__flip">
@@ -44,7 +46,7 @@ function TvCard({ number, face, owner, pointer, fresh, missed }: {
         </div>
         <div className="mm-card__front" aria-hidden={!face}>
           {shown.current && (
-            <Face face={shown.current} clip={fresh ? 'cheer' : missed ? 'refuse' : 'idle'} play={fresh || (face !== null && !owner)} />
+            <Face face={shown.current} clip={fresh ? 'cheer' : missed ? 'refuse' : 'idle'} play={fresh || (face !== null && !won)} />
           )}
           {owner && <AvatarSprite className="mm-card__owner" avatar={owner.avatar} label={owner.name} />}
         </div>
@@ -54,9 +56,6 @@ function TvCard({ number, face, owner, pointer, fresh, missed }: {
           <EffectSprite name="pop" className="mm-card__fx" />
           <EffectSprite name="star" className="mm-card__fx" />
         </>
-      )}
-      {pointer && (
-        <AvatarSprite className="mm-card__pointer" avatar={pointer.avatar} action={fresh ? 'cheer' : 'look'} play label={pointer.name} />
       )}
     </li>
   );
@@ -86,18 +85,29 @@ export const memoryMatchUi: GameUi<never, TvView> = {
 
     const seated = players.filter((p) => p.id in view.scores);
     const best = Math.max(...seated.map((p) => view.scores[p.id]!));
+    const winners = seated.filter((p) => view.scores[p.id] === best);
+    const columns = view.cards.length / ROWS;
     return (
       <div className="mm" style={{ '--player': current?.color } as CSSProperties}>
         <ol
           className={`mm__board${view.phase === 'miss' ? ' mm__board--miss' : ''}`}
-          style={{ '--columns': view.cards.length / ROWS } as CSSProperties}
+          style={{ '--columns': columns } as CSSProperties}
         >
           {view.cards.map((card, i) => (
-            <TvCard key={i} number={i + 1} face={card.face} owner={card.owner ? byId.get(card.owner) : undefined}
-              pointer={view.cursor === i ? current : undefined} fresh={fresh.includes(i)}
+            <TvCard key={i} number={i + 1} face={card.face} won={card.owner !== null} owner={card.owner ? byId.get(card.owner) : undefined}
+              pointed={view.cursor === i} fresh={fresh.includes(i)}
               missed={view.phase === 'miss' && !card.owner}
             />
           ))}
+          {/* One sprite for the whole turn, so its clip plays on while it moves from card to card. */}
+          {view.cursor !== null && current && (
+            <li
+              className="mm__pointer" aria-hidden
+              style={{ '--column': view.cursor % columns, '--row': Math.floor(view.cursor / columns) } as CSSProperties}
+            >
+              <AvatarSprite avatar={current.avatar} action={fresh.includes(view.cursor) ? 'cheer' : 'look'} play label={current.name} />
+            </li>
+          )}
           {view.phase === 'done' &&
             CONFETTI.map(([left, top]) => (
               <li key={left} className="mm__confetti" style={{ left: `${left}%`, top: `${top}%` }} aria-hidden>
@@ -111,12 +121,12 @@ export const memoryMatchUi: GameUi<never, TvView> = {
             {current && (
               <AvatarSprite
                 className="mm__player" avatar={current.avatar} play label={current.name}
-                action={view.phase === 'miss' ? 'lose' : cheering ? 'cheer' : 'idle'}
+                action={view.phase === 'miss' || view.phase === 'late' ? 'lose' : cheering ? 'cheer' : 'idle'}
               />
             )}
             {view.phase === 'done' && (
-              <div className="mm__winners">
-                {seated.filter((p) => view.scores[p.id] === best).map((p) => (
+              <div className="mm__winners" style={{ '--winners': winners.length } as CSSProperties}>
+                {winners.map((p) => (
                   <AvatarSprite key={p.id} className="mm__player" avatar={p.avatar} action="win" play label={p.name} />
                 ))}
               </div>
@@ -126,8 +136,8 @@ export const memoryMatchUi: GameUi<never, TvView> = {
                 'All pairs found!'
               ) : (
                 <>
-                  <b>{current?.name}</b>
-                  {view.phase === 'miss' ? 'missed. Remember these!' : 'swipe, then tap to flip'}
+                  <b style={{ '--letters': current?.name.length } as CSSProperties}>{current?.name}</b>
+                  {view.phase === 'miss' ? 'missed. Remember these!' : view.phase === 'late' ? 'ran out of time!' : 'swipe, then tap to flip'}
                 </>
               )}
             </p>

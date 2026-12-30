@@ -51,5 +51,6 @@ export const puffPop = game({
       endsAt: finishAt,
       balloons: Object.fromEntries(Object.entries(bodies).map(([id, { popped, full }]) => [id, { popped, full }])),
     }),
-    phone: ({ popped, full }) => ({ big: String(popped), fill: full }),
+    // The pops are counted on the TV; the phone only shows how full the balloon in hand is.
+    phone: ({ full }) => ({ fill: full }),
   });

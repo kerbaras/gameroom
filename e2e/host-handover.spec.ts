@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { chooseGame, gesture, openPhone, openTv } from './harness';
+import { chooseGame, gesture, hold, openPhone, openTv } from './harness';
 
 test('when the host drops, the next player runs the room until the host is back', async ({ browser }) => {
   const { tv, joinUrl } = await openTv(browser);
@@ -25,6 +25,6 @@ test('when the host drops, the next player runs the room until the host is back'
   await back.close();
   await expect(tv.getByTestId('results')).toBeVisible({ timeout: 25_000 });
   await expect(tv.getByText('Bob, pick what is next on your phone.')).toBeVisible({ timeout: 10_000 });
-  await bob.getByRole('button', { name: 'Home' }).tap();
+  await hold(bob.getByRole('button', { name: 'Home' }));
   await expect(bob.getByText('You are the host.')).toBeVisible();
 });

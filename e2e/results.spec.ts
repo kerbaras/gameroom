@@ -1,6 +1,6 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import type { RoomState, ServerMsg } from '@tapup/shared/protocol';
-import { chooseGame, expectSeats, gesture, openPhone, openTv } from './harness';
+import { chooseGame, expectSeats, gesture, hold, openPhone, openTv } from './harness';
 
 /** Plays Count Up with `names`, the first as host; `taps` phones each tap once, in order. */
 async function countUp(browser: Browser, names: string[], taps = 0) {
@@ -52,6 +52,25 @@ test('the results screen still shows how to join, so a player who dropped can sc
   await expect(tv.getByTestId('code')).toHaveText(/^\s*([A-Z]\s*){4}$/);
   const box = async (id: string) => (await tv.getByTestId(id).boundingBox())!;
   expect((await box('qr')).x + (await box('qr')).width).toBeLessThanOrEqual((await box('results')).x);
+});
+
+test('a host still mashing when the game ends neither restarts it nor leaves the results', async ({ browser }) => {
+  const { tv, phones } = await countUp(browser, ['Ann', 'Bob']);
+  const host = phones[0]!;
+  // The thumb keeps tapping where it was, which is now a button: once on each, for a second and a half.
+  for (const name of ['Play again', 'Home']) {
+    const button = host.getByRole('button', { name });
+    const box = (await button.boundingBox())!;
+    for (let tap = 0; tap < 15; tap++) {
+      await host.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+      await host.waitForTimeout(100);
+    }
+    await expect(button, `after mashing ${name}`).toBeVisible();
+    await expect(tv.getByTestId('results'), `after mashing ${name}`).toBeVisible();
+  }
+  // Meaning it still works: a press that stays down starts the next game.
+  await hold(host.getByRole('button', { name: 'Play again' }));
+  await expect(tv.getByTestId('stage')).toHaveAttribute('data-game', 'count-up');
 });
 
 const TV_SIZES = [[960, 540], [1280, 720], [1920, 1080], [1024, 768], [2560, 1080]] as const;
