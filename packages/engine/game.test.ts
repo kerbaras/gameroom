@@ -160,7 +160,11 @@ describe('the engine', () => {
 
   it('refuses a third control, a name used twice and a game without controls', () => {
     const jumps = runners().control('jump', tap('Jump'), () => {});
-    expect(() => jumps.control('dodge', swipe('Dodge'), () => {})).toThrow('at most 2 controls');
+    const views = { tv: () => null };
+    const three = jumps.control('dodge', swipe('Dodge'), () => {});
+    expect(() => three.build(views)).toThrow('at most 2 controls');
+    expect(() => three.seats({ all: ['run', 'jump', 'dodge'] }).build(views)).toThrow('at most 2 controls');
+    expect(() => three.seats({ feet: ['run', 'fly'] }).build(views)).toThrow('no control named "fly"');
     expect(() => runners().control('run', tap('Run'), () => {})).toThrow('two controls are named "run"');
     const bare = game({ id: 'bare', name: '', blurb: '', players: [1, 8] })
       .world({ map: () => null, spawn: () => null, physics: { stepMs: 20, step: () => {} } })
@@ -228,6 +232,28 @@ describe('a game of rounds', () => {
       g.advance(100);
       g.input(0, press(true, g.now()));
       expect(g.pad(0).held).toEqual(['press']);
+    });
+  });
+});
+
+describe('a game of seats', () => {
+  const kart = game({ id: 'kart', name: 'Kart', blurb: '', players: [2, 2] })
+    .world({ spawn: (index) => ({ seat: index ? 'feet' : 'hands', did: [] as string[] }) })
+    .round({ readyMs: 0, playMs: 5_000, outroMs: 0, score: (body) => body.did.length })
+    .control('wheel', walk('x', 'Steer'), (body) => body.did.push('wheel'))
+    .control('gas', tap('Gas'), (body) => body.did.push('gas'))
+    .control('brake', tap('Brake'), (body) => body.did.push('brake'))
+    .seats({ hands: ['wheel'], feet: ['gas', 'brake'] })
+    .build({ tv: ({ bodies }) => bodies, phone: ({ seat }) => ({ seat }) });
+
+  it("puts only a seat's controls on the phone, and hears only those", () => {
+    playGame(kart, 2, (g) => {
+      expect(g.pad(0).use).toEqual(['wheel']);
+      expect(g.pad(1).use).toEqual(['gas', 'brake']);
+      g.advance(10);
+      g.input(0, { control: 'gas', value: true, at: g.now() });
+      g.input(1, { control: 'gas', value: true, at: g.now() });
+      expect(g.tv()).toMatchObject({ p1: { did: [] }, p2: { did: ['gas'] } });
     });
   });
 });
@@ -333,6 +359,10 @@ describe('the phone', () => {
     expect(draw(controls, 2_000)).toContain('>7</p>');
     expect(draw(controls, 2_000)).not.toContain('aria-disabled');
     expect(draw(controls, 5_000)).toContain('aria-disabled="true"');
+  });
+
+  it("has only the touch areas of the player's seat", () => {
+    expect(labels(draw({ a: tap('Jump'), b: tap('Duck'), c: tap('Fire') }, 2_000, { use: ['c'] }))).toEqual(['Fire']);
   });
 
   it('counts a beat in, then closes a ring on the cue with every one', () => {
