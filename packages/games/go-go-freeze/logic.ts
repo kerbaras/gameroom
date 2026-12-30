@@ -80,7 +80,7 @@ const onRed = (lit: Lit, since: number) => lit.light === 'red' && since < lit.ne
 /** Metres covered at `t`, counting the stretch being run; nobody gains ground after the light turned red. */
 function reached(r: Runner, lit: Lit, t: number): number {
   if (r.since === null) return r.pos;
-  const until = onRed(lit, r.since) ? lit.from : t;
+  const until = onRed(lit, r.since) ? Math.min(lit.from, t) : t;
   return round(Math.min(GOAL, r.pos + (SPEED * Math.max(0, until - r.since)) / 1000));
 }
 
@@ -100,8 +100,7 @@ function finish({ map, bodies }: Race, lit: Lit, t: number): void {
   const home = Object.entries(bodies)
     .flatMap(([id, r]) => {
       if (r.since === null) return [];
-      const at = r.since + ((GOAL - r.pos) / SPEED) * 1000;
-      return at <= (onRed(lit, r.since) ? lit.from : t) ? [{ id, r, at }] : [];
+      return reached(r, lit, t) >= GOAL ? [{ id, r, at: r.since + ((GOAL - r.pos) / SPEED) * 1000 }] : [];
     })
     .sort((a, b) => a.at - b.at);
   for (const { id, r } of home) {
@@ -173,9 +172,11 @@ export const goGoFreeze = game({
       r.spent = false;
       if (r.since === null) return;
       const moving = onRed(lit, r.since);
-      if (moving && madeAt > lit.from + GRACE_MS) bust(r, lit);
-      // A run that never got as far as its green stands where it was.
-      else stand(r, reached(r, lit, Math.max(madeAt, r.since)));
+      if (moving && madeAt > lit.from + GRACE_MS) return bust(r, lit);
+      const pos = reached(r, lit, madeAt);
+      // The thumb was down past the flag, which no step has seen yet.
+      if (pos >= GOAL) finish(race, lit, t);
+      else stand(r, pos);
       return;
     }
     if (r.since !== null || r.out) return;

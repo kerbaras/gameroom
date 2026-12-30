@@ -61,6 +61,36 @@ describe('Go Go Freeze', () => {
     });
   });
 
+  it('brings home a runner who lifts just after the flag, before the next step', () => {
+    playGame(goGoFreeze, 2, (g: Race) => {
+      runTo(g, 0, 1);
+      const need = ((GOAL - runner(g, 0).pos) / SPEED) * 1000;
+      const intoStep = () => (g.now() + need - g.tv().startsAt) % 10;
+      while (intoStep() < 2 || intoStep() > 5) g.advance(1);
+      press(g, 0);
+      g.advance(Math.ceil(need) + 1);
+      expect(g.tv().finished).toEqual([]);
+      lift(g, 0);
+      expect(g.tv().finished).toEqual([g.players[0]!.id]);
+    });
+  });
+
+  it('credits a late release up to when the thumb was lifted, not up to red', () => {
+    playGame(goGoFreeze, 2, (g: Race) => {
+      until(g, 'green');
+      press(g, 0);
+      until(g, 'amber');
+      const { since } = runner(g, 0);
+      const redAt = g.tv().nextAt;
+      const liftedAt = redAt - 200;
+      g.advance(redAt + 100 - g.now());
+      expect(g.tv().light).toBe('red');
+      lift(g, 0, liftedAt);
+      expect(runner(g, 0)).toMatchObject({ busts: 0, since: null });
+      expect(runner(g, 0).pos).toBeCloseTo((SPEED * (liftedAt - since!)) / 1000, 2);
+    });
+  });
+
   it('warns with amber, telling screens when red lands', () => {
     playGame(goGoFreeze, 2, (g: Race) => {
       g.advance(READY + VIEW);
