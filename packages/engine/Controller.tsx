@@ -51,6 +51,7 @@ export function Controller({ controls, view, send, now }: Props) {
   const all = Object.entries(controls);
   // A stroke and a touch cannot be mistaken for each other, so they need no area of their own.
   const touch = all.some(([, { kind }]) => kind === 'swipe') ? all.find(([, { kind }]) => kind === 'tap') : undefined;
+  const pair = all.length === 2 && all.every(([, { kind }]) => kind === 'tap');
   const big = waiting ? Math.ceil((view.startsAt - t) / 1000) : view.big;
   return (
     <div className="controller">
@@ -62,7 +63,16 @@ export function Controller({ controls, view, send, now }: Props) {
         )}
         <p className="controller__note">{finished ? (view.more ? 'Round over' : 'Finish!') : !waiting && view.note}</p>
       </div>
-      <div className="controller__controls">
+      <div
+        className="controller__controls"
+        // On a keyboard, two taps side by side are the left and right arrows, whichever of them has focus.
+        onKeyDownCapture={(e) => {
+          if (!pair || over || e.repeat || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
+          e.preventDefault();
+          e.stopPropagation();
+          sendAs(all[e.key === 'ArrowLeft' ? 0 : 1]![0])(true);
+        }}
+      >
         {all.filter((entry) => entry !== touch).map(([name, control]) => (
           <Surface
             key={name}
