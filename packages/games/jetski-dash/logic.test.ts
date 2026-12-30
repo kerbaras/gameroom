@@ -252,6 +252,17 @@ describe('Jetski Dash', () => {
     const tight = across(wide, [{ at: 2_000, x: 0.55 + 0.05 + HULL, r: 0.05, kind: 0 }]);
     expect(tight[2]).toBeLessThan(0.55);
     tight.slice(1).forEach((x, i) => expect(x - tight[i]!).toBeGreaterThan(0.01));
+    // Two whose lines have crossed a little, drawn in by something beside them, change sides: they do not settle on one spot.
+    for (let px = 1; px <= 8; px++) {
+      const wall = Array.from({ length: 60 }, (_, i): Mark => ({ at: i * 100, x: 0.5 + (px + 2) / LANE_PX + 0.05 + HULL, r: 0.05, kind: 0 }));
+      const crossed = [{ ...rider(0.5), aside: APART / 2 }, { ...rider(0.5 + px / LANE_PX), aside: -APART / 2 }];
+      for (let t = 0; t < 4_000; t += STEP_MS) {
+        stepRace(crossed, wall, t);
+        const [a, b] = across(crossed, wall);
+        if (t >= 1_000) expect(b! - a!, `lines ${px} px crossed, at ${t} ms`).toBeGreaterThan(0.01);
+      }
+      expect(crossed.map((f) => f.hits)).toEqual([0, 0]);
+    }
     // The pack gets through whatever one rider on that line gets through, and is hit by whatever hits that rider.
     for (const line of [0.5, 0.5 - gap / 2 + 0.001, 0.5 + gap / 2 - 0.001, 0.5 - gap / 2 - 0.001, 0.35, 0.62]) {
       const pack = Array.from({ length: 8 }, () => rider(line));

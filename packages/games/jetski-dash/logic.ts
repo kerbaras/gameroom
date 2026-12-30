@@ -57,7 +57,7 @@ export const MAX_BEHIND_MS = 1_080;
 export const APART = 0.085;
 /** Riders closer than this along the course are side by side: at this distance one is drawn clear of the other. */
 export const ABREAST_MS = 500;
-/** How much of the room they have made keeps two riders on the sides they are on: their lines must cross by this share of it to change sides. */
+/** How much of how far aside they sit keeps two riders on the sides they are on: their lines must cross by this share of it to change sides. */
 const HOLD = 0.25;
 /** How fast a rider moves aside, and how fast a bunch may open out again after passing something, widths per s. */
 const SLIDE = 0.5;
@@ -169,9 +169,9 @@ function steerRider(f: Rider, t: number, ms: number): void {
  * Where riders bunched on the same water sit side by side, up to `APART` apart, so no jetski hides another: two give way equally,
  * one against a bank holds its water, and the further apart two are along the course the closer they may be across it.
  */
-function spread(riders: readonly Rider[]): number[] {
+function spread(riders: readonly Rider[], course: readonly Mark[]): number[] {
   // Riders on the same line sit in the order they joined, and two change sides once one line is clearly past the other, not at every wobble.
-  const seat = riders.map((f) => f.x + f.aside * HOLD);
+  const seat = across(riders, course).map((at, i) => riders[i]!.x + (at - riders[i]!.x) * HOLD);
   const order = riders.map((_, i) => i).sort((a, b) => seat[a]! - seat[b]! || a - b);
   /** Everyone moved as little as it takes, making room towards `to` (1 is right) and then back off the bank there. */
   const makingRoom = (to: 1 | -1) => {
@@ -191,9 +191,9 @@ function spread(riders: readonly Rider[]): number[] {
     return at;
   };
   const [right, left] = [makingRoom(1), makingRoom(-1)];
-  const across = riders.map((f) => f.x);
-  order.forEach((i, k) => (across[i] = (right[k]! + left[k]!) / 2));
-  return across;
+  const sat = riders.map((f) => f.x);
+  order.forEach((i, k) => (sat[i] = (right[k]! + left[k]!) / 2));
+  return sat;
 }
 
 /** How nearly side by side two riders are along the course: 1 level, 0 from `ABREAST_MS` apart. */
@@ -257,7 +257,7 @@ export function stepRace(riders: readonly Rider[], course: readonly Mark[], t: n
   const lead = Math.max(...riders.map((f) => f.d));
   for (const f of riders) f.d = Math.max(f.d, lead - MAX_BEHIND_MS);
   const slide = (SLIDE * STEP_MS) / 1000;
-  spread(riders).forEach((to, i) => (riders[i]!.aside += clamp(to - riders[i]!.x - riders[i]!.aside, -slide, slide)));
+  spread(riders, course).forEach((to, i) => (riders[i]!.aside += clamp(to - riders[i]!.x - riders[i]!.aside, -slide, slide)));
   const at = across(riders, course);
   riders.forEach((f, i) => riding[i] && meet(f, at[i]!, course, t));
 }
