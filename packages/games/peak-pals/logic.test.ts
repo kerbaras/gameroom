@@ -8,15 +8,18 @@ type Game = Played<ControlInput, ReturnType<typeof peakPals.tvView>, PhoneView>;
 
 /** Drives the players the way phones do: a direction held, and jumps. */
 function pilot(g: Game) {
+  const lastAt = g.players.map(() => 0);
+  /** No two inputs of one phone share a time. */
+  const stamp = (i: number, at: number) => (lastAt[i] = Math.max(at, lastAt[i]! + 1));
   const pal = (i: number) => g.tv().pals[g.players[i]!.id]!;
   const api = {
     pal,
     /** `lag` is how long the message took to arrive: the thumb moved that long ago. */
     hold(i: number, dir: -1 | 0 | 1, lag = 0) {
-      g.input(i, { control: 'walk', value: dir, at: g.now() - lag });
+      g.input(i, { control: 'walk', value: dir, at: stamp(i, g.now() - lag) });
     },
     jump(i: number) {
-      g.input(i, { control: 'jump', value: true, at: g.now() });
+      g.input(i, { control: 'jump', value: true, at: stamp(i, g.now()) });
     },
     wait: (ms: number) => g.advance(ms),
     /** Walks until the player's centre is at `x`, or they are through the door. */
