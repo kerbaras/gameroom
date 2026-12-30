@@ -6,6 +6,7 @@ import { AvatarSprite } from '../../engine/client/avatar';
 import { useTicker } from '../../engine/client/clock';
 import { GestureSurface, SHAKE_MIN, useMotionAccess, useShake } from '../../engine/client/gestures';
 import { CueSprite, EffectSprite, PropSprite } from '../../engine/client/sprites';
+import { effectClips } from '../../engine/sprites';
 import { Animal, Churn } from './art';
 import './butter-churn.css';
 
@@ -53,8 +54,15 @@ type Pace = 'calm' | 'churning' | 'wild';
 
 /** Cream flying out of a churn: the same one-shot over and over for as long as it is mounted. */
 function Spray({ pace }: { pace: Exclude<Pace, 'calm'> }) {
+  const name = pace === 'wild' ? 'splash' : 'foam';
   const [round, setRound] = useState(0);
-  return <EffectSprite key={round} className="bc__spray" name={pace === 'wild' ? 'splash' : 'foam'} onDone={() => setRound((n) => n + 1)} />;
+  // On the clip's own time, not `onDone`: with reduced motion that comes at once, and replaying from it never rests.
+  useEffect(() => {
+    const length = effectClips[name].frames.reduce((sum, { ms }) => sum + ms, 0);
+    const timer = window.setInterval(() => setRound((n) => n + 1), length);
+    return () => window.clearInterval(timer);
+  }, [name]);
+  return <EffectSprite key={`${name}${round}`} className="bc__spray" name={name} />;
 }
 
 function Churner({ player, grams, pace, action, leads, won }: { player: Player; grams: number; pace: Pace; action: Action; leads: boolean; won: boolean }) {
