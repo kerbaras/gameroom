@@ -5,6 +5,7 @@ import { boardwalkBowl } from './boardwalk-bowl/logic';
 import { burrowBlast } from './burrow-blast/logic';
 import { tugOfWar } from './tug-of-war/logic';
 import { butterChurn } from './butter-churn/logic';
+import { conductor } from './conductor/logic';
 import { countUp } from './count-up/logic';
 import { daydream } from './daydream/logic';
 import { fizzShake } from './fizz-shake/logic';
@@ -60,6 +61,7 @@ export const GAMES: readonly GameDef[] = [
   starCrew as GameDef,
   hotPotatoQuiz as GameDef,
   tugOfWar as GameDef,
+  conductor as GameDef,
 ];
 
 export const gameById = (id: string): GameDef | undefined => GAMES.find((g) => g.id === id);
