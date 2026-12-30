@@ -3,13 +3,13 @@ import { buttonCount, chooseGame, expectSeats, gesture, openPhone, openTv } from
 
 /**
  * Taps the pad once a beat for `beats` beats: right as the pad's ring closes (`on`), or half a beat away from it.
- * The ring's phase is the pad's own `--into`, so the taps follow the beat the player sees.
+ * The ring says how far into the beat it is, so the taps follow the beat the player sees.
  */
 const tapBeats = (phone: Page, beats: number, on: boolean) =>
   phone.evaluate(
     async ([n, onBeat]) => {
-      const pad = document.querySelector<HTMLElement>('[data-testid="tug-pad"]')!;
-      const into = () => Number(pad.style.getPropertyValue('--into'));
+      const pad = document.querySelector<HTMLElement>('[data-testid="gesture"]')!;
+      const into = () => Number(pad.querySelector<HTMLElement>('[data-testid="controller-ring"]')?.dataset.into ?? 0);
       const frame = () => new Promise((done) => setTimeout(done, 8));
       const touch = { pointerId: 1, pointerType: 'touch', isPrimary: true, bubbles: true, clientX: 195, clientY: 400 };
       for (let i = 0; i < n!; i++) {
@@ -48,10 +48,9 @@ test('Tug of War: taps on the beat pull the rope, taps off it pull the wrong way
     await expect(puller).toHaveAttribute('data-team', team);
     await expect(puller.locator('.avatar')).toHaveAttribute('data-avatar', look!);
   }
+  await expect(tv.getByTestId('tug-headline')).toHaveText('Tap on the beat!', { timeout: 8_000 });
   await expect(ann.getByText('Team Sun')).toBeVisible();
   await expect(bob.getByText('Team Moon')).toBeVisible();
-
-  await expect(tv.getByTestId('tug-headline')).toHaveText('Tap on the beat!', { timeout: 8_000 });
   // The whole pad is the one control; the host's End game is the only button on any phone.
   expect(await buttonCount(ann)).toBeLessThanOrEqual(1);
   for (const phone of [bob, cy]) expect(await buttonCount(phone)).toBe(0);
@@ -59,7 +58,7 @@ test('Tug of War: taps on the beat pull the rope, taps off it pull the wrong way
   // Bob slips twice off the beat: the rope goes Team Sun's way, and his phone says so.
   await tapBeats(bob, 2, false);
   await expect.poll(() => rope(tv)).toBeCloseTo(-0.12);
-  await expect(bob.getByTestId('tug-pad-lead')).toHaveAttribute('data-lead', '-0.120');
+  await expect(bob.getByTestId('controller-big')).toHaveText('Slip!');
   // Then he finds the beat and drags it back past the middle.
   await tapBeats(bob, 3, true);
   await expect.poll(() => rope(tv)).toBeGreaterThan(0);
@@ -70,8 +69,8 @@ test('Tug of War: taps on the beat pull the rope, taps off it pull the wrong way
     await expect(tv.getByTestId('tug-headline')).toHaveText('Tap on the beat!', { timeout: 10_000 });
     while ((await wins(tv, 0)) < round) await Promise.all([tapBeats(ann, 2, true), tapBeats(cy, 2, true)]);
     await expect(tv.getByTestId('tug-headline')).toHaveText(`Team Sun takes round ${round}!`);
-    await expect(ann.getByTestId('tug-pad-big')).toHaveText('Round won!');
-    await expect(bob.getByTestId('tug-pad-big')).toHaveText('Splash!');
+    await expect(ann.getByTestId('controller-big')).toHaveText('Round won!');
+    await expect(bob.getByTestId('controller-big')).toHaveText('Splash!');
   }
 
   await expect(tv.getByTestId('results')).toBeVisible({ timeout: 10_000 });

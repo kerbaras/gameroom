@@ -73,9 +73,10 @@ describe('Tug of War', () => {
       expect(g.pad(0).big).toBe('Perfect!');
       expect(g.pad(0).fill).toBeCloseTo(0.56);
       expect(g.pad(1).fill).toBeCloseTo(0.44);
+      g.advance(100);
       tapAt(g, 1, 1, 100);
       expect(g.tv().rope).toBeCloseTo(-0.06);
-      g.advance(BEAT_MS[0] / 2);
+      g.advance(BEAT_MS[0] / 2 - 100);
       tapAt(g, 1, 2, -360);
       expect(g.pad(1).big).toBe('Slip!');
       expect(g.tv().rope).toBeCloseTo(-0.12);
@@ -168,9 +169,10 @@ describe('Tug of War', () => {
     playGame(tugOfWar, 5, (g) => {
       countIn(g);
       g.advance(BEAT_MS[0]);
+      g.advance(100);
       for (const p of [1, 3, 0, 2, 4]) tapAt(g, p, 1, 100);
       expect(g.tv().rope).toBe(0);
-      g.advance(ROUND_MS + SETTLE_MS + SHOW_MS);
+      g.advance(ROUND_MS + SETTLE_MS + SHOW_MS - BEAT_MS[0]);
       expect(g.tv()).toMatchObject({ round: 2, wins: [0, 0] });
     });
   });
