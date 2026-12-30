@@ -152,7 +152,7 @@ test('a seated player whose phone is offline when the host starts is in the game
   relay.restore();
 
   await expect(cat.getByTestId('ss-lane')).toBeVisible({ timeout: 20_000 });
-  await expect(cat.getByText('Starting Star Scoop…')).toBeHidden();
+  await expect(cat.getByTestId('pad-starting')).toBeHidden();
   relay.close();
 });
 

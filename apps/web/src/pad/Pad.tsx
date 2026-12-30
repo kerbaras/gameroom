@@ -3,7 +3,7 @@ import { gameById } from '../catalog';
 import { NAME_MAX, cleanName, clipName } from '../../../../packages/shared/protocol';
 import { AvatarSprite } from '../../../../packages/engine/client/avatar';
 import { serverNow } from '../../../../packages/engine/client/clock';
-import { useGameUi, usePreloadedGameUi } from '../games';
+import { useGameUi, useLoadedReport, usePreloadedGameUi } from '../games';
 import { Logo } from '../Logo';
 import { requestMotion } from '../../../../packages/engine/client/gestures';
 import { storage } from '../storage';
@@ -113,6 +113,8 @@ export function Pad({ code }: { code: string }) {
   const needsUi = (id: string | null | undefined) => (id && !gameById(id)?.controls ? id : null);
   const ui = useGameUi(room?.phase === 'playing' ? needsUi(room.gameId) : null);
   usePreloadedGameUi(needsUi(room?.focus));
+  const launched = room?.phase === 'playing' ? room.gameId : null;
+  useLoadedReport(link, status, launched, !needsUi(launched) || ui !== undefined);
 
   if (error === 'replaced') {
     return (
@@ -263,9 +265,12 @@ export function Pad({ code }: { code: string }) {
             )}
           </div>
         ) : (
-          <p className="in__sub">
-            {sawStart.current ? `Starting ${gameById(room!.gameId ?? '')?.name ?? 'the game'}…` : 'A game is running. You are in the next one.'}
-          </p>
+          // The TV names the game being started: a phone gives its player nothing to read, so they look up.
+          sawStart.current ? (
+            <AvatarSprite className="badge" avatar={me.avatar} action="idle" play data-testid="pad-starting" />
+          ) : (
+            <p className="in__sub">A game is running. You are in the next one.</p>
+          )
         )}
         {notices}
       </main>

@@ -1,4 +1,4 @@
-import { ClientMsg, LAUNCH_MS, RoomCode, type Avatar, type ErrorCode, type ServerMsg } from '../../../packages/shared/protocol';
+import { ClientMsg, LAUNCH_MS, LOAD_CAP_MS, RoomCode, type Avatar, type ErrorCode, type ServerMsg } from '../../../packages/shared/protocol';
 import { gameById } from '../../../packages/games';
 import type { GameDef, Player } from '../../../packages/engine/game-sdk';
 import { GameRuntime } from '../../../packages/engine/runtime';
@@ -13,6 +13,14 @@ export interface Conn {
 
 export type Binding = { role: 'tv'; code: string } | { role: 'pad'; code: string; seatId: string };
 
+/** A game the TV is naming: it begins once it has been named and every connected screen has its code. */
+interface Launch {
+  def: GameDef;
+  named: boolean;
+  loaded: Set<Conn>;
+  timer: ReturnType<typeof setTimeout>;
+}
+
 interface Links {
   tv: Conn | null;
   pads: Map<string, Conn>;
@@ -24,7 +32,7 @@ export class Hub {
   private readonly links = new Map<string, Links>();
   private readonly games = new Map<string, GameRuntime>();
   /** Rooms whose TV is naming the game about to begin. */
-  private readonly launches = new Map<string, ReturnType<typeof setTimeout>>();
+  private readonly launches = new Map<string, Launch>();
   /** A connection is a TV or a phone for its whole life, so it cannot trade one room for another. */
   private readonly roles = new WeakMap<Conn, Binding['role']>();
 
@@ -66,6 +74,14 @@ export class Hub {
         return this.padLook(conn, msg.d.avatar);
       case 'menu':
         return this.menu(conn, msg.d);
+      case 'loaded': {
+        const code = this.bindings.get(conn)?.code;
+        const launch = code === undefined ? undefined : this.launches.get(code);
+        if (launch?.def.id !== msg.d.gameId) return;
+        launch.loaded.add(conn);
+        this.beginIfLoaded(code!);
+        return;
+      }
       case 'input': {
         const binding = this.bindings.get(conn);
         if (binding?.role === 'pad') this.games.get(binding.code)?.input(binding.seatId, msg.d, msg.n);
@@ -103,8 +119,30 @@ export class Hub {
     room.results = null;
     this.broadcast(room);
     // The game begins once the TV has named it, so the console's card hides none of it.
-    this.launches.set(room.code, setTimeout(() => this.begin(room, def), LAUNCH_MS));
+    const launch: Launch = {
+      def,
+      named: false,
+      loaded: new Set(),
+      timer: setTimeout(() => {
+        launch.named = true;
+        launch.timer = setTimeout(() => this.begin(room, def), LOAD_CAP_MS - LAUNCH_MS);
+        this.beginIfLoaded(room.code);
+      }, LAUNCH_MS),
+    };
+    this.launches.set(room.code, launch);
     return true;
+  }
+
+  /** Begins a named game once no connected screen is still fetching it; a screen that is away is not waited for. */
+  private beginIfLoaded(code: string): void {
+    const launch = this.launches.get(code);
+    const room = this.store.get(code);
+    const links = this.links.get(code);
+    if (!launch?.named || !room || !links) return;
+    const screens = [links.tv, ...links.pads.values()];
+    if (!screens.every((screen) => !screen || launch.loaded.has(screen))) return;
+    clearTimeout(launch.timer);
+    this.begin(room, launch.def);
   }
 
   /**
@@ -151,7 +189,7 @@ export class Hub {
   }
 
   private stopGame(code: string): void {
-    clearTimeout(this.launches.get(code));
+    clearTimeout(this.launches.get(code)?.timer);
     this.launches.delete(code);
     this.games.get(code)?.stop();
     this.games.delete(code);
@@ -255,6 +293,7 @@ export class Hub {
     else this.store.settleHost(room);
     this.broadcast(room);
     if (binding?.role === 'pad') this.games.get(room.code)?.connection(binding.seatId, false);
+    this.beginIfLoaded(room.code);
   }
 
   /** A host who stays away past the host grace hands the room to a player who is connected. */
@@ -278,6 +317,7 @@ export class Hub {
       if (room.seats.length) this.games.get(room.code)?.leave(binding.seatId);
     }
     this.seatsChanged(room);
+    this.beginIfLoaded(room.code);
   }
 
   /** Tells a room its seats changed. With nobody seated there is no one to play or to pick what is next, so it waits in the lobby. */
