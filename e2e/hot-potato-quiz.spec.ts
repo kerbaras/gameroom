@@ -1,6 +1,6 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import { QUESTIONS } from '@tapup/games/hot-potato-quiz/questions';
-import { buttonCount, chooseGame, gesture, openPhone, openTv } from './harness';
+import { buttonCount, chooseGame, gesture, openPhone, openTv, test } from './harness';
 
 const NAMES = ['Ann', 'Bob', 'Cy', 'Dee'];
 const DIRS = ['left', 'up', 'right'] as const;

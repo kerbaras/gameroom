@@ -1,6 +1,6 @@
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
 import { SONGS } from '@tapup/games/conductor/song';
-import { buttonCount, chooseGame, gesture, openPhone, openTv } from './harness';
+import { buttonCount, chooseGame, gesture, openPhone, openTv, test } from './harness';
 
 test('Conductor: a player who taps on every cue outscores one who never taps, through to the results', async ({ browser }) => {
   test.setTimeout(150_000);

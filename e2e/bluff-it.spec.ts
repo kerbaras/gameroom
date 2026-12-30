@@ -1,8 +1,8 @@
-import { expect, test, type Browser, type Locator, type Page } from '@playwright/test';
+import { expect, type Browser, type Locator, type Page } from '@playwright/test';
 import { QUESTIONS } from '@tapup/games/bluff-it/questions';
 import { LIE_MAX, ROUNDS } from '@tapup/games/bluff-it/logic';
 import { NAME_MAX } from '@tapup/shared/protocol';
-import { PHONE, buttonCount, chooseGame, expectSeats, gesture, openTv } from './harness';
+import { PHONE, buttonCount, chooseGame, expectSeats, gesture, openTv, test } from './harness';
 
 type Look = { animal: number; color: number; outfit: number; accessory: number };
 const look = (a: Look) => `${a.animal}.${a.color}.${a.outfit}.${a.accessory}`;

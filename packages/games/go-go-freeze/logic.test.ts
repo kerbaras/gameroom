@@ -372,6 +372,17 @@ describe('Go Go Freeze', () => {
     expect(game.scores).toEqual({ p1: 1 });
   });
 
+  it('never ranks a runner who left short of the flag above the ones who ran on', () => {
+    const game = playGame(goGoFreeze, 3, (g: Race) => {
+      runTo(g, 0, GOAL / 2);
+      g.leave(0);
+      runTo(g, 1, 0);
+      g.advance(100_000);
+    });
+    expect(game.left).toEqual({ p1: 0 });
+    expect(game.scores).toEqual({ p2: 2, p3: 1 });
+  });
+
   it('ranks finishers by arrival and the rest by distance', () => {
     expect(placings({ a: 100, b: 100, c: 40, d: 40, e: 0 }, ['b', 'a'])).toEqual({ b: 1, a: 2, c: 3, d: 3, e: 5 });
   });

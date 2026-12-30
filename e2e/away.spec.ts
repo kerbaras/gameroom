@@ -1,7 +1,7 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import net from 'node:net';
-import { expect, test } from '@playwright/test';
-import { PHONE, chooseGame, expectSeats, gesture, openPhone } from './harness';
+import { expect } from '@playwright/test';
+import { PHONE, chooseGame, expectSeats, gesture, openPhone, test } from './harness';
 
 /** These tests need seats and rooms that expire in seconds, so each starts its own server. */
 const servers: ChildProcess[] = [];
@@ -151,7 +151,7 @@ test('a seated player whose phone is offline when the host starts is in the game
   await expect(tv.locator('.ss__ship')).toHaveCount(3);
   relay.restore();
 
-  await expect(cat.getByTestId('gesture')).toHaveText(['Left', 'Right'], { timeout: 20_000 });
+  await expect(cat.getByTestId('gesture')).toContainText('Hold a side to steer', { timeout: 20_000 });
   await expect(cat.getByTestId('pad-starting')).toBeHidden();
   relay.close();
 });

@@ -207,6 +207,39 @@ describe('Tug of War', () => {
     expect(g.scores!.p1).toBeGreaterThan(g.left!.p2!);
   });
 
+  it('keeps the rounds a team took on the tally when it lets go, and pays it nothing for the round it left', () => {
+    const g = playGame(tugOfWar, 4, (g) => {
+      countIn(g);
+      pullUntilWon(g, [1, 3]);
+      g.advance(SETTLE_MS + SHOW_MS);
+      countIn(g);
+      g.advance(BEAT_MS[1]);
+      tapAt(g, 1, 1, 0);
+      expect(g.tv()).toMatchObject({ round: 2, wins: [0, 1] });
+      expect(g.tv().rope).toBeGreaterThan(0);
+      g.leave(1);
+      g.leave(3);
+      expect(g.tv()).toMatchObject({ round: 2, wins: [0, 1], rope: -1 });
+      g.advance(SETTLE_MS + SHOW_MS);
+    });
+    expect(g.left).toEqual({ p2: 1, p4: 1 });
+    expect(g.scores).toEqual({ p1: ROUNDS, p3: ROUNDS });
+  });
+
+  it('keeps a round won on time for a puller who leaves once the rope has come to rest', () => {
+    const g = playGame(tugOfWar, 4, (g) => {
+      countIn(g);
+      g.advance(BEAT_MS[0]);
+      tapAt(g, 1, 1, 0);
+      g.advance(ROUND_MS - BEAT_MS[0]);
+      g.leave(3);
+      g.advance(SETTLE_MS);
+      g.leave(1);
+      g.advance(SHOW_MS);
+    });
+    expect(g.left).toEqual({ p4: 0, p2: 1 });
+  });
+
   it('ends when a team has nobody left, and plays on when it still has', () => {
     const g = playGame(tugOfWar, 3, (g) => {
       countIn(g);
@@ -219,7 +252,7 @@ describe('Tug of War', () => {
       expect(g.tv().rope).toBe(1);
       g.advance(SETTLE_MS + SHOW_MS);
     });
-    expect(g.left).toEqual({ p3: 0, p1: 1 });
+    expect(g.left).toEqual({ p3: 0, p1: 0 });
     expect(g.scores).toEqual({ p2: ROUNDS });
   });
 });

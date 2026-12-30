@@ -1,5 +1,5 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
-import { chooseGame, expectSeats, gesture, openPhone, openTv } from './harness';
+import { expect, type Locator, type Page } from '@playwright/test';
+import { chooseGame, expectSeats, gesture, openPhone, openTv, test } from './harness';
 
 type Step = { type: 'down' | 'move' | 'up'; id?: number; dx?: number; dy?: number; wait?: number };
 

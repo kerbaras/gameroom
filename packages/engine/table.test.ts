@@ -11,11 +11,12 @@ interface Table {
 }
 
 /** Two rounds of taking turns: the player whose turn it is says a word, or runs out of time. */
-const words = () =>
+const words = (kept?: () => number) =>
   game({ id: 'words', name: 'Words', blurb: '', players: [2, 4] })
     .table({
       deal: (players): Table => ({ order: players.map((p) => p.id), turn: 0, moved: false, said: [] }),
       score: ({ said }, id) => said.filter((word) => word.startsWith(id)).length,
+      kept,
       leave(table, id) {
         table.order = table.order.filter((p) => p !== id);
         table.turn %= table.order.length || 1;
@@ -126,6 +127,17 @@ describe('a game with a table', () => {
     });
     expect(scores).toEqual({ p3: 1 });
     expect(left).toEqual({ p1: 1, p2: 0 });
+  });
+
+  it('ranks a player who left with what the game says they keep', () => {
+    const { scores, left } = playGame(words(() => 0), 3, (g) => {
+      g.input(0, word('hi', 1));
+      g.leave(0);
+      g.input(2, word('hi', 2));
+      g.leave(1);
+    });
+    expect(scores).toEqual({ p3: 1 });
+    expect(left).toEqual({ p1: 0, p2: 0 });
   });
 
   it('refuses a phase with a control nobody declared, or more than two', () => {
