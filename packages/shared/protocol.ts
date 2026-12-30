@@ -1,13 +1,16 @@
 import { z } from 'zod';
-import { Avatar } from '../engine/avatar';
+import { Avatar } from '@tapup/engine/avatar';
+import { Player } from '@tapup/engine/player';
 
-export { Avatar };
+export { Avatar, Player };
 
 export const MAX_PLAYERS = 8;
 export const NAME_MAX = 12;
 export const CODE_LENGTH = 4;
 /** How long the console names a game on the TV before the game begins. */
 export const LAUNCH_MS = 1200;
+/** How long a launch waits for a screen that has not loaded the game, so one dead phone cannot hold the room. */
+export const LOAD_CAP_MS = 5000;
 /** No I or O, so a code read off a TV is never confused with 1 or 0. */
 export const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
 
@@ -45,21 +48,11 @@ export const ClientMsg = z.discriminatedUnion('t', [
   /** Forwarded to the running game, which validates `d` with its own schema. */
   /** `n` numbers the input, so one that a phone sends again after a reconnect is counted once. */
   z.object({ t: z.literal('input'), d: z.unknown(), n: z.number().optional() }),
+  /** This screen has the code of the game being launched, so the game need not wait for it. */
+  z.object({ t: z.literal('loaded'), d: z.object({ gameId: z.string().max(32) }) }),
   z.object({ t: z.literal('ping'), d: z.object({ c: z.number() }) }),
 ]);
 export type ClientMsg = z.infer<typeof ClientMsg>;
-
-export const Player = z.object({
-  id: z.string(),
-  name: z.string(),
-  /** The player's persona, the same in the console and in every game. */
-  avatar: Avatar,
-  /** The avatar's main colour as hex; no two players in a room share one. */
-  color: z.string(),
-  glyph: z.string(),
-  connected: z.boolean(),
-});
-export type Player = z.infer<typeof Player>;
 
 export const RoomPhase = z.enum(['lobby', 'picking', 'playing', 'results']);
 export type RoomPhase = z.infer<typeof RoomPhase>;

@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import type { GameUi } from '../../engine/game-sdk';
 import type { Player } from '../../shared/protocol';
 import { AvatarSprite, socketPosition, type Attachment } from '../../engine/client/avatar';
 import { useTicker } from '../../engine/client/clock';
 import { GestureSurface } from '../../engine/client/gestures';
 import { CueSprite, EffectSprite, useEffects } from '../../engine/client/sprites';
+import { FIXTURES, type Fixture } from './kit';
 import './count-up.css';
 
 interface TvView {
@@ -29,11 +30,32 @@ const secondsLeft = (until: number, now: number) => Math.max(0, Math.ceil((until
 
 const LEADER_FLAG: Attachment[] = [{ prop: 'flag', socket: 'pawB' }];
 
+/** A fixture of the kit standing on a lane's grass, `at` percent of the way along it. */
+function Decor({ name, at }: { name: Fixture; at: number }) {
+  return <span className="cu__decor" style={{ left: `${at}%`, '--fixture': FIXTURES.indexOf(name) } as React.CSSProperties} />;
+}
+
+/** What grows on a lane: trees behind the first one, and a bush and two flowers on each, in different places. */
+function plants(lane: number): { name: Fixture; at: number }[] {
+  const trees = [
+    { name: 'spruce', at: 4 },
+    { name: 'oak', at: 17 },
+    { name: 'spruce', at: 83 },
+  ] as const;
+  return [
+    ...(lane === 0 ? trees : []),
+    { name: 'bush', at: 10 + ((lane * 37) % 70) },
+    { name: 'flower', at: 6 + ((lane * 53 + 30) % 80) },
+    { name: 'flower', at: 6 + ((lane * 29 + 62) % 80) },
+  ];
+}
+
 /**
- * One player's bar, with their avatar riding its end: it runs while their taps keep coming, kicking up dust at each
- * step, and whoever is ahead carries the flag.
+ * One player's lane, a strip of meadow with the flag post at its far end. Their avatar runs along it while their taps
+ * keep coming, kicking up dust at each step, and stands as far along as their share of the leader's taps; whoever is
+ * ahead carries the flag.
  */
-function Racer({ player, taps, most, leads, now }: { player: Player; taps: number; most: number; leads: boolean; now: () => number }) {
+function Racer({ player, lane, taps, most, leads, now }: { player: Player; lane: number; taps: number; most: number; leads: boolean; now: () => number }) {
   const tappedAt = useRef(-Infinity);
   useEffect(() => {
     if (taps > 0) tappedAt.current = now();
@@ -45,9 +67,13 @@ function Racer({ player, taps, most, leads, now }: { player: Player; taps: numbe
       <span className="cu__name">
         {player.glyph} {player.name}
       </span>
-      <span className="cu__track">
-        <span className="cu__fill" style={{ width: `${(taps / most) * 100}%` }}>
-          <span className="cu__runner">
+      <span className="cu__lane">
+        <span className="cu__course">
+          {plants(lane).map((plant) => (
+            <Decor key={`${plant.name}${plant.at}`} {...plant} />
+          ))}
+          <Decor name="checkpoint" at={100} />
+          <span className="cu__runner" style={{ left: `${(taps / most) * 100}%` }}>
             {dust.live.map(({ id, name, at }) => (
               <span key={id} className="cu__dust" style={{ left: `${at.x * 100}%`, top: `${at.y * 100}%` }}>
                 <EffectSprite name={name} onDone={() => dust.end(id)} />
@@ -88,8 +114,8 @@ export const countUpUi: GameUi<Input, TvView, PadView> = {
           {waiting ? `Get ready… ${secondsLeft(view.startsAt, t)}` : `Tap! ${secondsLeft(view.endsAt, t)}`}
         </p>
         <ul className="cu__bars" style={{ '--rows': racers.length } as React.CSSProperties}>
-          {racers.map((p) => (
-            <Racer key={p.id} player={p} taps={view.taps[p.id]!} most={most} leads={leads === p.id} now={now} />
+          {racers.map((p, lane) => (
+            <Racer key={p.id} player={p} lane={lane} taps={view.taps[p.id]!} most={most} leads={leads === p.id} now={now} />
           ))}
         </ul>
       </div>
@@ -98,10 +124,8 @@ export const countUpUi: GameUi<Input, TvView, PadView> = {
 
   Pad({ view, send, now }) {
     useTicker();
-    // Taps not yet sent, and taps sent that the server has not shown back yet.
+    // Taps not yet sent.
     const pending = useRef(0);
-    const [local, setLocal] = useState(view.taps);
-    useEffect(() => setLocal((n) => Math.max(n, view.taps)), [view.taps]);
     // `send` changes identity whenever a view arrives; the timer must not restart with it.
     const sendRef = useRef(send);
     sendRef.current = send;
@@ -121,16 +145,14 @@ export const countUpUi: GameUi<Input, TvView, PadView> = {
     return (
       <GestureSurface
         className="cu-pad"
+        aria-label="Tap anywhere, fast"
         disabled={waiting || over}
         onPress={() => {
           pending.current++;
-          setLocal((n) => n + 1);
           navigator.vibrate?.(8);
         }}
       >
-        <span className="cu-pad__count">{waiting ? secondsLeft(view.startsAt, t) : local}</span>
         {!waiting && !over && <CueSprite name="tap" className="cu-pad__cue" />}
-        <span className="cu-pad__hint">{waiting ? 'Get ready…' : over ? 'Time!' : 'Tap anywhere, fast!'}</span>
       </GestureSurface>
     );
   },

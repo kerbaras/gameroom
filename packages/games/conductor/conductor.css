@@ -38,7 +38,8 @@
   color: var(--sun); -webkit-text-stroke: calc(1.1 * var(--cnd-u)) var(--ink); paint-order: stroke fill;
   filter: drop-shadow(0 calc(0.6 * var(--cnd-u)) 0 var(--ink)); animation: cnd-slam 0.3s ease-out;
 }
-.cnd__headline[data-long] { font-size: calc(4.2 * var(--cnd-u)); }
+/* A long call is sized so its widest word fits between the song and the crowd, and takes a second line. */
+.cnd__headline[data-long] { font-size: calc(3.6 * var(--cnd-u)); white-space: normal; text-align: center; text-wrap: balance; }
 .cnd__headline[data-count] { font-size: calc(9 * var(--cnd-u)); color: #fff; }
 .cnd[data-section='solo'] .cnd__headline { color: var(--mint); }
 .cnd[data-phase='encore'] .cnd__headline { color: #fff; }
@@ -99,18 +100,19 @@
   filter: drop-shadow(0 calc(0.4 * var(--cnd-u)) 0 var(--ink));
 }
 .cnd-seat__name {
-  margin: calc(0.6 * var(--cnd-u)) 0 0; max-width: 100%; display: grid; justify-items: center; padding: calc(0.3 * var(--cnd-u)) calc(1.2 * var(--cnd-u));
+  margin: calc(0.6 * var(--cnd-u)) 0 0; max-width: 100%; display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; padding: calc(0.3 * var(--cnd-u)) calc(0.8 * var(--cnd-u));
   background: #fff; color: var(--ink); border: calc(0.35 * var(--cnd-u)) solid var(--ink); border-radius: calc(1.2 * var(--cnd-u));
   box-shadow: 0 calc(0.45 * var(--cnd-u)) 0 var(--ink);
-  font-size: calc(2.2 * var(--cnd-u)); line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  font-size: calc(2.2 * var(--cnd-u)); line-height: 1.1; white-space: nowrap;
 }
+.cnd-seat__name span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .cnd-seat__name small { font-family: var(--font); font-weight: 900; font-size: calc(1.25 * var(--cnd-u)); color: #6a56a8; }
 .cnd[data-phase='encore'] .cnd-seat__name small { font-family: var(--font-display); font-weight: 400; font-size: calc(2.6 * var(--cnd-u)); color: var(--ink); }
 .cnd[data-crowded] .cnd__stage { gap: calc(0.5 * var(--cnd-u)); padding-inline: calc(1.5 * var(--cnd-u)); }
 .cnd[data-crowded] .cnd-seat__avatar { height: calc(8 * var(--cnd-u)); }
 .cnd[data-crowded] .cnd-seat__instrument { width: calc(4.6 * var(--cnd-u)); height: calc(4.6 * var(--cnd-u)); }
 .cnd[data-crowded] .cnd-seat__call, .cnd[data-crowded] .cnd-seat__call[data-grade='p'] { font-size: calc(2 * var(--cnd-u)); -webkit-text-stroke-width: calc(0.55 * var(--cnd-u)); }
-.cnd[data-crowded] .cnd-seat__name { font-size: calc(1.7 * var(--cnd-u)); padding-inline: calc(0.7 * var(--cnd-u)); }
+.cnd[data-crowded] .cnd-seat__name { font-size: calc(1.55 * var(--cnd-u)); padding-inline: calc(0.4 * var(--cnd-u)); }
 
 .cnd__progress { height: calc(1.2 * var(--cnd-u)); background: var(--ink); }
 .cnd__progress i { display: block; height: 100%; background: var(--sun); }

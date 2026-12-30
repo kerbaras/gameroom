@@ -1,5 +1,5 @@
-import { GAMES } from '../../../../packages/games';
-import type { RoomState } from '../../../../packages/shared/protocol';
+import { GAMES } from '../catalog';
+import type { RoomState } from '@tapup/shared/protocol';
 import { focusedGame, playersShort } from '../pad/Remote';
 import { thumbnailOf } from '../thumbnails';
 

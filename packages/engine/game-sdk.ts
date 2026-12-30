@@ -1,7 +1,7 @@
 import type { Controls } from './controls';
 import type { FC } from 'react';
 import type { z } from 'zod';
-import type { Player } from '../shared/protocol';
+import type { Player } from './player';
 
 export type { Player };
 
@@ -48,6 +48,9 @@ export interface GameDef<S = unknown, In = unknown, TvV = unknown, PadV = unknow
   /** Private to one player. */
   padView(s: S, playerId: string): PadV;
 }
+
+/** What the console shows of a game before it is loaded: its place in the menu and, for an engine game, its phone. */
+export type GameCard = Pick<GameDef, 'id' | 'name' | 'blurb' | 'minPlayers' | 'maxPlayers' | 'controls'>;
 
 /** Keeps a game's types intact while storing it in the registry. */
 export function defineGame<S, In, TvV, PadV>(def: GameDef<S, In, TvV, PadV>): GameDef<S, In, TvV, PadV> {

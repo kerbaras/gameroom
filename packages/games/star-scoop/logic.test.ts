@@ -12,6 +12,8 @@ function nextWave(g: Game): { at: number; drops: Drop[] } {
   return { at: startsAt + first[2], drops: drops.filter((d) => d[2] === first[2]) };
 }
 const laneOf = (wave: { drops: Drop[] }, kind: number) => wave.drops.find((d) => d[1] === kind)?.[0];
+/** The score is the TV's to show: a phone is never sent one. */
+const score = (g: Game, player: number) => g.tv().ships[`p${player + 1}`]!.score;
 const move = (g: Game, player: number, lane: number, at = g.now()) => g.input(player, { lane, at });
 /** A lane of this wave with nothing falling in it. */
 const emptyLane = (wave: { drops: Drop[] }) =>
@@ -47,9 +49,11 @@ describe('star scoop', () => {
       move(g, 1, star);
       move(g, 2, emptyLane(wave));
       g.advance(wave.at - g.now() + GRACE_MS);
-      expect(g.pad(0)).toMatchObject({ score: worth, last: { at: wave.at } });
-      expect(g.pad(1).score).toBe(worth);
-      expect(g.pad(2)).toMatchObject({ score: 0, last: null });
+      expect(score(g, 0)).toBe(worth);
+      expect(g.pad(0)).toMatchObject({ last: { at: wave.at } });
+      expect(score(g, 1)).toBe(worth);
+      expect(score(g, 2)).toBe(0);
+      expect(g.pad(2)).toMatchObject({ last: null });
       expect(g.tv().taken).toContain(g.tv().drops.findIndex((d) => d[0] === star));
     });
   });
@@ -64,14 +68,15 @@ describe('star scoop', () => {
         if (rock !== undefined && scored >= 3) {
           move(g, 0, rock);
           g.advance(wave.at - g.now() + GRACE_MS);
-          expect(g.pad(0)).toMatchObject({ score: scored - 2, last: { kind: 'rock' } });
+          expect(score(g, 0)).toBe(scored - 2);
+          expect(g.pad(0)).toMatchObject({ last: { kind: 'rock' } });
           break;
         }
         const star = wave.drops.find((d) => d[1] !== 2)!;
         move(g, 0, star[0]);
         g.advance(wave.at - g.now() + GRACE_MS);
         scored += star[1] === 1 ? 3 : 1;
-        expect(g.pad(0).score).toBe(scored);
+        expect(score(g, 0)).toBe(scored);
       }
     }, { seed: 7 });
 
@@ -83,7 +88,8 @@ describe('star scoop', () => {
         move(g, 0, rock ?? emptyLane(wave));
         g.advance(wave.at - g.now() + GRACE_MS);
         if (rock === undefined) continue;
-        expect(g.pad(0)).toMatchObject({ score: 0, last: { kind: 'rock' } });
+        expect(score(g, 0)).toBe(0);
+        expect(g.pad(0)).toMatchObject({ last: { kind: 'rock' } });
         break;
       }
     }, { seed: 7 });
@@ -101,8 +107,8 @@ describe('star scoop', () => {
       move(g, 0, star[0], wave.at - 20);
       move(g, 1, star[0], wave.at + 40);
       g.advance(50);
-      expect(g.pad(0).score).toBeGreaterThan(0);
-      expect(g.pad(1).score).toBe(0);
+      expect(score(g, 0)).toBeGreaterThan(0);
+      expect(score(g, 1)).toBe(0);
     });
   });
 
@@ -118,7 +124,7 @@ describe('star scoop', () => {
       move(g, 0, start, wave.at + 100);
       move(g, 0, star[0], wave.at - 30);
       g.advance(GRACE_MS - 200);
-      expect(g.pad(0).score).toBeGreaterThan(0);
+      expect(score(g, 0)).toBeGreaterThan(0);
       expect(g.pad(0).lane).toBe(start);
     });
   });
@@ -133,7 +139,7 @@ describe('star scoop', () => {
       const later = nextWave(g);
       g.advance(Math.min(200, later.at - g.now() - 1));
       move(g, 0, star[0], wave.at - 5_000);
-      expect(g.pad(0).score).toBe(0);
+      expect(score(g, 0)).toBe(0);
       expect(g.tv().ships.p1!.lane).toBe(star[0]);
     });
   });
@@ -159,7 +165,7 @@ describe('star scoop', () => {
       g.leave(2);
       expect(Object.keys(g.tv().ships)).toEqual(['p1', 'p2']);
       g.advance(wave.at - g.now() + GRACE_MS);
-      const mine = g.pad(0).score;
+      const mine = score(g, 0);
       move(g, 0, emptyLane(nextWave(g)));
       // Sit the rest out somewhere and let the clock run down.
       g.advance(60_000);
@@ -167,6 +173,12 @@ describe('star scoop', () => {
     });
     expect(game.scores).not.toBeNull();
     expect(Object.keys(game.scores!)).toEqual(['p1', 'p2']);
+  });
+
+  it('sends a phone its lane and its last catch, and no score or clock to read', () => {
+    playGame(starScoop, 2, (g) => {
+      expect(Object.keys(g.pad(0)).sort()).toEqual(['lane', 'last', 'playUntil', 'startsAt']);
+    });
   });
 
   it('starts ships spread across the lanes', () => {

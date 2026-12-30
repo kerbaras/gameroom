@@ -51,6 +51,7 @@ test('each player stands under the bomb as the avatar they built, through to the
   for (let i = await holder(); i >= 0; i = await holder()) {
     // The call names whoever holds the bomb, with their face.
     await expect(tv.getByTestId('wb-call').locator('.avatar')).toHaveAttribute('data-avatar', look(CAST[i]!.avatar));
+    await expect(tv.getByTestId('wb-bomb').locator('[data-sprite="bomb"]')).toBeVisible();
     if (i === 0) {
       const prompt = (await tv.getByTestId('wb-prompt').innerText()).toLowerCase();
       const word = [...WORDS].find((w) => w.includes(prompt) && !used.has(w))!;
@@ -69,6 +70,10 @@ test('each player stands under the bomb as the avatar they built, through to the
   await expect(seat(0)).toHaveAttribute('data-pose', 'win');
   await expect(seat(1)).toHaveAttribute('data-pose', 'out');
   await expect(seat(2)).toHaveAttribute('data-pose', 'out');
+  // The trophies beside the winner and the lives under each player are the sprite kit's.
+  await expect(tv.getByTestId('wb-bomb').locator('[data-sprite="trophy"]')).toHaveCount(2);
+  await expect(seat(0).locator('[data-sprite="heart"]')).toHaveCount(3);
+  await expect(seat(0).locator('[data-sprite="coin"]')).toBeVisible();
   const champ = tv.getByTestId('wb-bomb').locator('.avatar');
   await expect(champ).toHaveAttribute('data-avatar', look(CAST[0]!.avatar));
   await expect(champ).toHaveAccessibleName('Ann');

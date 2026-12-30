@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { SONGS } from '../packages/games/conductor/song';
 import { buttonCount, chooseGame, gesture, openPhone, openTv } from './harness';
 
 test('Conductor: a player who taps on every cue outscores one who never taps, through to the results', async ({ browser }) => {
@@ -62,3 +63,69 @@ test('Conductor: a player who taps on every cue outscores one who never taps, th
   await expect(tv.getByTestId('results')).toBeVisible({ timeout: 15_000 });
   await expect(tv.getByTestId('result').first()).toContainText('Ann');
 });
+
+/** The widest name the join form allows. */
+const LONG_NAME = 'WWWWWWWWWWWW';
+
+for (const names of [
+  [LONG_NAME, 'Guadalupe_99', 'Bo', 'Christopher'],
+  [LONG_NAME, 'Guadalupe_99', 'Bo', 'Christopher', 'Ann', 'Zed', 'Dmitri', 'Max'],
+]) {
+  test(`Conductor: ${names.length} players with the widest name keep the top bar and the seat tags on the TV`, async ({ browser }) => {
+    test.setTimeout(60_000);
+    const { tv, joinUrl } = await openTv(browser);
+    const phones = [];
+    for (const name of names) {
+      phones.push(await openPhone(browser, joinUrl, name));
+      await expect(tv.getByTestId('seat')).toHaveCount(phones.length);
+    }
+    await chooseGame(phones[0]!, 'Conductor');
+    await gesture(phones[0]!.getByTestId('gesture'));
+
+    // The first solo is the first player's: the longest headline the game shows.
+    const headline = tv.locator('.cnd__headline', { hasText: LONG_NAME });
+    await expect(headline).toBeVisible({ timeout: 30_000 });
+    await headline.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+    // The song is drawn at random, so lay the bar out with each one in turn.
+    for (const { name } of SONGS) {
+      await tv.locator('.cnd__song').evaluate((el, song) => (el.lastChild!.textContent = song), name);
+      const [song, title, crowd] = await tv.locator('.cnd__top > *').evaluateAll((els) =>
+        els.map((el) => {
+          const { left, right, top, bottom } = el.getBoundingClientRect();
+          return { left, right, top, bottom };
+        }),
+      );
+      const bar = (await tv.locator('.cnd__top').boundingBox())!;
+      expect(song!.right, name).toBeLessThanOrEqual(title!.left);
+      expect(title!.right, name).toBeLessThanOrEqual(crowd!.left);
+      // The crowd keeps the same margin from the edge of the TV as the song.
+      expect(crowd!.right, name).toBeLessThanOrEqual(1280 - song!.left);
+      expect(title!.top, name).toBeGreaterThanOrEqual(bar.y);
+      expect(title!.bottom, name).toBeLessThanOrEqual(bar.y + bar.height);
+    }
+
+    // A tag stays inside its seat, shows its instrument whole, and a name too wide for it ends in an ellipsis.
+    const tags = await tv.locator('.cnd-seat__name').evaluateAll((els) =>
+      els.map((el) => {
+        const name = el.querySelector('span')!;
+        const instrument = el.querySelector('small')!;
+        return {
+          name: name.textContent,
+          cut: name.scrollWidth > name.clientWidth,
+          ellipsis: getComputedStyle(name).textOverflow === 'ellipsis',
+          instrumentCut: instrument.scrollWidth > instrument.clientWidth || el.scrollWidth > el.clientWidth,
+          width: el.getBoundingClientRect().width,
+          seat: el.parentElement!.getBoundingClientRect().width,
+        };
+      }),
+    );
+    expect(tags.map((tag) => tag.name)).toEqual(names);
+    for (const tag of tags) {
+      expect(tag.width, tag.name!).toBeLessThanOrEqual(tag.seat);
+      expect(tag.instrumentCut, tag.name!).toBe(false);
+      expect(tag.ellipsis, tag.name!).toBe(true);
+      // Only the widest name is ever shortened.
+      expect(tag.cut, tag.name!).toBe(tag.name === LONG_NAME);
+    }
+  });
+}

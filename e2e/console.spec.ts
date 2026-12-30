@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { GAMES } from '../packages/games';
+import { GAMES } from '@tapup/games';
 import { PHONE, buttonCount, chooseGame, endGame, expectSeats, gesture, openPhone, openTv } from './harness';
 
 // The first two games on the home screen, whichever they are: the menu grows with every game added.

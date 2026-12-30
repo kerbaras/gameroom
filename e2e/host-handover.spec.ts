@@ -7,7 +7,7 @@ test('when the host drops, the next player runs the room until the host is back'
   const bob = await openPhone(browser, joinUrl, 'Bob');
   await chooseGame(ann, 'Count Up');
   await gesture(ann.getByTestId('gesture'));
-  await expect(bob.getByText('Tap anywhere, fast!')).toBeVisible({ timeout: 10_000 });
+  await expect(bob.getByRole('button', { name: 'Tap anywhere, fast' })).toBeEnabled({ timeout: 10_000 });
   const endGame = bob.getByRole('button', { name: 'End game' });
   await expect(endGame).toBeHidden();
 

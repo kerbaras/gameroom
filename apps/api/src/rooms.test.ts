@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { avatarColor } from '../../../packages/engine/avatar';
-import { MAX_PLAYERS, RoomCode } from '../../../packages/shared/protocol';
+import { avatarColor } from '@tapup/engine/avatar';
+import { MAX_PLAYERS, RoomCode } from '@tapup/shared/protocol';
 import { EMPTY_ROOM_GONE_MS, HOST_GRACE_MS, RoomStore, SEAT_GRACE_MS, TV_GONE_MS } from './rooms';
 
 function setup() {

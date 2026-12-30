@@ -47,7 +47,7 @@ Free plan: the Worker bundle (about 620 KB gzipped of 3 MB) and the static files
 - On the Node server state is in memory only: restarting it closes every room.
 
 ```
-apps/web/          the TV and phone pages: src/{tv,pad}/, src/net.ts (transport, reconnect), src/games.ts (every game's screens)
+apps/web/          the TV and phone pages: src/{tv,pad}/, src/net.ts (transport, reconnect), src/games.ts (loads a game's screens when a room needs them)
 apps/api/          the room server: src/ on Node (index.ts, hub.ts, rooms.ts, transport/), worker/ on Cloudflare
 packages/engine/   what games run on: the builder, runtime.ts, game-sdk.ts, avatars, sprites, phone gestures
 packages/games/    one folder per game, and index.ts with the list of them
@@ -55,6 +55,8 @@ packages/shared/   what both apps use: protocol.ts (zod schemas for every messag
 assets/kit/        the source of the sprite kit (`npm run assets`)
 e2e/               harness.ts (TV + phone contexts)  lobby.spec.ts
 ```
+
+The apps and packages are npm workspaces, installed together by the `npm install` at the root. They import each other by name (`@tapup/engine/runtime`, `@tapup/shared/protocol`), and each `package.json` lists what the package uses. `packages/engine/package.json` lists the paths the engine offers. The engine imports no other package, `shared` imports the engine, and games import both.
 
 ## Protocol
 

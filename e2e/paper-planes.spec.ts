@@ -27,6 +27,8 @@ async function startPaperPlanes(browser: Parameters<typeof openTv>[0], transport
   return { tv, ann, bob, looks };
 }
 
+/** What a player could read on the pad: its text without the two arrows of the stick. */
+const padWords = async (pad: Locator) => (await pad.innerText()).replace(/[▲▼\s]/g, '');
 const flier = (tv: Page, name: string) => tv.getByTestId('pln-flier').filter({ hasText: name });
 const metres = async (chip: Locator) => parseInt(await chip.getByTestId('pln-metres').innerText(), 10);
 
@@ -48,12 +50,13 @@ for (const transport of ['ws', 'sse'] as const) {
     const annPad = ann.getByTestId('gesture');
     const bobPad = bob.getByTestId('gesture');
     await expect(ann.getByTestId('pln-pad-control')).toHaveAttribute('data-control', 'touch');
-    await expect(annPad).toContainText('Hold the top to climb, the bottom to dive');
     // Bob's phone settles in his hand before the throw: that is where level is.
     await hold(bob, 40);
     await expect(bob.getByTestId('pln-pad-control')).toHaveAttribute('data-control', 'tilt');
     await expect(bobPad).toHaveAttribute('data-state', 'level');
-    await expect(bobPad).toContainText('Tilt back to climb, forward to dive');
+    // Before the throw the phones show the stick and its arrows: the countdown and the how-to are on the TV.
+    await expect(tv.locator('.pln__how')).toBeVisible();
+    for (const pad of [annPad, bobPad]) expect(await padWords(pad)).toBe('');
     await expect(tv.getByTestId('pln-banner')).toHaveText('Throw!', { timeout: 10_000 });
 
     // Bob tips his phone back and the nose comes up, forward and it goes down, level and it levels.
@@ -73,6 +76,9 @@ for (const transport of ['ws', 'sse'] as const) {
     await expect(annPad).toHaveAttribute('data-state', 'climb');
     await lift(annPad);
     await expect(annPad).toHaveAttribute('data-state', 'level');
+    // In the air the distance ticks on the TV only: nothing on a phone is there to be read.
+    await expect.poll(() => metres(flier(tv, 'Bob'))).toBeGreaterThan(5);
+    for (const pad of [annPad, bobPad]) expect(await padWords(pad)).toBe('');
     await touchDown(annPad, 0.8);
     await expect(annPad).toHaveAttribute('data-state', 'dive');
     await expect(flier(tv, 'Ann')).toHaveAttribute('data-down', 'true', { timeout: 8_000 });

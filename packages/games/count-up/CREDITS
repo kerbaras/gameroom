@@ -1,6 +1,13 @@
 Count Up art
 
-assets/meadow.webp is backgroundColorGrass.png from "Background Elements
-Remastered" by Kenney (www.kenney.nl), licence Creative Commons Zero (CC0),
-http://creativecommons.org/publicdomain/zero/1.0/
-The file was resized; nothing else was changed.
+art/backdrop.png       the kit's morning scenery
+art/ground*.png        Terrain/side: the top 16 rows of meadow tiles, a run of eight and the two ends
+art/fixtures.png       Terrain/props: spruce, oak, bush, flower and checkpoint, eight frames each
+  Cut from TapUp's own Sunset Club sprite kit (assets/kit) by `npx tsx packages/games/count-up/art/cut.ts`.
+  Original to this repository and covered by its licence. kit.ts says where each piece is on those sheets.
+
+thumbnail.webp
+  A screenshot of the game running.
+
+The runners are the players' own avatars, and the dust, the leader's flag and the phone's tap cue are the console's
+sprites (packages/engine/client/sprites). No third-party art is used.

@@ -2,56 +2,55 @@
   --cu-ink: #17324d;
   flex: 1; padding: 3vw 4vw; display: flex; flex-direction: column; gap: 3vh; justify-content: center;
   border-radius: 2vw; border: 0.5vw solid var(--cu-ink); overflow: hidden;
-  background: url('./assets/meadow.webp') center 62% / cover no-repeat, #24c076;
+  background: url('./art/backdrop.png') center bottom / cover no-repeat, #7fd3f7; image-rendering: pixelated;
 }
 .cu__clock {
   font-size: 5vw; font-weight: 900; text-align: center; color: #ffd83d; font-variant-numeric: tabular-nums;
   -webkit-text-stroke: 0.9vw var(--cu-ink); paint-order: stroke fill; text-shadow: 0 0.6vh 0 var(--cu-ink);
 }
-/* Rows shrink with the player count so eight players still fit under the clock. */
-.cu__bars { --row: min(13vh, 64vh / var(--rows)); list-style: none; display: flex; flex-direction: column; }
-.cu__bars li { display: grid; grid-template-columns: 18vw 1fr 8vw; align-items: center; gap: 2vw; height: var(--row); font-size: min(2.6vw, var(--row) * 0.42); font-weight: 800; }
+/*
+ * Rows shrink with the player count so eight players still fit under the clock. `--px` is one pixel of the kit: a row
+ * holds its lane's ground (16) and, standing on it, the flag post (46) clear of the ink (2) under the lane above.
+ */
+.cu__bars { --row: min(15vh, 64vh / var(--rows)); --px: calc(var(--row) / 64); list-style: none; display: flex; flex-direction: column; }
+.cu__bars li { display: grid; grid-template-columns: 18vw 1fr 8vw; align-items: end; gap: 2vw; height: var(--row); font-size: min(2.6vw, var(--row) * 0.42); font-weight: 800; }
 .cu__name, .cu__count {
   background: var(--player); color: #14162a; border: 0.3vw solid var(--cu-ink); border-radius: 99vw;
   padding: 0 1.2vw; line-height: 1.4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-.cu__track {
-  position: relative; height: calc(var(--row) * 0.42); margin-right: calc(var(--row) * 0.55); border-radius: 99vw; border: 0.3vw solid var(--cu-ink);
-  background: rgb(255 255 255 / 0.75); box-shadow: 0 0.6vh 0 rgb(23 50 77 / 0.35);
+.cu__count { text-align: center; font-variant-numeric: tabular-nums; }
+/* A ledge of meadow: the two end tiles over a run of middle ones, with the kit's ink under it. */
+.cu__lane {
+  position: relative; height: calc(var(--px) * 16);
+  background: url('./art/ground-start.png') left / auto 100% no-repeat, url('./art/ground-end.png') right / auto 100% no-repeat, url('./art/ground.png') left / auto 100% repeat-x;
+  box-shadow: 0 calc(var(--px) * 2) 0 #201439;
 }
-.cu__fill { position: relative; display: block; height: 100%; min-width: 1vw; background: var(--player); border-radius: 99vw; transition: width 0.15s linear; }
-/* The player's avatar stands on the end of the bar; its ears and hat reach above the row. */
+/* The stretch a runner covers, start to flag post; things stand on its top edge, centred on where they are. */
+.cu__course { position: absolute; inset: auto calc(var(--px) * 30) 100%; height: 0; }
+.cu__decor {
+  position: absolute; bottom: calc(var(--px) * -16); width: calc(var(--px) * 80); height: calc(var(--px) * 96); margin-left: calc(var(--px) * -40);
+  background: url('./art/fixtures.png') 0 calc(var(--fixture) * 25%) / 800% 500%;
+  animation: cu-sway 1.04s steps(8) infinite;
+}
+/* Eight frames side by side: a background eight times as wide moves a frame for every seventh of its travel. */
+@keyframes cu-sway { to { background-position-x: calc(800% / 7); } }
+@media (prefers-reduced-motion: reduce) { .cu__decor { animation: none; } }
+/* The player's avatar, feet in the grass; its ears and hat reach above the row. */
 .cu__runner {
-  position: absolute; right: calc(var(--row) * -0.5); bottom: calc(var(--row) * -0.06); width: var(--row); height: var(--row);
-  filter: drop-shadow(0 0.4vh 0 rgb(23 50 77 / 0.4));
+  position: absolute; bottom: calc(var(--px) * -3); width: calc(var(--px) * 44); height: calc(var(--px) * 44); margin-left: calc(var(--px) * -22);
+  transition: left 0.15s linear; filter: drop-shadow(0 0.4vh 0 rgb(23 50 77 / 0.4));
 }
 .cu__avatar { position: relative; height: 100%; }
 /* A puff where a foot came down: the same pixel size as the avatar, centred on the foot. */
 .cu__dust { position: absolute; width: 100%; height: 100%; transform: translate(-50%, -50%); }
-.cu__count {
-  background: var(--player); color: #14162a; border: 0.3vw solid var(--cu-ink); border-radius: 99vw;
-  padding: 0 1.2vw; line-height: 1.4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-}
-.cu__track {
-  position: relative; height: calc(var(--row) * 0.42); margin-right: calc(var(--row) * 0.55); border-radius: 99vw; border: 0.3vw solid var(--cu-ink);
-  background: rgb(255 255 255 / 0.75); box-shadow: 0 0.6vh 0 rgb(23 50 77 / 0.35);
-}
-.cu__fill { position: relative; display: block; height: 100%; min-width: 1vw; background: var(--player); border-radius: 99vw; transition: width 0.15s linear; }
-/* The player's animal rides the end of the bar. */
-.cu__fill::after {
-  content: ''; position: absolute; right: calc(var(--row) * -0.55); top: 50%; width: calc(var(--row) * 1.1); height: calc(var(--row) * 1.1); margin-top: calc(var(--row) * -0.55);
-  background: var(--cu-animal) center / contain no-repeat; filter: drop-shadow(0 0.4vh 0 rgb(23 50 77 / 0.4));
-}
-.cu__count { text-align: center; font-variant-numeric: tabular-nums; }
 
 .cu-pad {
   flex: 1; width: 100%; min-height: 60vh; border: 0; border-radius: var(--radius);
   background: var(--accent); color: var(--accent-fg); font-family: inherit;
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.5rem;
+  display: flex; align-items: center; justify-content: center;
   touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
 }
 .cu-pad:active { opacity: 0.85; }
 .cu-pad[aria-disabled] { background: var(--surface); color: var(--text-muted); }
-.cu-pad__count { font-size: 7rem; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
-.cu-pad__cue { width: 9rem; }
-.cu-pad__hint { font-size: 1.5rem; font-weight: 550; }
+.cu-pad__cue { width: 12rem; }
+.cu-pad:active .cu-pad__cue { transform: scale(0.92); }

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import type { ErrorCode, RoomState, ServerMsg } from '../../../packages/shared/protocol';
-import { sampleClock } from '../../../packages/engine/client/clock';
+import type { ErrorCode, RoomState, ServerMsg } from '@tapup/shared/protocol';
+import { sampleClock } from '@tapup/engine/client/clock';
 import { connect, type Link, type Status, type TransportKind } from './net';
 
 export interface RoomLink {

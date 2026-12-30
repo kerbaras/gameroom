@@ -11,6 +11,8 @@ async function press(phone: Page, side: 'left' | 'right') {
   await surface.dispatchEvent('pointerup', { ...pointer, ...at });
 }
 
+/** Any letter or digit: what a controller must not ask its player to read. */
+const WORDS = /[\p{L}\p{N}]/u;
 const laneVar = (el: Locator) => el.evaluate((node) => Number((node as HTMLElement).style.getPropertyValue('--lane')));
 const padLane = async (phone: Page) => Number(await phone.getByTestId('ss-lane').getAttribute('data-lane'));
 
@@ -50,7 +52,11 @@ test('Star Scoop: each half of the phone steers its own ship, and scooping stars
   await expect.poll(() => laneVar(annShip)).toBe(annStart);
 
   // Ann chases the lowest star on the TV; Bob stays parked.
+  // The phone is played without looking: before lift off it has no countdown to read.
+  const padText = () => ann.getByTestId('gesture').innerText();
+  expect(await padText()).not.toMatch(WORDS);
   await expect(ann.getByTestId('gesture')).toHaveAttribute('data-state', 'playing', { timeout: 10_000 });
+  expect(await padText()).not.toMatch(WORDS);
   await expect(async () => {
     const target = await tv.locator('.ss__drop:not(.ss__drop--rock):not(.ss__drop--caught)').first().evaluate(
       (node) => Number((node as HTMLElement).style.getPropertyValue('--lane')),
@@ -59,9 +65,11 @@ test('Star Scoop: each half of the phone steers its own ship, and scooping stars
     );
     const lane = await padLane(ann);
     if (target !== lane) await press(ann, target < lane ? 'left' : 'right');
-    const score = Number(await ann.getByTestId('ss-score').innerText());
+    const score = Number(await tv.locator('.ss__scores li').first().locator('.ss__score').innerText());
     expect(score).toBeGreaterThanOrEqual(3);
   }).toPass({ timeout: 45_000, intervals: [60] });
+  // The catch is on the TV alone: the phone shows no score, clock or message for it.
+  expect(await padText()).not.toMatch(WORDS);
   // Each catch replaced the one before it: a ship never keeps more than its latest points and effect.
   expect(await annShip.locator('.ss__points').count()).toBeLessThanOrEqual(1);
   expect(await annShip.locator('.ss__fx').count()).toBeLessThanOrEqual(2);

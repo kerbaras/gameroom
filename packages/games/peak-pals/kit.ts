@@ -58,14 +58,23 @@ export const THEMES: Theme[] = [
   { material: 'frost', backdrop: 'winter', tree: 'snowPine', shrub: 'rock', bloom: 'lantern', gate: 'iceBlock', flyer: 'bluebird', local: 'crystal' },
 ];
 
-const solidAt = (map: Parsed, x: number, y: number) => (x < 0 || x >= COLS || y >= ROWS ? true : y < 0 ? false : map.solid[y]![x]!);
+/**
+ * The level is painted this many tiles past each side wall, so that what stands against a wall and is drawn wider than
+ * its body (a pal, its name tag) is not cut off by the edge of the screen. Each of those columns repeats the last one.
+ */
+export const MARGIN = 1;
+const column = (x: number) => Math.min(COLS - 1, Math.max(0, x));
+
+export const solidAt = (map: Parsed, x: number, y: number) => (y >= ROWS ? true : y < 0 ? false : map.solid[y]![column(x)]!);
 
 /** The kit's neighbour mask of a ground tile: 1 for ground above it, 2 to its right, 4 below and 8 to its left. */
 export const groundMask = (map: Parsed, x: number, y: number) =>
   (solidAt(map, x, y - 1) ? 1 : 0) | (solidAt(map, x + 1, y) ? 2 : 0) | (solidAt(map, x, y + 1) ? 4 : 0) | (solidAt(map, x - 1, y) ? 8 : 0);
 
+export const waterAt = (map: Parsed, x: number, y: number) => map.water.some(([wx, wy]) => wx === column(x) && wy === y);
+
 /** Water has a surface wherever there is no water above it, and is walled in everywhere else. */
-export const waterMask = (map: Parsed, x: number, y: number) => (map.water.some(([wx, wy]) => wx === x && wy === y - 1) ? 15 : 14);
+export const waterMask = (map: Parsed, x: number, y: number) => (waterAt(map, x, y - 1) ? 15 : 14);
 
 /** Which of a material's variants a tile is drawn with: the same every time, and mixed along a row. */
 export const variantAt = (x: number, y: number) => ((x * 7 + y * 13 + ((x * y) % 5)) >>> 0) % VARIANTS;
