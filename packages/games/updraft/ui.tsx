@@ -2,6 +2,7 @@ import { useEffect, useRef, type CSSProperties } from 'react';
 import type { GameUi } from '@tapup/engine/game-sdk';
 import { AvatarSprite } from '@tapup/engine/client/avatar';
 import { useTicker } from '@tapup/engine/client/clock';
+import { useFit } from '@tapup/engine/client/fit';
 import { CueSprite } from '@tapup/engine/client/sprites';
 import { CHIP_ROW, createScene, type SceneView } from './scene';
 import './updraft.css';
@@ -9,6 +10,15 @@ import './updraft.css';
 interface TvView extends SceneView {
   endsAt: number;
 }
+/** A player's name on their score chip, in letters small enough for all of it to show. */
+function Name({ name }: { name: string }) {
+  return (
+    <span className="ud__name" data-testid="ud-name" ref={useFit<HTMLSpanElement>(name)}>
+      {name}
+    </span>
+  );
+}
+
 const secondsLeft = (until: number, now: number) => Math.max(0, Math.ceil((until - now) / 1000));
 
 export const updraftUi: GameUi<never, TvView> = {
@@ -40,9 +50,7 @@ export const updraftUi: GameUi<never, TvView> = {
           {board.map((p) => (
             <li key={p.id} className="ud__flyer" data-testid="ud-flyer" style={{ '--player': p.color } as CSSProperties}>
               <AvatarSprite className="ud__face" avatar={p.avatar} label="" />
-              <span className="ud__name" data-testid="ud-name">
-                {p.name}
-              </span>
+              <Name name={p.name} />
               <span className="ud__score" data-testid="ud-score">
                 {view.flyers[p.id]!.score}
               </span>
