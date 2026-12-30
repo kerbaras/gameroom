@@ -257,6 +257,48 @@ describe('star scoop', () => {
     expect(touches(350, 0, rock, down(20))).toBe(false);
   });
 
+  it('takes back a rock the ship only met because its release arrived late', () => {
+    playGame(starScoop, 1, (g) => {
+      g.advance(READY_MS);
+      const rock = next(g, ROCK, 2_500);
+      // Parked beside the rock's lane, far enough that 60 ms of flight stops short of it and 260 ms does not.
+      const side = dropX(rock.drop) > FIELD / 2 ? -1 : 1;
+      fly(g, 0, dropX(rock.drop) + side * 140);
+      g.advance(rock.at - 300 - g.now());
+      const had = score(g, 0);
+      const from = ship(g, 0).x;
+      steer(g, 0, -side as -1 | 1);
+      g.advance(260);
+      // The thumb lifted after 60 ms; the ship flew on into the rock before the server heard.
+      expect(g.tv().caught[rock.i]).toBeDefined();
+      expect(ship(g, 0).last).toMatchObject({ i: rock.i });
+      steer(g, 0, 0, g.now() - 200);
+      expect(ship(g, 0).x).toBeCloseTo(from - side * SPEED * 0.06, 0);
+      expect(g.tv().caught[rock.i]).toBeUndefined();
+      expect(score(g, 0)).toBe(had);
+      expect(ship(g, 0).last?.i).not.toBe(rock.i);
+      // The rock falls on and is not met again.
+      g.advance(1_000);
+      expect(score(g, 0)).toBe(had);
+    });
+  });
+
+  it('gives a star the ship reached in time though its press arrived late', () => {
+    playGame(starScoop, 1, (g) => {
+      g.advance(READY_MS);
+      const star = next(g, STAR, 2_500);
+      const side = dropX(star.drop) > FIELD / 2 ? -1 : 1;
+      fly(g, 0, dropX(star.drop) + side * 110);
+      // The star is level with the hull, 48 px of flight away: the thumb went down 150 ms ago, so the ship was there 50 ms ago.
+      g.advance(star.at - 50 - g.now());
+      expect(g.tv().caught[star.i]).toBeUndefined();
+      const had = score(g, 0);
+      steer(g, 0, -side as -1 | 1, g.now() - 150);
+      expect(g.tv().caught[star.i]).toBeLessThan(g.now() - g.tv().startsAt - 20);
+      expect(score(g, 0)).toBe(had + 1);
+    });
+  });
+
   it('starts a ship from when the thumb landed when the press arrives late', () => {
     playGame(starScoop, 1, (g) => {
       g.advance(READY_MS + 1_000);

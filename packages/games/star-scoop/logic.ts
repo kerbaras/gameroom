@@ -72,8 +72,14 @@ export interface Ship {
   row: number;
   lift: number;
   score: number;
-  /** The latest thing this ship touched, `at` ms into the round, and what it did to the score. */
-  last: { at: number; kind: Kind; points: number } | null;
+  /** What this ship touched in the last second, oldest first: which drop, `at` ms into the round, and what it did to the score. */
+  takes: Take[];
+}
+interface Take {
+  i: number;
+  at: number;
+  kind: Kind;
+  points: number;
 }
 
 /** The whole round's drops, and what became of those a ship touched. */
@@ -150,29 +156,60 @@ function stack(ships: Ship[]): void {
   }
 }
 
+/** How long a ship remembers what it touched: longer than the TV shows it for. */
+const TAKES_MS = 1_000;
+
+/** Gives drop `i` to each of `ships` at `at`: it is gone, and they have its points. */
+function take(map: Sky, ships: Ship[], i: number, at: number): void {
+  const kind = KINDS[map.drops[i]![1]]!;
+  map.caught[i] = at;
+  for (const ship of ships) {
+    const score = Math.max(0, ship.score + POINTS[kind]);
+    ship.takes.push({ i, at, kind, points: score - ship.score });
+    ship.score = score;
+  }
+}
+
+/** The drops in the air at `at` that nobody has touched, by index. */
+function* falling(map: Sky, at: number): Generator<[number, Drop]> {
+  for (let i = map.passed, drop; (drop = map.drops[i]) && drop[2] - FALL_MS <= at; i++) if (!(i in map.caught)) yield [i, drop];
+}
+
 /** Moves the ships from `t` to `t + STEP_MS`, then gives every drop a ship now touches to the ships touching it. */
 function step(map: Sky, ships: Ship[], t: number): void {
   if (t >= PLAY_MS) return;
+  const now = t + STEP_MS;
   for (const ship of ships) {
     ship.x = steered(ship.x, going(ship, t), STEP_MS);
     ship.trail.push(ship.x);
     if (ship.trail.length > GRACE_STEPS + 1) ship.trail.shift();
+    while (ship.takes[0] && ship.takes[0].at < now - TAKES_MS) ship.takes.shift();
   }
   stack(ships);
-  const now = t + STEP_MS;
   while (map.drops[map.passed] && map.drops[map.passed]![2] + GROUND_MS <= now) delete map.caught[map.passed++];
-  for (let i = map.passed, drop; (drop = map.drops[i]) && drop[2] - FALL_MS <= now; i++) {
-    if (i in map.caught) continue;
+  for (const [i, drop] of falling(map, now)) {
     const hit = ships.filter((ship) => touches(ship.x, ship.lift, drop, now));
-    if (!hit.length) continue;
-    map.caught[i] = now;
-    const kind = KINDS[drop[1]]!;
-    for (const ship of hit) {
-      const score = Math.max(0, ship.score + POINTS[kind]);
-      ship.last = { at: now, kind, points: score - ship.score };
-      ship.score = score;
-    }
+    if (hit.length) take(map, hit, i, now);
   }
+}
+
+/**
+ * Flies a ship's last `late` steps again, steering `to`: the touch was made that long before it got here. What the ship
+ * touched on the way it did not go is taken back, and what it touches on the way it did go is its own.
+ */
+function refly(map: Sky, ships: Ship[], ship: Ship, to: number, late: number, now: number): void {
+  const from = now - late * STEP_MS;
+  for (const { i, points } of ship.takes.filter((taken) => taken.at > from)) {
+    ship.score -= points;
+    if (!ships.some((other) => other !== ship && other.takes.some((taken) => taken.i === i))) delete map.caught[i];
+  }
+  ship.takes = ship.takes.filter((taken) => taken.at <= from);
+  for (let k = ship.trail.length - late; k < ship.trail.length; k++) {
+    const at = now - (ship.trail.length - 1 - k) * STEP_MS;
+    ship.trail[k] = steered(ship.trail[k - 1]!, to, STEP_MS);
+    for (const [i, drop] of falling(map, at)) if (touches(ship.trail[k]!, ship.lift, drop, at)) take(map, [ship], i, at);
+  }
+  ship.x = ship.trail.at(-1)!;
 }
 
 const round = (v: number) => Math.round(v * 10) / 10;
@@ -186,15 +223,13 @@ export const starScoop = game({
   .world({
     map: (rng): Sky => ({ drops: sky(rng), passed: 0, caught: {} }),
     // Ships start spread out so everyone can find theirs.
-    spawn: (i, count): Ship => ({ x: within(((i + 0.5) * FIELD) / count), trail: [], dir: 0, heard: 0, row: 0, lift: 0, score: 0, last: null }),
+    spawn: (i, count): Ship => ({ x: within(((i + 0.5) * FIELD) / count), trail: [], dir: 0, heard: 0, row: 0, lift: 0, score: 0, takes: [] }),
     physics: { stepMs: STEP_MS, viewMs: VIEW_MS, step: ({ map, bodies }, t) => step(map, Object.values(bodies), t) },
   })
   .round({ readyMs: READY_MS, playMs: PLAY_MS, outroMs: OUTRO_MS, score: (ship) => ship.score })
-  .control('steer', walk('x', 'Hold a side to steer'), (ship, to, _world, { t, madeAt }) => {
-    // The touch was made a few steps before it got here: the ship flies them again, this way, from where it was then.
+  .control('steer', walk('x', 'Hold a side to steer'), (ship, to, { map, bodies }, { t, madeAt }) => {
     const late = Math.min(Math.round(Math.max(0, t - madeAt) / STEP_MS), ship.trail.length - 1);
-    for (let i = ship.trail.length - late; i < ship.trail.length; i++) ship.trail[i] = steered(ship.trail[i - 1]!, to, STEP_MS);
-    ship.x = ship.trail.at(-1) ?? ship.x;
+    if (late > 0) refly(map, Object.values(bodies), ship, to, late, Math.floor(t / STEP_MS) * STEP_MS);
     ship.dir = to;
     ship.heard = Math.max(0, t);
   })
@@ -207,11 +242,12 @@ export const starScoop = game({
       drops: map.drops,
       caught: map.caught,
       ships: Object.fromEntries(
-        Object.entries(bodies).map(([id, ship]) => [id, { x: round(ship.x), dir: going(ship, t), lift: round(ship.lift), score: ship.score, last: ship.last }]),
+        Object.entries(bodies).map(([id, ship]) => [id, { x: round(ship.x), dir: going(ship, t), lift: round(ship.lift), score: ship.score, last: ship.takes.at(-1) ?? null }]),
       ),
     }),
     // The score and the clock are the TV's to show.
-    phone({ last }, _world, { t }) {
+    phone({ takes }, _world, { t }) {
+      const last = takes.at(-1);
       const crashed = last?.kind === 'rock' && t - last.at < CRASH_MS;
       return { note: crashed ? 'Crash!' : undefined, buzz: crashed };
     },
