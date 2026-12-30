@@ -42,6 +42,20 @@ export async function expectSeats(tv: Page, names: string[]) {
   await expect(tv.getByTestId('seat').locator('.seat__name')).toHaveText(names);
 }
 
+/**
+ * Records every text an element shows from now on, and returns a function that gives them so far. For a line
+ * that is only up for a moment: the page sees each change, where a test asking again and again can look
+ * just before and just after it.
+ */
+export async function textsOf(el: Locator): Promise<() => Promise<string[]>> {
+  const seen = await el.evaluateHandle((node) => {
+    const texts = [node.textContent ?? ''];
+    new MutationObserver(() => texts.push(node.textContent ?? '')).observe(node, { childList: true, characterData: true, subtree: true });
+    return texts;
+  });
+  return () => seen.jsonValue();
+}
+
 /** `diagonal` is a stroke at 45 degrees, which reads as no direction. */
 const STEPS = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1], diagonal: [1, 1] } as const;
 
