@@ -192,6 +192,6 @@
   .controller--draw .controller__status .controller__bar { width: 100%; }
   .controller--draw .controller__controls { flex: 1; }
   .controller__draw { grid-template-columns: auto minmax(0, 1fr); align-items: center; }
-  .controller__paper { width: min(100vh - 6rem, 75cqw - 10rem); }
+  .controller__paper { width: min(100vh - 6rem, 75cqw - 11.5rem); }
   .controller__tools { grid-template-columns: minmax(0, 1fr); }
 }
