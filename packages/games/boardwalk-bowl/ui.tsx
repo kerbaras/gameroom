@@ -143,7 +143,9 @@ function LaneView({ bowler, avatar, open, now }: { bowler: Bowler; avatar: Avata
       const rolling = frame[0]!;
       put(ball.current, rolling.gone ? null : onLane(rolling), 'rolling');
       SPOTS.forEach((spot) => {
-        const pin = frame[replay!.spots.indexOf(spot) + 1];
+        // The ball is first in a frame, then the pins that stood for this throw.
+        const at = replay!.spots.indexOf(spot);
+        const pin = at < 0 ? undefined : frame[at + 1];
         const there = pin && !pin.gone && !(pin.fallen && swept !== null && pin.x <= swept);
         put(pins.current[spot]!, there ? onLane(pin) : null, pin?.fallen ? 'down' : 'up');
         if (!pin?.fallen || replay!.fallen.has(spot)) return;
