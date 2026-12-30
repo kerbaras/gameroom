@@ -48,6 +48,15 @@ function pick(g: Game, faces: string[], match: boolean): [number, number] {
   throw new Error('no such pair');
 }
 
+/** A seed that lets the first player start, so that a test can say who plays. */
+function seedFor(players: number): number {
+  for (let seed = 1; ; seed++) {
+    let first = -1;
+    playGame(memoryMatch, players, (g) => void (first = turn(g)), { seed });
+    if (first === 0) return seed;
+  }
+}
+
 describe('Memory Match', () => {
   it('deals a shuffled deck of pairs sized to the player count, face down', () => {
     expect([2, 3, 4, 5, 6, 8].map(pairsFor)).toEqual([8, 8, 10, 10, 12, 12]);
@@ -66,7 +75,8 @@ describe('Memory Match', () => {
   });
 
   it('scores a pair, keeps it face up and gives the same player another turn', () => {
-    const faces = solve(7, 2);
+    const seed = seedFor(2);
+    const faces = solve(seed, 2);
     playGame(
       memoryMatch,
       ['Ann', 'Bob'],
@@ -85,12 +95,13 @@ describe('Memory Match', () => {
         expect(g.tv().turn).toBe('p1');
         expect(g.fx.at(-1)).toMatchObject({ to: 'all', name: 'match' });
       },
-      { seed: 7 },
+      { seed },
     );
   });
 
   it('shows a miss to everyone, then hides it and passes the turn', () => {
-    const faces = solve(7, 3);
+    const seed = seedFor(3);
+    const faces = solve(seed, 3);
     playGame(
       memoryMatch,
       3,
@@ -112,12 +123,13 @@ describe('Memory Match', () => {
         expect(g.tv()).toMatchObject({ phase: 'pick', turn: 'p2', scores: { p1: 0, p2: 0, p3: 0 } });
         expect(g.tv().deadline).toBe(g.now() + TURN_MS);
       },
-      { seed: 7 },
+      { seed },
     );
   });
 
   it('ignores flips out of turn, repeated taps, matched cards and invalid input', () => {
-    const faces = solve(3, 2);
+    const seed = seedFor(2);
+    const faces = solve(seed, 2);
     playGame(
       memoryMatch,
       2,
@@ -140,7 +152,7 @@ describe('Memory Match', () => {
         expect(g.tv().scores.p1).toBe(1);
         expect(up()).toHaveLength(2);
       },
-      { seed: 3 },
+      { seed },
     );
   });
 
@@ -151,16 +163,17 @@ describe('Memory Match', () => {
       flip(g, 0, 0); // the first flip restarts the clock
       g.advance(TURN_MS - 1);
       expect(g.tv().turn).toBe('p1');
-      g.advance(1);
+      g.advance(1 + LATE_MS);
       expect(g.tv().turn).toBe('p2');
       expect(g.tv().cards[0]!.face).toBeNull();
-      g.advance(TURN_MS);
+      g.advance(TURN_MS + LATE_MS);
       expect(g.tv().turn).toBe('p1');
-    });
+    }, { seed: seedFor(2) });
   });
 
   it('ends once every pair is found, with pairs as scores', () => {
-    const faces = solve(5, 2);
+    const seed = seedFor(2);
+    const faces = solve(seed, 2);
     const game = playGame(
       memoryMatch,
       2,
@@ -178,13 +191,14 @@ describe('Memory Match', () => {
         expect(g.scores).toBeNull();
         g.advance(DONE_MS);
       },
-      { seed: 5 },
+      { seed },
     );
     expect(game.scores).toEqual({ p1: 0, p2: 8 });
   });
 
   it('skips a player who leaves, also in the middle of their turn', () => {
-    const faces = solve(9, 5);
+    const seed = seedFor(5);
+    const faces = solve(seed, 5);
     playGame(
       memoryMatch,
       5,
@@ -209,12 +223,13 @@ describe('Memory Match', () => {
         expect(g.tv().cards[a]!.face).toBeNull();
         expect(g.tv().deadline).toBe(g.now() + TURN_MS); // whoever takes over has a whole turn
       },
-      { seed: 9 },
+      { seed },
     );
   });
 
   it('ends early when only one player is left', () => {
-    const faces = solve(4, 2);
+    const seed = seedFor(2);
+    const faces = solve(seed, 2);
     const game = playGame(
       memoryMatch,
       2,
@@ -224,7 +239,7 @@ describe('Memory Match', () => {
         flip(g, 0, b);
         g.leave(1);
       },
-      { seed: 4 },
+      { seed },
     );
     expect(game.scores).toEqual({ p1: 1 });
   });
@@ -238,15 +253,16 @@ describe('Memory Match', () => {
       expect(g.tv().cursor).toBe(4);
 
       // The turn times out: the next player starts from their own cursor, and the first finds theirs again.
-      g.advance(TURN_MS);
+      g.advance(TURN_MS + LATE_MS);
       expect(g.tv()).toMatchObject({ turn: 'p2', cursor: 0 });
-      g.advance(2 * TURN_MS);
+      g.advance(2 * (TURN_MS + LATE_MS));
       expect(g.tv()).toMatchObject({ turn: 'p1', cursor: 4 });
-    });
+    }, { seed: seedFor(3) });
   });
 
   it('hides the cursor while a miss is shown and moves it to a flipped card', () => {
-    const faces = solve(7, 2);
+    const seed = seedFor(2);
+    const faces = solve(seed, 2);
     playGame(
       memoryMatch,
       2,
@@ -259,7 +275,7 @@ describe('Memory Match', () => {
         expect(g.tv().phase).toBe('miss');
         expect(g.tv().cursor).toBeNull();
       },
-      { seed: 7 },
+      { seed },
     );
   });
 
