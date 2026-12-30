@@ -1,23 +1,16 @@
 Liar's Dice art
 
-All sprites are by Kenney (www.kenney.nl), licence Creative Commons Zero (CC0),
-http://creativecommons.org/publicdomain/zero/1.0/
-They were taken from the Kenney Game Assets All-in-1 pack the project owner
-supplied. The vector originals were rendered to PNG at the sizes used; nothing
-else was changed.
+The TV is built from the Sunset Club sprite kit (assets/kit, `npm run assets`). The sheets below are frames cut from
+the kit's generated output at their own size; nothing else was changed.
 
-art/dice.png            The six white die faces, from "Boardgame Pack" (Vector/diceWhite.svg).
-art/planks.png          The deck, from "Platformer Pack Nautical" (Vector/nautical_vector.svg).
-art/waves.png           The sea, same pack.
-art/flag.png            The Jolly Roger, same pack.
-art/lantern.png         The hanging lantern, same pack.
-art/chest.png           The treasure chest, same pack.
-art/starfish.png        The starfish, same pack.
-art/panel-brown.png     The frame of the bid board and the player rows, from "UI Pack - Adventure" (PNG/Double).
-art/banner-hanging.png  The title banner, same pack.
+art/deck.png      The deck floor: one "timber" tile of Terrain/top.png.
+art/lantern.png   The rail lantern, eight frames, from Terrain/props.png ("lantern").
+art/rope.png      The coiled rope, from Terrain/props.png ("rope").
+art/barrel.png    The barrel, from Life/obstacle/barrel.png.
+art/mimic.png     The mimic a caught bluff turns the chest into, ten frames of Life/monster/mimic.png.
+art/dusk.webp     The kit's dusk backdrop, the same file Go Go Freeze uses.
 
-lilita-one.woff2        Lilita One by Juan Montoreano, SIL Open Font License 1.1.
-
-The players are the console's avatars (packages/engine/client/avatar). The face-down red dice, the sky and the Liar! stamp are
-drawn in CSS for this game. thumbnail.webp is a crop
-of the game's own TV screen.
+The chest, coin and bell, the alert and shock on a call, and the swipe cues on the phone dial are the kit's props,
+effects and cues drawn by the console (packages/engine/client/sprites). The players are the console's avatars
+(packages/engine/client/avatar). The kit has no dice: the dice and the Liar! stamp are drawn in CSS for this game,
+in the kit's colours. thumbnail.webp is a crop of the game's own TV screen.
