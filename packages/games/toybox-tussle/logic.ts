@@ -1,5 +1,4 @@
-import { z } from 'zod';
-import { defineGame, type Ctx, type Player } from '@tapup/engine/game-sdk';
+import { game, swipe, tap, type SwipeDir } from '@tapup/engine';
 
 /** A turn that runs out draws toys (or passes), so a pocketed phone never stalls the room. */
 export const TURN_MS = 30_000;
@@ -67,10 +66,10 @@ interface Piece {
   toy: number;
 }
 
-/** What a player's phone shows: the bag, or a toy and the spot it points at (none when the toy has nowhere to go). */
+/** What the player whose turn it is holds over the mat: the bag, or a toy and the spot it points at (none when the toy has nowhere to go). */
 type Aim = 'bag' | { toy: number; node: number | null };
 
-interface State {
+interface Table {
   /** The toy on top of each node; the two toy boxes stay null. */
   spots: Array<Piece | null>;
   /** Which team took each patch's stars. */
@@ -83,26 +82,27 @@ interface State {
   seat: [number, number];
   team: Team;
   hands: Record<string, number[]>;
-  /** The toy each player's phone holds and the node it points at. */
-  cursors: Record<string, Aim>;
+  aim: Aim;
+  /** How this turn ended: the turn passes on, or a Tabby plays again. Null while its player has yet to move. */
+  moved: 'on' | 'again' | null;
   /** What just happened, for the TV to say. */
   last: { by: string; kind: 'draw' | 'place' | 'cover' | 'pass'; toy?: number; covered?: number; node?: number; stars?: number } | null;
   /** Turns in a row that ran out with nothing to draw; a room that has stopped playing ends on stars. */
   passes: number;
-  phase: 'play' | 'done';
   winner: Team | null;
   /** How the game ended. */
   ending: 'box' | 'stars' | 'stuck' | 'left' | null;
-  deadline: number;
 }
 
-const teamOf = (s: State, playerId: string): Team | null =>
+const other = (team: Team): Team => (team === 0 ? 1 : 0);
+
+const teamOf = (s: Table, playerId: string): Team | null =>
   s.teams[0].includes(playerId) ? 0 : s.teams[1].includes(playerId) ? 1 : null;
 
-const current = (s: State): string | undefined => s.teams[s.team][s.seat[s.team]];
+const current = (s: Table): string | undefined => s.teams[s.team][s.seat[s.team]];
 
 /** The nodes a team may build from: its toy box and every toy of its own linked to it by its own toys. */
-function supplied(s: State, team: Team): Set<number> {
+function supplied(s: Table, team: Team): Set<number> {
   const seen = new Set<number>([HOME[team]]);
   const queue = [HOME[team]];
   for (let n = queue.pop(); n !== undefined; n = queue.pop()) {
@@ -117,74 +117,65 @@ function supplied(s: State, team: Team): Set<number> {
 }
 
 /** Every node this toy may be dropped on: next to the team's supplied toys, and empty or holding a weaker toy. */
-export function targets(s: State, team: Team, toy: number): number[] {
+export function targets(s: Table, team: Team, toy: number): number[] {
   const base = supplied(s, team);
   return NODES.map((_, n) => n).filter((n) => {
     if (n === HOME[team] || !NEIGHBOURS[n]!.some((m) => base.has(m))) return false;
-    if (n === HOME[team === 0 ? 1 : 0]) return true;
+    if (n === HOME[other(team)]) return true;
     const top = s.spots[n];
     return !top || top.toy < toy || (toy === SNEAKY && top.toy !== SNEAKY);
   });
 }
 
-function drawInto(s: State, ctx: Ctx, playerId: string, count: number): number {
+function drawInto(s: Table, rng: () => number, playerId: string, count: number): number {
   const bag = s.bags[teamOf(s, playerId)!];
   const hand = s.hands[playerId]!;
   let drawn = 0;
   while (drawn < count && bag.length > 0 && hand.length < HAND_MAX) {
-    hand.push(bag.splice(Math.floor(ctx.rng() * bag.length), 1)[0]!);
+    hand.push(bag.splice(Math.floor(rng() * bag.length), 1)[0]!);
     drawn++;
   }
   hand.sort((a, b) => a - b);
   return drawn;
 }
 
-const canDraw = (s: State, playerId: string): boolean =>
+const canDraw = (s: Table, playerId: string): boolean =>
   s.bags[teamOf(s, playerId)!].length > 0 && s.hands[playerId]!.length < HAND_MAX;
 
-const canAct = (s: State, playerId: string): boolean => {
+const canAct = (s: Table, playerId: string): boolean => {
   const team = teamOf(s, playerId)!;
   return canDraw(s, playerId) || s.hands[playerId]!.some((toy) => targets(s, team, toy).length > 0);
 };
 
-function finish(s: State, ctx: Ctx, winner: Team | null, ending: State['ending']): void {
-  ctx.clearTimer('turn');
-  s.phase = 'done';
+function finish(s: Table, winner: Team | null, ending: Table['ending']): void {
   s.winner = winner;
   s.ending = ending;
-  s.deadline = ctx.setTimer('end', DONE_MS);
 }
 
 /** Ends the game on stars when nobody can move any more. */
-function finishStuck(s: State, ctx: Ctx): void {
+function finishStuck(s: Table): void {
   const [a, b] = s.stars;
-  finish(s, ctx, a === b ? null : a > b ? 0 : 1, 'stuck');
+  finish(s, a === b ? null : a > b ? 0 : 1, 'stuck');
 }
 
-/** Hands the turn to the next player who can do something, the other team first. `again` keeps it with the same player if they can still act. */
-function nextTurn(s: State, ctx: Ctx, again = false): void {
-  const mover = current(s);
-  if (again && mover && canAct(s, mover)) {
-    s.deadline = ctx.setTimer('turn', TURN_MS);
-    return;
-  }
-  for (const team of [s.team === 0 ? 1 : 0, s.team] as Team[]) {
+/** Hands the turn to the next player who can do something, the other team first. */
+function nextTurn(s: Table): void {
+  for (const team of [other(s.team), s.team]) {
     const members = s.teams[team];
     for (let k = 1; k <= members.length; k++) {
       const seat = (s.seat[team] + k) % members.length;
       if (canAct(s, members[seat]!)) {
         s.team = team;
         s.seat[team] = seat;
-        s.deadline = ctx.setTimer('turn', TURN_MS);
         return;
       }
     }
   }
-  finishStuck(s, ctx);
+  finishStuck(s);
 }
 
 /** Gives a team the stars of every patch it now holds all corners of. */
-function claimPatches(s: State, team: Team): number {
+function claimPatches(s: Table, team: Team): number {
   let won = 0;
   PATCHES.forEach((patch, i) => {
     if (s.patches[i] !== null) return;
@@ -197,194 +188,172 @@ function claimPatches(s: State, team: Team): number {
   return won;
 }
 
-/** What the player whose turn it is holds over the mat, once their phone has said so and while it is still a legal drop. */
-function aimOf(s: State, playerId: string | null): { held: number | 'bag'; cursor: number | null; open: number[] } | null {
-  const aim = playerId === null ? undefined : s.cursors[playerId];
-  if (playerId === null || !aim) return null;
-  if (aim === 'bag') return canDraw(s, playerId) ? { held: 'bag', cursor: null, open: [] } : null;
-  if (!s.hands[playerId]?.includes(aim.toy)) return null;
-  const open = targets(s, teamOf(s, playerId)!, aim.toy);
-  const pointsRight = aim.node === null ? open.length === 0 : open.includes(aim.node);
-  return pointsRight ? { held: aim.toy, cursor: aim.node, open } : null;
+/** The cards a player goes through: copies of a toy share one, and the bag is the last whenever it can be drawn from. */
+const cardsOf = (s: Table, playerId: string): Array<number | 'bag'> => [...new Set(s.hands[playerId]), ...(canDraw(s, playerId) ? (['bag'] as const) : [])];
+
+/** Where a toy may go, top to bottom the way the TV shows it. */
+const spotsFor = (s: Table, toy: number): number[] => targets(s, s.team, toy).sort((a, b) => NODES[a]![1] - NODES[b]![1] || NODES[a]![0] - NODES[b]![0]);
+
+/** Holds a card over the mat, at the spot closest to the other toy box. */
+function hold(s: Table, card: number | 'bag'): void {
+  if (card === 'bag') {
+    s.aim = card;
+    return;
+  }
+  const [x, y] = NODES[HOME[other(s.team)]]!;
+  const reach = (n: number) => Math.hypot(NODES[n]![0] - x, NODES[n]![1] - y);
+  s.aim = { toy: card, node: spotsFor(s, card).reduce<number | null>((best, n) => (best === null || reach(n) < reach(best) ? n : best), null) };
 }
 
-function publicView(s: State) {
-  const turn = s.phase === 'play' ? (current(s) ?? null) : null;
-  const aim = aimOf(s, turn);
-  return {
-    spots: s.spots,
-    patches: s.patches,
-    stars: s.stars,
-    bags: [s.bags[0].length, s.bags[1].length] as [number, number],
-    teams: s.teams,
-    hands: Object.fromEntries(Object.entries(s.hands).map(([id, hand]) => [id, hand.length])),
-    turn,
-    turnTeam: s.team,
-    /** The toy the player whose turn it is holds, the spot they point at and every spot it may go, so the room and the player watch the TV choose. A held toy with no cursor has nowhere to go. */
-    held: aim?.held ?? null,
-    cursor: aim?.cursor ?? null,
-    open: aim?.open ?? [],
-    last: s.last,
-    phase: s.phase,
-    winner: s.winner,
-    ending: s.ending,
-    deadline: s.deadline,
-  };
+const stepped = <T>(items: T[], from: T, by: number): T => items[(items.indexOf(from) + by + items.length) % items.length]!;
+
+function place(s: Table, playerId: string, toy: number, node: number, rng: () => number): void {
+  const { team } = s;
+  const hand = s.hands[playerId]!;
+  hand.splice(hand.indexOf(toy), 1);
+  s.passes = 0;
+  s.moved = 'on';
+  if (node === HOME[other(team)]) {
+    s.last = { by: playerId, kind: 'place', toy, node };
+    s.stars[team] = Math.max(s.stars[team], STARS_TO_WIN);
+    return finish(s, team, 'box');
+  }
+  const covered = s.spots[node];
+  s.spots[node] = { team, toy };
+  const stars = claimPatches(s, team);
+  s.last = { by: playerId, kind: covered ? 'cover' : 'place', toy, covered: covered?.toy, node, stars };
+  if (s.stars[team] >= STARS_TO_WIN) return finish(s, team, 'stars');
+  if (toy === LUCKY) drawInto(s, rng, playerId, 1);
+  if (toy === QUICK && canAct(s, playerId)) s.moved = 'again';
 }
 
-const NODE = z.number().int().min(0).max(NODES.length - 1);
-const TOY = z.number().int().min(1).max(TOYS.length);
+function draw(s: Table, playerId: string, rng: () => number): void {
+  drawInto(s, rng, playerId, DRAW);
+  s.last = { by: playerId, kind: 'draw' };
+  s.passes = 0;
+  s.moved = 'on';
+}
 
-export const toyboxTussle = defineGame({
+export const toyboxTussle = game({
   id: 'toybox-tussle',
   name: 'Toybox Tussle',
   blurb: 'Two teams march toys across the playmat. Reach the other toy box or grab 8 stars.',
-  minPlayers: 2,
-  maxPlayers: 8,
-  input: z.union([
-    z.object({ place: z.object({ toy: TOY, node: NODE }).strict() }).strict(),
-    z.object({ draw: z.literal(true) }).strict(),
-    z.object({ cursor: z.union([z.literal('bag'), z.object({ toy: TOY, node: NODE.nullable() }).strict()]) }).strict(),
-  ]),
-
-  init(ctx, players: Player[]): State {
-    const bag = () => TOYS.flatMap((toy, i) => Array.from({ length: toy.copies }, () => i + 1));
-    const s: State = {
-      spots: NODES.map(() => null),
-      patches: PATCHES.map(() => null),
-      stars: [0, 0],
-      bags: [bag(), bag()],
+  players: [2, 8],
+})
+  .table<Table>({
+    // The last one in the room still sees their team win.
+    fewest: 1,
+    deal(players, rng) {
+      const bag = () => TOYS.flatMap((toy, i) => Array.from({ length: toy.copies }, () => i + 1));
       // Seats alternate, so the two sides are as even as the room allows.
-      teams: [players.filter((_, i) => i % 2 === 0).map((p) => p.id), players.filter((_, i) => i % 2 === 1).map((p) => p.id)],
-      seat: [0, 0],
-      team: 0,
-      hands: Object.fromEntries(players.map((p) => [p.id, []])),
-      cursors: {},
-      last: null,
-      passes: 0,
-      phase: 'play',
-      winner: null,
-      ending: null,
-      deadline: 0,
-    };
-    // The turn search steps to the next seat, so the second team starts on its last one.
-    s.seat[1] = s.teams[1].length - 1;
-    for (const p of players) drawInto(s, ctx, p.id, HAND_START);
-    s.deadline = ctx.setTimer('turn', TURN_MS);
-    return s;
-  },
-
-  onInput(s, ctx, playerId, input) {
-    const team = teamOf(s, playerId);
-    if (team === null) return;
-    if ('cursor' in input) {
-      s.cursors[playerId] = input.cursor;
-      return;
-    }
-    if (s.phase !== 'play' || current(s) !== playerId) return;
-    s.passes = 0;
-
-    if ('draw' in input) {
-      if (!canDraw(s, playerId)) return;
-      drawInto(s, ctx, playerId, DRAW);
-      s.last = { by: playerId, kind: 'draw' };
-      nextTurn(s, ctx);
-      return;
-    }
-
-    const { toy, node } = input.place;
-    const hand = s.hands[playerId]!;
-    const held = hand.indexOf(toy);
-    if (held < 0 || !targets(s, team, toy).includes(node)) return;
-    hand.splice(held, 1);
-    delete s.cursors[playerId];
-
-    if (node === HOME[team === 0 ? 1 : 0]) {
-      s.last = { by: playerId, kind: 'place', toy, node };
-      s.stars[team] = Math.max(s.stars[team], STARS_TO_WIN);
-      ctx.fx('all', 'win', { team });
-      finish(s, ctx, team, 'box');
-      return;
-    }
-
-    const covered = s.spots[node];
-    s.spots[node] = { team, toy };
-    const stars = claimPatches(s, team);
-    s.last = { by: playerId, kind: covered ? 'cover' : 'place', toy, covered: covered?.toy, node, stars };
-    ctx.fx('all', covered ? 'cover' : 'place', { node });
-    if (s.stars[team] >= STARS_TO_WIN) {
-      finish(s, ctx, team, 'stars');
-      return;
-    }
-    if (toy === LUCKY) drawInto(s, ctx, playerId, 1);
-    nextTurn(s, ctx, toy === QUICK);
-  },
-
-  onTimer(s, ctx, name) {
-    if (name === 'end') {
-      const scores: Record<string, number> = {};
-      s.teams.forEach((members, team) => members.forEach((id) => (scores[id] = s.stars[team]!)));
-      ctx.end(scores);
-      return;
-    }
-    if (name !== 'turn' || s.phase !== 'play') return;
-    const playerId = current(s);
-    if (playerId && canDraw(s, playerId)) {
-      drawInto(s, ctx, playerId, DRAW);
-      s.last = { by: playerId, kind: 'draw' };
-      s.passes = 0;
-    } else if (playerId) {
-      s.last = { by: playerId, kind: 'pass' };
-      if (++s.passes >= s.teams[0].length + s.teams[1].length) {
-        finishStuck(s, ctx);
-        return;
-      }
-    }
-    nextTurn(s, ctx);
-  },
-
-  onLeave(s, ctx, playerId) {
-    const team = teamOf(s, playerId);
-    if (team === null) return;
-    const members = s.teams[team];
-    const seat = members.indexOf(playerId);
-    const wasTurn = s.phase === 'play' && current(s) === playerId;
-    // Their toys go back in the team's bag.
-    s.bags[team].push(...s.hands[playerId]!);
-    members.splice(seat, 1);
-    delete s.hands[playerId];
-    delete s.cursors[playerId];
-    if (s.phase === 'done') return;
-    if (members.length === 0) {
-      finish(s, ctx, team === 0 ? 1 : 0, 'left');
-      return;
-    }
-    if (seat < s.seat[team]) s.seat[team]--;
-    s.seat[team] %= members.length;
-    if (wasTurn) {
+      const teams: Table['teams'] = [players.filter((_, i) => i % 2 === 0).map((p) => p.id), players.filter((_, i) => i % 2 === 1).map((p) => p.id)];
+      const table: Table = {
+        spots: NODES.map(() => null),
+        patches: PATCHES.map(() => null),
+        stars: [0, 0],
+        bags: [bag(), bag()],
+        teams,
+        // The turn search steps to the next seat, so the second team starts on its last one.
+        seat: [0, teams[1].length - 1],
+        team: 0,
+        hands: Object.fromEntries(players.map((p) => [p.id, []])),
+        aim: 'bag',
+        moved: null,
+        last: null,
+        passes: 0,
+        winner: null,
+        ending: null,
+      };
+      for (const p of players) drawInto(table, rng, p.id, HAND_START);
+      return table;
+    },
+    score: (s, playerId) => s.stars[teamOf(s, playerId)!],
+    leave(s, playerId, phase) {
+      const team = teamOf(s, playerId)!;
+      const members = s.teams[team];
+      const seat = members.indexOf(playerId);
+      const wasTurn = current(s) === playerId;
+      // Their toys go back in the team's bag.
+      s.bags[team].push(...s.hands[playerId]!);
+      members.splice(seat, 1);
+      delete s.hands[playerId];
+      if (phase === 'done') return;
+      if (!members.length) return finish(s, other(team), 'left');
+      if (seat < s.seat[team]) s.seat[team]--;
+      s.seat[team] %= members.length;
+      if (!wasTurn) return;
       // The seat now holds the next teammate; step back so the search starts with them.
       s.seat[team] = (s.seat[team] + members.length - 1) % members.length;
-      s.team = team === 0 ? 1 : 0;
-      nextTurn(s, ctx);
-    }
-  },
-
-  tvView: publicView,
-  padView(s, playerId) {
-    const view = publicView(s);
-    const team = teamOf(s, playerId);
-    const hand = s.hands[playerId] ?? [];
-    const myTurn = view.turn === playerId;
-    return {
-      phase: view.phase,
-      team,
-      myTurn,
-      /** What lies on each spot, which the phone only reads out. */
-      spots: view.spots,
-      hand,
-      /** For each toy in the hand, the nodes it may be dropped on now. */
-      targets: hand.map((toy) => (myTurn && team !== null ? targets(s, team, toy) : [])),
-      canDraw: myTurn && canDraw(s, playerId),
-    };
-  },
-});
+      s.team = other(team);
+      s.moved = 'on';
+    },
+  })
+  .phases({
+    turn: {
+      ms: TURN_MS,
+      controls: ['aim', 'drop'],
+      start(s) {
+        s.moved = null;
+        // It opens on a card that can be played, so a tap with no swipe always does something.
+        const cards = cardsOf(s, current(s)!);
+        hold(s, cards.find((card) => card === 'bag' || targets(s, s.team, card).length) ?? cards[0]!);
+      },
+      acts: (s) => (s.moved || s.ending ? [] : [current(s)!]),
+      end(s, { rng }) {
+        if (s.ending) return;
+        if (!s.moved) {
+          const playerId = current(s)!;
+          if (canDraw(s, playerId)) draw(s, playerId, rng);
+          else {
+            s.last = { by: playerId, kind: 'pass' };
+            if (++s.passes >= s.teams[0].length + s.teams[1].length) return finishStuck(s);
+          }
+        }
+        if (s.moved !== 'again') nextTurn(s);
+      },
+      next: (s) => (s.ending ? 'done' : 'turn'),
+    },
+    /** The finished board. */
+    done: { ms: DONE_MS, next: () => 'results' },
+  })
+  .control('aim', swipe('Swipe to pick a toy or a spot'), (s, playerId, dir: SwipeDir) => {
+    const { aim } = s;
+    if (dir === 'left' || dir === 'right') hold(s, stepped(cardsOf(s, playerId), aim === 'bag' ? aim : aim.toy, dir === 'right' ? 1 : -1));
+    else if (aim !== 'bag' && aim.node !== null) s.aim = { ...aim, node: stepped(spotsFor(s, aim.toy), aim.node, dir === 'down' ? 1 : -1) };
+  })
+  .control('drop', tap('Tap to drop it', { careful: true }), (s, playerId, _tap, { rng, fx }) => {
+    const { aim } = s;
+    if (aim === 'bag') return draw(s, playerId, rng);
+    if (aim.node === null) return;
+    place(s, playerId, aim.toy, aim.node, rng);
+    if (s.ending === 'box') fx('all', 'win', { team: s.team });
+    else fx('all', s.last!.kind, { node: aim.node });
+  })
+  .build({
+    tv(s, { phase, deadline }) {
+      const playing = phase === 'turn';
+      const aim = playing ? s.aim : null;
+      return {
+        spots: s.spots,
+        patches: s.patches,
+        stars: s.stars,
+        bags: [s.bags[0].length, s.bags[1].length] as [number, number],
+        teams: s.teams,
+        hands: Object.fromEntries(Object.entries(s.hands).map(([id, hand]) => [id, hand.length])),
+        turn: playing ? (current(s) ?? null) : null,
+        turnTeam: s.team,
+        /** What the player whose turn it is holds, the spot they point at and every spot it may go. A held toy with no cursor has nowhere to go. */
+        held: aim === null || aim === 'bag' ? aim : aim.toy,
+        cursor: aim === null || aim === 'bag' ? null : aim.node,
+        open: aim === null || aim === 'bag' ? [] : targets(s, s.team, aim.toy),
+        last: s.last,
+        phase: playing ? ('play' as const) : ('done' as const),
+        winner: s.winner,
+        ending: s.ending,
+        deadline,
+      };
+    },
+    phone(s, playerId, { phase }) {
+      return { note: phase === 'done' ? 'Watch the TV' : current(s) === playerId ? 'Your turn' : 'Wait for your turn' };
+    },
+  });
