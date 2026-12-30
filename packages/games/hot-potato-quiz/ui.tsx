@@ -87,6 +87,7 @@ function Call({ text }: { text: string }) {
         el.style.setProperty('--hpq-fit', String(scale));
       }
     };
+    fit();
     // Refit when the pill itself changes size: the TV resized, or the font arrived.
     const watcher = new ResizeObserver(fit);
     watcher.observe(el);
