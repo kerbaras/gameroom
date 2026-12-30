@@ -50,7 +50,7 @@ export interface GameDef<S = unknown, In = unknown, TvV = unknown, PadV = unknow
   /** A player's seat was lost after the grace period. */
   onLeave?(s: S, ctx: Ctx, playerId: string): void;
   /** What each player in the game would have in the results if they left now. With it, a player who leaves is ranked in the results with that score. */
-  scores?(s: S): Record<string, number>;
+  scores?(s: S, ctx: Ctx): Record<string, number>;
   /** Public: shown on the TV. Never put secrets here. */
   tvView(s: S): TvV;
   /** Private to one player. */
