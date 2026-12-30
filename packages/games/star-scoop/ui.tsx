@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import type { GameUi, Player } from '@tapup/engine/game-sdk';
 import { AvatarSprite } from '@tapup/engine/client/avatar';
 import { EffectSprite, PropSprite } from '@tapup/engine/client/sprites';
-import { FALL_MS, FALL_PX, FIELD, GROUND_PX, POINTS, ROW_PX, SPEED, dropX, dropY, steered, touches, type Drop, type Kind } from './logic';
+import { FALL_MS, FALL_PX, FIELD, GROUND_PX, POINTS, ROW_PX, drawnX, dropX, dropY, steered, touches, type Drop, type Kind } from './logic';
 import { playCatch } from './sound';
 import { SKY, creature, fixture, shipFrame, useGround, useShip, type Fixture } from './sprites';
 import './star-scoop.css';
@@ -32,8 +32,6 @@ const FLASH_MS = 700;
 const ABOVE = 2;
 /** The TV flies a ship on from the last view for this long at most; past it the views have stopped coming. */
 const AHEAD_MS = 250;
-/** How much faster than a ship flies its picture closes on where the ship is, after a steer that arrived late moved it. */
-const CATCH_UP = 1.6;
 /** A touch the TV sees is shown at once and waits this long for the server to say the same. */
 const UNCONFIRMED_MS = 500;
 
@@ -99,13 +97,11 @@ export const starScoopUi: GameUi<never, TvView> = {
     // Each ship is drawn where it is now: flown on from the last view the way it was going. A steer that reached the
     // server late moves the ship at once; its picture catches up quickly instead of jumping.
     const drawn = useRef({ at, x: {} as Record<string, number> }).current;
-    const flown = (CATCH_UP * SPEED * Math.max(0, at - drawn.at)) / 1000;
     const shipX = Object.fromEntries(
       pilots.map((p) => {
         const { x, dir } = view.ships[p.id]!;
         const to = over ? x : steered(x, dir, Math.min(Math.max(0, at - view.t), AHEAD_MS));
-        const from = drawn.x[p.id] ?? to;
-        return [p.id, from + Math.min(flown, Math.max(-flown, to - from))];
+        return [p.id, drawnX(drawn.x[p.id] ?? to, to, at - drawn.at)];
       }),
     );
     drawn.at = at;

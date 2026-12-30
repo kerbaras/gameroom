@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { playGame, type Played } from '@tapup/engine/testing';
 import type { ControlInput, PhoneView } from '@tapup/engine';
-import { FALL_MS, FALL_PX, FIELD, GRACE_MS, LANES, ROW_PX, SPEED, STALE_MS, dropX, starScoop, touches, type Drop } from './logic';
+import { FALL_MS, FALL_PX, FIELD, GRACE_MS, LANES, ROW_PX, SPEED, STALE_MS, drawnX, dropX, starScoop, touches, type Drop } from './logic';
 
 type Game = Played<ControlInput, ReturnType<typeof starScoop.tvView>, PhoneView>;
 
@@ -323,6 +323,26 @@ describe('star scoop', () => {
       g.advance(READY_MS - 100);
       expect(ship(g, 0).x).toBe(FIELD / 2);
     });
+  });
+
+  it('draws a ship no further on in one frame than a quick frame allows, however late the frame or the steer', () => {
+    // A frame on time: the ship flew 8 px and is drawn there.
+    expect(drawnX(300, 308, 16.7)).toBe(308);
+    // A steer that arrived late moved the ship 100 px: its picture closes at 1.6 times its speed, 12.8 px in this frame.
+    expect(drawnX(300, 400, 16.7)).toBeCloseTo(300 + 1.6 * SPEED * 0.0167, 5);
+    expect(drawnX(300, 200, 16.7)).toBeCloseTo(300 - 1.6 * SPEED * 0.0167, 5);
+    // A frame 125 ms late, in which the ship flew 60 px: it is drawn 38.4 px on, never the whole way at once.
+    expect(drawnX(300, 360, 125)).toBeCloseTo(338.4, 5);
+    for (const ms of [50, 80, 125, 400]) expect(Math.abs(drawnX(300, 300 + SPEED * (ms / 1000), ms) - 300)).toBeLessThan(40);
+    // It makes the rest up over the frames that follow, and is on the ship again within five of them.
+    let x = 338.4;
+    let ship = 360;
+    for (let frame = 0; frame < 5; frame++) x = drawnX(x, (ship += SPEED * 0.0167), 16.7);
+    expect(x).toBeCloseTo(ship, 5);
+    // The latest steer there can be moves a ship 168 px, and that is closed smoothly too.
+    expect(drawnX(300, 300 + (SPEED * GRACE_MS) / 1000, 16.7)).toBeLessThan(313);
+    // A TV that cannot keep up at all still draws the ship within 200 px of where it is.
+    expect(drawnX(300, 560, 16.7)).toBe(360);
   });
 
   it('drops input that fails the schema', () => {

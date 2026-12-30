@@ -41,24 +41,35 @@ test('Star Scoop: holding a side flies the ship smoothly, and touching a star sc
   const [annShip, bobShip] = [tv.locator('.ss__ship').nth(0), tv.locator('.ss__ship').nth(1)];
   const bobStart = await xOf(bobShip);
 
-  // A held side moves the ship a little every frame, not a column at a time.
-  await hold(ann, 'left');
+  // A held side moves the ship a little each time it is drawn, not a column at a time.
+  // Ann starts a quarter of the way across, with room to her right.
+  await hold(ann, 'right');
   const seen = await annShip.evaluate(
     (node) =>
       new Promise<number[]>((resolve) => {
-        const xs: number[] = [];
-        requestAnimationFrame(function sample() {
-          xs.push(Number((node as HTMLElement).style.getPropertyValue('--x')));
-          if (xs.length < 20) requestAnimationFrame(sample);
-          else resolve(xs);
+        const x = () => Number((node as HTMLElement).style.getPropertyValue('--x'));
+        const xs = [x()];
+        const done = () => {
+          watch.disconnect();
+          resolve(xs);
+        };
+        // Until it has flown a column and a half, however long a busy machine takes to draw that.
+        const watch = new MutationObserver(() => {
+          if (x() !== xs.at(-1)) xs.push(x());
+          if (x() - xs[0]! > 150) done();
         });
+        watch.observe(node, { attributes: true, attributeFilter: ['style'] });
+        setTimeout(done, 5_000);
       }),
   );
   await lift(ann);
-  const steps = seen.slice(1).map((x, i) => seen[i]! - x);
-  expect(seen[0]! - seen.at(-1)!).toBeGreaterThan(40);
+  const steps = seen.slice(1).map((x, i) => x - seen[i]!);
+  expect(seen.at(-1)! - seen[0]!).toBeGreaterThan(150);
+  // However late a frame is on a busy machine, the ship is never drawn a column further on at once: 38.4 px is the most
+  // one frame shows, and only a picture more than 200 px behind its ship is let past that.
   expect(Math.max(...steps)).toBeLessThan(40);
-  expect(steps.filter((step) => step > 0).length).toBeGreaterThan(10);
+  expect(steps.length).toBeGreaterThanOrEqual(5);
+  expect(Math.min(...steps)).toBeGreaterThan(0);
   // Lifted, it stays where it stopped.
   const stopped = await xOf(annShip);
   await tv.waitForTimeout(300);

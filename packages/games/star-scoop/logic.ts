@@ -143,6 +143,23 @@ const going = ({ dir, heard }: Ship, t: number) => (t - heard > STALE_MS ? 0 : d
 /** Where a ship that was at `x` is after steering `dir` for `ms`. */
 export const steered = (x: number, dir: number, ms: number) => within(x + (dir * SPEED * ms) / 1000);
 
+/** How much faster than a ship flies its picture closes on where the ship is, after a steer that arrived late moved it. */
+const CATCH_UP = 1.6;
+/** The most time one frame of the TV is drawn as: after a frame that came late the picture makes the distance up over the next ones. */
+const FRAME_MS = 50;
+/** The furthest a picture may trail its ship, more than any late steer moves one: a TV too slow to keep up draws the rest at once. */
+const BEHIND = 200;
+
+/**
+ * Where the TV draws a ship `ms` after it drew it at `from`, when the ship is at `to`: closing on it no faster than
+ * `CATCH_UP` times a ship's speed, so neither a late steer nor a late frame shows as a jump.
+ */
+export function drawnX(from: number, to: number, ms: number): number {
+  const gap = Math.abs(to - from);
+  const most = (CATCH_UP * SPEED * Math.min(Math.max(0, ms), FRAME_MS)) / 1000;
+  return from + Math.sign(to - from) * Math.max(Math.min(gap, most), gap - BEHIND);
+}
+
 /** Gives each ship the lowest row no ship near it has, those already in a row first, and moves it towards its row. */
 function stack(ships: Ship[]): void {
   const placed: Ship[] = [];
