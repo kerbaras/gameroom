@@ -215,21 +215,15 @@ function berth(f: Rider, course: readonly Mark[]): number {
   return Math.max(0, berth);
 }
 
-/** How far aside each rider is asked to sit: out to where `spread` puts them, the bunch drawn in again as far as its tightest `berth` asks. */
-function room(riders: readonly Rider[], course: readonly Mark[]): number[] {
-  const aside = spread(riders).map((x, i) => x - riders[i]!.x);
-  return riders.map((f, i) => {
-    // A bunch draws in together, keeping its order, so nobody in it is left behind another.
-    const bunch = Math.max(...riders.map((o, k) => Math.abs(aside[k]!) * level(f, o) * Math.max(0, 1 - Math.abs(f.x - o.x) / APART)));
-    return aside[i]! * Math.min(1, berth(f, course) / (bunch || 1));
-  });
-}
-
-/** Where each rider is across the bay: aside of the line they steer, never across the edge of anything in the way. This is where a rider is drawn and where they are hit. */
+/**
+ * Where each rider is across the bay: aside of the line they steer, a bunch drawn in as far as its tightest `berth` asks, so nobody
+ * is moved across the edge of anything in the way. This is where a rider is drawn and where they are hit.
+ */
 export function across(riders: readonly Rider[], course: readonly Mark[]): number[] {
   return riders.map((f) => {
-    const most = berth(f, course);
-    return clamp(f.x + clamp(f.aside, -most, most), LEFT_BANK, RIGHT_BANK);
+    // A bunch draws in together, keeping its order, so nobody in it is left behind another.
+    const bunch = Math.max(...riders.map((o) => Math.abs(o.aside) * level(f, o) * Math.max(0, 1 - Math.abs(f.x - o.x) / APART)));
+    return clamp(f.x + f.aside * Math.min(1, berth(f, course) / (bunch || 1)), LEFT_BANK, RIGHT_BANK);
   });
 }
 
@@ -263,7 +257,7 @@ export function stepRace(riders: readonly Rider[], course: readonly Mark[], t: n
   const lead = Math.max(...riders.map((f) => f.d));
   for (const f of riders) f.d = Math.max(f.d, lead - MAX_BEHIND_MS);
   const slide = (SLIDE * STEP_MS) / 1000;
-  room(riders, course).forEach((to, i) => (riders[i]!.aside += clamp(to - riders[i]!.aside, -slide, slide)));
+  spread(riders).forEach((to, i) => (riders[i]!.aside += clamp(to - riders[i]!.x - riders[i]!.aside, -slide, slide)));
   const at = across(riders, course);
   riders.forEach((f, i) => riding[i] && meet(f, at[i]!, course, t));
 }

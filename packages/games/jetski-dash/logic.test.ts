@@ -247,6 +247,11 @@ describe('Jetski Dash', () => {
     expect(squeezed[0]).toBeGreaterThan(0.5 - gap / 2);
     expect(squeezed[7]).toBeLessThan(0.5 + gap / 2);
     squeezed.slice(1).forEach((x, i) => expect(x - squeezed[i]!).toBeGreaterThan(gap / 8));
+    // Riders still further aside than the water beside them allows are drawn in as a row, not stacked at its edge.
+    const wide = [0.1, 0.2, 0.3].map((aside) => ({ ...rider(0.5, 0, 2_000), aside }));
+    const tight = across(wide, [{ at: 2_000, x: 0.55 + 0.05 + HULL, r: 0.05, kind: 0 }]);
+    expect(tight[2]).toBeLessThan(0.55);
+    tight.slice(1).forEach((x, i) => expect(x - tight[i]!).toBeGreaterThan(0.01));
     // The pack gets through whatever one rider on that line gets through, and is hit by whatever hits that rider.
     for (const line of [0.5, 0.5 - gap / 2 + 0.001, 0.5 + gap / 2 - 0.001, 0.5 - gap / 2 - 0.001, 0.35, 0.62]) {
       const pack = Array.from({ length: 8 }, () => rider(line));
