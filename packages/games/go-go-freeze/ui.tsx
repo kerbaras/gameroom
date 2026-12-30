@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import type { GameUi } from '../../engine/game-sdk';
 import type { Action, Avatar } from '../../engine/avatar';
-import { AvatarSprite } from '../../engine/client/avatar';
+import type { Effect } from '../../engine/sprites';
+import { AvatarSprite, socketPosition } from '../../engine/client/avatar';
 import { useTicker } from '../../engine/client/clock';
 import { GestureSurface } from '../../engine/client/gestures';
-import { Ice, Signal } from './art';
+import { EffectSprite, PropSprite, useEffects } from '../../engine/client/sprites';
 import { GOAL, SPEED, type Light } from './logic';
 import './go-go-freeze.css';
 
@@ -63,12 +64,59 @@ function poseOf(r: Running, home: boolean, light: Light, waiting: boolean, t: nu
   return light === 'red' && !waiting ? 'frozen' : 'idle';
 }
 
+/** The kit's effect for the moment a runner takes up a pose. */
+const BURST: Partial<Record<Pose, Effect>> = { frozen: 'freeze', caught: 'shock' };
+const MIDDLE = { x: 0.5, y: 0.5 };
+
+/**
+ * A runner in its box: it kicks up dust at each step, freezes inside the kit's ice block (the block behind it, a glaze of the same block over it) with a burst of frost, and
+ * takes a shock when it is caught.
+ */
 function Runner({ avatar, pose }: { avatar: Avatar; pose: Pose }) {
+  const fx = useEffects<{ x: number; y: number }>();
+  const last = useRef(pose);
+  useEffect(() => {
+    const burst = pose === last.current ? undefined : BURST[pose];
+    last.current = pose;
+    if (burst) fx.start(burst, MIDDLE);
+  }, [pose]);
   return (
     <>
-      <AvatarSprite avatar={avatar} action={CLIP[pose]} play={pose !== 'frozen'} label="" />
-      {pose === 'frozen' && <Ice />}
+      {pose === 'frozen' && <span className="ggf-ice" />}
+      <AvatarSprite
+        avatar={avatar}
+        action={CLIP[pose]}
+        play={pose !== 'frozen'}
+        label=""
+        onEvent={(event, at) => {
+          if (event === 'stepL' || event === 'stepR') fx.start('dust', socketPosition(event === 'stepL' ? at.footB : at.footA));
+        }}
+      />
+      {pose === 'frozen' && <span className="ggf-ice" data-layer="glaze" />}
+      {fx.live.map(({ id, name, at }) => (
+        <span key={id} className="ggf-fx" data-fx={name} style={{ left: `${at.x * 100}%`, top: `${at.y * 100}%` }}>
+          <EffectSprite name={name} onDone={() => fx.end(id)} />
+        </span>
+      ))}
     </>
+  );
+}
+
+/** The stoplight's frames: four with the red lamp lit, then four with the green, its rays reaching out and back. */
+const LAMP_FRAMES = 4;
+const LAMP_MS = 130;
+
+/**
+ * The kit's stoplight, lit by the race instead of on its own clock. It has no amber lamp: amber is the green lamp
+ * blinking under the kit's alert.
+ */
+function Stoplight({ light, at, t }: { light: Light; at: number; t: number }) {
+  const frame = (light === 'red' ? 0 : LAMP_FRAMES) + (Math.floor(t / LAMP_MS) % LAMP_FRAMES);
+  return (
+    <span className="ggf__signal">
+      <PropSprite name="stoplight" frame={frame} />
+      {light === 'amber' && <EffectSprite key={at} name="alert" className="ggf__alert" />}
+    </span>
   );
 }
 
@@ -91,7 +139,7 @@ export const goGoFreezeUi: GameUi<Input, TvView, PadView> = {
     return (
       <div className="ggf" data-light={light}>
         <header className="ggf__hud">
-          <Signal light={light} />
+          <Stoplight light={light} at={view.nextAt} t={t} />
           <p className="ggf__headline">{headline}</p>
           <p className="ggf__clock">
             {view.finished.length > 0 && !waiting ? `Last call ${secondsLeft(view.endsAt, t)}` : `${secondsLeft(view.endsAt, t)}s`}
@@ -107,7 +155,6 @@ export const goGoFreezeUi: GameUi<Input, TvView, PadView> = {
               <li key={p.id} className="ggf__lane" style={{ '--player': p.color } as CSSProperties}>
                 <span className="ggf__track" style={{ '--ggf-at': metres / GOAL } as CSSProperties}>
                   <span className="ggf__finish" />
-                  <span className="ggf__trail" data-pose={pose} />
                   <span className="ggf__runner" data-pose={pose}>
                     <Runner avatar={p.avatar} pose={pose} />
                     {r.out && <span className="ggf__oops">Caught!</span>}
@@ -158,7 +205,7 @@ export const goGoFreezeUi: GameUi<Input, TvView, PadView> = {
 
     const metres = Math.floor(home ? GOAL : metresAt(view, view, t));
     const state = home ? 'home' : over ? 'over' : view.out ? 'caught' : light;
-    const big = waiting ? secondsLeft(view.startsAt, t) : home ? ORDINALS[view.place - 1] : view.out ? 'Caught!' : light === 'red' ? 'Freeze!' : 'Go!';
+    const big = waiting ? secondsLeft(view.startsAt, t) : home ? ORDINALS[view.place - 1] : view.out ? 'Caught!' : light === 'red' ? 'Freeze!' : light === 'amber' ? 'Careful!' : 'Go!';
     const hint = waiting
       ? 'Thumb off. Hold to run when it says Go.'
       : home

@@ -1,9 +1,14 @@
 Go Go Freeze art
 
-The players are the console's own avatars (packages/engine/avatar).
+The players are the console's own avatars (packages/engine/avatar). The stoplight, the dust at their feet, the burst
+of frost, the shock and the alert are the console's own props and effects (packages/engine/sprites).
 
-art/dusk.webp is owner supplied: the backdrop of the Sunset Club sprite kit the
-repository owner provided for this project, cropped to the dusk sky, lake and
-grass. The traffic light and the ice are original pixel art drawn in art.tsx;
-the track, kerbs and finish line are drawn in go-go-freeze.css. No third-party
-pack is used.
+art/ice.png                       Life/obstacle/iceBlock (the ten frames of its idle clip, cut to the block)
+art/clay.png, dash.png, kerb.png  Terrain/roads (the clay road: its surface, lane marks and kerb)
+art/grass.png                     Terrain/top (the meadow tile)
+art/finish.png                    Terrain/props (the finish tile)
+  Cut from the sheets of TapUp's own Sunset Club sprite kit, built by `npm run assets` from assets/kit into
+  dist/kit, under the path on the right. Original to this repository and covered by its licence.
+
+art/dusk.webp is owner supplied: the backdrop of the Sunset Club sprite kit the repository owner provided for this
+project, cropped to the dusk sky, lake and grass. No third-party pack is used.
