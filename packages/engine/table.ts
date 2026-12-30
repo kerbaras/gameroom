@@ -50,7 +50,6 @@ export interface TableClock<Phase extends string = string> {
 export interface TablePhone extends Pick<PhoneText, 'big' | 'note' | 'buzz'> {
   /** Which of the phase's controls this player has; all of them without it. */
   use?: string[];
-  /** Draws a bar that runs out, for a phone its player looks at instead of the TV. */
   /** The last text of a `write` that the game turned down, for its player to change. */
   back?: Returned;
   /** Drawn as a die after `big`. */
