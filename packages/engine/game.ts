@@ -67,15 +67,11 @@ export interface RoundDef<Level, Body> {
 export interface PhoneText {
   /** The one big number or word. */
   big?: string;
-  /** What takes its place once play has ended, as things stand now. The phone knows the time, so nothing has to be sent then. */
-  outcome?: string;
   /** A short line under it. */
   note?: string;
-  /** What takes the note's place once play has ended, instead of "Round over" or "Finish!". */
-  outcomeNote?: string;
   /** How full the bar under the controls' cue is, 0 to 1. */
   fill?: number;
-  /** Ms between the beats this player taps along to, the first as the round starts: the phone counts them in, shows them and ticks. */
+  /** Ms between the beats this player taps along to, the first as the round starts: the phone shows them and ticks, from the count-in on. */
   beatMs?: number;
   /** Which of the game's `seats` this player is in: their phone has that seat's controls and no others. */
   seat?: string;
@@ -121,7 +117,6 @@ export interface PhoneView extends PhoneText {
   hand?: HandDie[];
   secret?: Secret;
   signal?: Signal;
-  timer?: Timer;
   back?: Returned;
   /** What the game's `Scene` draws on this phone. */
   scene?: unknown;
@@ -135,12 +130,6 @@ export interface Signal {
   /** What takes the note's place at the signal, and once it is too late. */
   note: string;
   missed: string;
-}
-
-/** Time running out, for a phone its player looks at instead of the TV. */
-export interface Timer {
-  from: number;
-  until: number;
 }
 
 /** A text the game would not take, handed back to be changed. */

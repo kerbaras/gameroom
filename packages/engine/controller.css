@@ -37,7 +37,6 @@
 .controller--wait .controller__control { background: #ff8c9b; }
 .controller--go .controller__control { background: #3ddc6b; }
 .controller__control[aria-disabled] { opacity: 0.6; }
-.controller__total { font-size: 5.5rem; line-height: 1; font-variant-numeric: tabular-nums; }
 .controller__bar { width: 100%; height: 2.4rem; overflow: hidden; border: var(--block); border-radius: 99rem; background: #fff; }
 .controller__bar--thin { height: 1.4rem; }
 .controller__fill { display: block; height: 100%; background: var(--player); transition: width 0.08s linear; }
@@ -118,7 +117,6 @@
 /* The avatar draws its ears and hat above its box, so the gap above it is theirs. */
 .controller__face { height: min(13rem, 28vh); margin-top: min(3rem, 7vh); }
 .controller__option { max-width: 100%; font-size: 3rem; overflow-wrap: anywhere; }
-.controller__how { font-size: 1.4rem; font-family: var(--font-body, inherit); font-weight: 800; }
 .controller__dots { display: flex; gap: 0.6rem; }
 .controller__dots i { width: 0.8rem; height: 0.8rem; border-radius: 50%; background: currentColor; opacity: 0.3; }
 .controller__dots .on { opacity: 1; transform: scale(1.4); }
@@ -135,14 +133,12 @@
   .controller__ring { width: 10rem; }
   .controller__cues:has(.controller__ring) { height: 10rem; }
   .controller__ring ~ .controller__cue { width: 6rem; }
-  .controller__total { font-size: 4rem; }
   .controller__bar { width: 40%; }
   .controller__pick .controller__control { gap: 0.3rem; padding: 0.4rem; }
   .controller__pick .controller__cue { height: 2.4rem; }
   .controller__lock { width: 2.4rem; height: 2.4rem; font-size: 1.6rem; }
   .controller__face { height: 22vh; margin-top: 6vh; }
   .controller__option { font-size: 2rem; }
-  .controller__how { font-size: 1.2rem; }
   .controller--hand:not(.controller--idle) { flex-direction: row; }
   .controller--hand:not(.controller--idle) .controller__status { flex: 0 0 16rem; align-self: center; max-width: none; text-align: center; }
   .controller--scene { flex-direction: row; }

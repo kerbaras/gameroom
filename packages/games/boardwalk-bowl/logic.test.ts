@@ -104,7 +104,7 @@ describe('Boardwalk Bowl', () => {
       }
       expect(g.scores).toBeNull();
       expect(g.tv().phase).toBe('over');
-      expect(g.pad(0)).toMatchObject({ use: [], outcomeNote: 'Game over. Watch the TV!' });
+      expect(g.pad(0)).toMatchObject({ use: [], note: 'Watch the TV' });
       g.advance(SETTLE);
     });
     expect(game.scores).toEqual({ p1: 150, p2: 0 });

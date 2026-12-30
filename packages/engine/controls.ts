@@ -41,7 +41,7 @@ export interface MashOptions {
 }
 
 export interface BlowOptions {
-  /** What the phone says instead of the label when it cannot hear: tapping counts too. */
+  /** What a screen reader says instead of the label when the phone cannot hear: tapping counts too. */
   tap: string;
   /** What blowing as hard as the microphone can tell makes in a second. */
   full: number;
@@ -52,12 +52,12 @@ export interface BlowOptions {
 }
 
 export interface ShakeOptions {
-  /** What the phone says instead of the label when it cannot feel motion: swiping and tapping count too. */
+  /** What a screen reader says instead of the label when the phone cannot feel motion: swiping and tapping count too. */
   swipe: string;
   /** More than the hardest shake makes in a second; anything past it is not counted. */
   perSecond: number;
-  /** What the phone shows of its own total: the number in a unit, or a bar that starts over each time it is full. */
-  shows: { unit: string } | { full: number };
+  /** A bar of the phone's own total that starts over each time it reaches `full`, with a long buzz. The total itself is on the TV. */
+  shows?: { full: number };
 }
 
 export interface WriteOptions {
@@ -104,7 +104,7 @@ export interface ControlValues {
   write: Written;
 }
 
-/** On while a finger is down. `label` shows when it is up, `held` while it is down. With `charge`, a bar fills as it goes on. */
+/** On while a finger is down. On a phone with two controls `label` shows when it is up and `held` while it is down; alone it shows only the cue. With `charge`, a bar fills as it goes on. */
 export const hold = (label: string, held: string, charge?: Charge) => ({ kind: 'hold', label, held, charge }) as const;
 /** Once for every touch, the moment the finger lands. Beside a `swipe`, `careful` is for one that cannot be taken back: a swipe that falls short does nothing. */
 export const tap = (label: string, options: { careful?: boolean } = {}) => ({ kind: 'tap', label, ...options }) as const;

@@ -1,6 +1,6 @@
 import { defineGame, type Ctx, type GameDef, type Player } from './game-sdk';
 import { areasOf, controlInput, MAX_CONTROLS, type Aim, type Control, type ControlInput, type Controls, type ControlValues, type PickOption, type Written } from './controls';
-import { LATE_MS, type GameInfo, type HandDie, type PhoneText, type PhoneView, type Returned, type Secret, type Signal, type Timer } from './game';
+import { LATE_MS, type GameInfo, type HandDie, type PhoneText, type PhoneView, type Returned, type Secret, type Signal } from './game';
 
 /** What a game may ask of the engine. The clock and the results are the phases' business. */
 export interface TableCtx extends Pick<Ctx, 'now' | 'rng' | 'fx'> {
@@ -51,7 +51,6 @@ export interface TablePhone extends Pick<PhoneText, 'big' | 'note' | 'buzz'> {
   /** Which of the phase's controls this player has; all of them without it. */
   use?: string[];
   /** Draws a bar that runs out, for a phone its player looks at instead of the TV. */
-  timer?: Timer;
   /** The last text of a `write` that the game turned down, for its player to change. */
   back?: Returned;
   /** Drawn as a die after `big`. */
