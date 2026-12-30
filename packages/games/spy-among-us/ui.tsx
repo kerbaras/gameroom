@@ -117,11 +117,11 @@ export const spyAmongUsUi: GameUi<never, TvView> = {
                   {view.speaker === p.id && <i className="spy__bubble" aria-hidden />}
                 </div>
                 <AvatarSprite className="spy__avatar" avatar={p.avatar} action={actionOf(view, p.id)} play label={p.name} />
-                <p className="spy__name">
-                  {p.name}
-                  {view.phase === 'reveal' && p.gain > 0 ? <b> +{p.gain}</b> : null}
+                <p className="spy__name">{p.name}</p>
+                <p className="spy__score">
+                  {p.score}
+                  {view.phase === 'reveal' && p.gain > 0 ? <b data-testid="spy-gain">+{p.gain}</b> : null}
                 </p>
-                <p className="spy__score">{p.score}</p>
               </li>
             );
           })}
