@@ -379,7 +379,7 @@ export const heist = game({
           : back ? ['Caught!', 'You are back at the stairs']
           : map.gems.length === 0 ? ['Run!', 'Every gem is grabbed. Get to the portal']
           : [undefined, 'Listen to the lookout'];
-      return { seat: role, big, note, done: role === 'thief' && out, buzz: spotted || back, outcome: ENDINGS[map.outcome ?? 'time'] };
+      return { seat: role, big, note, done: role === 'thief' && out, buzz: spotted || back };
     },
     /** The lookout's phone has the guards and no thieves; a thief's phone has neither. */
     scene({ role }, { map: { plan, tickMs, guards } }): GuardMap | undefined {

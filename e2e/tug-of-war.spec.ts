@@ -71,8 +71,8 @@ test('Tug of War: taps on the beat pull the rope, taps off it pull the wrong way
     await expect(tv.getByTestId('tug-headline')).toHaveText('Tap on the beat!', { timeout: 10_000 });
     while ((await wins(tv, 0)) < round) await Promise.all([tapBeats(ann, 2, true), tapBeats(cy, 2, true)]);
     await expect(tv.getByTestId('tug-headline')).toHaveText(`Team Sun takes round ${round}!`);
-    await expect(ann.getByTestId('controller-big')).toHaveText('Round won!');
-    await expect(bob.getByTestId('controller-big')).toHaveText('Splash!');
+    // Who took it is on the TV: the phones say nothing.
+    for (const phone of [ann, bob]) await expect(phone.getByTestId('controller-big')).toHaveCount(0);
   }
 
   await expect(tv.getByTestId('results')).toBeVisible({ timeout: 10_000 });

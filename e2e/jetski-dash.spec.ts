@@ -75,7 +75,8 @@ for (const transport of ['ws', 'sse'] as const) {
     const annPad = ann.getByTestId('gesture');
     const bobPad = bob.getByTestId('gesture');
     await expect(ann.getByTestId('controller-stick')).toHaveAttribute('data-by', 'touch');
-    await expect(annPad).toContainText('Hold a side to steer');
+    await expect(annPad).toHaveAccessibleName('Hold a side to steer');
+    await expect(annPad).toHaveText('◀▶');
     await expect(tv.getByTestId('jd-banner')).toHaveText('Go!', { timeout: 10_000 });
     const [annStart, bobStart] = (await ridersAcross(tv, ['Ann', 'Bob'])) as [number, number];
 
