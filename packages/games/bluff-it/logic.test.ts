@@ -269,6 +269,19 @@ describe('Bluff It', () => {
     });
   });
 
+  it('ranks a player who left with the score they had', () => {
+    const { scores, left } = playGame(bluffIt, 4, (g) => {
+      [0, 1, 2, 3].forEach((i) => lie(g, i, `lie ${i}`));
+      vote(g, 0, truth(g));
+      [1, 2, 3].forEach((i) => vote(g, i, 'LIE 0'));
+      g.leave(0);
+      g.leave(1);
+      g.leave(2);
+    });
+    expect(left).toEqual({ p1: TRUTH_POINTS + 3 * FOOL_POINTS, p2: 0, p3: 0 });
+    expect(scores).toEqual({ p4: 0 });
+  });
+
   it('ends the game when only one player is left', () => {
     const game = playGame(bluffIt, 3, (g) => {
       [0, 1, 2].forEach((i) => lie(g, i, `lie ${i}`));
