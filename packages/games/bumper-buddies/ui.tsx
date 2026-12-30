@@ -4,7 +4,9 @@ import { AvatarSprite } from '../../engine/client/avatar';
 import { useTicker } from '../../engine/client/clock';
 import { GestureSurface } from '../../engine/client/gestures';
 import { HOLD_MAX_MS, ROUNDS, aimAt, powerOf, type bumperBuddies } from './logic';
+import { CueSprite } from '../../engine/client/sprites';
 import { createScene, type Snap } from './scene';
+import { tileUrl } from './sprites';
 import './bumper-buddies.css';
 
 type TvView = ReturnType<typeof bumperBuddies.tvView>;
@@ -93,8 +95,17 @@ export const bumperBuddiesUi: GameUi<Input, TvView, PadView> = {
     );
   },
 
-  Pad({ view, send, now }) {
+  Pad({ view, me, send, now }) {
     useTicker(40);
+    // The phone shows the same lagoon and deck as the TV, cut from the same tiles.
+    const [tiles, setTiles] = useState<{ water?: string; deck?: string }>({});
+    useEffect(() => {
+      const stops = [
+        tileUrl('lagoon', 15, (water) => setTiles((was) => ({ ...was, water }))),
+        tileUrl('timber', 15, (deck) => setTiles((was) => ({ ...was, deck }))),
+      ];
+      return () => stops.forEach((stop) => stop());
+    }, []);
     // The phone charges at once and tells the server when the finger went down and came up.
     const [heldAt, setHeldAt] = useState<number | null>(null);
     const held = useRef<number | null>(null);
@@ -137,6 +148,7 @@ export const bumperBuddiesUi: GameUi<Input, TvView, PadView> = {
           aria-label="Hold to charge, let go to launch where the arrow points"
           data-state={view.out ? 'out' : view.phase === 'over' ? 'over' : waiting ? 'waiting' : 'playing'}
           disabled={!playing}
+          style={vars({ '--water': tiles.water ? `url(${tiles.water})` : 'none', '--deck': tiles.deck ? `url(${tiles.deck})` : 'none', '--player': me.color })}
           onPress={(press) => {
             if (held.current !== null) return;
             // The handler can run late on a busy phone; the press is dated to the touch itself.
@@ -152,11 +164,20 @@ export const bumperBuddiesUi: GameUi<Input, TvView, PadView> = {
             send({ hold: false, at: now() });
           }}
         >
+          <span className="bump-pad__score">
+            <span data-testid="bump-score">{view.score}</span> {view.score === 1 ? 'win' : 'wins'}
+          </span>
           <span className="bump-pad__dial" style={vars({ '--aim': `${aimAt(view, view.startsAt, t)}rad`, '--power': power })} data-testid="bump-dial">
             <span className="bump-pad__arrow" aria-hidden />
-            <span className="bump-pad__score" data-testid="bump-score">
-              {view.score}
-            </span>
+            <span className="bump-pad__tube" aria-hidden />
+            <AvatarSprite
+              className="bump-pad__me"
+              avatar={me.avatar}
+              action={view.out ? 'swim' : view.won ? 'win' : charging !== null ? 'crouch' : 'idle'}
+              label=""
+            />
+            <span className="bump-pad__tube bump-pad__tube--front" aria-hidden />
+            {playing && !waiting && charging === null && <CueSprite name="hold" className="bump-pad__cue" />}
           </span>
           <span className="bump-pad__meter" aria-hidden>
             <i style={{ width: `${Math.round(power * 100)}%` }} />
