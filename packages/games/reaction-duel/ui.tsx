@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
-import type { GameUi } from '../../engine/game-sdk';
-import { AvatarSprite } from '../../engine/client/avatar';
+import type { GameUi, Player } from '../../engine/game-sdk';
+import { AvatarSprite, socketPosition } from '../../engine/client/avatar';
+import { CueSprite, EffectSprite, PropSprite, useEffects } from '../../engine/client/sprites';
 import { useTicker } from '../../engine/client/clock';
 import { WINDOW_MS, type reactionDuel, type Result } from './logic';
 import { GestureSurface, type Press } from '../../engine/client/gestures';
@@ -13,7 +14,6 @@ type PadView = ReturnType<typeof reactionDuel.padView>;
 const RESEND_MS = 1_000;
 /** How long the runners take to cover their distance on the reveal; the CSS transition lasts as long. */
 const RUN_MS = 900;
-const ORDINALS = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th'];
 
 /**
  * When this screen turned green, on the `performance.now()` clock; null while it is red.
@@ -40,6 +40,44 @@ function useArrived(round: number, reveal: boolean): boolean {
   }, [round, reveal]);
   return reveal && arrived === round;
 }
+
+type Run = 'ready' | 'stun' | 'sleep' | 'runRight' | 'win' | 'idle';
+
+/**
+ * A player on the track or on their own phone, with the kit's effects on them: an alert when the light turns green,
+ * dust under their feet as they run, stars when they jumped the light, Zs when they never tapped, and a cup and confetti
+ * for the winner.
+ */
+function Runner({ player, action, alert }: { player: Player; action: Run; alert: boolean }) {
+  const dust = useEffects<{ x: number; y: number }>();
+  return (
+    <>
+      <AvatarSprite
+        className="rd__avatar"
+        avatar={player.avatar}
+        action={action}
+        play
+        label={player.name}
+        onEvent={(event, at) => {
+          if (event === 'stepL' || event === 'stepR') dust.start('dust', socketPosition(event === 'stepL' ? at.footB : at.footA));
+        }}
+      />
+      {dust.live.map(({ id, name, at }) => (
+        <span key={id} className="rd__dust" style={{ left: `${at.x * 100}%`, top: `${at.y * 100}%` }}>
+          <EffectSprite name={name} onDone={() => dust.end(id)} />
+        </span>
+      ))}
+      {alert && <EffectSprite name="alert" className="rd__over" />}
+      {action === 'stun' && <EffectSprite name="stun" className="rd__over" />}
+      {action === 'sleep' && <EffectSprite name="sleep" className="rd__over" />}
+      {action === 'win' && <PropSprite name="trophy" play className="rd__over" />}
+      {action === 'win' && <EffectSprite name="confetti" className="rd__burst" />}
+    </>
+  );
+}
+
+/** The pad's state for a screen reader: nothing on the pad is written for the eye. */
+const SAID = { wait: 'Wait for green', go: 'Tap now', done: 'Locked in', early: 'Too soon', slow: 'Too slow' };
 
 const status = (r: Result | undefined | null, over: boolean): string =>
   !r ? (over ? 'Too slow' : '…') : 'ms' in r ? `${r.ms} ms` : 'Too soon!';
@@ -69,6 +107,12 @@ export const reactionDuelUi: GameUi<Input, TvView, PadView> = {
             : winners.length === 1
               ? `${winners[0]} wins!`
               : `${winners.length}-way tie!`;
+    // The kit's stoplight is red on its first frames and green on its last; the winner's cup takes its place.
+    const lamp = reveal ? (
+      <PropSprite name={winners.length > 0 ? 'trophy' : 'bell'} play className="rd__lamp" />
+    ) : (
+      <PropSprite name="stoplight" frame={green ? 4 : 0} className="rd__lamp" />
+    );
     return (
       <div
         className="rd"
@@ -81,27 +125,23 @@ export const reactionDuelUi: GameUi<Input, TvView, PadView> = {
             Round {view.round} of {view.rounds}
           </p>
           <div className="rd__sign" data-testid="rd-light" data-state={light}>
-            <div className="rd__lamps">
-              <i />
-              <i />
-              <i />
-              <i />
-            </div>
+            {lamp}
             <p className="rd__call" data-long={(reveal && call.length > 13) || undefined}>
               {call}
             </p>
+            {lamp}
           </div>
           <p className="rd__next">
             {reveal && `${last ? 'Final results' : 'Next round'} in ${Math.max(0, Math.ceil((view.nextAt - now()) / 1000))}`}
           </p>
         </div>
         <ul className="rd__track">
-          {rows.map((p) => {
+          {rows.map((p, i) => {
             const r = view.results[p.id];
             const ran = r && 'ms' in r ? r.ms : null;
             // On the reveal each player runs as far as they were fast: the quickest reaches the finish line.
             const drive = reveal && ran !== null ? fastest / Math.max(ran, 1) : 0;
-            const action =
+            const action: Run =
               r && ran === null
                 ? 'stun'
                 : !reveal
@@ -117,8 +157,9 @@ export const reactionDuelUi: GameUi<Input, TvView, PadView> = {
               <li key={p.id} style={{ '--player': p.color, '--drive': drive } as React.CSSProperties}>
                 <span className="rd__name">{p.name}</span>
                 <span className="rd__lane">
+                  {i === 0 && <i className="rd__flag" />}
                   <span className="rd__runner" data-testid="rd-runner" data-action={action}>
-                    <AvatarSprite className="rd__avatar" avatar={p.avatar} action={action} play label={p.name} />
+                    <Runner player={p} action={action} alert={green && !reveal && !r} />
                   </span>
                 </span>
                 <span className="rd__time">{status(r, reveal)}</span>
@@ -132,7 +173,7 @@ export const reactionDuelUi: GameUi<Input, TvView, PadView> = {
     );
   },
 
-  Pad({ view, send, now }) {
+  Pad({ view, me, send, now }) {
     const greenAt = useGreenAt(view.round, view.goAt, now);
     // The answer for this round until the server shows it back.
     const [sent, setSent] = useState<Input | null>(null);
@@ -159,6 +200,10 @@ export const reactionDuelUi: GameUi<Input, TvView, PadView> = {
     const open = !reveal && !result && !tooSlow;
     const state = result ? ('ms' in result ? 'done' : 'early') : tooSlow ? 'slow' : greenAt === null ? 'wait' : 'go';
 
+    const run: Run =
+      state === 'early' ? 'stun' : state === 'slow' ? 'sleep' : state !== 'done' ? 'ready' : !reveal ? 'runRight' : view.place === 1 ? 'win' : 'idle';
+
+    // The pad has no words: the round, the times and the points are on the TV, so nobody looks down.
     const tap = ({ at }: Press) => {
       if (!open) return;
       const input: Input =
@@ -172,25 +217,12 @@ export const reactionDuelUi: GameUi<Input, TvView, PadView> = {
 
     return (
       <GestureSurface className="rd-pad" data-state={state} data-testid="rd-pad" onPress={tap}>
-        <span className="rd-pad__round">
-          Round {view.round} of {view.rounds}
+        <span className="rd-pad__runner">
+          <Runner player={me} action={run} alert={state === 'go'} />
         </span>
-        <span className="rd-pad__big">
-          {state === 'wait' && 'Wait…'}
-          {state === 'go' && 'TAP!'}
-          {state === 'done' && status(result, true)}
-          {state === 'early' && 'Too soon!'}
-          {state === 'slow' && 'Too slow!'}
-        </span>
-        <span className="rd-pad__hint">
-          {state === 'wait' && 'Tap when the screen flashes'}
-          {state === 'done' && !reveal && 'Locked in'}
-          {state === 'early' && !reveal && 'You are out this round'}
-          {reveal && view.place !== null && `${ORDINALS[view.place - 1]} · +${view.points}`}
-        </span>
-        <span className="rd-pad__total">
-          {view.total} {view.total === 1 ? 'point' : 'points'}
-          {view.best !== null && ` · best ${view.best} ms`}
+        {open && <CueSprite name="tap" className="rd-pad__cue" />}
+        <span className="rd-pad__said" role="status">
+          {SAID[state]}
         </span>
       </GestureSurface>
     );
