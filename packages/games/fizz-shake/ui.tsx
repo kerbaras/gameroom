@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import type { GameUi } from '../../engine/game-sdk';
 import type { Action } from '../../engine/avatar';
-import { AvatarSprite } from '../../engine/client/avatar';
+import { AvatarSprite, type Attachment } from '../../engine/client/avatar';
 import { useTicker } from '../../engine/client/clock';
 import { GestureSurface, SHAKE_MIN, useMotionAccess, useShake } from '../../engine/client/gestures';
-import { Bottle, Cap, Crown, Pop } from './art';
+import { CueSprite, EffectSprite, PropSprite } from '../../engine/client/sprites';
+import { Bottle, FlyingCap, Scenery } from './art';
 import { MAX_BATCH, popsOf, pressureOf } from './logic';
 import './fizz-shake.css';
 
@@ -24,6 +25,13 @@ const SEND_EVERY_MS = 150;
 /** How long a player celebrates a pop before shaking the next bottle. */
 const CHEER_MS = 800;
 const RATE_WINDOW_MS = 700;
+
+/** The kit's soda in the leading hand, its label in the player's colour. */
+const SODAS = new Map<number, Attachment[]>();
+function sodaOf(color: number): Attachment[] {
+  if (!SODAS.has(color)) SODAS.set(color, [{ prop: 'soda', socket: 'pawB', color }]);
+  return SODAS.get(color)!;
+}
 
 const secondsLeft = (until: number, now: number) => Math.max(0, Math.ceil((until - now) / 1000));
 
@@ -66,6 +74,7 @@ export const fizzShakeUi: GameUi<Input, TvView, PadView> = {
     const headline = waiting ? 'Get ready to shake!' : over ? 'Time! Caps down!' : 'Shake it till it pops!';
     return (
       <div className="fz" data-state={waiting ? 'ready' : over ? 'over' : 'shaking'}>
+        <Scenery />
         <h1 className="fz__logo">
           <span>Fizz</span> <span>Shake</span>
         </h1>
@@ -98,18 +107,27 @@ export const fizzShakeUi: GameUi<Input, TvView, PadView> = {
               >
                 <span className="fz__pair">
                   <span className="fz__score">
-                    <Crown on={leads} />
+                    <span className="fz__crown" data-on={leads}>
+                      <PropSprite name="trophy" play={leads} />
+                    </span>
                     <span className="fz__pops">
-                      <Cap />
+                      <PropSprite name="soda" color={p.avatar.color} className="fz__pops-icon" />
                       {pops}
                     </span>
                   </span>
-                  <AvatarSprite className="fz__avatar" avatar={p.avatar} action={action} play label={p.name} />
+                  <AvatarSprite className="fz__avatar" avatar={p.avatar} action={action} play attach={action === 'lose' ? undefined : sodaOf(p.avatar.color)} label={p.name} />
                   <span className="fz__bottle">
-                    {/* A new key per pop: the old bottle's geyser plays once while a fresh bottle drops in. */}
-                    {pops > 0 && <Pop key={`pop${pops}`} flavour={pops - 1} />}
+                    {/* A new key per pop: the old bottle's pop plays once while a fresh bottle drops in. */}
+                    {pops > 0 && (
+                      <span className="fz__pop" key={`pop${pops}`}>
+                        <EffectSprite name="foam" className="fz__foam" />
+                        <EffectSprite name="pop" className="fz__burst" />
+                        <FlyingCap />
+                      </span>
+                    )}
                     <span className="fz__glass" key={pops}>
                       <Bottle pressure={pressure} flavour={pops} />
+                      {pace === 'wild' && <EffectSprite key={Math.floor(pressure * 5)} name="burst" className="fz__fizz" />}
                     </span>
                   </span>
                 </span>
@@ -172,22 +190,16 @@ export const fizzShakeUi: GameUi<Input, TvView, PadView> = {
         onPress={() => shake(1)}
         onStroke={() => shake(1)}
       >
-        <span className="fz-pad__big" data-testid="fz-pops">
-          {waiting ? secondsLeft(view.startsAt, t) : pops}
-        </span>
-        {!waiting && <span className="fz-pad__unit">{pops === 1 ? 'bottle popped' : 'bottles popped'}</span>}
-        <span className="fz-pad__gauge" data-testid="fz-pressure" data-pressure={Math.round(pressureOf(local) * 100)}>
+        <span
+          className="fz-pad__gauge"
+          data-testid="fz-pressure"
+          data-pops={pops}
+          data-pressure={Math.round(pressureOf(local) * 100)}
+        >
           <span className="fz-pad__fizz" key={pops} style={{ width: `${waiting ? 0 : pressureOf(local) * 100}%` }} />
         </span>
+        {shaking && <CueSprite name={canShake ? 'shake' : 'swipeUp'} className="fz-pad__cue" />}
         <span className="fz-pad__hint">{hint}</span>
-        {/* Motion can read as granted on a device with no sensor, so the fallback is always named. */}
-        {shaking && canShake && <span className="fz-pad__alt">Swiping or tapping shakes it too</span>}
-        <span className="fz-pad__track">
-          <span
-            className="fz-pad__fill"
-            style={{ width: `${waiting ? 100 : (Math.max(0, view.endsAt - t) / (view.endsAt - view.startsAt)) * 100}%` }}
-          />
-        </span>
       </GestureSurface>
     );
   },

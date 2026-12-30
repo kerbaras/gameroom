@@ -1,9 +1,9 @@
 import { useEffect } from 'react';
-import { gameById } from '../../../../packages/games';
-import type { RoomState } from '../../../../packages/shared/protocol';
-import { hasWinner, placeOf } from '../../../../packages/shared/results';
-import { AvatarSprite, showAway } from '../../../../packages/engine/client/avatar';
-import { serverNow } from '../../../../packages/engine/client/clock';
+import { gameById } from '@tapup/games';
+import type { RoomState } from '@tapup/shared/protocol';
+import { hasWinner, placeOf } from '@tapup/shared/results';
+import { AvatarSprite, showAway } from '@tapup/engine/client/avatar';
+import { serverNow } from '@tapup/engine/client/clock';
 import { GAME_UI } from '../games';
 import { Logo } from '../Logo';
 import { storage } from '../storage';
@@ -65,6 +65,8 @@ export function Tv() {
 
   // A refused TV has no room, whatever it showed before: its old code can no longer be joined.
   const busy = error === 'server_busy';
+  // A newer tab of this browser took the room, and this one no longer reconnects.
+  const replaced = error === 'replaced';
   const room = busy ? null : lastRoom;
   const players = room?.players ?? [];
   // Losing the server before the first room is just loading; after it, the room on screen is stale.
@@ -131,7 +133,13 @@ export function Tv() {
           <Results room={room} />
         </div>
       )}
-      {!busy && room?.phase !== 'playing' && room?.phase !== 'results' && <Lobby room={room} />}
+      {!busy && !replaced && room?.phase !== 'playing' && room?.phase !== 'results' && <Lobby room={room} />}
+      {replaced && (
+        <div className="tv__lost" role="alert" data-testid="replaced">
+          <p className="tv__lost-title">Open in another tab</p>
+          <p className="tv__lost-sub">This room is open in another tab of this browser. Reload this page to show it here.</p>
+        </div>
+      )}
       {lost && (
         <div className="tv__lost" role="alert" data-testid="lost">
           <p className="tv__lost-title">Connection lost</p>

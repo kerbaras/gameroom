@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import type { GameUi, Player } from '../../engine/game-sdk';
-import type { Action } from '../../engine/avatar';
+import { clips, duration, type Action } from '../../engine/avatar';
 import { AvatarSprite } from '../../engine/client/avatar';
 import { useTicker } from '../../engine/client/clock';
 import { GestureSurface } from '../../engine/client/gestures';
-import { Balloon, Burst } from './art';
+import { CueSprite, EffectSprite } from '../../engine/client/sprites';
+import { Balloon } from './art';
 import { MAX_BATCH, puff } from './logic';
 import { useBlow } from './mic';
 import './puff-pop.css';
@@ -31,7 +32,9 @@ const BLOW_AIR_PER_S = 60;
 const PUMP_AIR = 5;
 /** How long a player on the TV keeps blowing after their balloon last grew, and how long they jump at a pop. */
 const BLOWING_MS = 450;
-const POP_MS = 525;
+const POP_MS = duration(clips.pop);
+/** A player fills their lungs before they blow: at the end of the countdown, and again after a rest or a pop. */
+const INHALE_MS = duration(clips.inhale);
 /** A balloon this full is drawn straining. */
 const STRAINING = 0.8;
 
@@ -48,28 +51,65 @@ function useChangedAt(value: number): number {
   return at;
 }
 
-function Seat({ player, popped, full, phase, leads }: { player: Player; popped: number; full: number; phase: 'ready' | 'blowing' | 'over'; leads: boolean }) {
+function Seat({
+  player,
+  popped,
+  full,
+  phase,
+  leads,
+  untilStart,
+}: {
+  player: Player;
+  popped: number;
+  full: number;
+  phase: 'ready' | 'blowing' | 'over';
+  leads: boolean;
+  untilStart: number;
+}) {
   const poppedAt = useChangedAt(popped);
   const grewAt = useChangedAt(full);
   const t = performance.now();
   const popping = poppedAt > 0 && t - poppedAt < POP_MS;
-  const blowing = phase === 'blowing' && grewAt > 0 && t - grewAt < BLOWING_MS;
-  const action: Action =
-    phase === 'ready' ? 'ready' : popping ? 'pop' : phase === 'over' ? (leads ? 'win' : 'lose') : blowing ? 'blow' : 'idle';
+  const blowing = phase === 'blowing' && !popping && grewAt > 0 && t - grewAt < BLOWING_MS;
+  // Each spell of blowing starts with a breath in, except the first: that breath is taken on the countdown.
+  const spell = useRef({ on: false, at: 0, held: false });
+  if (phase === 'ready') spell.current.held = true;
+  if (blowing && !spell.current.on) spell.current = { on: true, at: spell.current.held ? -Infinity : t, held: false };
+  spell.current.on = blowing;
+  const inhaling = phase === 'ready' ? untilStart <= INHALE_MS : blowing && t - spell.current.at < INHALE_MS;
+  const action: Action = inhaling
+    ? 'inhale'
+    : phase === 'ready'
+      ? 'ready'
+      : popping
+        ? 'pop'
+        : phase === 'over'
+          ? leads
+            ? 'win'
+            : 'lose'
+          : blowing
+            ? 'blow'
+            : 'idle';
   return (
-    <li
-      className="pf__seat"
-      style={{ '--pf-skin': player.color } as CSSProperties}
-      data-testid="pf-seat"
-      data-popped={popped}
-      data-full={full.toFixed(2)}
-      data-leads={leads}
-    >
+    <li className="pf__seat" style={{ '--pf-skin': player.color } as CSSProperties} data-testid="pf-seat" data-popped={popped} data-full={full.toFixed(2)} data-leads={leads}>
       <span className="pf__air">
-        <Balloon className={`pf__balloon${full >= STRAINING ? ' pf__balloon--straining' : ''}`} full={full} />
-        {popped > 0 && <Burst key={popped} className="pf__burst" />}
+        {phase !== 'over' && (
+          <Balloon className={`pf__balloon${full >= STRAINING ? ' pf__balloon--straining' : ''}`} full={full} color={player.avatar.color} />
+        )}
+        {popped > 0 && (
+          <span key={popped} className="pf__pop">
+            <EffectSprite name="pop" />
+          </span>
+        )}
       </span>
-      <AvatarSprite className="pf__avatar" avatar={player.avatar} action={action} play label={player.name} />
+      <span className="pf__player">
+        <AvatarSprite className="pf__avatar" avatar={player.avatar} action={action} play label={player.name} />
+        {phase === 'over' && leads && (
+          <span className="pf__confetti">
+            <EffectSprite name="confetti" />
+          </span>
+        )}
+      </span>
       <span className="pf__plate">
         <span className="pf__name">{player.name}</span>
         <span className="pf__count">{popped}</span>
@@ -99,14 +139,14 @@ export const puffPopUi: GameUi<Input, TvView, PadView> = {
         <ul className="pf__row" style={{ '--pf-seats': blowers.length } as CSSProperties}>
           {blowers.map((p) => {
             const { popped, full } = view.balloons[p.id]!;
-            return <Seat key={p.id} player={p} popped={popped} full={full} phase={phase} leads={best > 0 && popped === best} />;
+            return <Seat key={p.id} player={p} popped={popped} full={full} phase={phase} leads={best > 0 && popped === best} untilStart={view.startsAt - t} />;
           })}
         </ul>
       </div>
     );
   },
 
-  Pad({ view, send, now }) {
+  Pad({ view, me, send, now }) {
     useTicker();
     // All the air this phone has made, sent or not. What the server has not heard yet is blown into
     // the picture here, so the balloon grows with the breath however slow the link is.
@@ -186,10 +226,17 @@ export const puffPopUi: GameUi<Input, TvView, PadView> = {
           {waiting ? secondsLeft(view.startsAt, t) : mine.popped}
         </span>
         <span className="pf-pad__air" data-mic={access} data-testid="pf-mic">
-          <Balloon className="pf-pad__balloon" full={size ? mine.air / size : 0} />
-          {mine.popped > 0 && <Burst key={mine.popped} className="pf-pad__burst" />}
+          <Balloon className="pf-pad__balloon" full={size ? mine.air / size : 0} color={me.avatar.color} />
+          {mine.popped > 0 && (
+            <span key={mine.popped} className="pf-pad__pop">
+              <EffectSprite name="pop" />
+            </span>
+          )}
         </span>
-        <span className="pf-pad__hint">{hint}</span>
+        <span className="pf-pad__hint">
+          {blowing && <CueSprite name={mic ? 'blow' : 'tap'} className="pf-pad__cue" />}
+          {hint}
+        </span>
         {mic && (
           <span className="pf-pad__meter" aria-hidden>
             <span className="pf-pad__level" style={{ width: `${strength * 100}%` }} />

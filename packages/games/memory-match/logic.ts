@@ -8,7 +8,8 @@ export const MISS_MS = 2_500;
 /** The finished board stays on the TV this long before the results. */
 export const DONE_MS = 2_500;
 
-export const FACES = ['🐶', '🐼', '🐸', '🐷', '🐵', '🐧', '🦉', '🐘', '🦒', '🐮', '🐰', '🐥'] as const;
+/** The creatures on the cards, from the Sunset Club kit; `art/faces.png` has a row for each, in this order. */
+export const FACES = ['corgi', 'tabby', 'chick', 'turtle', 'bluebird', 'bee', 'koi', 'shark', 'bat', 'jelly', 'imp', 'mimic'] as const;
 
 /** Cards sit in this many rows on the TV. */
 export const ROWS = 4;

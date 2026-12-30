@@ -1,7 +1,8 @@
 import { z } from 'zod';
-import { Avatar } from '../engine/avatar';
+import { Avatar } from '@tapup/engine/avatar';
+import { Player } from '@tapup/engine/player';
 
-export { Avatar };
+export { Avatar, Player };
 
 export const MAX_PLAYERS = 8;
 export const NAME_MAX = 12;
@@ -43,22 +44,11 @@ export const ClientMsg = z.discriminatedUnion('t', [
     ]),
   }),
   /** Forwarded to the running game, which validates `d` with its own schema. */
-  z.object({ t: z.literal('input'), d: z.unknown() }),
+  /** `n` numbers the input, so one that a phone sends again after a reconnect is counted once. */
+  z.object({ t: z.literal('input'), d: z.unknown(), n: z.number().optional() }),
   z.object({ t: z.literal('ping'), d: z.object({ c: z.number() }) }),
 ]);
 export type ClientMsg = z.infer<typeof ClientMsg>;
-
-export const Player = z.object({
-  id: z.string(),
-  name: z.string(),
-  /** The player's persona, the same in the console and in every game. */
-  avatar: Avatar,
-  /** The avatar's main colour as hex; no two players in a room share one. */
-  color: z.string(),
-  glyph: z.string(),
-  connected: z.boolean(),
-});
-export type Player = z.infer<typeof Player>;
 
 export const RoomPhase = z.enum(['lobby', 'picking', 'playing', 'results']);
 export type RoomPhase = z.infer<typeof RoomPhase>;
@@ -88,6 +78,8 @@ export const ErrorCode = z.enum([
   'bad_message',
   'cannot_start',
   'server_busy',
+  /** A newer connection took this one's seat or room; the server closes this one. */
+  'replaced',
 ]);
 export type ErrorCode = z.infer<typeof ErrorCode>;
 

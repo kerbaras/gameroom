@@ -4,6 +4,7 @@ import { useTicker } from '../../engine/client/clock';
 import { GestureSurface, type SwipeDir } from '../../engine/client/gestures';
 import type { hotSeatPolls } from './logic';
 import { AvatarSprite } from '../../engine/client/avatar';
+import { CueSprite, EffectSprite, PropSprite } from '../../engine/client/sprites';
 import './hot-seat-polls.css';
 
 type TvView = ReturnType<typeof hotSeatPolls.tvView>;
@@ -23,17 +24,23 @@ export const hotSeatPollsUi: GameUi<Input, TvView, PadView> = {
     const playing = players.filter((p) => p.id in view.scores);
     const tally = view.tally;
     const left = secondsLeft(view.deadline, now());
+    // The trophy stands on the podium of whoever leads alone.
+    const best = Math.max(0, ...playing.map((p) => view.scores[p.id] ?? 0));
+    const leads = playing.filter((p) => view.scores[p.id] === best).length === 1;
 
     return (
       <div className="hs" data-phase={view.phase} style={{ '--seats': playing.length } as CSSProperties}>
         <div className="hs__scenery" aria-hidden>
-          <i className="hs__tree hs__tree--oak" />
-          <i className="hs__tree hs__tree--pine" />
-          <i className="hs__hills" />
-          <i className="hs__floor" />
-          <i className="hs__drape hs__drape--left" />
-          <i className="hs__drape hs__drape--right" />
-          <i className="hs__valance" />
+          {/* The buoys float beside the seats while the row leaves them room. */}
+          {playing.length <= 4 ? (
+            <>
+              <i className="hs__buoy hs__buoy--left" />
+              <i className="hs__buoy hs__buoy--right" />
+            </>
+          ) : null}
+          <i className="hs__pier" />
+          <i className="hs__lamp hs__lamp--left" />
+          <i className="hs__lamp hs__lamp--right" />
         </div>
 
         <header className="hs__head">
@@ -47,6 +54,7 @@ export const hotSeatPollsUi: GameUi<Input, TvView, PadView> = {
                 ? 'Scores'
                 : 'Next'
               : `${view.voted.length}/${playing.length} voted`}
+            <PropSprite name="bell" className="hs__bell" play={!tally && left <= 5} />
             <b>{left}</b>
           </p>
         </header>
@@ -99,7 +107,18 @@ export const hotSeatPollsUi: GameUi<Input, TvView, PadView> = {
                   play
                   label={p.name}
                 />
+                {hot ? (
+                  <span className="hs-seat__fx">
+                    <EffectSprite name="confetti" />
+                    <EffectSprite name="star" />
+                  </span>
+                ) : tally && !tally[p.id] ? (
+                  <span className="hs-seat__fx hs-seat__fx--doze">
+                    <EffectSprite name="sleep" />
+                  </span>
+                ) : null}
                 <span className="hs-seat__podium">
+                  {leads && view.scores[p.id] === best ? <PropSprite name="trophy" className="hs-seat__trophy" play={hot} /> : null}
                   <span className="hs-seat__name">{p.name}</span>
                   <span className="hs-seat__score" data-testid="hs-score">
                     {view.scores[p.id]} pt
@@ -155,6 +174,11 @@ export const hotSeatPollsUi: GameUi<Input, TvView, PadView> = {
             data-testid="hs-pad-result"
             aria-label={view.scored ? 'Plus one point' : view.pick === null ? 'You did not vote' : 'No point'}
           >
+            {view.scored ? (
+              <span className="hs-pad__fx" aria-hidden>
+                <EffectSprite name="confetti" />
+              </span>
+            ) : null}
             {view.scored ? '+1' : '0'}
           </p>
         ) : (
@@ -169,7 +193,7 @@ export const hotSeatPollsUi: GameUi<Input, TvView, PadView> = {
               disabled={locked}
               onSwipe={swipe}
             >
-              <i className="hs-card__mark" aria-hidden />
+              {locked ? <i className="hs-card__mark" aria-hidden /> : <CueSprite name="swipeUp" className="hs-card__cue" />}
               <AvatarSprite className="hs-card__avatar" avatar={card.avatar} action={locked ? 'cheer' : 'idle'} play label={card.name} />
               <p className="hs-card__name">{cardName}</p>
               <p className="hs-card__dots" aria-hidden>

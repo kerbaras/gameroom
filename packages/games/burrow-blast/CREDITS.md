@@ -1,13 +1,16 @@
 # Burrow Blast credits
 
-The TV sprites in `assets/` come from Kenney's "Game Assets All-in-1" bundle (version 3.9.0), supplied by the project owner.
-All of them are by Kenney (www.kenney.nl) and licensed Creative Commons Zero (CC0 1.0): http://creativecommons.org/publicdomain/zero/1.0/
+Everything on the TV is from the project's own Sunset Club sprite kit ("GameRoom Sprite Kit", supplied by the project owner).
+The players are their console avatars and the blast, smoke, splash and hit effects are the kit's effects from the shared framework.
+The sheets in `assets/` are cut from the kit's Worlds set, unchanged apart from the crop:
 
-| Files | Pack | Source file | Changes |
-| --- | --- | --- | --- |
-| `explosion-1.png` ... `explosion-9.png` | Explosion Pack 1.0 | `PNG/Regular explosion/regularExplosion00` ... `08` | Centred on a 192 px square |
-| `shot.png` | Tank Pack 1.0 | `PNG/Retina/tank_bullet3.png` | None |
-| `ground.png` | New Platformer Pack 1.1 | `Sprites/Tiles/Double/terrain_grass_block_center.png` | None |
-| `water.png` | New Platformer Pack 1.1 | `Sprites/Tiles/Double/water.png` | None |
+| Files | Kit source | Cut |
+| --- | --- | --- |
+| `background.png` | `scenery('sunset', 171)` in `Worlds/src/scene.js` | The whole 640 x 352 backdrop |
+| `ground.png`, `turf.png` | `Worlds/Terrain/side.png`, meadow | The inner tile; the top 16 rows of the tile open to the sky |
+| `water.png`, `surf.png` | `Worlds/Terrain/side.png`, lagoon | The inner tile; the tile open to the sky |
+| `gear-<name>.png` | `Worlds/Gear/<name>/hand.png` | The whole sheet, 8 frames of 64 x 64 |
+| `shot-<name>.png` | `Worlds/Gear/<name>/projectile.png` | The whole sheet, 8 frames of 40 x 40 |
+| `fixture-<name>.png` | `Worlds/Terrain/props.png` | That fixture's 8 frames of 80 x 96 |
 
-The players are their console avatars. The backdrop, turf, HUD and the phone controller art are drawn in code for this game.
+The HUD and the phone's aim dial are drawn in code for this game.

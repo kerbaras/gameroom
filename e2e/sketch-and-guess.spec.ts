@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { PHONE, chooseGame, gesture, openTv } from './harness';
 
 const CAST = [
@@ -63,4 +63,71 @@ test('each player stands by the board as the avatar they built, through to the r
     await expect(actors.nth(second)).toHaveAttribute('data-action', 'win');
   }
   await expect(tv.getByTestId('results')).toBeVisible({ timeout: 15_000 });
+});
+
+/** WCAG contrast of an element's text against the nearest background painted behind it. */
+const contrast = (text: Locator) =>
+  text.evaluate((el) => {
+    const ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
+    const rgba = (css: string) => {
+      ctx.clearRect(0, 0, 1, 1);
+      ctx.fillStyle = css;
+      ctx.fillRect(0, 0, 1, 1);
+      return ctx.getImageData(0, 0, 1, 1).data;
+    };
+    const luminance = (css: string) => {
+      const [r, g, b] = [...rgba(css)].map((v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4));
+      return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+    };
+    let behind: Element | null = el;
+    while (behind && rgba(getComputedStyle(behind).backgroundColor)[3] === 0) behind = behind.parentElement;
+    const [lo, hi] = [getComputedStyle(el).color, getComputedStyle(behind!).backgroundColor].map(luminance).sort((a, b) => a - b);
+    return (hi! + 0.05) / (lo! + 0.05);
+  });
+
+test('what the phone says reads on every player colour', async ({ browser }) => {
+  test.setTimeout(120_000);
+  const { tv, joinUrl } = await openTv(browser);
+  const phones: Page[] = [];
+  // One player in each of the eight avatar colours.
+  for (let color = 0; color < 8; color++) {
+    const context = await browser.newContext(PHONE);
+    await context.addInitScript((saved) => localStorage.setItem('gameroom.avatar', JSON.stringify(saved)), { animal: color, color, outfit: 0, accessory: 0 });
+    const phone = await context.newPage();
+    await phone.goto(joinUrl);
+    await phone.getByLabel('Your name').fill(`P${color}`);
+    await phone.getByRole('button', { name: 'Join' }).tap();
+    await expect(phone.locator('.me')).toBeVisible();
+    phones.push(phone);
+  }
+  await chooseGame(phones[0]!, 'Sketch and Guess');
+  await gesture(phones[0]!.getByTestId('gesture'));
+
+  const status = tv.getByTestId('sg-status');
+  const legible = async (text: Locator, what: string) => {
+    await expect(text).toBeVisible();
+    expect(await contrast(text), what).toBeGreaterThanOrEqual(4.5);
+  };
+  for (let turn = 0; turn < 3; turn++) {
+    await expect(status).toContainText('is picking a word', { timeout: 15_000 });
+    const d = Number((await status.innerText()).match(/P(\d)/)![1]);
+    const drawer = phones[d]!;
+    await legible(drawer.locator('.sg-pad__status'), `P${d}: "Your turn to draw" and its timer`);
+    await drawer.getByRole('button', { name: 'Draw this' }).tap();
+    const drawWord = drawer.getByTestId('sg-draw-word');
+    await legible(drawWord, `P${d}: "Draw" and its timer`);
+    await legible(drawWord.locator('b'), `P${d}: the word to draw`);
+    const word = await drawWord.locator('b').innerText();
+
+    const guessers = phones.filter((_, i) => i !== d);
+    for (const [i, phone] of guessers.entries()) {
+      await guess(phone, word);
+      if (i === guessers.length - 1) break;
+      const who = `P${phones.indexOf(phone)}`;
+      await legible(phone.getByText('You got it!'), `${who}: "You got it!"`);
+      await legible(phone.locator('.sg-pad__gain'), `${who}: the points gained`);
+    }
+    await expect(status).toHaveText('The word was');
+    for (const [i, phone] of phones.entries()) await legible(phone.locator('.sg-pad__gain'), `P${i}: the points for the turn`);
+  }
 });

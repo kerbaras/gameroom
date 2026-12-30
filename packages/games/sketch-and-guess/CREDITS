@@ -1,6 +1,10 @@
 Sketch and Guess art credits
 
-art/*.svg      Original art drawn for this game; no third-party files. Each sprite is referenced once, from the
-               custom properties at the top of sketch-and-guess.css, so a pack sprite can replace a
-               file here without touching the layout. Credit any pack and its licence in this file.
-lilita-one.woff2  Lilita One by Juan Montoreano, SIL Open Font License 1.1.
+Everything here is original to TapUp's Sunset Club sprite kit (assets/kit); no third-party files.
+
+art/backdrop.png   The kit's morning scenery (worlds/scene.js).
+art/ground.png     The kit's side-view meadow tiles (worlds/terrain.js): the four grass tops over the earth below.
+art/fixtures.png   The kit's oak, spruce, bush, flower and cloud fixtures, eight frames each (worlds/terrain.js).
+art/pencil.png     Drawn for this game in the kit's palette and ink outline; the kit has no pencil.
+
+The flag, heart, confetti and swipe cue are the shared kit sprites in packages/engine.
