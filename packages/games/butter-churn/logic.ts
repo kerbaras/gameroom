@@ -25,7 +25,7 @@ export const butterChurn = game({
     score: ({ grams }) => grams,
     over: alone,
   })
-  .control('churn', shake('Shake!', { swipe: 'Swipe fast!', perSecond: 34, shows: { unit: 'g' } }), (churn, grams, world, { t }) => {
+  .control('churn', shake('Shake!', { swipe: 'Swipe fast!', perSecond: 34 }), (churn, grams, world, { t }) => {
     if (t < CHURN_MS + WEIGH_MS && !alone(world)) churn.grams += grams;
   })
   .build({

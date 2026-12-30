@@ -71,12 +71,14 @@
 }
 .pf__plate {
   box-sizing: border-box; max-width: 100%; margin-top: calc(0.4 * var(--pf-u)); display: flex; align-items: stretch;
-  /* Shrinks with a full row and with the longest name in it, so every plate is one size and each name fits its seat whole: a letter is about 0.54em wide, the count and padding 3.3em. */
+  /* Shrinks with a full row and with the longest name in it, so every plate is one size: a letter is about 0.54em wide, the count and padding 3.3em. */
   font-size: min(calc(2.4 * var(--pf-u)), var(--pf-seat) * 0.19, var(--pf-seat) * 0.9 / (var(--pf-letters) * 0.54 + 3.3)); line-height: 1.4; color: var(--ink);
   border: calc(0.4 * var(--pf-u)) solid var(--ink); border-radius: calc(1.2 * var(--pf-u)); overflow: hidden;
   box-shadow: 0 calc(0.5 * var(--pf-u)) 0 var(--ink); background: var(--ink);
 }
-.pf__name { min-width: 0; padding: 0 0.5em; background: var(--pf-skin); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* `--fit` shrinks the letters of a name wider than that, so it still shows whole; the plate keeps its height. */
+.pf__name { min-width: 0; padding: 0 0.5em; background: var(--pf-skin); white-space: nowrap; overflow: hidden; }
+.pf__name > span { font-size: calc(1em * var(--fit, 1)); vertical-align: middle; }
 .pf__count {
   flex: none; min-width: 1.6em; padding: 0 0.35em; text-align: center; font-variant-numeric: tabular-nums;
   background: #fff; border-left: calc(0.4 * var(--pf-u)) solid var(--ink);

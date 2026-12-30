@@ -75,8 +75,11 @@ for (const transport of ['ws', 'sse'] as const) {
     const annPad = ann.getByTestId('gesture');
     const bobPad = bob.getByTestId('gesture');
     await expect(ann.getByTestId('controller-stick')).toHaveAttribute('data-by', 'touch');
+    await expect(annPad).toHaveAccessibleName('Hold a side to steer');
+    // A phone that cannot feel a lean says which half steers, until the race is on.
     await expect(annPad).toContainText('Hold a side to steer');
     await expect(tv.getByTestId('jd-banner')).toHaveText('Go!', { timeout: 10_000 });
+    await expect(annPad).toHaveText('◀▶');
     const [annStart, bobStart] = (await ridersAcross(tv, ['Ann', 'Bob'])) as [number, number];
 
     // Ann holds the left side of her phone: her jetski goes left and stays there when she lets go.

@@ -104,10 +104,11 @@ test('a charge held too long goes by itself, and the phone starts over with the 
   await expect(tv.getByTestId('bump')).toHaveAttribute('data-phase', 'play', { timeout: 10_000 });
   const pad = ann.getByTestId('gesture');
   await pad.dispatchEvent('pointerdown', pointer);
-  await expect(pad).toContainText('Let go to ram');
+  await expect(pad).toHaveAttribute('data-state', 'on');
+  await expect(pad).toHaveText('');
   // Read on every frame: the ram may send her off the float, which ends the round.
   await ann.waitForFunction(() => {
     const pad = document.querySelector('[data-testid="gesture"]')!;
-    return pad.textContent!.includes('Hold to charge') && pad.querySelector<HTMLElement>('.controller__fill')?.style.width === '0%';
+    return pad.getAttribute('data-state') === 'off' && pad.querySelector<HTMLElement>('.controller__fill')?.style.width === '0%';
   }, undefined, { timeout: 5_000 });
 });

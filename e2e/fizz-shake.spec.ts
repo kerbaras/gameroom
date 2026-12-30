@@ -37,8 +37,11 @@ test('Fizz Shake: hard shakes pop bottles, and a phone without motion pops them 
     await expect(tv.getByTestId('fz-seat').nth(seat).locator('.avatar')).toHaveAttribute('data-avatar', look!);
   }
 
-  await expect(ann.getByText('Shake!', { exact: true })).toBeVisible({ timeout: 8_000 });
-  await expect(cy.getByText('Swipe fast!')).toBeVisible();
+  // A screen reader names the button after the way each phone can play: the phone shows the cue alone.
+  await expect(ann.getByTestId('gesture')).not.toHaveAttribute('aria-disabled', 'true', { timeout: 8_000 });
+  await expect(ann.getByTestId('gesture')).toHaveAccessibleName('Shake!');
+  await expect(cy.getByTestId('gesture')).toHaveAccessibleName('Swipe fast!');
+  await expect(cy.getByTestId('gesture')).toHaveText('');
   // The host's End game is the only button on any phone.
   expect(await buttonCount(ann)).toBeLessThanOrEqual(1);
   for (const phone of [bob, cy]) expect(await buttonCount(phone)).toBe(0);

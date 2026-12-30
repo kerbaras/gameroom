@@ -249,7 +249,6 @@ export const sardines = game({
       const { role } = body;
       const phase = phaseOf(world, clock.t);
       const left = searching(world).length;
-      const gained = role === 'hider' ? HIDDEN_POINTS * left : body.gained;
       const walking = phase === 'hide' ? role === 'hider' : phase === 'seek' && role === 'seeker';
       const countdown = String(Math.ceil((HIDE_MS - clock.t) / 1000));
       const [big, note] =
@@ -260,8 +259,6 @@ export const sardines = game({
       return {
         big,
         note,
-        outcome: gained ? `+${gained}` : role === 'hider' ? 'Found!' : 'So close!',
-        outcomeNote: role === 'hider' ? (gained ? 'You stayed hidden' : 'Everyone squeezed in') : role === 'squeezed' ? 'You squeezed in' : 'You never found them',
         seat: walking ? 'walking' : 'still',
         buzz: role === 'squeezed',
       };

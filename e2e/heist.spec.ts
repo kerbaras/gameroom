@@ -41,7 +41,7 @@ test('Heist: the lookout alone sees the guards, thieves sneak by swipe, and thre
   // A swipe is one step, a tap repeats it, and the arrow keys work too.
   const pad = bob.getByTestId('gesture');
   await expect(tv.getByTestId('hst')).toHaveAttribute('data-phase', 'play', { timeout: 10_000 });
-  await expect(pad).toHaveText('Swipe to sneakTap to step again');
+  await expect(pad).toHaveAccessibleName('Swipe to sneak. Tap to step again');
   await gesture(pad, 'right');
   await expect.poll(() => tileOf(thieves.first())).toEqual([2, 1]);
   await gesture(pad);
