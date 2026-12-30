@@ -2,6 +2,8 @@ import { game, mash } from '@tapup/engine';
 
 const READY_MS = 3_000;
 const PLAY_MS = 15_000;
+/** Time for the taps made just before the finish to arrive: a phone sends them in batches, over a link that can be slow. */
+const LAST_TAPS_MS = 1_000;
 
 export const countUp = game({
   id: 'count-up',
@@ -10,7 +12,7 @@ export const countUp = game({
   players: [2, 8],
 })
   .world({ spawn: () => ({ taps: 0 }) })
-  .round({ readyMs: READY_MS, playMs: PLAY_MS, outroMs: 0, score: ({ taps }) => taps })
+  .round({ readyMs: READY_MS, playMs: PLAY_MS, outroMs: LAST_TAPS_MS, score: ({ taps }) => taps })
   .control('tap', mash('Tap anywhere, fast'), (runner, taps) => {
     runner.taps += taps;
   })
