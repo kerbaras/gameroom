@@ -251,7 +251,7 @@ describe('paper planes', () => {
       for (let i = 0; i < 80; i++) pilot();
       expect(g.tv().planes.p1!.x).toBeGreaterThan(50);
       // The phone is not sent the distance or the rings: those are read on the TV.
-      expect(g.pad(0)).toEqual({ startsAt: g.tv().startsAt, finishAt: expect.any(Number), held: expect.any(Array), made: {}, buzz: false });
+      expect(g.pad(0)).toEqual({ startsAt: g.tv().startsAt, finishAt: expect.any(Number), held: expect.any(Array), made: {}, more: false, buzz: false });
       finish(g, pilot);
       expect(g.pad(0)).toMatchObject({ big: '1st', note: 'Splashdown!', done: true });
       expect(g.pad(1)).toMatchObject({ big: '2nd', note: 'Splashdown!', done: true });
