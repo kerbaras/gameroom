@@ -213,10 +213,11 @@ describe('a game of rounds', () => {
       g.input(0, press(true, g.now() + 60_000));
       expect(dates).toEqual([LATE_MS, 200, 0]);
       // A clock that ran ahead once does not deafen the server to what the phone says after it reloads.
+      g.connection(0, false);
       g.connection(0, true);
       g.advance(100);
-      g.input(0, press(false, g.now()));
-      expect(g.pad(0).held).toEqual([]);
+      g.input(0, press(true, g.now()));
+      expect(g.pad(0).held).toEqual(['press']);
     });
   });
 });
