@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { buttonCount, chooseGame, endGame, expectSeats, gesture, openPhone, openTv, type Transport } from './harness';
+import { buttonCount, buttons, chooseGame, endGame, expectSeats, gesture, openPhone, openTv, type Transport } from './harness';
 
 const finger = { pointerId: 1, pointerType: 'touch', isPrimary: true, bubbles: true };
 const touchDown = (pad: Locator) => pad.dispatchEvent('pointerdown', finger);
@@ -36,7 +36,7 @@ for (const transport of ['ws', 'sse'] as const) {
     // Each player flies as the character they joined with: the score chips show the avatars the lobby seated.
     expect(looks).toHaveLength(2);
     for (const look of looks) await expect(tv.locator(`[data-testid="ud-flyer"] .avatar[data-avatar="${look}"]`)).toHaveCount(1);
-    expect(await buttonCount(ann)).toBe(1); // End game
+    await expect(buttons(ann)).toHaveCount(1); // End game
     expect(await buttonCount(bob)).toBe(0);
 
     const pad = bob.getByTestId('gesture');
@@ -92,3 +92,30 @@ for (const transport of ['ws', 'sse'] as const) {
     await expect(tv.getByTestId('stage')).toHaveCount(0);
   });
 }
+
+test('Updraft with a full room: every score chip names its player', async ({ browser }) => {
+  test.setTimeout(90_000);
+  const names = ['Ann', 'Bob', 'Cy', 'Dee', 'Eve', 'Fay', 'Gus', 'Hal'];
+  const { tv, joinUrl } = await openTv(browser);
+  const phones: Page[] = [];
+  for (const name of names) {
+    const phone = await openPhone(browser, joinUrl, name, undefined, true);
+    await expect(phone.getByRole('heading', { name: `You're in, ${name}!` })).toBeVisible();
+    phones.push(phone);
+  }
+  await expectSeats(tv, names);
+  await chooseGame(phones[0]!, 'Updraft');
+  await gesture(phones[0]!.getByTestId('gesture'));
+  await expect(tv.getByTestId('stage')).toHaveAttribute('data-game', 'updraft');
+
+  // Each chip shows its player's whole name beside the score, and the row of eight fits the screen.
+  const chipNames = tv.getByTestId('ud-name');
+  await expect(chipNames).toHaveText(names);
+  expect(await chipNames.evaluateAll((els) => els.every((el) => el.scrollWidth <= el.clientWidth && el.clientWidth > 0))).toBe(true);
+  const chips = await tv.getByTestId('ud-flyer').evaluateAll((els) => els.map((el) => el.getBoundingClientRect()).map(({ left, right }) => ({ left, right })));
+  expect(chips[0]!.left).toBeGreaterThanOrEqual(0);
+  expect(chips[7]!.right).toBeLessThanOrEqual(1280);
+
+  await endGame(phones[0]!);
+  await expect(tv.getByTestId('stage')).toHaveCount(0);
+});
