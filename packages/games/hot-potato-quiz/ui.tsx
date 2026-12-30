@@ -94,7 +94,7 @@ function Call({ text }: { text: string }) {
   );
 }
 
-export const hotPotatoQuizUi: GameUi<never, TvView> = {
+export const hotPotatoQuizUi: GameUi<TvView> = {
   Tv({ view, players }) {
     const { reveal } = view;
     const byId = new Map(players.map((p) => [p.id, p]));

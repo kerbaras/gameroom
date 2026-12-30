@@ -44,7 +44,7 @@ function headline(view: TvView, name: (id: string | null) => string): { title: s
   }
 }
 
-export const spyAmongUsUi: GameUi<never, TvView> = {
+export const spyAmongUsUi: GameUi<TvView> = {
   Tv({ view, players, now }) {
     useTicker(250);
     const byId = new Map(players.map((p) => [p.id, p]));

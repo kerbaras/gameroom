@@ -46,7 +46,7 @@ function PodiumName({ name }: { name: string }) {
   );
 }
 
-export const hotSeatPollsUi: GameUi<never, TvView> = {
+export const hotSeatPollsUi: GameUi<TvView> = {
   Tv({ view, now }) {
     useTicker(250);
     const playing = view.stage;

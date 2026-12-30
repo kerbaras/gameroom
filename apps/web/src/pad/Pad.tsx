@@ -62,11 +62,11 @@ export function Pad({ code }: { code: string }) {
 
   useZoomLock(room?.phase === 'playing');
 
-  // An engine game's phone is drawn from its controls, which the catalog already has: only the other games, and those with
-  // a picture of their own to draw, are fetched.
+  // The phone is drawn from the game's controls, which the catalog already has: only games that also draw a picture on it,
+  // or work out its next screen, are fetched.
   const needsUi = (id: string | null | undefined) => {
-    const { controls, scene, ahead } = gameById(id ?? '') ?? {};
-    return id && (!controls || scene || ahead) ? id : null;
+    const { scene, ahead } = gameById(id ?? '') ?? {};
+    return id && (scene || ahead) ? id : null;
   };
   const ui = useGameUi(room?.phase === 'playing' ? needsUi(room.gameId) : null);
   usePreloadedGameUi(needsUi(room?.focus));
@@ -207,7 +207,6 @@ export function Pad({ code }: { code: string }) {
     link?.send({ t: 'menu', d });
 
   if (room!.phase === 'playing') {
-    const Game = ui?.Pad;
     const ready = ui || !needsUi(room!.gameId);
     const controls = ready ? gameById(room!.gameId ?? '')?.controls : undefined;
     const send = (d: unknown) => link?.send({ t: 'input', d });
@@ -218,13 +217,9 @@ export function Pad({ code }: { code: string }) {
             Hold to end
           </HoldButton>
         )}
-        {(Game || controls) && view !== null ? (
+        {controls && view !== null ? (
           <div className="pad__game" data-game={room!.gameId}>
-            {Game ? (
-              <Game view={view} me={me} send={send} now={serverNow} />
-            ) : (
-              <Controller controls={controls!} view={view as PhoneView} send={send} now={serverNow} Scene={ui?.Scene} Option={ui?.Option} ahead={ui?.ahead} />
-            )}
+            <Controller controls={controls} view={view as PhoneView} send={send} now={serverNow} Scene={ui?.Scene} Option={ui?.Option} ahead={ui?.ahead} />
           </div>
         ) : (
           room!.sittingOut.includes(me.id) ? (

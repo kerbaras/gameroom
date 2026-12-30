@@ -133,7 +133,7 @@ function Lane({ player, run, place, waiting, leads }: { player: Player; run: num
   );
 }
 
-export const tapDerbyUi: GameUi<never, TvView> = {
+export const tapDerbyUi: GameUi<TvView> = {
   Tv({ view, players, now }) {
     useTicker();
     const t = now();

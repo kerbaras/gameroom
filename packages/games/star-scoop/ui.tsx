@@ -60,7 +60,7 @@ function Ship({ player, action, frame, bob }: { player: Player; action: 'stun' |
   );
 }
 
-export const starScoopUi: GameUi<never, TvView> = {
+export const starScoopUi: GameUi<TvView> = {
   Tv({ view, players, now }) {
     useTicker(50);
     const t = now();

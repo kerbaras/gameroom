@@ -297,4 +297,4 @@ function Scene({ scene, now, press }: SceneProps<Part>) {
   );
 }
 
-export const conductorUi: GameUi<ControlInput, TvView, PhoneView> = { Tv, Scene };
+export const conductorUi: GameUi<TvView> = { Tv, Scene };

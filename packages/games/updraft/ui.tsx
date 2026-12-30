@@ -11,7 +11,7 @@ interface TvView extends SceneView {
 }
 const secondsLeft = (until: number, now: number) => Math.max(0, Math.ceil((until - now) / 1000));
 
-export const updraftUi: GameUi<never, TvView> = {
+export const updraftUi: GameUi<TvView> = {
   Tv({ view, players, now }) {
     useTicker();
     const canvas = useRef<HTMLCanvasElement>(null);

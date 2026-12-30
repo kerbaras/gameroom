@@ -124,7 +124,7 @@ function Racer({ player, lane, taps, most, leads, now }: { player: Player; lane:
   );
 }
 
-export const countUpUi: GameUi<never, TvView> = {
+export const countUpUi: GameUi<TvView> = {
   Tv({ view, players, now }) {
     useTicker();
     const t = now();

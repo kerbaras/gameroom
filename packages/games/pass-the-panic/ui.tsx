@@ -77,7 +77,7 @@ function call(view: TvView, name: (id: string | null) => string, t: number): str
   return `${name(view.holder)} has the bomb!`;
 }
 
-export const passThePanicUi: GameUi<never, TvView> = {
+export const passThePanicUi: GameUi<TvView> = {
   Tv({ view, players, now }) {
     useTicker(33);
     const t = now();

@@ -62,7 +62,7 @@ function Lit({ word, prompt }: { word: string; prompt: string }): ReactNode {
   );
 }
 
-export const wordBombUi: GameUi<never, TvView> = {
+export const wordBombUi: GameUi<TvView> = {
   Tv({ view, players, now }) {
     useTicker(100);
     const byId = new Map(players.map((p) => [p.id, p]));

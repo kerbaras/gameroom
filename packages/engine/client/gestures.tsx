@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 
 /**
- * The gesture kit: what a phone uses instead of buttons. A game's Pad renders one `GestureSurface`
+ * The gesture kit: what a phone uses instead of buttons. A control renders one `GestureSurface`
  * and reads motion with `useShake` / `useTilt`. Motion is optional on every phone, so a game must
  * stay playable with touch alone.
  */

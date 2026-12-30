@@ -23,7 +23,7 @@ const ROW = 6;
 const NAMED = 3;
 const list = (names: string[]) => (names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : (names[0] ?? ''));
 
-export const bumperBuddiesUi: GameUi<never, TvView> = {
+export const bumperBuddiesUi: GameUi<TvView> = {
   Tv({ view, players, now }) {
     useTicker();
     const canvas = useRef<HTMLCanvasElement>(null);

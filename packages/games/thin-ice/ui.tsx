@@ -17,7 +17,7 @@ const BANNER_FILL = 0.92;
 const SHORT_NAME = 4;
 const secondsLeft = (until: number, now: number) => Math.max(0, Math.ceil((until - now) / 1000));
 
-export const thinIceUi: GameUi<never, TvView> = {
+export const thinIceUi: GameUi<TvView> = {
   Tv({ view, players, now }) {
     useTicker();
     const canvas = useRef<HTMLCanvasElement>(null);

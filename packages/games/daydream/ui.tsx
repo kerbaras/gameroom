@@ -103,7 +103,7 @@ function tvHeadline(view: TvView, teller: Player | undefined, seconds: number): 
   }
 }
 
-export const daydreamUi: GameUi<never, TvView> = {
+export const daydreamUi: GameUi<TvView> = {
   Tv({ view, players, now }) {
     useTicker(250);
     const byId = new Map(players.map((p) => [p.id, p]));

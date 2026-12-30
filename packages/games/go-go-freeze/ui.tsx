@@ -116,7 +116,7 @@ function Stoplight({ light, at, t }: { light: Light; at: number; t: number }) {
   );
 }
 
-export const goGoFreezeUi: GameUi<never, TvView> = {
+export const goGoFreezeUi: GameUi<TvView> = {
   Tv({ view, players, now }) {
     useTicker(50);
     const t = now();

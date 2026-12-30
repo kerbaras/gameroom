@@ -277,7 +277,7 @@ function Lane({ player, bowler, view, best, final, now }: { player: Player; bowl
   );
 }
 
-export const boardwalkBowlUi: GameUi<never, TvView> = {
+export const boardwalkBowlUi: GameUi<TvView> = {
   Tv({ view, players, now }) {
     useTicker();
     const t = now();

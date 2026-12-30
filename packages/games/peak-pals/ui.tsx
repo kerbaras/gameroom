@@ -84,7 +84,7 @@ interface Spot {
   size?: number;
 }
 
-export const peakPalsUi: GameUi<never, TvView> = {
+export const peakPalsUi: GameUi<TvView> = {
   Tv({ view, players, now }) {
     useTicker(500);
     const t = now();

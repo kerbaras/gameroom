@@ -32,7 +32,7 @@ export interface GameDef<S = unknown, In = unknown, TvV = unknown, PadV = unknow
   maxPlayers: number;
   /** Validated before `onInput` is called. */
   input: z.ZodType<In>;
-  /** Declared by games made with the engine: the phone draws itself from these. */
+  /** The phone draws itself from these. */
   controls?: Controls;
   /** Its phone also shows a picture that the game's own `Scene` or `Option` draws. */
   scene?: boolean;
@@ -72,11 +72,9 @@ export interface SceneProps<Scene = any> {
   press?: { control: string; at: number };
 }
 
-/** The client half of a game. `now()` is the server clock, for countdowns. */
-export interface GameUi<In = unknown, TvV = unknown, PadV = unknown> {
+/** The client half of a game: its TV screen, and the pictures on its phones. `now()` is the server clock, for countdowns. */
+export interface GameUi<TvV = unknown> {
   Tv: FC<{ view: TvV; players: Player[]; now: () => number }>;
-  /** Left out by a game that declares `controls`. */
-  Pad?: FC<{ view: PadV; me: Player; send: (input: In) => void; now: () => number }>;
   /**
    * Draws what the `scene` view of an engine game gives this phone, between the words and the touch areas. It takes no
    * touches, but `press` is the last tap made on this phone, for a picture that answers it before the server can.

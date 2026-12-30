@@ -29,7 +29,7 @@ function Floor({ plan }: { plan: string[] }) {
   );
 }
 
-export const heistUi: GameUi<never, TvView> = {
+export const heistUi: GameUi<TvView> = {
   Tv({ view, players, now }) {
     useTicker(200);
     const t = now();

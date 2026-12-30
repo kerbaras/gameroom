@@ -39,7 +39,7 @@ const huddle = (spot: Spot, ids: string[], players: Player[], action: Actor['act
     return p ? [{ at: standing(spot), avatar: p.avatar, color: p.color, action }] : [];
   });
 
-export const sardinesUi: GameUi<never, TvView> = {
+export const sardinesUi: GameUi<TvView> = {
   Tv({ view, players, now }) {
     useTicker();
     const t = now();

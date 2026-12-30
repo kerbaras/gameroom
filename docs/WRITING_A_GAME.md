@@ -2,30 +2,30 @@
 
 A game is two halves that share nothing but JSON views:
 
-- **Logic** (`packages/games/<id>/logic.ts`): pure TypeScript run by the server. It owns the state.
-- **Screens** (`packages/games/<id>/ui.tsx`): two React components, one for the TV and one for each phone. They only render the view they are given and send input.
+- **Logic** (`packages/games/<id>/logic.ts`): pure TypeScript run by the server. It owns the state, and says which controls the game listens to.
+- **The TV screen** (`packages/games/<id>/ui.tsx`): a React component that draws the view it is given.
 
-Count Up (`packages/games/count-up/`) is the reference: everyone taps for 15 seconds, most taps wins.
+The engine draws the phone from the controls. Count Up (`packages/games/count-up/`) is a small one to start from: everyone taps for 15 seconds, most taps wins.
 
 What a game may draw, and what belongs to the console, is in [CONSOLE_AND_GAMES.md](CONSOLE_AND_GAMES.md).
 
 ## Files a game touches
 
 ```
-packages/games/<id>/logic.ts        the GameDef
+packages/games/<id>/logic.ts        the rules, built with `game(…)`
 packages/games/<id>/logic.test.ts   headless tests
-packages/games/<id>/ui.tsx          Tv and Pad components (no Pad with the engine)
+packages/games/<id>/ui.tsx          the TV screen
 packages/games/<id>/<id>.css        its styles (optional)
 packages/games/<id>/thumbnail.webp  its picture on the home screen
-packages/games/index.ts             one line: add the GameDef to GAMES
+packages/games/index.ts             one line: add the game to GAMES
 apps/web/src/games.ts               one line: how to load the screens, in LOADERS
 ```
 
 Nothing else. If a game needs the framework to change, raise that separately instead of patching it in the game.
 
-## With the engine
+## The logic
 
-A game that runs on a clock in one shared space can be built with `packages/engine` instead of writing a `GameDef` and a `Pad` by hand. It says what its world is and which controls it listens to:
+Every game is built with `packages/engine`. One that runs on a clock in a shared space says what its world is and which controls it listens to:
 
 ```ts
 export const updraft = game({ id: 'updraft', name: 'Updraft', blurb: '…', players: [2, 8] })
@@ -39,7 +39,7 @@ export const updraft = game({ id: 'updraft', name: 'Updraft', blurb: '…', play
   .build({ tv: ({ map, bodies }, clock) => ({ … }), phone: (body) => ({ big: String(body.score) }) });
 ```
 
-- **Controls** are `hold(label, heldLabel)`, `tap(label)`, `swipe(label, ways)`, `mash(label)`, `shake(label, …)`, `blow(label, …)`, `steer(axis, label, touchLabel)` and `walk(axis, label)`, one or two per game. The phone draws one touch area for each, except that a `swipe` and a `tap` share one, as in Thin Ice, so a phone can have both and a second `tap` beside them, as in Liar's Dice. Give that shared `tap` `{ careful: true }` when it cannot be taken back, so a swipe that falls short does nothing. Leave `Pad` out of the game's `GameUi`.
+- **Controls** are `hold(label, heldLabel)`, `tap(label)`, `swipe(label, ways)`, `mash(label)`, `shake(label, …)`, `blow(label, …)`, `steer(axis, label, touchLabel)` and `walk(axis, label)`, one or two per game. The phone draws one touch area for each, except that a `swipe` and a `tap` share one, as in Thin Ice, so a phone can have both and a second `tap` beside them, as in Liar's Dice. Give that shared `tap` `{ careful: true }` when it cannot be taken back, so a swipe that falls short does nothing.
 - **`mash`, `shake` and `blow` count effort.** The handler gets how much is new. The engine sends it in batches, ignores what comes before the start, takes what a slow link delivers in the outro, and drops anything past `perSecond`. Tap Derby, Fizz Shake and Puff Pop are the references.
 - **`fling(label, flick)` throws something once.** Hold a thumb down, swing the phone and let go, or flick up: the handler gets `power`, 0 to 1, and `aim`, -1 (left) to 1 (right). `flick` names the control for a screen reader on a phone that cannot feel a swing, which shows only the arrow. Boardwalk Bowl is the reference.
 - **`steer` gives -1 to 1**, by leaning the phone (`'x'` for left and right, `'y'` like a stick) or by holding one half of it. The phone repeats it twice a second, so a game can centre one it has not heard from: keep `ctx.t` with it. Jetski Dash and Paper Planes are the references. `walk` is the same by thumb only, for -1, 0 and 1, as in Peak Pals.
@@ -53,7 +53,7 @@ export const updraft = game({ id: 'updraft', name: 'Updraft', blurb: '…', play
 - **A beat:** return `beatMs` from `phone` and the phone counts the beats in, closes a ring on the cue with each one and ticks in the hand. Judge the tap by `ctx.madeAt`. Tug of War is the reference.
 - **The engine takes care of** the countdown, stepping the physics by the server clock, input that arrives out of order, letting go for a phone that dropped or reloaded, players who leave, and ending the round.
 - **The game keeps** its map, physics, scoring and TV screen. When the TV runs the same step between views, the step must only use `world` and `t`: the TV cannot draw the same random numbers.
-- `build` returns a `GameDef`, so everything below holds and the game is registered and tested like any other. Updraft (`packages/games/updraft/`) is the reference.
+- `build` returns the `GameDef` that the server runs and the tests play. Updraft (`packages/games/updraft/`) is the reference.
 
 ### Turns, answers and votes
 
@@ -76,43 +76,12 @@ A game that is not played in one moving world has a table and phases instead: `g
 - **Eyes on the phone:** return a `timer` from `phone` to draw a bar that runs out, for a player who draws. Everywhere else the TV shows the time.
 - **The engine takes care of** the timers, answers that arrive after their phase or twice, and ending the game when too few players are left.
 
-Games not moved to the engine yet use `defineGame` directly.
+### Rules for both kinds
 
-## The logic: `GameDef`
-
-The contract is in `packages/engine/game-sdk.ts`. Wrap the object in `defineGame` so the types of your state, input and views are inferred:
-
-```ts
-export const countUp = defineGame({
-  id: 'count-up', name: 'Count Up', blurb: 'Tap as fast as you can. Most taps wins.',
-  minPlayers: 2, maxPlayers: 8,
-  input: z.object({ taps: z.number().int().min(1).max(12) }),
-
-  init(ctx, players): State {            // build the starting state
-    const startsAt = ctx.now() + 3_000;
-    return { startsAt, endsAt: ctx.setTimer('end', 18_000), taps: Object.fromEntries(players.map((p) => [p.id, 0])) };
-  },
-  onInput(s, ctx, playerId, input) {     // input already passed the schema
-    if (ctx.now() >= s.startsAt) s.taps[playerId]! += input.taps;
-  },
-  onTimer(s, ctx, name) { if (name === 'end') ctx.end(s.taps); },
-  onLeave(s, _ctx, playerId) { delete s.taps[playerId]; },
-
-  tvView: (s) => ({ startsAt: s.startsAt, endsAt: s.endsAt, taps: s.taps }),
-  padView: (s, playerId) => ({ startsAt: s.startsAt, endsAt: s.endsAt, taps: s.taps[playerId] ?? 0 }),
-});
-```
-
-Rules:
-
-- **No I/O, no `Date.now()`, no `Math.random()`.** Time and randomness come from `ctx` (`now`, `rng`, `setTimer`, `clearTimer`). That is what makes the headless tests deterministic.
-- **Mutate the state in place** in `onInput`, `onTimer` and `onLeave`. After each of them the runtime calls `tvView` and every `padView` and sends only the views that changed, in full. There are no diffs to write and a reconnecting phone gets its view again for free.
-- **Secrets stay out of `tvView`.** Dice, the true answer, who the liar is: only in the state and in the owning player's `padView`.
-- **Deadlines are server epoch ms.** `ctx.setTimer(name, ms)` returns the deadline; put it in the views and let the screens count down.
-- **Notice a phone that is away.** `onConnection` runs when a player's phone drops and when it is back; `ctx.connected(id)` answers at any time. They keep their seat for 60 s, so let go of anything they were holding and stop waiting on them. The console marks their avatar as away on the TV for you.
-- **Survive a player leaving.** `onLeave` runs when a seat is lost for good (60 s after the phone drops). Skip their turn or submit for them; never wait on them.
-- **End with `ctx.end(scores)`**, scores by player id. The framework shows the results and the host returns the room to the lobby. Timers are cleared for you.
-- `ctx.fx(to, name, d)` sends a one-shot event to `'tv'`, `'all'` or one player id. The server delivers it; the screens do not consume `fx` yet.
+- **No I/O, no `Date.now()`, no `Math.random()`.** The time and the random numbers are the ones your functions are given. That is what makes the headless tests deterministic.
+- **Change the world or the table in place.** After each input and timer the engine sends the views that changed, in full. There are no diffs to write, and a phone that reconnects gets its view again.
+- **Secrets stay out of `tv`.** Dice, the true answer, who the liar is: only in the state and in what `phone` or `scene` returns for the player who may see them.
+- **Survive a player leaving.** A phone that is away keeps its seat for 60 s, and the console marks its avatar on the TV. After that `leave` runs: skip their turn, and never wait on them. The results still rank them with the score they had.
 - Keep views small (a few KB). They are sent whole.
 
 Players who join while a game runs are seated in the room but are not in the game; they see a waiting message and join the next one.
@@ -120,29 +89,28 @@ Players who join while a game runs are seated in the room but are not in the gam
 ## The screens: `GameUi`
 
 ```ts
-export const countUpUi: GameUi<Input, TvView, PadView> = {
+export const countUpUi: GameUi<TvView> = {
   Tv({ view, players, now }) { ... },
-  Pad({ view, me, send, now }) { ... },
 };
 ```
 
-- `view` is the latest value of `tvView` / `padView`. Treat it as the truth; keep local state only for what has not reached the server yet (Count Up keeps unsent taps).
-- `now()` is the **server** clock, corrected for this device. Compare it with deadlines from the view; call `useTicker()` from `packages/engine/client/clock` to re-render while counting down.
-- `send(input)` goes to `onInput`. Anything that fails the `input` schema is dropped, so send exactly that shape. On a slow link, batch (Count Up sends taps every 150 ms).
+- `view` is the latest value of `tv`. Treat it as the truth.
+- `now()` is the **server** clock, corrected for this device. Compare it with deadlines from the view; call `useTicker()` from `@tapup/engine/client/clock` to re-render while counting down.
+- `Scene`, `Option` and `ahead` add a picture, or a dial that turns at once, to the phone. They are described above.
 - TV text is sized in `vw` and never smaller than 2.2vw. Show each player as their avatar (`<AvatarSprite avatar={player.avatar} />`, see [CONSOLE_AND_GAMES.md](CONSOLE_AND_GAMES.md#avatars)) and use their color, `player.color`, for whatever else is theirs.
-- The TV screen and the phone controls each have rules of their own: see the next two sections.
+- The TV screen and the phone each have rules of their own: see the next two sections.
 
 ## The console and your game
 
 TapUp is a console: it runs many games, and they share its look and its cast. Each player builds a character on their phone when they join, and every game shows them as that character.
 
-**What the console owns.** The TV home screen, the lobby, the results screen, connection notices and everything on the phone around your controls. It alone starts a game (the host swipes to it on the home screen and taps) and ends one (your logic calls `ctx.end`, or the host taps End game). A game never navigates, never draws a "back" control and never reads or writes the room.
+**What the console owns.** The TV home screen, the lobby, the results screen, connection notices and everything on the phone around your controls. It alone starts a game (the host swipes to it on the home screen and taps) and ends one (your logic is over, or the host holds End game). A game never navigates, never draws a "back" control and never reads or writes the room.
 
 **What your game owns on the TV.** The whole screen. While your game runs, the console draws nothing: your `Tv` component is the only child of `<main class="stage" data-game="<id>">`, which fills the viewport. Fill it however you like (`position: fixed; inset: 0` on your root is fine), with your own palette, fonts, backgrounds and motion.
 
-**What your game owns on the phone.** The area inside `<div class="pad__game" data-game="<id>">`. The phone is the console's controller, so it keeps the console look: use the console tokens (`--bg`, `--surface`, `--surface-2`, `--border`, `--text`, `--text-muted`, `--accent`, `--accent-fg`, `--danger`, `--radius`, `--player`) there rather than your TV art.
+**What your game owns on the phone.** Its controls, a few words when it cannot be played without them, and the picture its `Scene` draws. The engine draws all the rest.
 
-**Keeping styles apart.** Put your CSS in `packages/games/<id>/<id>.css` and import it from `ui.tsx`. Pick a short prefix that no other game uses (`td` for Tap Derby) and start every selector with a class of that prefix: `.td`, `.td__lane`, `.td-pad .td__count`. Do not style `html`, `body`, `main`, `:root`, bare elements or console classes, and define your own custom properties on your root class, not on `:root`. `packages/games/styles.test.ts` fails the build when a game's rule does not start at one of its own classes or two games share a prefix.
+**Keeping styles apart.** Put your CSS in `packages/games/<id>/<id>.css` and import it from `ui.tsx`. Pick a short prefix that no other game uses (`td` for Tap Derby) and start every selector with a class of that prefix: `.td`, `.td__lane`, `.td__lane .td__count`. Do not style `html`, `body`, `main`, `:root`, bare elements or console classes, and define your own custom properties on your root class, not on `:root`. `packages/games/styles.test.ts` fails the build when a game's rule does not start at one of its own classes or two games share a prefix.
 
 **Game art.** A game's TV screen is drawn with real, colourful pixel art in the console's Sunset Club style (sprites, tiles, backgrounds), not flat panels and text, and its players are the framework's avatars, never characters of the game's own. List every pack or file you ship, with its author, licence and source link, in `packages/games/<id>/CREDITS`. Look in the supplied kit first: `npm run assets` builds every sheet of it into `dist/kit` (see [assets/kit](../assets/kit/README.md)).
 
@@ -150,60 +118,29 @@ TapUp is a console: it runs many games, and they share its look and its cast. Ea
 
 **Assets.** Keep images, fonts and sounds inside `packages/games/<id>/` and nowhere else. Import them from `ui.tsx` (`import horse from './art/horse.png'`, then `<img src={horse} />`) or point at them from your CSS (`url('./art/track.png')`). The build copies each one to `/assets/<name>-<fingerprint>.<ext>` and the server sends it with a one-year cache, so a changed file gets a new address and nothing stale is shown. Do not put files in `apps/web/src/public` or build URLs by hand: only imported files are served. Keep each file small (aim under 200 KB, sprite sheets over many single images), since phones and TVs fetch everything at page load. Name `@font-face` families and `@keyframes` with your prefix too, since those names are global.
 
-## Phone controls: gestures first
+## The phone: gestures first
 
-A phone in someone's hand on a couch is looked at rarely. Controls are gestures on one big surface, and **a phone screen never shows more than two buttons**, counting the console's own (the host has End game during a game, so a game gets at most one button of its own, and should aim for none).
+A phone in someone's hand on a couch is looked at rarely: the TV shows the game. Controls are gestures on one big surface, or on two. The engine shows a picture of the gesture and hides the words of a control wherever the picture is enough.
 
-Everything comes from `packages/engine/client/gestures`:
-
-```tsx
-import { GestureSurface, useShake, useTilt, useMotionAccess } from '../../client/gestures';
-
-<GestureSurface
-  aria-label="Tap to gallop"
-  onPress={(press) => ...}   // finger down, at once; press.at is performance.now(). For mashing and reaction time.
-  onRelease={() => ...}       // the last finger lifted; with onPress, a hold that starts at once (Updraft climbs while held)
-  onHandover={(press) => ...} // a finger lifted while another stays down: `press` is the one still holding (Jetski Dash steers to its side)
-  onTap={() => ...}           // a short touch that did not move
-  onSwipe={(dir) => ...}      // 'left' | 'right' | 'up' | 'down', once per touch; a slant of up to 38 degrees still counts, a diagonal does not
-  onStroke={() => ...}        // the finger travelled, in any direction, once per touch; for games that count strokes (Butter Churn)
-  onHoldStart={() => ...}     // finger stayed down without moving
-  onHoldEnd={() => ...}
-  disabled={!myTurn}
->
-  {/* whatever the player should see: it is your drawing area too */}
-</GestureSurface>
-```
-
-- **Swipe** to move or choose (Memory Match moves the TV's cursor over the cards), **tap** to act, **hold** for charge or aim. `onPress` fires for every finger; tap, swipe and hold follow the first finger only.
-- The surface is focusable and announces its `aria-label`; arrow keys act as swipes and Enter or Space as a tap, so always pass a label that says what the gesture does.
-- It carries `data-testid="gesture"` and the classes `gesture` and, while held, `gesture--held`.
-
-**Shake and tilt** are extras, never the only way to play:
-
-```ts
-useShake((force) => gallop(), racing);       // one call per jolt; force is how hard, from SHAKE_MIN (m/s²) up
-useTilt(({ x, y }) => steer(x), steering);   // each about -1..1, x is left/right
-const canShake = useMotionAccess() === 'granted';
-```
-
-The console asks for motion access once, on the Join tap (an iPhone only allows the question during a tap, and only over HTTPS). When the player refuses, or the phone has no sensor, both hooks simply never fire: every game must be fully playable by swipe and tap alone, and should mention shake or tilt in its hints only when `useMotionAccess()` is `'granted'`. Volume buttons cannot be read by a phone browser.
+- **Give every control a label that says what the gesture does.** Screen readers read it. Arrow keys act as swipes, and Enter or Space as a tap.
+- **Leave scores, results and countdowns to the TV.** The exception is a player who draws, who has to look at the phone.
+- **Shake, blow and tilt are never the only way to play.** The console asks for motion access once, on the Join tap. When the player refuses, or the phone has no sensor, the engine takes the control by touch instead. Volume buttons cannot be read by a phone browser.
+- **A new kind of control goes in the engine**, in `packages/engine/controls.ts` and `Controller.tsx`, on top of the gesture kit in `packages/engine/client/gestures.tsx`. Raise it separately.
 
 ## Tests
 
-`playGame` from `packages/engine/testing` runs the logic with a fake clock and no server:
+`playGame` from `@tapup/engine/testing` runs the logic with a fake clock and no server:
 
 ```ts
 const game = playGame(countUp, ['Ann', 'Bob'], (g) => {
-  g.advance(3_000);              // fire timers up to here
-  g.input(0, { taps: 3 });       // input as player 0
+  g.advance(3_000);                                  // fire timers up to here
+  g.input(0, { control: 'tap', value: 3, at: 0 });   // input as player 0
   expect(g.tv().taps).toEqual({ p1: 3, p2: 0 });
-  expect(g.pad(0).taps).toBe(3);
-  g.advance(15_000);
+  g.advance(16_000);
 });
 expect(game.scores).toEqual({ p1: 3, p2: 0 });
 ```
 
-Also on `g`: `rawInput` (input that may fail the schema), `leave(i)`, `fx`, `now()`, `players`. Pass `{ seed }` as the fourth argument to fix `ctx.rng()`.
+Also on `g`: `rawInput` (input that may fail the schema), `leave(i)`, `pad(i)` for what a phone is sent, `now()`, `players`, and `left` for the scores of those who left. Pass `{ seed }` as the fourth argument to fix the random numbers.
 
 Before handing a game over: `npm run typecheck`, `npm test` and `npm run build` pass, and you have played it once with two phone-sized windows (`npm run build && PORT=3000 npm start`, TV at `/`, phones at `/j/CODE`).

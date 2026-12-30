@@ -89,7 +89,7 @@ function OptionCard({ className, crowd, children }: { className: string; crowd: 
   );
 }
 
-export const bluffItUi: GameUi<ControlInput, TvView, PhoneView> = {
+export const bluffItUi: GameUi<TvView> = {
   Tv({ view, players, now }) {
     useTicker(250);
     const byId = new Map(players.map((p) => [p.id, p]));
