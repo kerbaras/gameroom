@@ -86,15 +86,15 @@
 .ptp[data-heat='2'] .ptp__bomb .ptp-bomb { animation: ptp-rattle 0.1s steps(2) infinite; }
 .ptp[data-swell='true'] .ptp__bomb .ptp-bomb { animation: ptp-swell 0.35s ease-in forwards; }
 
-/* The blast is twice the players' pixels, and stays on the screen for whoever stands at an end. */
+/* The blast flies a little past its box, and stays between the screen's sides for whoever stands at an end. */
 .ptp__blast {
-  --ptp-w: calc(var(--ptp-size) * 2);
-  position: absolute; width: var(--ptp-w); height: var(--ptp-w); left: clamp(-3vw, calc(var(--ptp-x) * 100% - var(--ptp-w) / 2), calc(100% + 3vw - var(--ptp-w))); bottom: calc(var(--ptp-feet) - var(--ptp-size) * 0.4);
+  --ptp-w: calc(var(--ptp-size) * 1.8);
+  position: absolute; width: var(--ptp-w); height: var(--ptp-w); left: clamp(var(--ptp-w) * 0.1 - 4vw, var(--ptp-x) * 100% - var(--ptp-w) / 2, 100% + 4vw - var(--ptp-w) * 1.14); bottom: calc(var(--ptp-feet) - var(--ptp-size) * 0.3);
   display: grid; place-items: center; pointer-events: none;
 }
 .ptp__blast .sprite { grid-area: 1 / 1; width: 100%; overflow: visible; }
 .ptp__blast span {
-  grid-area: 1 / 1; align-self: start; margin-top: calc(var(--ptp-size) * -0.22); font-size: calc(var(--ptp-size) * 0.46); line-height: 1; color: var(--ptp-sun); rotate: -8deg; animation: ptp-pop 0.2s steps(3);
+  grid-area: 1 / 1; align-self: start; margin-top: calc(var(--ptp-size) * -0.3); font-size: calc(var(--ptp-size) * 0.46); line-height: 1; color: var(--ptp-sun); rotate: -8deg; animation: ptp-pop 0.2s steps(3);
   -webkit-text-stroke: 0.9vw var(--ptp-ink); paint-order: stroke fill; filter: drop-shadow(0 0.4vw 0 var(--ptp-ink));
 }
 
