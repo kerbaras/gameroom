@@ -134,9 +134,10 @@ test('Peak Pals: one player stands on the other to reach the key, and both go th
 
   // Still walking at her, Bob jumps: the wall stops him right above Ann, and he lands on her head.
   await jump(bob);
+  // Her height alone would also match on his way up.
+  await expect.poll(async () => (await where(tv, 1)).x).toBeCloseTo((await where(tv, 0)).x, 1);
   await expect.poll(async () => (await where(tv, 1)).y).toBeCloseTo(ground - PLAYER_H, 1);
   await lift(bob);
-  expect((await where(tv, 1)).x).toBeCloseTo((await where(tv, 0)).x, 1);
   await shot('2-stacked');
 
   // Ann carries him to within a jump of the ledge, short of standing under it. Alone, neither can jump that high.
