@@ -1,6 +1,6 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import { WORDS } from '@tapup/games/word-bomb/words';
-import { PHONE, chooseGame, gesture, openTv } from './harness';
+import { PHONE, chooseGame, gesture, openTv, test } from './harness';
 
 const CAST = [
   { name: 'Ann', avatar: { animal: 0, color: 0, outfit: 1, accessory: 1 } },

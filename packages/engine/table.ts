@@ -15,6 +15,11 @@ export interface TableDef<Table> {
   /** Sets the game up. Draw every random number from `rng`, so a seed always gives the same table. */
   deal(players: Player[], rng: () => number): Table;
   score(table: Table, playerId: string): number;
+  /**
+   * What a player who leaves now has in the results, for a score that means nothing until the game is over: the
+   * lives left in a game won by the last one standing. Their `score` without it.
+   */
+  kept?(table: Table, playerId: string): number;
   /** The game ends with fewer players left than this. Two without it. */
   fewest?: number;
   /** A player left for good: take them out of whatever the table still waits for. */
@@ -146,7 +151,8 @@ export class TableBuilder<Table, Phase extends string> {
     type S = State<Table, Phase>;
 
     const clockOf = ({ phase, since, deadline }: S): TableClock<Phase> => ({ phase, since, deadline });
-    const scoresOf = (s: S) => Object.fromEntries(s.players.map((p) => [p, tableDef.score(s.table, p)]));
+    const scoresBy = (score: TableDef<Table>['score']) => (s: S) => Object.fromEntries(s.players.map((p) => [p, score(s.table, p)]));
+    const scoresOf = scoresBy(tableDef.score);
     const acting = (s: S) => phases[s.phase].acts?.(s.table, s.players);
 
     const cuesOf = (s: S) => phases[s.phase].cues?.(s.table) ?? [];
@@ -229,7 +235,7 @@ export class TableBuilder<Table, Phase extends string> {
         else finishIfDone(s, ctx);
       },
 
-      scores: scoresOf,
+      scores: scoresBy(tableDef.kept ?? tableDef.score),
       tvView: (s) => views.tv(s.table, clockOf(s)),
       padView: (s, playerId) => {
         const phone = views.phone(s.table, playerId, clockOf(s));

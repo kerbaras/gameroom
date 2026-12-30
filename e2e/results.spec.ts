@@ -1,6 +1,6 @@
-import { expect, test, type Browser, type Page } from '@playwright/test';
+import { expect, type Browser, type Page } from '@playwright/test';
 import type { RoomState, ServerMsg } from '@tapup/shared/protocol';
-import { chooseGame, expectSeats, gesture, hold, openPhone, openTv } from './harness';
+import { chooseGame, expectSeats, gesture, hold, openPhone, openTv, test } from './harness';
 
 /** Plays Count Up with `names`, the first as host; `taps` phones each tap once, in order. */
 async function countUp(browser: Browser, names: string[], taps = 0) {

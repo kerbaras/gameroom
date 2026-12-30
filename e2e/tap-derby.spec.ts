@@ -1,5 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
-import { chooseGame, expectSeats, gesture, openPhone, openTv } from './harness';
+import { expect, type Page } from '@playwright/test';
+import { chooseGame, expectSeats, gesture, openPhone, openTv, test } from './harness';
 
 /** Taps the pad `count` times, a little faster than ten a second. */
 async function mash(phone: Page, count: number): Promise<void> {

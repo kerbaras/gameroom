@@ -288,4 +288,15 @@ describe('Bluff It', () => {
     });
     expect(game.scores).toEqual({ p1: 0 });
   });
+
+  it('keeps a player who leaves in the results with the points they had', () => {
+    const game = playGame(bluffIt, 3, (g) => {
+      [0, 1, 2].forEach((i) => g.input(i, { lie: `lie ${i}` }));
+      [0, 1, 2].forEach((i) => vote(g, i, truth(g)));
+      g.leave(0);
+      g.leave(1);
+    });
+    expect(game.left).toEqual({ p1: TRUTH_POINTS, p2: TRUTH_POINTS });
+    expect(game.scores).toEqual({ p3: TRUTH_POINTS });
+  });
 });
