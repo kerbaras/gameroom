@@ -3,7 +3,7 @@ import type { ControlInput, PhoneView } from '@tapup/engine';
 import type { GameUi, SceneProps } from '@tapup/engine/game-sdk';
 import type { Player } from '@tapup/shared/protocol';
 import { AvatarSprite } from '@tapup/engine/client/avatar';
-import { EffectSprite, PropSprite } from '@tapup/engine/client/sprites';
+import { CueSprite, EffectSprite, PropSprite } from '@tapup/engine/client/sprites';
 import { Pixels } from './art';
 import { Band } from './audio';
 import { MAX_SCORE, OK_MS, cueFor, gradeOf, type Grade, type Part, type TvView } from './logic';
@@ -256,7 +256,7 @@ function Tv({ view, players, now }: { view: TvView; players: Player[]; now: () =
 }
 
 /** The instrument, which answers a thumb at once: a phone cannot wait for the server to play its note. */
-function Scene({ scene, press }: SceneProps<Part>) {
+function Scene({ scene, now, press }: SceneProps<Part>) {
   const { cues, instrument, lengthMs } = useMemo(() => {
     const chart = buildChart(scene.song, scene.instruments);
     return { cues: chart.parts[scene.slot]!, instrument: INSTRUMENTS[scene.instruments[scene.slot]!]!, lengthMs: chart.lengthMs };
@@ -291,6 +291,7 @@ function Scene({ scene, press }: SceneProps<Part>) {
   return (
     <div className="cnd-pad">
       <InstrumentArt instrument={instrument} className="cnd-pad__instrument" />
+      {now() < scene.startsAt && <CueSprite name="tap" className="cnd-pad__cue" />}
       {call && <i key={call.at} className="cnd-pad__flash" data-grade={call.grade} />}
     </div>
   );

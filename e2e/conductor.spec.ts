@@ -23,6 +23,8 @@ test('Conductor: a player who taps on every cue outscores one who never taps, th
     await expect(phone.locator('.cnd-note')).toHaveCount(0);
   }
 
+  await expect(ann.locator('.cnd-pad__cue')).toBeVisible();
+
   // Ann's thumb: she watches the TV and touches her phone on the frame each of her notes reaches the line there.
   await tv.exposeFunction('annTaps', () =>
     ann.evaluate(() => {
