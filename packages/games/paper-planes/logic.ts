@@ -196,7 +196,10 @@ export const paperPlanes = game({
     tv: ({ map, bodies }, { startsAt, t }) => ({ startsAt, t, seed: map.seed, planes: bodies, over: allDown(bodies) }),
     // Nothing here ticks: the distance and the rings are the TV's to show.
     phone(plane, { bodies }) {
-      if (!isDown(plane)) return { buzz: plane.v < STALL_SPEED };
+      if (!isDown(plane)) {
+        const stalling = plane.v < STALL_SPEED;
+        return { note: stalling ? 'Stalling! Nose down' : undefined, buzz: stalling };
+      }
       const place = 1 + Object.values(bodies).filter((other) => metres(other) > metres(plane)).length;
       return { big: ordinal(place), note: 'Splashdown!', done: true };
     },

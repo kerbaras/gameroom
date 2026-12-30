@@ -55,7 +55,7 @@ export interface PhoneText {
   fill?: number;
   /** This player is done before the others: their controls switch off. */
   done?: boolean;
-  /** Something to feel instead of read: the phone buzzes each time this turns true. */
+  /** Something to feel as well as read: a phone that can buzzes each time this turns true. iPhones cannot, so say it in `note` too. */
   buzz?: boolean;
 }
 

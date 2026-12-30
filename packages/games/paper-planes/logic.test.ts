@@ -258,14 +258,14 @@ describe('paper planes', () => {
     });
   });
 
-  it('buzzes a phone whose plane is stalling', () => {
+  it('warns a phone whose plane is stalling', () => {
     playGame(paperPlanes, 1, (g: Game) => {
       g.advance(READY);
       for (let i = 0; i < 50 && !g.pad(0).buzz; i++) {
         g.input(0, { control: 'nose', value: 1, at: i + 1 });
         g.advance(100);
       }
-      expect(g.pad(0).buzz).toBe(true);
+      expect(g.pad(0)).toMatchObject({ buzz: true, note: 'Stalling! Nose down' });
     });
   });
 
