@@ -1,10 +1,10 @@
 import { useEffect } from 'react';
-import { gameById } from '@tapup/games';
+import { gameById } from '../catalog';
 import type { RoomState } from '@tapup/shared/protocol';
 import { hasWinner, placeOf } from '@tapup/shared/results';
 import { AvatarSprite, showAway } from '@tapup/engine/client/avatar';
 import { serverNow } from '@tapup/engine/client/clock';
-import { GAME_UI } from '../games';
+import { useGameUi, usePreloadedGameUi } from '../games';
 import { Logo } from '../Logo';
 import { storage } from '../storage';
 import { useRoom } from '../useRoom';
@@ -79,7 +79,9 @@ export function Tv() {
     showAway(playing ? players.filter((p) => !p.connected).map((p) => p.avatar) : []);
   }, [playing, players]);
   // The server begins the game a moment after the launch, so there is no view while the console names it.
-  const Game = playing && view !== null ? GAME_UI[room.gameId ?? '']?.Tv : undefined;
+  const ui = useGameUi(playing ? room.gameId : null);
+  const Game = playing && view !== null ? ui?.Tv : undefined;
+  usePreloadedGameUi(room?.focus);
 
   // A running game owns the whole screen: nothing of the console is drawn around it.
   if (playing) {

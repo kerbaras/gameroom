@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { gameById } from '@tapup/games';
+import { gameById } from '../catalog';
 import { NAME_MAX, cleanName, clipName } from '@tapup/shared/protocol';
 import { AvatarSprite } from '@tapup/engine/client/avatar';
 import { serverNow } from '@tapup/engine/client/clock';
-import { GAME_UI } from '../games';
+import { useGameUi, usePreloadedGameUi } from '../games';
 import { Logo } from '../Logo';
 import { requestMotion } from '@tapup/engine/client/gestures';
 import { storage } from '../storage';
@@ -108,6 +108,11 @@ export function Pad({ code }: { code: string }) {
   // A phone that was in the room before the game was started is in it; one that joined during it waits.
   const sawStart = useRef(false);
   if (room && room.phase !== 'playing') sawStart.current = true;
+
+  // An engine game's phone is drawn from its controls, which the catalog already has: only other games are fetched.
+  const needsUi = (id: string | null | undefined) => (id && !gameById(id)?.controls ? id : null);
+  const ui = useGameUi(room?.phase === 'playing' ? needsUi(room.gameId) : null);
+  usePreloadedGameUi(needsUi(room?.focus));
 
   if (error === 'replaced') {
     return (
@@ -243,7 +248,7 @@ export function Pad({ code }: { code: string }) {
     link?.send({ t: 'menu', d });
 
   if (room!.phase === 'playing') {
-    const Game = GAME_UI[room!.gameId ?? '']?.Pad;
+    const Game = ui?.Pad;
     const controls = gameById(room!.gameId ?? '')?.controls;
     const send = (d: unknown) => link?.send({ t: 'input', d });
     return (
