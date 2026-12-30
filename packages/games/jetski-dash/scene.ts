@@ -1,10 +1,11 @@
 import { avatarCanvas } from '@tapup/engine/client/avatar';
 import { effectCanvas } from '@tapup/engine/client/sprites';
-import { clips, frameAt, type Action, type Avatar } from '@tapup/engine/avatar';
+import type { Avatar } from '@tapup/engine/avatar';
 import { effectClips, type Effect } from '@tapup/engine/sprites';
 import type { Player } from '@tapup/shared/protocol';
 import { acrossIn, buildCourse, KINDS, LANE_PX, MAX_BEHIND_MS, SPIN_MS, STEP_MS, stepRace, type Mark, type Rider } from './logic';
-import { fixtures, jetski, life, sheet, tile, TILE, TILE_SHEETS, type Fixture, type Material, type View } from './sprites';
+import { riderPose } from './pose';
+import { fixtures, jetski, life, sheet, tile, TILE, TILE_SHEETS, type Fixture, type Material } from './sprites';
 
 export interface SceneView {
   startsAt: number;
@@ -29,8 +30,6 @@ const LEADER = 0.64;
 /** A puff of foam is left in the wake this often. */
 const PUFF_MS = 70;
 const INK = '#1b0d3c';
-/** The four views a hit jetski turns through, ending the way it rides. */
-const SPIN: View[] = ['right', 'front', 'left', 'back'];
 /** What stands on the sand, and how much of it. */
 const SHORE: Array<[Fixture, number]> = [['palm', 0.2], ['bush', 0.32], ['rock', 0.4], ['flower', 0.54]];
 /** How far below where it floats a sprite's feet are, so the middle of it is where it is hit. */
@@ -280,7 +279,7 @@ export function createScene(canvas: HTMLCanvasElement) {
           home.add(id);
           bursts.push({ name: 'confetti', x: across, d, up: 44, at: now });
         }
-        const turn = spin ? SPIN[Math.min(3, Math.floor((1 - (f.spinUntil - raced) / SPIN_MS) * 4))]! : done ? 'front' : 'back';
+        const { turn, action, pose } = riderPose(f, raced, now, view.final && { final: view.final, id, runMs: view.runMs });
         const frame = jetski.frame(turn, now + f.x * 800);
         // Foam is left on the water where the hull was, a puff from each side in turn, so the wake follows every swerve.
         if (t > 0 && !spin && !done && now - (puffed.get(id) ?? 0) >= PUFF_MS) {
@@ -298,8 +297,6 @@ export function createScene(canvas: HTMLCanvasElement) {
             };
             hull('jetski-rear');
             // Each rider is its player's own character on the kit's seat: seen from behind, turned to the screen once over the line.
-            const action: Action = done ? 'win' : spin ? 'hit' : 'walkBack';
-            const pose = action === 'walkBack' ? Math.floor(now / 212) % 2 : frameAt(clips[action], now);
             p.drawImage(avatarCanvas(player.avatar as Avatar, action, pose), corner[0] + frame.seat[0] - 36 + Math.round(f.v * 4), corner[1] + frame.seat[1] - 60);
             hull('jetski-front');
             if (spin) effect('stun', now, x, y - 62);
