@@ -13,11 +13,13 @@
  * holds its lane's ground (16) and, standing on it, the flag post (46) clear of the ink (2) under the lane above.
  */
 .cu__bars { --row: min(15vh, 64vh / var(--rows)); --px: calc(var(--row) / 64); list-style: none; display: flex; flex-direction: column; }
-.cu__bars li { display: grid; grid-template-columns: 18vw 1fr 8vw; align-items: end; gap: 2vw; height: var(--row); font-size: min(2.6vw, var(--row) * 0.42); font-weight: 800; }
+.cu__bars li { display: grid; grid-template-columns: 22vw 1fr 8vw; align-items: end; gap: 2vw; height: var(--row); font-size: min(2.6vw, var(--row) * 0.42); font-weight: 800; }
 .cu__name, .cu__count {
   background: var(--player); color: #14162a; border: 0.3vw solid var(--cu-ink); border-radius: 99vw;
   padding: 0 1.2vw; line-height: 1.4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
+/* `--fit` shrinks the letters of a name too wide for its pill; the pill keeps its height. */
+.cu__name { font-size: calc(1em * var(--fit, 1)); line-height: calc(1.4 / var(--fit, 1)); }
 .cu__count { text-align: center; font-variant-numeric: tabular-nums; }
 /* A ledge of meadow: the two end tiles over a run of middle ones, with the kit's ink under it. */
 .cu__lane {
