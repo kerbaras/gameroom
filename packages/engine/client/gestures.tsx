@@ -23,6 +23,8 @@ const SWIPE_MIN_PX = 28;
  */
 const SWIPE_AXIS_RATIO = 1.25;
 const TAP_MAX_MS = 400;
+/** Travel past which a `carefulTap` is taken for a swipe that fell short. */
+const CAREFUL_TAP_PX = 10;
 const HOLD_MS = 450;
 const KEY_DIRS: Record<string, SwipeDir> = {
   ArrowLeft: 'left',
@@ -68,6 +70,8 @@ export interface GestureSurfaceProps {
   onHandover?: (press: Press, at: number) => void;
   /** A short touch that did not move. */
   onTap?: () => void;
+  /** For a tap that cannot be taken back: a swipe too short to count is not one either. */
+  carefulTap?: boolean;
   /** The finger moved far enough in one direction; fires once per touch. A diagonal stroke is no swipe. */
   onSwipe?: (dir: SwipeDir) => void;
   /** The arrow key that made a swipe came back up. */
@@ -175,6 +179,7 @@ export function GestureSurface(props: GestureSurfaceProps) {
           t.stroked = true;
           props.onStroke?.();
         }
+        if (props.carefulTap && Math.hypot(dx, dy) >= CAREFUL_TAP_PX) t.moved = true;
         if (Math.max(Math.abs(dx), Math.abs(dy)) < SWIPE_MIN_PX) return;
         // A finger that has travelled is neither tapping nor holding, whether or not its direction is clear yet.
         t.moved = true;

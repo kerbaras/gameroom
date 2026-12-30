@@ -10,7 +10,7 @@ export interface Charge {
 /** What a player can do on the phone. The game says what a control means; the engine draws it and carries its input. */
 export type Control =
   | { kind: 'hold'; label: string; held: string; charge?: Charge }
-  | { kind: 'tap'; label: string }
+  | { kind: 'tap'; label: string; careful?: boolean }
   | { kind: 'swipe'; label: string }
   | ({ kind: 'mash'; label: string } & MashOptions)
   | ({ kind: 'shake'; label: string } & ShakeOptions)
@@ -72,8 +72,8 @@ export interface ControlValues {
 
 /** On while a finger is down. `label` shows when it is up, `held` while it is down. With `charge`, a bar fills as it goes on. */
 export const hold = (label: string, held: string, charge?: Charge) => ({ kind: 'hold', label, held, charge }) as const;
-/** Once for every touch, the moment the finger lands. */
-export const tap = (label: string) => ({ kind: 'tap', label }) as const;
+/** Once for every touch, the moment the finger lands. Beside a `swipe`, `careful` is for one that cannot be taken back: a swipe that falls short does nothing. */
+export const tap = (label: string, options: { careful?: boolean } = {}) => ({ kind: 'tap', label, ...options }) as const;
 /** Once for every stroke, with its direction. With a `tap` beside it the two share the whole phone, and the tap counts as the finger lifts. */
 export const swipe = (label: string) => ({ kind: 'swipe', label }) as const;
 

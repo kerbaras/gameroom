@@ -59,7 +59,7 @@ export function Controller({ controls, view, send, now }: Props) {
   };
   const all = Object.entries(controls).filter(([name]) => view.use?.includes(name) ?? true);
   // A stroke and a touch cannot be mistaken for each other, so they need no area of their own.
-  const touch = all.some(([, { kind }]) => kind === 'swipe') ? all.find(([, { kind }]) => kind === 'tap') : undefined;
+  const touch = all.some(([, { kind }]) => kind === 'swipe') ? all.find((entry): entry is [string, Extract<Control, { kind: 'tap' }>] => entry[1].kind === 'tap') : undefined;
   const taps = all.filter((entry) => entry !== touch && entry[1].kind === 'tap').map(([name]) => name);
   // The keys that reach a tap whichever control has focus: two side by side are the left and right arrows, and one beside
   // a control that steers across is up or space.
@@ -124,7 +124,7 @@ export function Controller({ controls, view, send, now }: Props) {
             startsIn={view.startsAt - t}
             disabled={over}
             send={sendAs(name)}
-            touch={touch && control.kind === 'swipe' ? { label: touch[1].label, send: () => sendAs(touch[0])(true) } : undefined}
+            touch={touch && control.kind === 'swipe' ? { label: touch[1].label, careful: touch[1].careful, send: () => sendAs(touch[0])(true) } : undefined}
           />
         ))}
       </div>
@@ -145,7 +145,7 @@ function Surface({ control, stuck, made, fill, into, waiting, startsIn, disabled
   disabled: boolean;
   send: (value: ControlInput['value'], madeAt?: number) => void;
   /** The tap that shares this area with a swipe. */
-  touch?: { label: string; send: () => void };
+  touch?: { label: string; careful?: boolean; send: () => void };
 }) {
   const { kind } = control;
   const effort = kind === 'mash' || kind === 'shake' || kind === 'blow';
@@ -235,6 +235,7 @@ function Surface({ control, stuck, made, fill, into, waiting, startsIn, disabled
       }}
       // A phone only asks for the microphone, and only lets sound start, as a finger lifts.
       onTap={kind === 'blow' ? start : touch?.send}
+      carefulTap={touch?.careful}
       onSwipe={(dir) => (kind === 'swipe' ? send(dir) : steering.key(dir))}
       onArrowUp={steering.keyUp}
       onStroke={() => kind === 'shake' && make(1)}
