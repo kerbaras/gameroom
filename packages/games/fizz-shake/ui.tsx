@@ -3,10 +3,9 @@ import type { GameUi } from '@tapup/engine/game-sdk';
 import type { Action } from '@tapup/engine/avatar';
 import { AvatarSprite, type Attachment } from '@tapup/engine/client/avatar';
 import { useTicker } from '@tapup/engine/client/clock';
-import { GestureSurface, SHAKE_MIN, useMotionAccess, useShake } from '@tapup/engine/client/gestures';
-import { CueSprite, EffectSprite, PropSprite } from '@tapup/engine/client/sprites';
+import { EffectSprite, PropSprite } from '@tapup/engine/client/sprites';
 import { Bottle, FlyingCap, Scenery } from './art';
-import { MAX_BATCH, popsOf, pressureOf } from './logic';
+import { popsOf, pressureOf } from './logic';
 import './fizz-shake.css';
 
 interface TvView {
@@ -14,14 +13,7 @@ interface TvView {
   endsAt: number;
   fizz: Record<string, number>;
 }
-interface PadView {
-  startsAt: number;
-  endsAt: number;
-  fizz: number;
-}
-type Input = { fizz: number };
 
-const SEND_EVERY_MS = 150;
 /** How long a player celebrates a pop before shaking the next bottle. */
 const CHEER_MS = 800;
 const RATE_WINDOW_MS = 700;
@@ -34,9 +26,6 @@ function sodaOf(color: number): Attachment[] {
 }
 
 const secondsLeft = (until: number, now: number) => Math.max(0, Math.ceil((until - now) / 1000));
-
-/** A jolt makes one to three fizz by how hard it was. A tap makes one and a swipe two: its press, then its stroke. */
-const fizzFor = (force: number) => Math.max(1, Math.min(3, Math.floor(force / SHAKE_MIN)));
 
 /** Who made fizz over the last moment, from the views as they arrived. */
 function useShaking(fizz: Record<string, number>, t: number): (id: string) => boolean {
@@ -61,7 +50,7 @@ function usePopTimes(fizz: Record<string, number>, t: number): (id: string) => n
   return (id) => last.current[id]?.at ?? -Infinity;
 }
 
-export const fizzShakeUi: GameUi<Input, TvView, PadView> = {
+export const fizzShakeUi: GameUi<never, TvView> = {
   Tv({ view, players, now }) {
     useTicker();
     const t = now();
@@ -139,68 +128,6 @@ export const fizzShakeUi: GameUi<Input, TvView, PadView> = {
           })}
         </ul>
       </div>
-    );
-  },
-
-  Pad({ view, send, now }) {
-    useTicker();
-    // Fizz not yet sent; `local` runs ahead of the server so the bottle fills with the hand.
-    const pending = useRef(0);
-    const [local, setLocal] = useState(view.fizz);
-    useEffect(() => setLocal((n) => Math.max(n, view.fizz)), [view.fizz]);
-    // `send` changes identity whenever a view arrives; the timer must not restart with it.
-    const sendRef = useRef(send);
-    sendRef.current = send;
-    useEffect(() => {
-      const id = window.setInterval(() => {
-        const fizz = Math.min(pending.current, MAX_BATCH);
-        if (!fizz) return;
-        pending.current -= fizz;
-        sendRef.current({ fizz });
-      }, SEND_EVERY_MS);
-      return () => clearInterval(id);
-    }, []);
-
-    const t = now();
-    const waiting = t < view.startsAt;
-    const over = t >= view.endsAt;
-    const shaking = !waiting && !over;
-    const pops = popsOf(local);
-    const shake = (fizz: number) => {
-      pending.current += fizz;
-      setLocal((n) => n + fizz);
-      // A long buzz when the bottle pops, a tick otherwise.
-      navigator.vibrate?.(popsOf(local + fizz) > pops ? 120 : 8);
-    };
-    useShake((force) => shake(fizzFor(force)), shaking);
-    const canShake = useMotionAccess() === 'granted';
-    const hint = waiting
-      ? 'Get ready…'
-      : over
-        ? 'Time! Counting the caps…'
-        : canShake
-          ? 'Shake!'
-          : 'Swipe fast!';
-    return (
-      <GestureSurface
-        className="fz-pad"
-        aria-label="Swipe or tap to shake the bottle"
-        data-state={waiting ? 'ready' : over ? 'over' : 'shaking'}
-        disabled={!shaking}
-        onPress={() => shake(1)}
-        onStroke={() => shake(1)}
-      >
-        <span
-          className="fz-pad__gauge"
-          data-testid="fz-pressure"
-          data-pops={pops}
-          data-pressure={Math.round(pressureOf(local) * 100)}
-        >
-          <span className="fz-pad__fizz" key={pops} style={{ width: `${waiting ? 0 : pressureOf(local) * 100}%` }} />
-        </span>
-        {shaking && <CueSprite name={canShake ? 'shake' : 'swipeUp'} className="fz-pad__cue" />}
-        <span className="fz-pad__hint">{hint}</span>
-      </GestureSurface>
     );
   },
 };

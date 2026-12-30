@@ -3,8 +3,7 @@ import type { GameUi } from '@tapup/engine/game-sdk';
 import type { Player } from '@tapup/shared/protocol';
 import { AvatarSprite, socketPosition, type Attachment } from '@tapup/engine/client/avatar';
 import { useTicker } from '@tapup/engine/client/clock';
-import { GestureSurface } from '@tapup/engine/client/gestures';
-import { CueSprite, EffectSprite, useEffects } from '@tapup/engine/client/sprites';
+import { EffectSprite, useEffects } from '@tapup/engine/client/sprites';
 import { FIXTURES, type Fixture } from './kit';
 import './count-up.css';
 
@@ -13,15 +12,6 @@ interface TvView {
   endsAt: number;
   taps: Record<string, number>;
 }
-interface PadView {
-  startsAt: number;
-  endsAt: number;
-  taps: number;
-}
-type Input = { taps: number };
-
-const SEND_EVERY_MS = 150;
-const MAX_BATCH = 12;
 
 /** How long after their last tap a player's avatar keeps running. */
 const RUN_MS = 400;
@@ -99,7 +89,7 @@ function Racer({ player, lane, taps, most, leads, now }: { player: Player; lane:
   );
 }
 
-export const countUpUi: GameUi<Input, TvView, PadView> = {
+export const countUpUi: GameUi<never, TvView> = {
   Tv({ view, players, now }) {
     useTicker();
     const t = now();
@@ -119,41 +109,6 @@ export const countUpUi: GameUi<Input, TvView, PadView> = {
           ))}
         </ul>
       </div>
-    );
-  },
-
-  Pad({ view, send, now }) {
-    useTicker();
-    // Taps not yet sent.
-    const pending = useRef(0);
-    // `send` changes identity whenever a view arrives; the timer must not restart with it.
-    const sendRef = useRef(send);
-    sendRef.current = send;
-    useEffect(() => {
-      const id = window.setInterval(() => {
-        const taps = Math.min(pending.current, MAX_BATCH);
-        if (!taps) return;
-        pending.current -= taps;
-        sendRef.current({ taps });
-      }, SEND_EVERY_MS);
-      return () => clearInterval(id);
-    }, []);
-
-    const t = now();
-    const waiting = t < view.startsAt;
-    const over = t >= view.endsAt;
-    return (
-      <GestureSurface
-        className="cu-pad"
-        aria-label="Tap anywhere, fast"
-        disabled={waiting || over}
-        onPress={() => {
-          pending.current++;
-          navigator.vibrate?.(8);
-        }}
-      >
-        {!waiting && !over && <CueSprite name="tap" className="cu-pad__cue" />}
-      </GestureSurface>
     );
   },
 };

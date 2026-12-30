@@ -111,7 +111,7 @@ test('the host starts Count Up with two phones, it is scored, and the room retur
   const tap = (phone: Page) => phone.getByRole('button', { name: /Tap anywhere/ });
   await expect(tap(ann)).toBeEnabled({ timeout: 6_000 });
   // The pad shows the gesture with the console's cue.
-  await expect(ann.locator('.cu-pad [data-sprite="tap"]')).toBeVisible();
+  await expect(ann.getByTestId('gesture').locator('[data-sprite="tap"]')).toBeVisible();
   for (let i = 0; i < 5; i++) await tap(ann).dispatchEvent('pointerdown');
   for (let i = 0; i < 2; i++) await tap(bob).dispatchEvent('pointerdown');
   await expect(tv.locator('.cu__count').first()).toHaveText('5');
