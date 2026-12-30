@@ -256,6 +256,33 @@ describe('a game of seats', () => {
       expect(g.tv()).toMatchObject({ p1: { did: [] }, p2: { did: ['gas'] } });
     });
   });
+
+  it('lets go of what a player held in the seat they leave', () => {
+    const relay = game({ id: 'relay', name: 'Relay', blurb: '', players: [1, 1] })
+      .world({
+        spawn: () => ({ seat: 'one', run: false, duck: false }),
+        physics: {
+          stepMs: 100,
+          step({ bodies }, t) {
+            for (const body of Object.values(bodies)) body.seat = t < 1_000 ? 'one' : 'two';
+          },
+        },
+      })
+      .round({ readyMs: 0, playMs: 5_000, outroMs: 0, score: () => 0 })
+      .control('run', hold('Run', 'Running'), (body, down) => (body.run = down))
+      .control('duck', hold('Duck', 'Ducking'), (body, down) => (body.duck = down))
+      .seats({ one: ['run', 'duck'], two: ['duck'] })
+      .build({ tv: ({ bodies }) => bodies.p1, phone: ({ seat }) => ({ seat }) });
+    playGame(relay, 1, (g) => {
+      g.input(0, { control: 'run', value: true, at: g.now() });
+      g.input(0, { control: 'duck', value: true, at: g.now() });
+      g.advance(900);
+      expect(g.pad(0).held).toEqual(['run', 'duck']);
+      g.advance(400);
+      expect(g.tv()).toMatchObject({ seat: 'two', run: false, duck: true });
+      expect(g.pad(0).held).toEqual(['duck']);
+    });
+  });
 });
 
 describe('a game with a round to spare', () => {
