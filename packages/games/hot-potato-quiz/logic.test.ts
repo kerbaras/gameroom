@@ -348,6 +348,21 @@ describe('Hot Potato Quiz', () => {
     expect(Object.keys(g.scores!)).toHaveLength(1);
   });
 
+  it('ranks a player who left with the points they had', () => {
+    const g = play(2, (g) => {
+      toShout(g);
+      shoutAll(g);
+      const [other] = others(g) as [number];
+      answer(g, other, rightDir(g));
+      act(g, 'throw');
+      g.advance(LAG_MS + TICK);
+      g.leave(other);
+      g.advance(10_000);
+      expect(g.left).toEqual({ [g.players[other]!.id]: 1 });
+    });
+    expect(g.scores).not.toBeNull();
+  });
+
   it('hands the potato on when the holder’s phone drops, before or during the shouting', () => {
     play(4, (g) => {
       g.advance(READY);

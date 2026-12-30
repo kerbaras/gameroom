@@ -1,5 +1,5 @@
 import { defineGame, type Ctx, type GameDef, type Player } from './game-sdk';
-import { controlInput, MAX_BATCH, MAX_CONTROLS, type Control, type ControlInput, type Controls, type ControlValues, type PickOption } from './controls';
+import { controlInput, MAX_BATCH, MAX_CONTROLS, type Control, type ControlInput, type Controls, type Aim, type ControlValues, type PickOption } from './controls';
 import { TableBuilder, type PhaseDef, type TableDef } from './table';
 
 /** How often the TV and the phones get a new view while the world moves. */
@@ -111,6 +111,7 @@ export interface PhoneView extends PhoneText {
   ahead?: unknown;
   options?: PickOption[];
   chosen?: string;
+  aim?: Aim;
   die?: number;
   hand?: HandDie[];
   secret?: Secret;

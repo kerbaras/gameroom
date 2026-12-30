@@ -58,7 +58,7 @@ test('Boardwalk Bowl: a swing of the phone bowls, a phone without motion flicks,
   }
 
   await expect(ann.getByText('Hold, swing, let go!')).toBeVisible({ timeout: 8_000 });
-  await expect(bob.getByText('Flick up to bowl!')).toBeVisible();
+  await expect(bob.getByRole('button', { name: 'Flick up to bowl!' })).toBeVisible();
   // The host's End game is the only button on any phone.
   expect(await buttonCount(ann)).toBeLessThanOrEqual(1);
   expect(await buttonCount(bob)).toBe(0);
@@ -76,7 +76,7 @@ test('Boardwalk Bowl: a swing of the phone bowls, a phone without motion flicks,
   await flick(bob, 400);
   await expect(lane(tv, 0).getByText('Strike!')).toBeVisible({ timeout: 8_000 });
   await expect(lane(tv, 1).getByText('Miss')).toBeVisible({ timeout: 8_000 });
-  await expect(ann.getByText('Frame bowled. Watch the lanes!')).toBeVisible({ timeout: 8_000 });
+  await expect(ann.getByText('Watch the TV')).toBeVisible({ timeout: 8_000 });
   await expect.poll(() => score(tv, 0)).toBe(10);
 
   await expect(bob.getByTestId('gesture')).toHaveAttribute('data-state', 'open', { timeout: 8_000 });
@@ -111,7 +111,6 @@ test('Boardwalk Bowl: a swing of the phone bowls, a phone without motion flicks,
   await expect(last).toHaveText('XXX');
   expect(await last.evaluate((box) => box.scrollWidth <= box.clientWidth)).toBe(true);
   expect(await score(tv, 1)).toBe(bobs);
-  await expect(ann.getByTestId('bwl-hint')).toHaveText('Game over. Watch the TV!');
 
   await expect(tv.getByTestId('results')).toBeVisible({ timeout: 15_000 });
   await expect(tv.getByTestId('results')).toContainText('Ann');

@@ -1,12 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { playGame } from '@tapup/engine/testing';
+import type { ControlInput, Fling, PhoneView } from '@tapup/engine';
+import { playGame, type Played } from '@tapup/engine/testing';
 import { marks } from './ui';
 import { FRAMES, boardwalkBowl, frameDone, scoreOf } from './logic';
 import { ALL_PINS, PIN_COUNT, pinsIn, roll } from './physics';
-import { readFlick, readSwing } from './swing';
 
 const STRIKE = { power: 0.6, aim: 0.1 };
 const GUTTER = { power: 0.6, aim: 1 };
+type Game = Played<ControlInput, ReturnType<typeof boardwalkBowl.tvView>, PhoneView>;
+const bowl = (g: Game, player: number, value: Fling) => g.input(player, { control: 'bowl', value, at: g.now() });
+/** To just after the first frame opens. */
+const READY = 3_600;
 /** Longer than any ball takes to roll and be swept. */
 const SETTLE = 6_000;
 
@@ -86,22 +90,21 @@ describe('Boardwalk Bowl scoring', () => {
 describe('Boardwalk Bowl', () => {
   it('plays five frames to the results: a perfect game beats gutter balls', () => {
     const game = playGame(boardwalkBowl, ['Ann', 'Bob'], (g) => {
-      g.input(0, STRIKE); // too early: still counting down
+      bowl(g, 0, STRIKE); // too early: still counting down
       expect(g.tv().bowlers.p1!.shot).toBeNull();
-      g.advance(3_500);
+      g.advance(READY);
       for (let frame = 0; frame < FRAMES; frame++) {
         expect(g.tv()).toMatchObject({ phase: 'bowling', frame });
         // A strike ends Ann's frame, and earns her two more balls in the last one. Bob bowls two into the gutter.
         for (let ball = 0; ball < (frame === FRAMES - 1 ? 3 : 2); ball++) {
-          g.input(0, STRIKE);
-          g.input(1, GUTTER);
+          bowl(g, 0, STRIKE);
+          bowl(g, 1, GUTTER);
           g.advance(SETTLE);
         }
       }
       expect(g.scores).toBeNull();
       expect(g.tv().phase).toBe('over');
-      expect(g.pad(0)).toMatchObject({ score: 150, place: 1 });
-      expect(g.pad(1)).toMatchObject({ score: 0, place: 2 });
+      expect(g.pad(0)).toMatchObject({ use: [], note: 'Watch the TV' });
       g.advance(SETTLE);
     });
     expect(game.scores).toEqual({ p1: 150, p2: 0 });
@@ -109,29 +112,29 @@ describe('Boardwalk Bowl', () => {
 
   it('drops a throw sent while the last ball is still rolling, so a lagging phone cannot bowl twice', () => {
     playGame(boardwalkBowl, 1, (g) => {
-      g.advance(3_500);
-      g.input(0, { power: 0.6, aim: 0.5 });
-      g.input(0, STRIKE);
+      g.advance(READY);
+      bowl(g, 0, { power: 0.6, aim: 0.5 });
+      bowl(g, 0, STRIKE);
       g.advance(200);
-      g.input(0, STRIKE);
+      bowl(g, 0, STRIKE);
       expect(g.tv().bowlers.p1!.frames[0]).toEqual([3]);
       expect(g.tv().bowlers.p1!.shot!.n).toBe(1);
       g.advance(SETTLE);
-      g.input(0, GUTTER);
+      bowl(g, 0, GUTTER);
       expect(g.tv().bowlers.p1!.frames[0]).toEqual([3, 0]);
     });
   });
 
   it('waits for the slowest ball before moving on, and scores a frame nobody bowled as zero', () => {
     const game = playGame(boardwalkBowl, 2, (g) => {
-      g.advance(3_500);
-      g.input(0, STRIKE);
+      g.advance(READY);
+      bowl(g, 0, STRIKE);
       expect(g.tv().phase).toBe('bowling');
-      g.input(1, { power: 0, aim: 0.1 });
+      bowl(g, 1, { power: 0, aim: 0.1 });
       // Both frames are bowled, and the second ball is still on its way.
       expect(g.tv().phase).toBe('pause');
       expect(g.tv().until).toBeGreaterThan(g.tv().bowlers.p2!.readyAt);
-      g.advance(g.tv().until - g.now());
+      g.advance(g.tv().until - g.now() + 100);
       expect(g.tv()).toMatchObject({ phase: 'bowling', frame: 1 });
       expect(g.tv().bowlers.p1!.standing).toBe(ALL_PINS);
       // Nobody bowls again: every frame times out.
@@ -142,87 +145,53 @@ describe('Boardwalk Bowl', () => {
 
   it('calls a cleared deck a strike only on the first ball at a full rack', () => {
     playGame(boardwalkBowl, 1, (g) => {
-      g.advance(3_500);
-      g.input(0, GUTTER);
+      g.advance(READY);
+      bowl(g, 0, GUTTER);
       g.advance(SETTLE);
-      g.input(0, STRIKE);
+      bowl(g, 0, STRIKE);
       // Ten pins with the second ball is a spare, though the rack was full.
       expect(g.tv().bowlers.p1!.frames[0]).toEqual([0, 10]);
       expect(g.tv().bowlers.p1!.shot).toMatchObject({ after: 0, fresh: false });
-      g.advance(g.tv().until - g.now());
-      g.input(0, STRIKE);
+      g.advance(g.tv().until - g.now() + 100);
+      bowl(g, 0, STRIKE);
       expect(g.tv().bowlers.p1!.shot).toMatchObject({ after: 0, fresh: true });
     });
   });
 
   it('gives a last-frame strike a fresh rack for its bonus balls', () => {
     playGame(boardwalkBowl, 1, (g) => {
-      g.advance(3_500);
+      g.advance(READY);
       for (let frame = 0; frame < FRAMES - 1; frame++) {
-        g.input(0, STRIKE);
-        g.advance(g.tv().until - g.now());
+        bowl(g, 0, STRIKE);
+        g.advance(g.tv().until - g.now() + 100);
       }
       expect(g.tv().frame).toBe(FRAMES - 1);
-      g.input(0, STRIKE);
+      bowl(g, 0, STRIKE);
       g.advance(SETTLE);
-      g.input(0, STRIKE);
+      bowl(g, 0, STRIKE);
       expect(g.tv().bowlers.p1!.shot).toMatchObject({ after: 0, fresh: true });
       g.advance(SETTLE);
-      g.input(0, GUTTER);
+      bowl(g, 0, GUTTER);
       expect(g.tv().bowlers.p1!.frames[FRAMES - 1]).toEqual([10, 10, 0]);
-      expect(g.pad(0).score).toBe(30 + 30 + 30 + 30 + 20);
+      g.advance(2 * SETTLE);
+      expect(g.scores).toEqual({ p1: 30 + 30 + 30 + 30 + 20 });
     });
   });
 
   it('drops input that fails the schema, and plays on when a bowler leaves', () => {
     const game = playGame(boardwalkBowl, 2, (g) => {
-      g.advance(3_500);
-      g.rawInput(0, { power: 4, aim: 0 });
-      g.rawInput(0, { power: 0.5 });
+      g.advance(READY);
+      g.rawInput(0, { control: 'bowl', value: { power: 4, aim: 0 }, at: g.now() });
+      g.rawInput(0, { control: 'bowl', value: { power: 0.5 }, at: g.now() });
       g.rawInput(0, null);
       expect(g.tv().bowlers.p1!.shot).toBeNull();
-      g.input(0, STRIKE);
+      bowl(g, 0, STRIKE);
+      bowl(g, 1, STRIKE);
       g.leave(1);
       expect(Object.keys(g.tv().bowlers)).toEqual(['p1']);
       g.advance(10 * 60_000);
     });
     expect(game.scores).toEqual({ p1: 10 });
-  });
-});
-
-describe('Boardwalk Bowl phone reading', () => {
-  const swing = (dps: number, twist = 0) =>
-    Array.from({ length: 20 }, (_, i) => ({ t: 1_000 + i * 16, pitch: dps, roll: twist, yaw: 0 }));
-
-  it('reads a harder swing as a faster ball, and no swing as no throw', () => {
-    const soft = readSwing(swing(250), 1_320)!;
-    const hard = readSwing(swing(700), 1_320)!;
-    expect(hard.power).toBeGreaterThan(soft.power);
-    expect(readSwing(swing(1_500), 1_320)!.power).toBe(1);
-    expect(readSwing(swing(40), 1_320)).toBeNull();
-    expect(readSwing([], 1_320)).toBeNull();
-    // A swing that ended long before the release is not this throw.
-    expect(readSwing(swing(700), 5_000)).toBeNull();
-  });
-
-  it('reads a twist of the wrist as aim, one way or the other', () => {
-    expect(readSwing(swing(500), 1_320)!.aim).toBe(0);
-    expect(readSwing(swing(500, 120), 1_320)!.aim).toBeGreaterThan(0);
-    expect(readSwing(swing(500, -120), 1_320)!.aim).toBeCloseTo(-readSwing(swing(500, 120), 1_320)!.aim);
-  });
-
-  it('reads a flick up the screen: faster is harder, slanted is aimed', () => {
-    const flick = (ms: number, dx = 0) => [
-      { t: 0, x: 200, y: 600 },
-      { t: ms / 2, x: 200 + dx / 2, y: 450 },
-      { t: ms, x: 200 + dx, y: 300 },
-    ];
-    expect(readFlick(flick(80), 800)!.power).toBeGreaterThan(readFlick(flick(400), 800)!.power);
-    expect(readFlick(flick(100), 800)!.aim).toBe(0);
-    expect(readFlick(flick(100, 60), 800)!.aim).toBeGreaterThan(0);
-    expect(readFlick(flick(100, -60), 800)!.aim).toBeLessThan(0);
-    // A tap, or a drag down, is not a throw.
-    expect(readFlick([{ t: 0, x: 200, y: 600 }, { t: 50, x: 200, y: 590 }], 800)).toBeNull();
-    expect(readFlick([{ t: 0, x: 200, y: 300 }, { t: 50, x: 200, y: 600 }], 800)).toBeNull();
+    expect(game.left).toEqual({ p2: 10 });
   });
 });

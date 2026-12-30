@@ -94,7 +94,7 @@
 .controller__controls:has(.controller__secret) .controller__control:not(:has(.controller__secret)) { display: none; }
 .controller__secret { max-width: 100%; display: grid; gap: 0.75rem; font-family: var(--font); font-size: 1.3rem; font-weight: 800; line-height: 1.3; }
 .controller__secret b { font-family: var(--font-display); font-weight: 400; font-size: 3rem; line-height: 1.05; overflow-wrap: anywhere; }
-.controller__pick { display: grid; min-width: 0; }
+.controller__pick, .controller__fling { display: grid; min-width: 0; }
 .controller__pick .controller__control { min-width: 0; min-height: 0; }
 /* A choice that is locked in takes no more swipes, but it is an answer, not something switched off. */
 .controller__pick [data-state='locked'] { opacity: 1; }

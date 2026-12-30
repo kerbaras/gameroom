@@ -1,5 +1,4 @@
-import { z } from 'zod';
-import { defineGame, type Ctx } from '@tapup/engine/game-sdk';
+import { aim, game, type Aim } from '@tapup/engine';
 
 /** The world is 320 x 180 units, y up, with the ground stored as one height per column. */
 export const WIDTH = 320;
@@ -23,8 +22,6 @@ export const CRATER_RADIUS = 15;
 export const MOLE_RADIUS = 5;
 /** A mole's centre sits this far above the ground under it. */
 export const MOLE_LIFT = 4;
-export const MIN_POWER = 10;
-export const MAX_POWER = 100;
 
 const GRAVITY = 120;
 const SPEED_PER_POWER = 1.9;
@@ -45,15 +42,13 @@ export const FLOOD_RISE = 5;
 
 type Out = 'ko' | 'drowned' | 'left';
 
-interface Mole {
+interface Mole extends Aim {
   id: string;
   name: string;
   /** Column it stands on. */
   col: number;
   hp: number;
   out: Out | null;
-  angle: number;
-  power: number;
   /** Health taken from other moles. */
   dealt: number;
 }
@@ -75,27 +70,22 @@ interface Blast {
   hits: Array<{ id: string; damage: number }>;
 }
 
-interface State {
+interface Hills {
   terrain: number[];
   water: number;
   /** -1 (hard left) to 1 (hard right). */
   wind: number;
   moles: Mole[];
-  /** Index into `moles` of whoever is aiming. */
+  /** Index into `moles` of whoever is aiming, or whose turnip is in the air. */
   turn: number;
   turnsTaken: number;
   players: number;
-  phase: 'aim' | 'flight' | 'boom' | 'done';
-  /** When the current phase times out, in server epoch ms. */
-  deadline: number;
-  shooter: string | null;
   shot: (Shot & { t0: number }) | null;
   blast: Blast | null;
-  winner: string | null;
 }
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
-const active = (s: State) => s.moles.filter((m) => m.out === null);
+const active = (s: Hills) => s.moles.filter((m) => m.out === null);
 
 /** Ground height at any x, 0 outside the world. */
 export function heightAt(terrain: readonly number[], x: number): number {
@@ -169,9 +159,9 @@ export function simulateShot(world: World, shooterId: string, angle: number, pow
   }
 }
 
-const centre = (s: State, m: Mole) => ({ id: m.id, x: m.col * STEP, y: s.terrain[m.col]! + MOLE_LIFT });
+const centre = (s: Hills, m: Mole) => ({ id: m.id, x: m.col * STEP, y: s.terrain[m.col]! + MOLE_LIFT });
 
-const world = (s: State): World => ({
+const world = (s: Hills): World => ({
   terrain: s.terrain,
   water: s.water,
   wind: s.wind,
@@ -188,14 +178,14 @@ function hurt(mole: Mole, amount: number, by: Mole | undefined, out: Out): numbe
 }
 
 /** Moles whose ground is under water are out. Returns them with the health they lost. */
-function drown(s: State, by?: Mole): Blast['hits'] {
+function drown(s: Hills, by: Mole): Blast['hits'] {
   return active(s)
     .filter((m) => s.terrain[m.col]! <= s.water)
     .map((m) => ({ id: m.id, damage: hurt(m, m.hp, by, 'drowned') }));
 }
 
 /** Raises the water. It takes the lowest moles first and always spares the highest, so a flood names a winner. */
-function flood(s: State): void {
+function flood(s: Hills): void {
   s.water += FLOOD_RISE;
   const standing = active(s);
   const sunk = standing.filter((m) => s.terrain[m.col]! <= s.water).sort((a, b) => s.terrain[a.col]! - s.terrain[b.col]!);
@@ -203,8 +193,8 @@ function flood(s: State): void {
   for (const m of sunk) hurt(m, m.hp, undefined, 'drowned');
 }
 
-function explode(s: State, end: Shot['end']): void {
-  const by = s.moles.find((m) => m.id === s.shooter);
+function explode(s: Hills, end: Shot['end']): void {
+  const by = s.moles[s.turn]!;
   const hits = new Map<string, number>();
   if (end.kind === 'boom') {
     for (const m of active(s)) {
@@ -218,164 +208,116 @@ function explode(s: State, end: Shot['end']): void {
   s.blast = { n: s.turnsTaken, ...end, hits: [...hits].map(([id, damage]) => ({ id, damage })) };
 }
 
-function finish(s: State, ctx: Ctx): void {
-  for (const timer of ['turn', 'impact', 'next']) ctx.clearTimer(timer);
-  const left = active(s);
-  s.winner = left.length === 1 ? left[0]!.id : null;
-  s.shot = null;
-  s.phase = 'done';
-  s.deadline = ctx.setTimer('end', DONE_MS);
-}
-
-/** Hands the turn to the next mole still in, or ends the match when fewer than two are. */
-function nextTurn(s: State, ctx: Ctx): void {
-  s.shot = null;
+/** Hands the turn to the next mole still in, once the water has risen. */
+function nextTurn(s: Hills, rng: () => number): void {
   s.blast = null;
-  if (active(s).length > 1 && s.turnsTaken >= FLOOD_AFTER_ROUNDS * s.players) flood(s);
-  if (active(s).length < 2) {
-    finish(s, ctx);
-    return;
-  }
+  if (active(s).length > 1 && flooding(s)) flood(s);
+  if (active(s).length < 2) return;
   do s.turn = (s.turn + 1) % s.moles.length;
   while (s.moles[s.turn]!.out !== null);
-  s.wind = Math.round((ctx.rng() * 2 - 1) * 10) / 10;
-  s.phase = 'aim';
-  s.deadline = ctx.setTimer('turn', TURN_MS);
+  s.wind = Math.round((rng() * 2 - 1) * 10) / 10;
 }
 
-function scores(s: State): Record<string, number> {
-  // The winner's bonus is the most anyone else can have dealt, so the last mole standing always tops the table.
-  const bonus = MAX_HP * (s.players - 1);
-  return Object.fromEntries(
-    s.moles.filter((m) => m.out !== 'left').map((m) => [m.id, m.dealt + (m.id === s.winner ? bonus : 0)]),
-  );
-}
+const flooding = (s: Hills) => s.turnsTaken >= FLOOD_AFTER_ROUNDS * s.players;
+const winner = (s: Hills) => {
+  const left = active(s);
+  return left.length === 1 ? left[0]! : null;
+};
+const goOn = (s: Hills) => (active(s).length > 1 ? 'aim' : 'done');
 
-export const burrowBlast = defineGame({
+export const burrowBlast = game({
   id: 'burrow-blast',
   name: 'Burrow Blast',
   blurb: 'Take turns lobbing turnips across the hills. Blow the ground away. Last mole standing wins.',
-  minPlayers: 2,
-  maxPlayers: 8,
-  input: z.object({
-    angle: z.number().int().min(0).max(180),
-    power: z.number().int().min(MIN_POWER).max(MAX_POWER),
-    fire: z.boolean(),
-  }),
-
-  init(ctx, players): State {
-    const terrain = makeTerrain(ctx.rng);
-    const seats = players.map((p) => p);
-    for (let i = seats.length - 1; i > 0; i--) {
-      const j = Math.floor(ctx.rng() * (i + 1));
-      [seats[i], seats[j]] = [seats[j]!, seats[i]!];
-    }
-    const margin = 8;
-    const slot = (COLUMNS - 1 - margin * 2) / seats.length;
-    const cols = new Map(
-      seats.map((p, i) => [p.id, Math.round(margin + slot * (i + 0.5) + (ctx.rng() - 0.5) * slot * 0.5)]),
-    );
-    // A small ledge under each mole, so nobody starts on a cliff face.
-    for (const col of cols.values()) for (let i = col - 3; i <= col + 3; i++) terrain[i] = terrain[col]!;
-
-    const s: State = {
-      terrain,
-      water: START_WATER,
-      wind: 0,
-      moles: players.map((p) => {
-        const col = cols.get(p.id)!;
-        return { id: p.id, name: p.name, col, hp: MAX_HP, out: null, angle: col * STEP < WIDTH / 2 ? 60 : 120, power: 60, dealt: 0 };
-      }),
-      turn: players.length - 1,
-      turnsTaken: 0,
-      players: players.length,
-      phase: 'aim',
-      deadline: 0,
-      shooter: null,
-      shot: null,
-      blast: null,
-      winner: null,
-    };
-    nextTurn(s, ctx);
-    return s;
-  },
-
-  onInput(s, ctx, playerId, input) {
-    const mole = s.moles.find((m) => m.id === playerId);
-    if (!mole || mole.out !== null || s.phase === 'done') return;
-    // Anyone still in may line up their next shot while they wait.
-    mole.angle = input.angle;
-    mole.power = input.power;
-    if (!input.fire || s.phase !== 'aim' || s.moles[s.turn] !== mole) return;
-
-    ctx.clearTimer('turn');
-    const shot = simulateShot(world(s), mole.id, mole.angle, mole.power);
-    s.turnsTaken++;
-    s.shooter = mole.id;
-    s.shot = { ...shot, t0: ctx.now() + LAUNCH_MS };
-    s.phase = 'flight';
-    s.deadline = ctx.setTimer('impact', LAUNCH_MS + shot.ms);
-  },
-
-  onTimer(s, ctx, name) {
-    if (name === 'end') ctx.end(scores(s));
-    else if (name === 'turn') {
-      s.turnsTaken++;
-      nextTurn(s, ctx);
-    } else if (name === 'impact' && s.shot) {
-      explode(s, s.shot.end);
-      s.shot = null;
-      s.phase = 'boom';
-      s.deadline = ctx.setTimer('next', BOOM_MS);
-    } else if (name === 'next') nextTurn(s, ctx);
-  },
-
-  onLeave(s, ctx, playerId) {
-    const mole = s.moles.find((m) => m.id === playerId);
-    if (!mole || mole.out === 'left') return;
-    const wasIn = mole.out === null;
-    mole.out = 'left';
-    if (!wasIn || s.phase === 'done') return;
-    if (active(s).length < 2) finish(s, ctx);
-    else if (s.phase === 'aim' && s.moles[s.turn] === mole) {
-      s.turnsTaken++;
-      nextTurn(s, ctx);
-    }
-  },
-
-  tvView(s) {
-    const aiming = s.phase === 'aim' ? s.moles[s.turn]! : null;
-    return {
-      terrain: s.terrain,
-      water: s.water,
-      wind: s.wind,
-      flood: s.turnsTaken >= FLOOD_AFTER_ROUNDS * s.players,
-      phase: s.phase,
-      deadline: s.deadline,
-      turn: s.phase === 'done' ? null : s.moles[s.turn]!.id,
-      // Only the aiming mole's barrel is live, so a room of phones lining up shots does not flood the TV.
-      aim: aiming && { angle: aiming.angle, power: aiming.power },
-      // `seat` stays put when someone leaves, so nobody else's character changes.
-      moles: s.moles
-        .map((m, seat) => ({ id: m.id, seat, x: m.col * STEP, y: s.terrain[m.col]!, hp: m.hp, out: m.out }))
-        .filter((m) => m.out !== 'left'),
-      shot: s.shot && { path: s.shot.path, ms: s.shot.ms, t0: s.shot.t0 },
-      blast: s.blast,
-      winner: s.winner,
-    };
-  },
-
-  padView(s, playerId) {
-    const mole = s.moles.find((m) => m.id === playerId);
-    const turn = s.phase === 'done' ? null : s.moles[s.turn]!;
-    return {
-      phase: s.phase,
-      myTurn: turn?.id === playerId,
-      out: mole?.out ?? null,
-      angle: mole?.angle ?? 90,
-      power: mole?.power ?? 60,
-      won: s.phase === 'done' ? s.winner === playerId : null,
-      winnerName: s.moles.find((m) => m.id === s.winner)?.name ?? null,
-    };
-  },
-});
+  players: [2, 8],
+})
+  .table<Hills>({
+    deal(players, rng) {
+      const terrain = makeTerrain(rng);
+      const seats = [...players];
+      for (let i = seats.length - 1; i > 0; i--) {
+        const j = Math.floor(rng() * (i + 1));
+        [seats[i], seats[j]] = [seats[j]!, seats[i]!];
+      }
+      const margin = 8;
+      const slot = (COLUMNS - 1 - margin * 2) / seats.length;
+      const cols = new Map(seats.map((p, i) => [p.id, Math.round(margin + slot * (i + 0.5) + (rng() - 0.5) * slot * 0.5)]));
+      // A small ledge under each mole, so nobody starts on a cliff face.
+      for (const col of cols.values()) for (let i = col - 3; i <= col + 3; i++) terrain[i] = terrain[col]!;
+      return {
+        terrain,
+        water: START_WATER,
+        wind: 0,
+        moles: players.map(({ id, name }) => {
+          const col = cols.get(id)!;
+          return { id, name, col, hp: MAX_HP, out: null, angle: col * STEP < WIDTH / 2 ? 60 : 120, power: 60, dealt: 0 };
+        }),
+        turn: players.length - 1,
+        turnsTaken: 0,
+        players: players.length,
+        shot: null,
+        blast: null,
+      };
+    },
+    // The winner's bonus is the most anyone else can have dealt, so the last mole standing always tops the table.
+    score: (s, playerId) => s.moles.find((m) => m.id === playerId)!.dealt + (winner(s)?.id === playerId ? MAX_HP * (s.players - 1) : 0),
+    // The last one standing is shown before the results.
+    fewest: 1,
+    leave(s, playerId) {
+      s.moles.find((m) => m.id === playerId)!.out = 'left';
+    },
+  })
+  .phases({
+    aim: {
+      ms: TURN_MS,
+      controls: ['aim'],
+      acts: (s) => (s.shot || active(s).length < 2 || s.moles[s.turn]!.out !== null ? [] : [s.moles[s.turn]!.id]),
+      start: (s, ctx) => nextTurn(s, ctx.rng),
+      end: (s) => void s.turnsTaken++,
+      next: (s) => (s.shot ? 'flight' : goOn(s)),
+    },
+    flight: {
+      ms: (s) => LAUNCH_MS + s.shot!.ms,
+      start: (s, ctx) => void (s.shot!.t0 = ctx.now() + LAUNCH_MS),
+      end(s) {
+        // Once everyone else has left, the last mole standing has won, even under their own shot.
+        if (active(s).length > 1) explode(s, s.shot!.end);
+        s.shot = null;
+      },
+      next: (s) => (s.blast ? 'boom' : 'done'),
+    },
+    boom: { ms: BOOM_MS, next: goOn },
+    done: { ms: DONE_MS, next: () => 'results' },
+  })
+  .control('aim', aim('Drag, let go!'), (s, _playerId, { angle, power, fire }) => {
+    const mole = s.moles[s.turn]!;
+    Object.assign(mole, { angle, power });
+    if (fire) s.shot = { ...simulateShot(world(s), mole.id, angle, power), t0: 0 };
+  })
+  .build({
+    tv(s, { phase, deadline }) {
+      const { id, angle, power } = s.moles[s.turn]!;
+      return {
+        terrain: s.terrain,
+        water: s.water,
+        wind: s.wind,
+        flood: flooding(s),
+        phase,
+        deadline,
+        turn: phase === 'done' ? null : id,
+        aim: phase === 'aim' ? { angle, power } : null,
+        // `seat` stays put when someone leaves, so nobody else's character changes.
+        moles: s.moles
+          .map((m, seat) => ({ id: m.id, seat, x: m.col * STEP, y: s.terrain[m.col]!, hp: m.hp, out: m.out }))
+          .filter((m) => m.out !== 'left'),
+        shot: s.shot && { path: s.shot.path, ms: s.shot.ms, t0: s.shot.t0 },
+        blast: s.blast,
+        winner: phase === 'done' ? (winner(s)?.id ?? null) : null,
+      };
+    },
+    phone(s, playerId, { phase }) {
+      const { angle, power } = s.moles.find((m) => m.id === playerId)!;
+      const mine = phase === 'aim' && s.moles[s.turn]!.id === playerId;
+      return mine ? { buzz: true, aim: { angle, power } } : { note: 'Watch the TV' };
+    },
+  });

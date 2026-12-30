@@ -95,15 +95,3 @@
 .bwl__total { width: 6.4vw; display: grid; place-items: center; background: var(--player); font-size: 1.25em; }
 @keyframes bwl-pop { from { transform: translate(-50%, -50%) scale(0.3); } to { transform: translate(-50%, -50%) scale(1); } }
 @keyframes bwl-shake { 50% { transform: translate(-50%, -58%) rotate(-3deg); } }
-
-/* Phone: one surface to swing with a thumb on, or to flick. */
-.bwl-pad { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.bwl-pad__surface {
-  flex: 1; min-height: 0; border-radius: var(--radius); background: var(--surface); color: var(--text-muted);
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.2rem; padding: 1.2rem;
-  text-align: center; overflow: hidden;
-}
-.bwl-pad__surface--open { background: var(--accent); color: var(--accent-fg); }
-.bwl-pad__surface--open.gesture--held, .bwl-pad__surface--open:active { opacity: 0.85; }
-.bwl-pad__hint { font-size: 1.6rem; font-weight: 800; }
-.bwl-pad__cue { width: min(11rem, 34vh); height: min(11rem, 34vh); flex: none; }

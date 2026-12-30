@@ -75,8 +75,9 @@ function openSse(ev: TransportEvents): Transport {
   };
 }
 
-/** A swipe on the engine's turn-based phone builds on the one before. Other inputs carry the whole answer or when it was made, and must not wait. */
-const ofTurn = (d: unknown) => typeof d === 'object' && d !== null && 'control' in d && 'turn' in d && d.turn !== undefined;
+/** A swipe on the engine's turn-based phone builds on the one before. Other inputs, an aim among them, carry the whole answer or when it was made, and must not wait. */
+const ofTurn = (d: unknown) =>
+  typeof d === 'object' && d !== null && 'control' in d && 'turn' in d && d.turn !== undefined && !('value' in d && typeof d.value === 'object');
 
 const OPEN_TIMEOUT_MS = 5_000;
 const PING_MS = 15_000;
