@@ -166,6 +166,8 @@ export const goGoFreeze = game({
       const place = placings(Object.fromEntries(Object.entries(bodies).map(([id, o]) => [id, o.pos])), map.finished);
       return Object.keys(bodies).length + 1 - place[Object.keys(bodies).find((id) => bodies[id] === r)!]!;
     },
+    // A runner who leaves short of the flag did not place; one who is home stays in the race and keeps their place.
+    kept: () => 0,
     over: ({ map }) => map.over,
   })
   .control('run', hold('Hold to run', 'Let go before red'), (r, held, race, { t, madeAt }) => {

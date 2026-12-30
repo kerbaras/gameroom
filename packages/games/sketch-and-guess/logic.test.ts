@@ -356,5 +356,17 @@ describe('Sketch and Guess', () => {
       });
       expect(game.scores).toEqual({ p2: 75 });
     });
+
+    it('keeps a player who leaves in the results with the points they had', () => {
+      const game = playGame(sketchAndGuess, 3, (g) => {
+        const word = pick(g);
+        guess(g, 1, word);
+        guess(g, 2, word);
+        g.leave(1);
+        g.leave(2);
+      });
+      expect(game.left).toEqual({ p2: 100, p3: 100 });
+      expect(Object.keys(game.scores!)).toEqual(['p1']);
+    });
   });
 });

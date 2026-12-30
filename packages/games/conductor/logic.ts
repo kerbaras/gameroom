@@ -87,7 +87,7 @@ export function scoreOf(grades: string, strays: number): number {
 }
 
 const scores = (s: State): Record<string, number> =>
-  Object.fromEntries(s.lineup.filter((seat) => !seat.gone).map((seat) => [seat.id, scoreOf(s.grades[seat.id]!, s.strays[seat.id]!.length)]));
+  Object.fromEntries(s.lineup.map((seat) => [seat.id, scoreOf(s.grades[seat.id]!, s.strays[seat.id]!.length)]));
 
 /** Cues nobody can answer any more become misses. */
 function sweep(s: State, ctx: Ctx, all = false): void {
@@ -189,7 +189,7 @@ export const conductor = defineGame({
   onLeave(s, ctx, playerId) {
     const seat = s.lineup.find((seat) => seat.id === playerId);
     if (seat) seat.gone = true;
-    if (s.lineup.every((seat) => seat.gone)) ctx.end({});
+    if (s.lineup.every((seat) => seat.gone)) ctx.end(scores(s));
   },
 
   tvView: (s) => ({

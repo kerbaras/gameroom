@@ -242,6 +242,8 @@ export const sketchAndGuess = defineGame({
     }
   },
 
+  scores: (s) => s.scores,
+
   onLeave(s, ctx, playerId) {
     if (!s.order.includes(playerId)) return;
     s.order = s.order.filter((id) => id !== playerId);

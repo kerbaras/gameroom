@@ -214,21 +214,21 @@ describe('Conductor', () => {
     });
   });
 
-  it('a player who leaves keeps their seat on stage but drops out of the scores', () => {
+  it('a player who leaves keeps their seat on stage, and the score they had in the results', () => {
     playGame(conductor, 3, (g) => {
+      playPart(g, [0, 1, 2]);
       g.leave(1);
       expect(g.tv().lineup.map((seat) => seat.gone)).toEqual([false, true, false]);
-      g.input(1, { i: 0, off: 0 });
-      playPart(g, [0, 2]);
+      g.input(1, { stray: true });
       finish(g);
-      expect(g.scores).toEqual({ p1: MAX_SCORE, p3: MAX_SCORE });
+      expect(g.scores).toEqual({ p1: MAX_SCORE, p2: MAX_SCORE, p3: MAX_SCORE });
     });
   });
 
   it('ends at once when the last player leaves', () => {
     playGame(conductor, 1, (g) => {
       g.leave(0);
-      expect(g.scores).toEqual({});
+      expect(g.scores).toEqual({ p1: 0 });
     });
   });
 });
