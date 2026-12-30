@@ -3,11 +3,12 @@ import { useTicker } from './client/clock';
 import { GestureSurface, SHAKE_MIN, useMotionAccess, useShake, useTilt, type Press } from './client/gestures';
 import { useBlow } from './client/mic';
 import { CueSprite } from './client/sprites';
+import { PickSurface } from './Pick';
 import { MAX_BATCH, type Control, type ControlInput, type Controls, type ShakeOptions, type SteerAxis, type SwipeDir } from './controls';
 import type { PhoneView } from './game';
 import './controller.css';
 
-const CUES = { hold: 'hold', tap: 'tap', swipe: 'swipeRight', mash: 'tap', shake: 'shake', blow: 'blow', steer: 'hold' } as const;
+const CUES = { hold: 'hold', tap: 'tap', swipe: 'swipeRight', mash: 'tap', shake: 'shake', blow: 'blow', steer: 'hold', pick: 'swipeUp' } as const;
 const SEND_EVERY_MS = 150;
 
 /** A lean smaller than this is a hand that is not quite still. */
@@ -36,6 +37,7 @@ export function Controller({ controls, view, send, now }: Props) {
   const { beatMs } = view;
   useTicker(beatMs ? 33 : undefined);
   const lastAt = useRef(0);
+  const [shown, show] = useState<string>();
   const t = now();
   const waiting = t < view.startsAt;
   const finished = t >= view.finishAt;
@@ -52,7 +54,7 @@ export function Controller({ controls, view, send, now }: Props) {
   const sendAs = (name: string) => (value: ControlInput['value'], madeAt = performance.now()) => {
     // The server's clock, as this phone knows it, says when each input was made, not when a busy phone got to it; no two share a time.
     lastAt.current = Math.max(Math.round(now() - Math.max(0, performance.now() - madeAt)), lastAt.current + 1);
-    send({ control: name, value, at: lastAt.current });
+    send({ control: name, value, at: lastAt.current, turn: view.turn });
   };
   const all = Object.entries(controls).filter(([name]) => view.use?.includes(name) ?? true);
   // A stroke and a touch cannot be mistaken for each other, so they need no area of their own.
@@ -60,7 +62,7 @@ export function Controller({ controls, view, send, now }: Props) {
   const pair = all.length === 2 && all.every(([, { kind }]) => kind === 'tap');
   const big = waiting ? Math.ceil((view.startsAt - t) / (beatMs ?? 1000)) : view.big;
   return (
-    <div className="controller">
+    <div className={`controller${all.length ? '' : ' controller--idle'}`}>
       <div className="controller__status">
         {big !== undefined && (
           <p className="controller__big" data-testid="controller-big">
@@ -79,7 +81,19 @@ export function Controller({ controls, view, send, now }: Props) {
           sendAs(all[e.key === 'ArrowLeft' ? 0 : 1]![0])(true);
         }}
       >
-        {all.filter((entry) => entry !== touch).map(([name, control]) => (
+        {all.filter((entry) => entry !== touch).map(([name, control]) => control.kind === 'pick' ? (
+          <PickSurface
+            key={name}
+            label={control.label}
+            options={view.options ?? []}
+            chosen={view.chosen}
+            shown={shown}
+            onShow={show}
+            turn={view.turn}
+            disabled={over}
+            send={sendAs(name)}
+          />
+        ) : (
           <Surface
             key={name}
             control={control}

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { Avatar } from './avatar';
 
 /** What a player can do on the phone. The game says what a control means; the engine draws it and carries its input. */
 export type Control =
@@ -8,7 +9,16 @@ export type Control =
   | ({ kind: 'mash'; label: string } & MashOptions)
   | ({ kind: 'shake'; label: string } & ShakeOptions)
   | ({ kind: 'blow'; label: string } & BlowOptions)
-  | { kind: 'steer'; label: string; axis: SteerAxis; touch: string; thumbOnly?: boolean };
+  | { kind: 'steer'; label: string; axis: SteerAxis; touch: string; thumbOnly?: boolean }
+  | { kind: 'pick'; label: string };
+
+/** One of the things to choose from with a `pick`. */
+export interface PickOption {
+  id: string;
+  label: string;
+  /** Shows a player's character over the label. */
+  avatar?: Avatar;
+}
 
 /** `x` steers left (-1) to right (1). `y` steers like a stick: down (-1) to up (1), which is the top of the phone tipped toward the player. */
 export type SteerAxis = 'x' | 'y';
@@ -51,6 +61,7 @@ export interface ControlValues {
   shake: number;
   blow: number;
   steer: number;
+  pick: string;
 }
 
 /** On while a finger is down. `label` shows when it is up, `held` while it is down. With `chargeMs`, a bar fills over that long. */
@@ -73,6 +84,9 @@ export const steer = (axis: SteerAxis, label: string, touch: string) => ({ kind:
 /** -1, 0 or 1 by holding one half of the phone, for walking: a steer that never listens to a lean. */
 export const walk = (axis: SteerAxis, label: string) => ({ kind: 'steer', axis, label, touch: label, thumbOnly: true }) as const;
 
+/** One of the `options` that `phone` returns: swiping sideways goes round them, and up chooses. For a game with a table. */
+export const pick = (label: string) => ({ kind: 'pick', label }) as const;
+
 export type Controls = Readonly<Record<string, Control>>;
 
 /** A phone is played without looking at it, which stops working past two controls. */
@@ -81,8 +95,11 @@ export const MAX_CONTROLS = 2;
 /** The message every engine game receives. `at` is the phone's clock and orders one phone's inputs. */
 export interface ControlInput {
   control: string;
-  value: boolean | SwipeDir | number;
+  /** The `id` of the option for a pick. */
+  value: boolean | string | number;
   at: number;
+  /** The phase it was made in, for a game with a table. */
+  turn?: number;
 }
 
 /** The most of a mash, a shake or a blow one message carries. Phones send them in batches, so a slow link costs nothing. */
@@ -98,12 +115,13 @@ const VALUES = {
   shake: batch(MAX_BATCH.shake),
   blow: batch(MAX_BATCH.blow),
   steer: z.number().min(-1).max(1),
+  pick: z.string().min(1).max(64),
 };
 
 /** Accepts only the inputs these controls can send. */
 export function controlInput(controls: Controls): z.ZodType<ControlInput> {
   const at = z.number().int().nonnegative();
   return z.union(
-    Object.entries(controls).map(([name, { kind }]) => z.object({ control: z.literal(name), value: VALUES[kind], at })),
+    Object.entries(controls).map(([name, { kind }]) => z.object({ control: z.literal(name), value: VALUES[kind], at, turn: z.number().int().optional() })),
   );
 }

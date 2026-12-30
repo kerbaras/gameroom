@@ -52,6 +52,26 @@
   /* Half a phone is too narrow for an upright stick beside the cue. */
   .controller__control:not(:only-child) .controller__cues:has(.controller__stick--y) { flex-direction: column; }
 }
+/* Nothing to do but look up: what the phone has to say takes the whole of it. */
+.controller--idle .controller__controls { display: none; }
+.controller--idle .controller__status {
+  position: static; flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; max-width: none; padding: 1rem;
+  background: #fff8de; border: var(--block); border-radius: calc(1.4 * var(--radius)); box-shadow: var(--drop); text-align: center;
+}
+.controller--idle .controller__big { font-size: 6rem; padding: 1rem 2rem; }
+.controller--idle .controller__note { font-size: 1.8rem; }
+.controller__pick { display: grid; min-width: 0; }
+.controller__pick .controller__control { min-width: 0; min-height: 0; }
+.controller__pick .controller__cue { width: auto; height: min(5rem, 11vh); }
+/* The avatar draws its ears and hat above its box, so the gap above it is theirs. */
+.controller__face { height: min(13rem, 28vh); margin-top: min(3rem, 7vh); }
+.controller__option { max-width: 100%; font-size: 3rem; overflow-wrap: anywhere; }
+.controller__how { font-size: 1.4rem; font-family: var(--font-body, inherit); font-weight: 800; }
+.controller__dots { display: flex; gap: 0.6rem; }
+.controller__dots i { width: 0.8rem; height: 0.8rem; border-radius: 50%; background: currentColor; opacity: 0.3; }
+.controller__dots .on { opacity: 1; transform: scale(1.4); }
+.controller__lock { display: grid; place-items: center; width: 4rem; height: 4rem; border-radius: 50%; background: var(--ink); color: var(--sun); font-style: normal; font-size: 2.6rem; }
+.controller__lock::before { content: '✓'; }
 /* A phone on its side: no room for the status above the controls, so it goes in the corner,
    left of the bar and the cue. */
 @media (max-height: 30rem) {
@@ -65,4 +85,10 @@
   .controller__ring ~ .controller__cue { width: 6rem; }
   .controller__total { font-size: 4rem; }
   .controller__bar { width: 40%; }
+  .controller__pick .controller__control { gap: 0.3rem; padding: 0.4rem; }
+  .controller__pick .controller__cue { height: 2.4rem; }
+  .controller__lock { width: 2.4rem; height: 2.4rem; font-size: 1.6rem; }
+  .controller__face { height: 22vh; margin-top: 6vh; }
+  .controller__option { font-size: 2rem; }
+  .controller__how { font-size: 1.2rem; }
 }

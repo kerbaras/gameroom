@@ -1,5 +1,6 @@
 import { defineGame, type Ctx, type GameDef } from './game-sdk';
-import { controlInput, MAX_BATCH, MAX_CONTROLS, type Control, type ControlInput, type Controls, type ControlValues } from './controls';
+import { controlInput, MAX_BATCH, MAX_CONTROLS, type Control, type ControlInput, type Controls, type ControlValues, type PickOption } from './controls';
+import { TableBuilder, type PhaseDef, type TableDef } from './table';
 
 /** How often the TV and the phones get a new view while the world moves. */
 const VIEW_MS = 100;
@@ -98,6 +99,10 @@ export interface PhoneView extends PhoneText {
   made: Record<string, number>;
   /** Another round follows this one. */
   more: boolean;
+  /** For a game with a table: which phase this is, what there is to `pick` from, and what the player picked. */
+  turn?: number;
+  options?: PickOption[];
+  chosen?: string;
 }
 
 interface State<Level, Body> extends Clock {
@@ -140,10 +145,23 @@ export interface GameInfo {
  *     .build({ tv, phone });
  *
  * The engine keeps time, steps the physics, orders late inputs and lets go of what a lost phone was holding.
+ *
+ * A game of turns, answers or votes has a table and phases in place of a world and rounds:
+ *
+ *   game({ … })
+ *     .table({ deal, score, leave })
+ *     .phases({ vote: { ms, controls: ['vote'], acts, next }, reveal: { ms, next } })
+ *     .control('vote', pick('Swipe up to vote'), (table, playerId, choice) => { table.votes[playerId] = choice; })
+ *     .build({ tv, phone });
  */
 export const game = (info: GameInfo) => ({
   world: <Level, Body>(world: WorldDef<Level, Body>) => ({
     round: (round: RoundDef<Level, Body>) => new Builder<Level, Body>(info, { world, round, controls: {}, handlers: {} }),
+  }),
+  table: <Table>(table: TableDef<Table>) => ({
+    /** The first one opens the game. */
+    phases: <Phase extends string>(phases: Record<Phase, PhaseDef<Table, NoInfer<Phase>>>) =>
+      new TableBuilder<Table, Phase>(info, { table, phases, controls: {}, handlers: {} }),
   }),
 });
 
