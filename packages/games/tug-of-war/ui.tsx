@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useLayoutEffect, useRef, type CSSProperties } from 'react';
 import type { GameUi, Player } from '@tapup/engine/game-sdk';
 import type { Action } from '@tapup/engine/avatar';
 import { AvatarSprite } from '@tapup/engine/client/avatar';
@@ -157,7 +157,7 @@ export const tugOfWarUi: GameUi<never, Round> = {
               <span className="tug__teamname">Team {TEAM[team]}</span>
               <span className="tug__pips">
                 {[0, 1].map((n) => (
-                  <i className="tug__pip" data-on={n < view.wins[team]} key={n} />
+                  <i className="tug__pip" data-on={n < view.wins[team]!} key={n} />
                 ))}
               </span>
             </p>
