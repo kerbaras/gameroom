@@ -10,6 +10,7 @@ import { countUpUi } from '../../../packages/games/count-up/ui';
 import { daydreamUi } from '../../../packages/games/daydream/ui';
 import { fizzShakeUi } from '../../../packages/games/fizz-shake/ui';
 import { goGoFreezeUi } from '../../../packages/games/go-go-freeze/ui';
+import { heistUi } from '../../../packages/games/heist/ui';
 import { jetskiDashUi } from '../../../packages/games/jetski-dash/ui';
 import { paperPlanesUi } from '../../../packages/games/paper-planes/ui';
 import { licenseToCrashUi } from '../../../packages/games/license-to-crash/ui';
@@ -68,4 +69,5 @@ export const GAME_UI: Record<string, GameUi> = {
   'auction-house': auctionHouseUi as GameUi,
   'spy-among-us': spyAmongUsUi as GameUi,
   sardines: sardinesUi as GameUi,
+  heist: heistUi as GameUi,
 };

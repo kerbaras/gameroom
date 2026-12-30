@@ -10,6 +10,7 @@ import { countUp } from './count-up/logic';
 import { daydream } from './daydream/logic';
 import { fizzShake } from './fizz-shake/logic';
 import { goGoFreeze } from './go-go-freeze/logic';
+import { heist } from './heist/logic';
 import { jetskiDash } from './jetski-dash/logic';
 import { paperPlanes } from './paper-planes/logic';
 import { liarsDice } from './liars-dice/logic';
@@ -68,6 +69,7 @@ export const GAMES: readonly GameDef[] = [
   auctionHouse as GameDef,
   spyAmongUs as GameDef,
   sardines as GameDef,
+  heist as GameDef,
 ];
 
 export const gameById = (id: string): GameDef | undefined => GAMES.find((g) => g.id === id);
