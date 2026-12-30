@@ -1,5 +1,4 @@
-import { z } from 'zod';
-import { defineGame, type Ctx } from '@tapup/engine/game-sdk';
+import { fling, game, type World } from '@tapup/engine';
 import { ALL_PINS, PIN_COUNT, pinsIn, roll } from './physics';
 
 export const FRAMES = 5;
@@ -15,11 +14,12 @@ export const SWEEP_MS = 1_100;
 /** A look at the lanes between frames, and at the final scores before the results. */
 const PAUSE_MS = 1_800;
 const FINAL_MS = 3_500;
+const STEP_MS = 20;
 
 export interface Shot {
   /** Counts the bowler's balls, so a screen can tell a new one from the one it has drawn. */
   n: number;
-  /** Server time of the throw. */
+  /** When it was thrown. In the world times are in ms since the game started; the TV gets them by the server's clock. */
   at: number;
   power: number;
   aim: number;
@@ -44,14 +44,17 @@ export interface Bowler {
 
 type Phase = 'ready' | 'bowling' | 'pause' | 'over';
 
-interface State {
+interface Alley {
   phase: Phase;
   /** 0-based. */
   frame: number;
   /** When the phase ends: the first ball, the frame's time limit, the next frame. */
   until: number;
-  bowlers: Record<string, Bowler>;
+  /** The last ball has come to rest. */
+  done: boolean;
 }
+
+type Lanes = World<Alley, Bowler>;
 
 const isLast = (frame: number) => frame === FRAMES - 1;
 
@@ -72,100 +75,101 @@ export function scoreOf(frames: number[][]): number {
   }, 0);
 }
 
-const bowlingDone = (s: State) =>
-  Object.values(s.bowlers).every((b) => frameDone(b.frames[s.frame] ?? [], isLast(s.frame)));
+const finished = ({ frame }: Alley, { frames }: Bowler) => frameDone(frames[frame] ?? [], isLast(frame));
 
 /** Once every lane has finished the frame, the game moves on when the last ball has come to rest. */
-function closeFrameIfDone(s: State, ctx: Ctx): void {
-  if (s.phase !== 'bowling' || !bowlingDone(s)) return;
-  const settled = Math.max(ctx.now(), ...Object.values(s.bowlers).map((b) => b.readyAt));
-  ctx.clearTimer('frame');
-  s.phase = isLast(s.frame) ? 'over' : 'pause';
-  s.until = ctx.setTimer('next', settled - ctx.now() + (isLast(s.frame) ? FINAL_MS : PAUSE_MS));
+function closeFrameIfDone({ map, bodies }: Lanes, t: number): void {
+  const bowlers = Object.values(bodies);
+  if (map.phase !== 'bowling' || !bowlers.every((b) => finished(map, b))) return;
+  const settled = Math.max(t, ...bowlers.map((b) => b.readyAt));
+  map.phase = isLast(map.frame) ? 'over' : 'pause';
+  map.until = settled + (isLast(map.frame) ? 0 : PAUSE_MS);
 }
 
-function startFrame(s: State, ctx: Ctx, frame: number): void {
-  s.phase = 'bowling';
-  s.frame = frame;
-  s.until = ctx.setTimer('frame', isLast(frame) ? LAST_FRAME_MS : FRAME_MS);
-  for (const bowler of Object.values(s.bowlers)) {
+function startFrame({ map, bodies }: Lanes, frame: number, t: number): void {
+  Object.assign(map, { phase: 'bowling', frame, until: t + (isLast(frame) ? LAST_FRAME_MS : FRAME_MS) });
+  for (const bowler of Object.values(bodies)) {
     bowler.frames[frame] = [];
     bowler.standing = ALL_PINS;
   }
 }
 
-const totals = (s: State) => Object.fromEntries(Object.entries(s.bowlers).map(([id, b]) => [id, scoreOf(b.frames)]));
-
-export const boardwalkBowl = defineGame({
+export const boardwalkBowl = game({
   id: 'boardwalk-bowl',
   name: 'Boardwalk Bowl',
   blurb: 'Swing your phone to bowl. Five frames, most pins wins.',
-  minPlayers: 1,
-  maxPlayers: 8,
-  input: z.object({ power: z.number().min(0).max(1), aim: z.number().min(-1).max(1) }),
-
-  init(ctx, players): State {
-    return {
-      phase: 'ready',
-      frame: 0,
-      until: ctx.setTimer('start', READY_MS),
-      bowlers: Object.fromEntries(
-        players.map((p) => [p.id, { frames: [], standing: ALL_PINS, shot: null, readyAt: 0 } satisfies Bowler]),
-      ),
-    };
-  },
-
-  onInput(s, ctx, playerId, input) {
-    const bowler = s.bowlers[playerId];
-    const balls = bowler?.frames[s.frame];
-    if (s.phase !== 'bowling' || !bowler || !balls || frameDone(balls, isLast(s.frame))) return;
+  players: [1, 8],
+})
+  .world<Alley, Bowler>({
+    map: () => ({ phase: 'ready', frame: 0, until: 0, done: false }),
+    spawn: () => ({ frames: [], standing: ALL_PINS, shot: null, readyAt: 0 }),
+    leave(world, playerId, { t }) {
+      delete world.bodies[playerId];
+      if (Object.keys(world.bodies).length) closeFrameIfDone(world, t);
+      else world.map.done = true;
+    },
+    physics: {
+      stepMs: STEP_MS,
+      step(world, t) {
+        const { map, bodies } = world;
+        if (map.done || t < map.until) return;
+        if (map.phase === 'over') map.done = true;
+        else if (map.phase !== 'bowling') startFrame(world, map.phase === 'ready' ? 0 : map.frame + 1, t);
+        else {
+          for (const { frames } of Object.values(bodies)) {
+            const balls = frames[map.frame]!;
+            while (!frameDone(balls, isLast(map.frame))) balls.push(0);
+          }
+          closeFrameIfDone(world, t);
+        }
+      },
+    },
+  })
+  .round({
+    readyMs: READY_MS,
+    // Longer than five frames can take; the last ball ends the game.
+    playMs: FRAMES * (LAST_FRAME_MS + 15_000),
+    outroMs: FINAL_MS,
+    score: ({ frames }) => scoreOf(frames),
+    over: ({ map }) => map.done,
+  })
+  .control('bowl', fling('Hold, swing, let go!', 'Flick up to bowl!'), (bowler, { power, aim }, world, { t }) => {
+    const { map } = world;
     // A throw sent while the last ball was still rolling is dropped: the phone only offers one once the lane is set.
-    if (ctx.now() < bowler.readyAt) return;
+    if (map.phase !== 'bowling' || finished(map, bowler) || t < bowler.readyAt) return;
+    const balls = bowler.frames[map.frame]!;
     const before = bowler.standing;
     // In the last frame a cleared deck is set again, so a later ball can be a first ball too.
     const fresh = balls.length === 0 || bowler.shot?.after === 0;
-    const { standing: after, ms } = roll(input, before);
+    const { standing: after, ms } = roll({ power, aim }, before);
     balls.push(pinsIn(before) - pinsIn(after));
-    bowler.shot = { n: (bowler.shot?.n ?? 0) + 1, at: ctx.now(), power: input.power, aim: input.aim, before, after, fresh, ms };
-    bowler.readyAt = ctx.now() + RELEASE_MS + ms + SWEEP_MS;
+    bowler.shot = { n: (bowler.shot?.n ?? 0) + 1, at: t, power, aim, before, after, fresh, ms };
+    bowler.readyAt = t + RELEASE_MS + ms + SWEEP_MS;
     // A cleared deck in the last frame is set again for the bonus ball.
     bowler.standing = after === 0 ? ALL_PINS : after;
-    closeFrameIfDone(s, ctx);
-  },
-
-  onTimer(s, ctx, name) {
-    if (name === 'start') return startFrame(s, ctx, 0);
-    if (name === 'frame') {
-      for (const bowler of Object.values(s.bowlers)) {
-        const balls = bowler.frames[s.frame]!;
-        while (!frameDone(balls, isLast(s.frame))) balls.push(0);
-      }
-      return closeFrameIfDone(s, ctx);
-    }
-    if (name !== 'next') return;
-    if (isLast(s.frame)) return ctx.end(totals(s));
-    startFrame(s, ctx, s.frame + 1);
-  },
-
-  onLeave(s, ctx, playerId) {
-    delete s.bowlers[playerId];
-    if (Object.keys(s.bowlers).length === 0) return ctx.end({});
-    closeFrameIfDone(s, ctx);
-  },
-
-  tvView: (s) => ({ phase: s.phase, frame: s.frame, frames: FRAMES, until: s.until, bowlers: s.bowlers }),
-  padView: (s, playerId) => {
-    const scores = totals(s);
-    const mine = scores[playerId] ?? 0;
-    return {
-      phase: s.phase,
-      frame: s.frame,
+    closeFrameIfDone(world, t);
+  })
+  .seats({ bowl: ['bowl'], watch: [] })
+  .build({
+    tv: ({ map: { phase, frame, until }, bodies }, { startsAt }) => ({
+      phase,
+      frame,
       frames: FRAMES,
-      until: s.until,
-      bowler: s.bowlers[playerId] ?? null,
-      score: mine,
-      /** 1-based; equal scores share a place. */
-      place: 1 + Object.values(scores).filter((score) => score > mine).length,
-    };
-  },
-});
+      until: startsAt + until,
+      bowlers: Object.fromEntries(
+        Object.entries(bodies).map(([id, { shot, readyAt, ...bowler }]): [string, Bowler] => [
+          id,
+          { ...bowler, shot: shot && { ...shot, at: startsAt + shot.at }, readyAt: startsAt + readyAt },
+        ]),
+      ),
+    }),
+    phone(bowler, { map }, { t }) {
+      const waits = map.phase !== 'bowling' || finished(map, bowler);
+      const rolling = t < bowler.readyAt;
+      return {
+        note: rolling ? 'Rolling…' : map.phase === 'over' ? 'Watch the TV' : waits ? 'Frame bowled. Watch the lanes!' : undefined,
+        outcomeNote: 'Game over. Watch the TV!',
+        seat: waits || rolling ? 'watch' : 'bowl',
+      };
+    },
+  });

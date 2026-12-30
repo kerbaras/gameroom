@@ -1,33 +1,15 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useRef, type CSSProperties } from 'react';
 import type { GameUi, Player } from '@tapup/engine/game-sdk';
 import type { Avatar } from '@tapup/engine/avatar';
 import { AvatarSprite, socketPosition } from '@tapup/engine/client/avatar';
 import { useTicker } from '@tapup/engine/client/clock';
-import { GestureSurface, useMotionAccess, type SwipeDir } from '@tapup/engine/client/gestures';
-import { CueSprite, EffectSprite, PropSprite, useEffects } from '@tapup/engine/client/sprites';
+import { EffectSprite, PropSprite, useEffects } from '@tapup/engine/client/sprites';
 import { APPROACH, LANE_H, SKY_H, laneMap, paintLane, paintSky, paintSweep } from './art';
-import { RELEASE_MS, SWEEP_MS, frameDone, scoreOf, type Bowler, type Shot } from './logic';
+import { RELEASE_MS, SWEEP_MS, frameDone, scoreOf, type Bowler, type Shot, type boardwalkBowl } from './logic';
 import { FRAME_MS, HEAD_PIN_X, LANE_END, PIN_COUNT, PIN_SPOTS, pinsIn, roll, type Body, type Throw } from './physics';
-import { readFlick, readSwing, type Motion, type Touch } from './swing';
 import './boardwalk-bowl.css';
 
-type Phase = 'ready' | 'bowling' | 'pause' | 'over';
-interface TvView {
-  phase: Phase;
-  frame: number;
-  frames: number;
-  until: number;
-  bowlers: Record<string, Bowler>;
-}
-interface PadView {
-  phase: Phase;
-  frame: number;
-  frames: number;
-  until: number;
-  bowler: Bowler | null;
-  score: number;
-  place: number;
-}
+type TvView = ReturnType<typeof boardwalkBowl.tvView>;
 
 const secondsLeft = (until: number, now: number) => Math.max(0, Math.ceil((until - now) / 1000));
 
@@ -295,14 +277,7 @@ function Lane({ player, bowler, view, best, final, now }: { player: Player; bowl
   );
 }
 
-/** A keyboard has no speed to read: an arrow key bowls a firm ball, straight or to one side. */
-const KEY_THROWS: Partial<Record<SwipeDir, Throw>> = {
-  up: { power: 0.6, aim: 0 },
-  left: { power: 0.6, aim: -0.3 },
-  right: { power: 0.6, aim: 0.3 },
-};
-
-export const boardwalkBowlUi: GameUi<Throw, TvView, PadView> = {
+export const boardwalkBowlUi: GameUi<never, TvView> = {
   Tv({ view, players, now }) {
     useTicker();
     const t = now();
@@ -333,123 +308,6 @@ export const boardwalkBowlUi: GameUi<Throw, TvView, PadView> = {
             <Lane key={p.id} player={p} bowler={view.bowlers[p.id]!} view={view} best={best} final={final} now={now} />
           ))}
         </ul>
-      </div>
-    );
-  },
-
-  Pad({ view, me, send, now }) {
-    useTicker();
-    const canSwing = useMotionAccess() === 'granted';
-    const surface = useRef<HTMLDivElement>(null);
-    const path = useRef<Touch[] | null>(null);
-    const finger = useRef(-1);
-    const motion = useRef<Motion[]>([]);
-    const [weak, setWeak] = useState(false);
-    // The ball this phone threw that the server has not shown back yet.
-    const [sentAfter, setSentAfter] = useState<number | null>(null);
-
-    const bowler = view.bowler;
-    const shot = bowler?.shot ?? null;
-    const balls = bowler?.frames[view.frame] ?? [];
-    const t = now();
-    const done = !bowler || frameDone(balls, view.frame === view.frames - 1);
-    const rolling = bowler !== null && t < bowler.readyAt;
-    const pending = sentAfter !== null && (shot?.n ?? 0) === sentAfter;
-    const canBowl = view.phase === 'bowling' && !done && !rolling && !pending;
-    const landed = shot !== null && t >= shot.at + RELEASE_MS + shot.ms;
-
-    useEffect(() => {
-      if (!canSwing || !canBowl) return;
-      const onMotion = (e: DeviceMotionEvent) => {
-        const rate = e.rotationRate;
-        if (!rate || rate.alpha === null || rate.beta === null || rate.gamma === null) return;
-        // Phones report the turn about their x, y and z axes as alpha, beta and gamma.
-        motion.current.push({ t: performance.now(), pitch: rate.alpha, roll: rate.beta, yaw: rate.gamma });
-        if (motion.current.length > 240) motion.current.splice(0, 120);
-      };
-      window.addEventListener('devicemotion', onMotion);
-      return () => {
-        window.removeEventListener('devicemotion', onMotion);
-        motion.current = [];
-      };
-    }, [canSwing, canBowl]);
-
-    // A throw the server never took (it arrived as the frame closed) must not hold the lane shut.
-    useEffect(() => {
-      if (sentAfter === null) return;
-      const id = window.setTimeout(() => setSentAfter(null), 2_000);
-      return () => clearTimeout(id);
-    }, [sentAfter]);
-
-    const bowl = (thrown: Throw | null) => {
-      if (!canBowl) return;
-      setWeak(!thrown);
-      // The hand tells a throw from a swing too soft to count, without a look at the phone.
-      if (!thrown) return void navigator.vibrate?.([20, 60, 20]);
-      setSentAfter(shot?.n ?? 0);
-      navigator.vibrate?.(30);
-      send(thrown);
-    };
-    /** The finger lifted: a flick up the screen is a throw, and so is letting go at the end of a swing. */
-    const letGo = () => {
-      const stroke = path.current;
-      path.current = null;
-      if (!stroke) return;
-      bowl(readFlick(stroke, surface.current?.clientHeight ?? 0) ?? readSwing(motion.current, performance.now()));
-    };
-
-    const hint = canSwing ? 'Hold, swing, let go!' : 'Flick up to bowl!';
-    const line =
-      view.phase === 'ready'
-        ? 'Bowlers ready…'
-        : view.phase === 'over'
-          ? 'Game over. Watch the TV!'
-          : !bowler
-            ? 'Watch the lanes'
-            : canBowl
-              ? weak
-                ? canSwing
-                  ? 'Swing harder, or flick up!'
-                  : 'Flick up, faster!'
-                : hint
-              : rolling || pending
-                ? 'Rolling…'
-                : 'Frame bowled. Watch the lanes!';
-    return (
-      <div
-        ref={surface}
-        className="bwl-pad"
-        // One finger bowls: a second one resting on the pad neither bends the stroke nor holds the throw back.
-        onPointerDownCapture={(e) => {
-          if (!canBowl || path.current) return;
-          path.current = [{ t: e.timeStamp, x: e.clientX, y: e.clientY }];
-          finger.current = e.pointerId;
-        }}
-        onPointerMoveCapture={(e) => {
-          if (e.pointerId === finger.current) path.current?.push({ t: e.timeStamp, x: e.clientX, y: e.clientY });
-        }}
-        onPointerUpCapture={(e) => {
-          if (e.pointerId !== finger.current) return;
-          // The finger can lift somewhere it was never reported moving through.
-          path.current?.push({ t: e.timeStamp, x: e.clientX, y: e.clientY });
-          letGo();
-        }}
-        onPointerCancelCapture={(e) => {
-          if (e.pointerId === finger.current) path.current = null;
-        }}
-      >
-        <GestureSurface
-          className={`bwl-pad__surface${canBowl ? ' bwl-pad__surface--open' : ''}`}
-          aria-label={canSwing ? 'Hold, swing the phone and let go to bowl, or flick up' : 'Flick up to bowl'}
-          disabled={!canBowl}
-          data-state={canBowl ? 'open' : 'closed'}
-          // A finger's swipe is read as a flick when it lifts; only an arrow key bowls from here.
-          onSwipe={(dir) => !path.current && bowl(KEY_THROWS[dir] ?? null)}
-        >
-          {/* Scores, pins and frames are on the TV: the phone only says how to throw and when. */}
-          {canBowl && <CueSprite name={canSwing ? 'hold' : 'swipeUp'} className="bwl-pad__cue" />}
-          <span className="bwl-pad__hint" data-testid="bwl-hint">{line}</span>
-        </GestureSurface>
       </div>
     );
   },
