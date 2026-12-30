@@ -296,6 +296,9 @@ export const licenseToCrash = defineGame({
     // Neighbours in the lobby share a car; an odd player out drives alone.
     const crews: Player[][] = [];
     for (let i = 0; i < players.length; i += 2) crews.push(players.slice(i, i + 2));
+    // A lone driver rolls off on a fixed throttle, so that car takes the front of the grid: nobody sits still ahead of it.
+    const alone = crews.findIndex((crew) => crew.length < 2);
+    const slot = (i: number) => (alone < 0 ? i : i === alone ? 0 : i + 1);
     ctx.setTimer('tick', TICK_MS);
     return {
       startsAt: now + READY_MS,
@@ -311,7 +314,7 @@ export const licenseToCrash = defineGame({
         steer: [],
         pedal: [],
         m: {
-          x: START_X - 8 - i * 14, y: CHECKPOINTS[0]![1], a: 0, v: 0, wheel: 0, airUntil: 0, wetUntil: 0, hitAt: 0,
+          x: START_X - 8 - slot(i) * 14, y: CHECKPOINTS[0]![1], a: 0, v: 0, wheel: 0, airUntil: 0, wetUntil: 0, hitAt: 0,
           lap: 0, next: 1, passed: 0, swapped: false, freshFrom: 0, finishedAt: 0, stunts: 0,
         },
       })),
