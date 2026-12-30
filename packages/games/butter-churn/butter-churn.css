@@ -2,7 +2,9 @@
 .bc {
   --k: max(100vw / 640, 100vh / 360);
   --bc-ink: var(--ink);
-  --seat: min(20vw, 92vw / var(--seats));
+  /* A hundredth of the TV's width, held back on a screen wider than 16:9, where the height is what runs out. */
+  --u: min(1vw, 100vh / 56.25);
+  --seat: min(20 * var(--u), 92vw / var(--seats));
   position: fixed; inset: 0; overflow: hidden; color: #fff; font-family: var(--font-display); font-weight: 400;
   background: url('./art/farm.png') center bottom / calc(var(--k) * 640) auto no-repeat; image-rendering: pixelated;
 }
@@ -22,28 +24,28 @@
 .bc__logo {
   /* Rotating about the top left lifts the right end, so the top margin leaves room for it and the outline. */
   position: absolute; left: 3vw; top: 7vh; margin: 0; display: flex; flex-direction: column;
-  font-size: 6.6vw; font-weight: 400; line-height: 0.86; letter-spacing: 0.02em; text-transform: uppercase;
-  color: var(--sun); -webkit-text-stroke: 1.5vw var(--bc-ink); paint-order: stroke fill;
-  text-shadow: 0 0.9vw 0 var(--bc-ink); transform: rotate(-4deg); transform-origin: left top;
+  font-size: calc(6.6 * var(--u)); font-weight: 400; line-height: 0.86; letter-spacing: 0.02em; text-transform: uppercase;
+  color: var(--sun); -webkit-text-stroke: calc(1.5 * var(--u)) var(--bc-ink); paint-order: stroke fill;
+  text-shadow: 0 calc(0.9 * var(--u)) 0 var(--bc-ink); transform: rotate(-4deg); transform-origin: left top;
 }
 .bc__logo span:last-child { color: #fff8e7; margin-left: 2.4vw; }
 .bc__clock {
-  position: absolute; right: 3vw; top: 4vh; margin: 0; width: 11vw; height: 11vw; display: grid; place-items: center;
-  font-size: 6vw; line-height: 1; font-variant-numeric: tabular-nums; color: var(--bc-ink);
+  position: absolute; right: 3vw; top: 4vh; margin: 0; width: calc(11 * var(--u)); height: calc(11 * var(--u)); display: grid; place-items: center;
+  font-size: calc(6 * var(--u)); line-height: 1; font-variant-numeric: tabular-nums; color: var(--bc-ink);
   background: #fff8e7; border: 0.8vw solid var(--bc-ink); border-radius: 50%; box-shadow: 0 0.8vw 0 var(--bc-ink);
 }
 .bc[data-state='churning'] .bc__clock { background: var(--sun); }
 .bc__headline {
   /* Centred in the sky between the logo and the clock. */
   position: absolute; left: 34vw; right: 17vw; top: 7vh; margin: 0; text-align: center;
-  font-size: 3.6vw; letter-spacing: 0.03em; color: #fff;
-  -webkit-text-stroke: 0.9vw var(--bc-ink); paint-order: stroke fill; text-shadow: 0 0.5vw 0 var(--bc-ink);
+  font-size: calc(3.6 * var(--u)); letter-spacing: 0.03em; color: #fff;
+  -webkit-text-stroke: calc(0.9 * var(--u)) var(--bc-ink); paint-order: stroke fill; text-shadow: 0 calc(0.5 * var(--u)) 0 var(--bc-ink);
 }
 .bc[data-state='churning'] .bc__headline { animation: bc-pulse 0.5s ease-in-out infinite alternate; }
 
 /* The ground: each player stands on the grass with a churn, their name on the soil under them. */
 .bc__table {
-  --avatar: calc(var(--seat) * 0.68);
+  --avatar: calc(var(--seat) * 0.62);
   /* One pixel of the avatars, and of everything drawn with them. */
   --px: calc(var(--avatar) / 44);
   position: absolute; left: 0; right: 0; bottom: 0; height: calc(var(--k) * 60); margin: 0; padding: 0 3vw; list-style: none;
@@ -52,44 +54,56 @@
 .bc__seat { width: var(--seat); display: flex; flex-direction: column; align-items: center; margin-top: calc(var(--avatar) * -1); }
 .bc__pair { position: relative; display: flex; align-items: flex-end; justify-content: center; height: var(--avatar); }
 .bc__avatar {
-  /* Overlapping the churn, so the leading paw is on the barrel. The sprite has 3 of its 44 pixels under the feet. */
-  position: relative; z-index: 1; width: var(--avatar); margin: 0 calc(var(--px) * -10) calc(var(--px) * -3) 0;
+  /* Overlapping the churn, so the leading paw holds the barrel as it rocks. The sprite has 3 of its 44 pixels under the feet. */
+  position: relative; z-index: 1; width: var(--avatar); margin: 0 calc(var(--px) * -14) calc(var(--px) * -3) 0;
 }
 .bc__barrel {
   position: relative; width: calc(var(--px) * 36); height: calc(var(--px) * 56); margin-bottom: calc(var(--px) * -5); transform-origin: 50% 93%;
+  /* One motion at every pace, more or less of it: a change of pace swells or settles instead of starting over. */
+  --bc-swing: 0; transition: --bc-swing 0.25s ease-out; animation: bc-shake 0.16s ease-in-out infinite alternate;
 }
 .bc__churn {
   position: relative; display: block; width: 100%; height: 100%;
   background: url('./art/churn.png') calc(var(--step) * var(--px) * -36) 0 / calc(var(--px) * 612) 100% no-repeat;
 }
-.bc__seat--churning .bc__barrel { animation: bc-shake 0.22s ease-in-out infinite alternate; }
-.bc__seat--wild .bc__barrel { animation: bc-wild 0.11s ease-in-out infinite alternate; }
+.bc__seat--churning .bc__barrel { --bc-swing: 0.5; }
+.bc__seat--wild .bc__barrel { --bc-swing: 1; }
 .bc__spray { position: absolute; left: calc(var(--px) * -4); bottom: calc(var(--px) * 10); width: var(--avatar); }
 .bc__confetti { position: absolute; z-index: 2; left: 50%; bottom: 40%; width: calc(var(--avatar) * 1.6); translate: -50% 0; }
 .bc__score {
   /* Over the pair, clear of ears, hats, a full churn and the winner's jump. */
-  position: absolute; left: 50%; bottom: 112%; z-index: 3; transform: translateX(-50%);
+  position: absolute; left: 50%; bottom: 134%; z-index: 3; transform: translateX(-50%);
   display: flex; flex-direction: column; align-items: center;
 }
 .bc__grams {
-  font-size: min(3vw, var(--seat) * 0.22); line-height: 1.2; font-variant-numeric: tabular-nums; white-space: nowrap;
-  color: var(--sun); -webkit-text-stroke: 0.7vw var(--bc-ink); paint-order: stroke fill;
+  /* On a plate, so it reads over the fence, the trees and the flowers alike. */
+  padding: 0 0.4em; border-radius: 99vw; background: var(--bc-ink);
+  font-size: min(3 * var(--u), var(--seat) * 0.22); line-height: 1.3; font-variant-numeric: tabular-nums; white-space: nowrap;
+  color: var(--sun);
 }
 .bc__trophy {
   /* One size at any table, readable from the couch. Hiding waits a beat, so a lead that flips back and forth does not blink. */
-  width: 8vw; margin: -1.4vw 0; transform: scale(0); transition: transform 0.2s ease-out 0.3s;
+  width: calc(8 * var(--u)); margin: calc(-1.4 * var(--u)) 0; transform: scale(0); transition: transform 0.2s ease-out 0.3s;
 }
 .bc__trophy[data-on='true'] { transform: scale(1); transition-delay: 0s; }
 .bc__name {
-  box-sizing: border-box; max-width: 100%; margin-top: calc(var(--k) * 16); padding: 0.2vh min(1.1vw, var(--seat) * 0.05);
-  /* Shrinks with a full table so an ordinary name still fits its seat. */
-  font-size: min(2.4vw, var(--seat) * 0.2); line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-  color: var(--ink); background: var(--player); border: 0.4vw solid var(--bc-ink); border-radius: 99vw;
-  box-shadow: 0 0.4vw 0 var(--bc-ink);
+  /* From the middle of the seat to the nearer side of the TV. */
+  --gap: calc((94vw - var(--seats) * var(--seat)) / (var(--seats) + 1));
+  --edge: calc(2vw + var(--gap) + var(--seat) / 2 + var(--from-end) * (var(--seat) + var(--gap)));
+  box-sizing: border-box; flex: none; max-width: calc(var(--seat) + var(--gap) - 0.6vw); margin-top: calc(var(--k) * 12);
+  padding: 0 calc(0.8 * var(--u)); overflow: hidden; white-space: nowrap;
+  font-size: calc(2.4 * var(--u) * var(--fit, 1)); line-height: calc(2.9 * var(--u));
+  color: var(--ink); background: var(--player); border: calc(0.4 * var(--u)) solid var(--bc-ink); border-radius: 99vw;
 }
+/* A full table's names go on two rows, each as wide as two seats but for the ends of the table. */
+.bc[data-crowded='true'] .bc__name { max-width: min(2 * var(--seat) - 0.6vw, 2 * var(--edge)); margin-top: calc(var(--k) * 6); }
+.bc[data-crowded='true'] .bc__seat:nth-child(even) .bc__name { margin-top: calc(var(--k) * 6 + 4.2 * var(--u)); }
 @keyframes bc-fly { from { transform: translateX(-10vw); } to { transform: translateX(110vw); } }
 @keyframes bc-pulse { to { transform: scale(1.06); } }
-@keyframes bc-shake { from { transform: rotate(-5deg); } to { transform: rotate(5deg); } }
-@keyframes bc-wild { from { transform: translateY(-6%) rotate(-11deg); } to { transform: translateY(0) rotate(11deg); } }
+@keyframes bc-shake {
+  from { transform: translateY(calc(var(--bc-swing) * -5%)) rotate(calc(var(--bc-swing) * -8deg)); }
+  to { transform: rotate(calc(var(--bc-swing) * 8deg)); }
+}
+@property --bc-swing { syntax: '<number>'; inherits: false; initial-value: 0; }
 
 /* Phone: the console's controller, one surface and no buttons. */
