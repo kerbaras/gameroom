@@ -52,7 +52,8 @@ export interface RoundDef<Level, Body> {
   decided?(world: World<Level, Body>, scores: Record<string, number>): boolean;
   /** The countdown before anything moves. */
   readyMs: number | ((round: number) => number);
-  playMs: number;
+  /** How long play lasts, at most. */
+  playMs: number | ((map: Level) => number);
   /** The world keeps moving this long after play ends, before the next round or the results. */
   outroMs: number;
   /** How far back a phone may date its input, when waiting longer than `LATE_MS` for one spoils nothing. */
@@ -262,10 +263,11 @@ class Builder<Level, Body> {
       const startsAt = ctx.now() + readyMs;
       if (physics) ctx.setTimer('view', readyMs + viewMs);
       const map = worldDef.map?.(ctx.rng, players.length, number, last?.world) as Level;
+      const playMs = typeof round.playMs === 'number' ? round.playMs : round.playMs(map);
       return {
         startsAt,
-        finishAt: startsAt + round.playMs,
-        endsAt: ctx.setTimer('end', readyMs + round.playMs + round.outroMs),
+        finishAt: startsAt + playMs,
+        endsAt: ctx.setTimer('end', readyMs + playMs + round.outroMs),
         t: 0,
         round: number,
         world: { map, bodies: Object.fromEntries(players.map((p, i) => [p, worldDef.spawn(i, players.length, map, last?.world.bodies[p], cast[p]!)])) },

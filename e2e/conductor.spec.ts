@@ -13,24 +13,20 @@ test('Conductor: a player who taps on every cue outscores one who never taps, th
   await chooseGame(ann, 'Conductor');
   await gesture(ann.getByTestId('gesture'));
 
-  // Each musician is the character that player built, and each has a different instrument.
+  // Each musician is the character that player built.
   await expect(tv.locator('.cnd-seat')).toHaveCount(2);
   for (const [i, look] of looks.entries()) await expect(tv.locator('.cnd-seat').nth(i).locator('.avatar')).toHaveAttribute('data-avatar', look!);
-  const roles = await Promise.all([ann, bob].map((phone) => phone.getByTestId('conductor-pad').getAttribute('aria-label')));
-  expect(roles[0]).not.toBe(roles[1]);
-  // The phone is one tap surface with its instrument on it: no lane, nothing to read, eyes stay on the TV.
+  // The phone is one tap surface with its instrument on it: no lane, eyes stay on the TV.
   for (const phone of [ann, bob]) {
     expect(await buttonCount(phone)).toBeLessThanOrEqual(2);
     await expect(phone.locator('.cnd-pad__instrument')).toBeVisible();
     await expect(phone.locator('.cnd-note')).toHaveCount(0);
-    await expect(phone.getByTestId('conductor-pad')).toHaveText('');
   }
-  await expect(ann.locator('.cnd-pad__cue')).toBeVisible();
 
   // Ann's thumb: she watches the TV and touches her phone on the frame each of her notes reaches the line there.
   await tv.exposeFunction('annTaps', () =>
     ann.evaluate(() => {
-      const pad = document.querySelector('.cnd-pad')!;
+      const pad = document.querySelector('[data-testid="gesture"]')!;
       const init = { pointerId: 1, pointerType: 'touch', isPrimary: true, bubbles: true, clientX: 195, clientY: 400 };
       pad.dispatchEvent(new PointerEvent('pointerdown', init));
       pad.dispatchEvent(new PointerEvent('pointerup', init));
@@ -52,6 +48,9 @@ test('Conductor: a player who taps on every cue outscores one who never taps, th
   await expect(tv.locator('.cnd-note').first()).toBeVisible({ timeout: 10_000 });
   await expect(tv.getByTestId('seat-0').locator('.cnd-seat__call')).toHaveAttribute('data-grade', /[pg]/, { timeout: 15_000 });
   await expect(ann.locator('.cnd-pad__flash')).toHaveAttribute('data-grade', /[pgo]/);
+  // Each phone names its own instrument.
+  const roles = await Promise.all([ann, bob].map((phone) => phone.getByTestId('controller-big').innerText()));
+  expect(roles[0]).not.toBe(roles[1]);
   await expect(tv.getByTestId('seat-0')).toContainText('in a row', { timeout: 20_000 });
   await expect(tv.locator('.cnd__headline')).toContainText('solo', { timeout: 30_000 });
 

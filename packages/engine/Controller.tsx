@@ -9,6 +9,7 @@ import { FlingSurface } from './Fling';
 import { PickSurface } from './Pick';
 import { MAX_BATCH, type Control, type ControlInput, type Controls, type ShakeOptions, type SteerAxis, type SwipeDir } from './controls';
 import type { PhoneView, Secret } from './game';
+import type { SceneProps } from './game-sdk';
 import './controller.css';
 
 const CUES = { hold: 'hold', tap: 'tap', mash: 'tap', shake: 'shake', blow: 'blow', steer: 'hold', pick: 'swipeUp', peek: 'hold', aim: 'swipeUp', fling: 'swipeUp' } as const;
@@ -32,7 +33,7 @@ interface Props {
   send: (input: ControlInput) => void;
   now: () => number;
   /** The game's drawing of `view.scene`. */
-  Scene?: FC<{ scene: any; now: () => number }>;
+  Scene?: FC<SceneProps>;
 }
 
 /**
@@ -44,6 +45,7 @@ export function Controller({ controls, view, send, now, Scene }: Props) {
   useTicker(signal ? 16 : beatMs ? 33 : undefined);
   const lastAt = useRef(0);
   const [shown, show] = useState<string>();
+  const [pressed, setPressed] = useState<SceneProps['press']>();
   const t = now();
   const waiting = t < view.startsAt;
   const finished = t >= view.finishAt;
@@ -62,6 +64,7 @@ export function Controller({ controls, view, send, now, Scene }: Props) {
   const sendAs = (name: string) => (value: ControlInput['value'], madeAt = performance.now()) => {
     // The server's clock, as this phone knows it, says when each input was made, not when a busy phone got to it; no two share a time.
     lastAt.current = Math.max(Math.round(now() - Math.max(0, performance.now() - madeAt)), lastAt.current + 1);
+    if (controls[name]!.kind === 'tap') setPressed({ control: name, at: lastAt.current });
     send({ control: name, value, at: lastAt.current, turn: view.turn });
   };
   const all = Object.entries(controls).filter(([name]) => view.use?.includes(name) ?? true);
@@ -95,7 +98,7 @@ export function Controller({ controls, view, send, now, Scene }: Props) {
       </div>
       {Scene && !!view.scene && (
         <div className="controller__scene" data-testid="controller-scene">
-          <Scene scene={view.scene} now={now} />
+          <Scene scene={view.scene} now={now} press={pressed} />
         </div>
       )}
       <div
