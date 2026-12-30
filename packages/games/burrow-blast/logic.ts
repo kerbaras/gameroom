@@ -280,10 +280,11 @@ export const burrowBlast = game({
       ms: (s) => LAUNCH_MS + s.shot!.ms,
       start: (s, ctx) => void (s.shot!.t0 = ctx.now() + LAUNCH_MS),
       end(s) {
-        explode(s, s.shot!.end);
+        // Once everyone else has left, the last mole standing has won, even under their own shot.
+        if (active(s).length > 1) explode(s, s.shot!.end);
         s.shot = null;
       },
-      next: () => 'boom',
+      next: (s) => (s.blast ? 'boom' : 'done'),
     },
     boom: { ms: BOOM_MS, next: goOn },
     done: { ms: DONE_MS, next: () => 'results' },
