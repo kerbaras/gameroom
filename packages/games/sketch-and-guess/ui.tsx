@@ -3,6 +3,7 @@ import type { GameUi } from '../../engine/game-sdk';
 import type { Action } from '../../engine/avatar';
 import { AvatarSprite } from '../../engine/client/avatar';
 import { useTicker } from '../../engine/client/clock';
+import { CueSprite, EffectSprite, PropSprite, useEffects } from '../../engine/client/sprites';
 import { COLORS, GRID, MAX_POINTS, MAX_STROKES, encodePoint, inkOps, pointAt, pointCount, svgPoints, type Stroke } from './ink';
 import type { sketchAndGuess } from './logic';
 import './sketch-and-guess.css';
@@ -20,6 +21,11 @@ const RESEND_MS = 2_000;
 const MIN_STEP = 3;
 const SWIPE_PX = 30;
 const HOLD_MS = 600;
+
+/** The kit fixtures that stand in the grass, each with where its foot is across the screen, in percent. */
+const SCENERY = [
+  ['spruce', 1], ['oak', 49.5], ['flower', 56], ['bush', 62], ['flower', 71], ['flower', 80], ['bush', 87], ['oak', 94], ['spruce', 99.5],
+] as const;
 
 const secondsLeft = (until: number, now: number) => Math.max(0, Math.ceil((until - now) / 1000));
 
@@ -85,6 +91,7 @@ function WordPicker({ view, send, now }: { view: PadView; send: Send; now: () =>
             <span key={word} className={i === at ? 'sg-dot sg-dot--on' : 'sg-dot'} />
           ))}
         </p>
+        <CueSprite name="swipeLeft" className="sg-pick__cue" />
         <p className="sg-pad__hint">Swipe for another word</p>
       </div>
       <button
@@ -273,16 +280,24 @@ export const sketchAndGuessUi: GameUi<Input, TvView, PadView> = {
     const byId = new Map(players.map((p) => [p.id, p]));
     const drawer = byId.get(view.drawer);
     const left = secondsLeft(view.deadline, now());
+
+    // Confetti goes off over a guesser the moment their guess is right.
+    const bursts = useEffects<string>();
+    const solvers = view.phase === 'draw' ? Object.keys(view.gained).filter((id) => id !== view.drawer) : [];
+    const seen = useRef<string[]>(solvers);
+    useEffect(() => {
+      for (const id of solvers) if (!seen.current.includes(id)) bursts.start('confetti', id);
+      seen.current = solvers;
+    }, [solvers.join()]);
+
     return (
       <div className="sg">
         <div className="sg__scenery" aria-hidden="true">
-          <i className="sg__cloud sg__cloud--a" />
-          <i className="sg__cloud sg__cloud--b" />
-          <i className="sg__cloud sg__cloud--c" />
-          <i className="sg__tree sg__tree--a" />
-          <i className="sg__tree sg__tree--b" />
-          <i className="sg__bush sg__bush--a" />
-          <i className="sg__bush sg__bush--b" />
+          <i className="sg__fixture sg__fixture--cloud" />
+          <i className="sg__fixture sg__fixture--cloud" />
+          {SCENERY.map(([name, left]) => (
+            <i key={left} className={`sg__fixture sg__fixture--${name}`} style={{ left: `${left}%` }} />
+          ))}
           <i className="sg__ground" />
         </div>
         <div className="sg__board">
@@ -294,6 +309,7 @@ export const sketchAndGuessUi: GameUi<Input, TvView, PadView> = {
         <div className="sg__side">
           <header className="sg__head">
             <p className="sg__turn">
+              <PropSprite name="flag" play className="sg__flag" />
               Turn {view.turn} of {view.turn + view.turnsLeft}
             </p>
             {view.phase !== 'reveal' && (
@@ -341,6 +357,12 @@ export const sketchAndGuessUi: GameUi<Input, TvView, PadView> = {
                 return (
                   <li key={p.id} className={`sg__actor${role}`} data-testid="sg-actor" data-action={action}>
                     {view.gained[p.id] !== undefined && <i className="sg__gain">+{view.gained[p.id]}</i>}
+                    {scored && !drawing && <PropSprite name="heart" play className="sg__heart" />}
+                    {bursts.live
+                      .filter((burst) => burst.at === p.id)
+                      .map(({ id, name }) => (
+                        <EffectSprite key={id} name={name} className="sg__burst" onDone={() => bursts.end(id)} />
+                      ))}
                     <AvatarSprite className="sg__body" avatar={p.avatar} action={action} play label={p.name} />
                     <span className="sg__name" style={{ color: p.color }}>
                       {p.name}
@@ -385,6 +407,8 @@ export const sketchAndGuessUi: GameUi<Input, TvView, PadView> = {
     if (view.gained !== null) {
       return (
         <div className="sg-pad sg-pad--center">
+          <EffectSprite name="confetti" className="sg-pad__burst" />
+          <PropSprite name="heart" play className="sg-pad__heart" />
           <p className="sg-pad__status sg-pad__status--go">You got it!</p>
           <p className="sg-pad__big">{view.word}</p>
           <p className="sg-pad__gain">+{view.gained}</p>
