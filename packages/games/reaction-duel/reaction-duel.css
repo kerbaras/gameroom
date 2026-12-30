@@ -120,7 +120,7 @@
 .rd__dust { z-index: -1; transform: translate(-80%, -50%); }
 .rd__over { left: 15%; top: -34%; width: 70%; height: 70%; }
 /* The alert, the Zs and the winner's cup stand beside the head: the lane above is close. */
-.rd__over:is([data-sprite='alert'], [data-sprite='sleep'], [data-sprite='trophy']) { left: 52%; top: -26%; }
+.rd__over[data-sprite='alert'], .rd__over[data-sprite='sleep'], .rd__over[data-sprite='trophy'] { left: 52%; top: -26%; }
 /* The Zs rise from the sleeper's own lane. */
 .rd__over[data-sprite='sleep'] { top: 2%; }
 .rd__burst { left: 0; top: -20%; }
