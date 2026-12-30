@@ -10,6 +10,12 @@ async function touchDown(control: Locator, x: number, y: number, pointerId = 1) 
 }
 const lift = (control: Locator, pointerId = 1) => control.dispatchEvent('pointerup', { ...finger, pointerId });
 const job = (phone: Page) => phone.getByTestId('controller-big');
+/** How far the job's name sticks out of the card, in pixels. */
+const jobOverflow = (phone: Page) =>
+  job(phone).evaluate((el) => {
+    const [word, room] = [el, el.closest('.controller')!].map((e) => e.getBoundingClientRect());
+    return Math.round(Math.max(room!.left - word!.left, word!.right - room!.right));
+  });
 const controls = (phone: Page) => phone.getByTestId('gesture');
 const CLIMB = 'Hold the top to climb, the bottom to dive';
 const STRAFE = 'Hold a side to fly that way';
@@ -99,6 +105,12 @@ for (const transport of ['ws', 'sse'] as const) {
 
     await expect(tv.getByTestId('sc-banner')).toHaveText('Go!', { timeout: 10_000 });
     for (const [i, name] of ['Up & Down', 'Left & Right', 'Aim', 'Fire'].entries()) await expect(job(phones[i]!)).toHaveText(name);
+    // The longest job stays inside its card, with the phone upright and on its side.
+    const upright = bob.viewportSize()!;
+    for (const size of [{ width: upright.height, height: upright.width }, upright]) {
+      await bob.setViewportSize(size);
+      await expect.poll(() => jobOverflow(bob)).toBeLessThanOrEqual(0);
+    }
     const start = (await fins(tv));
 
     // Ann's phone only moves the ship up and down.
