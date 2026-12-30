@@ -50,16 +50,22 @@ function placeOn(surface: Element, at: { clientX: number; clientY: number }): { 
   };
 }
 
+/** When the finger or key moved, on `performance.now()`'s clock, which is earlier than when a busy phone handles it. */
+const madeAt = (e: { timeStamp: number }) => {
+  const now = performance.now();
+  return e.timeStamp > 0 && e.timeStamp <= now ? e.timeStamp : now;
+};
+
 export interface GestureSurfaceProps {
   /** The finger touched down. Fires at once: use it where speed counts (mashing, reaction time). */
   onPress?: (press: Press) => void;
-  /** The last finger lifted, however long it stayed. With `onPress`, a hold with no wait. */
-  onRelease?: () => void;
+  /** The last finger lifted, at `at` on `performance.now()`'s clock, however long it stayed. With `onPress`, a hold with no wait. */
+  onRelease?: (at: number) => void;
   /**
    * A finger lifted while others stay down: `press` is the latest one still down, which now speaks for the hold.
-   * Its `x` and `y` are where that finger is now, which is not where it landed if it has slid since.
+   * Its `x` and `y` are where that finger is now, which is not where it landed if it has slid since. The other lifted at `at`.
    */
-  onHandover?: (press: Press) => void;
+  onHandover?: (press: Press, at: number) => void;
   /** A short touch that did not move. */
   onTap?: () => void;
   /** The finger moved far enough in one direction; fires once per touch. A diagonal stroke is no swipe. */
@@ -97,18 +103,18 @@ export function GestureSurface(props: GestureSurfaceProps) {
     touch.current = null;
     endHold();
   };
-  const lift = (id: number) => {
+  const lift = (id: number, at: number) => {
     if (touch.current?.id === id) forget();
     if (!fingers.current.delete(id)) return;
     const still = [...fingers.current.values()].pop();
-    if (still) latest.current.onHandover?.(still);
-    else latest.current.onRelease?.();
+    if (still) latest.current.onHandover?.(still, at);
+    else latest.current.onRelease?.(at);
   };
   const release = () => {
     forget();
     if (!fingers.current.size) return;
     fingers.current.clear();
-    latest.current.onRelease?.();
+    latest.current.onRelease?.(performance.now());
   };
   useEffect(() => release, []);
   useEffect(() => {
@@ -127,8 +133,7 @@ export function GestureSurface(props: GestureSurfaceProps) {
       data-state={props['data-state']}
       onPointerDown={(e) => {
         if (props.disabled) return;
-        // The event carries when the finger landed, which is earlier than when this handler runs.
-        const at = e.timeStamp > 0 && e.timeStamp <= performance.now() ? e.timeStamp : performance.now();
+        const at = madeAt(e);
         const press = { at, ...placeOn(e.currentTarget, e) };
         fingers.current.set(e.pointerId, press);
         try {
@@ -172,16 +177,17 @@ export function GestureSurface(props: GestureSurfaceProps) {
       onPointerUp={(e) => {
         const t = touch.current;
         const tapped = t?.id === e.pointerId && !t.done && !t.moved && performance.now() - t.at <= TAP_MAX_MS;
-        lift(e.pointerId);
+        lift(e.pointerId, madeAt(e));
         if (tapped) props.onTap?.();
       }}
-      onPointerCancel={(e) => lift(e.pointerId)}
+      onPointerCancel={(e) => lift(e.pointerId, madeAt(e))}
       onClick={(e) => {
         // A screen reader activates the surface with a click that no pointer made; a finger's click is already a tap.
         if (props.disabled || e.detail !== 0) return;
-        props.onPress?.({ at: performance.now(), x: 0.5, y: 0.5 });
+        const at = madeAt(e);
+        props.onPress?.({ at, x: 0.5, y: 0.5 });
         props.onTap?.();
-        props.onRelease?.();
+        props.onRelease?.(at);
       }}
       onKeyDown={(e) => {
         if (props.disabled || e.repeat) return;
@@ -190,13 +196,13 @@ export function GestureSurface(props: GestureSurfaceProps) {
           props.onStroke?.();
           props.onSwipe?.(dir);
         } else if (e.key === 'Enter' || e.key === ' ') {
-          props.onPress?.({ at: performance.now(), x: 0.5, y: 0.5 });
+          props.onPress?.({ at: madeAt(e), x: 0.5, y: 0.5 });
           props.onTap?.();
         } else return;
         e.preventDefault();
       }}
       onKeyUp={(e) => {
-        if (!props.disabled && (e.key === 'Enter' || e.key === ' ')) props.onRelease?.();
+        if (!props.disabled && (e.key === 'Enter' || e.key === ' ')) props.onRelease?.(madeAt(e));
       }}
     >
       {props.children}

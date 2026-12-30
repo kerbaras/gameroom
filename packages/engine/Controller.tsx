@@ -139,7 +139,7 @@ function Surface({ control, stuck, made, fill, waiting, startsIn, disabled: over
   const steering = useSteer(kind === 'steer' ? control.axis : null, disabled, send);
   const lastHold = useRef(false);
   const chargeFrom = useRef(0);
-  const press = (on: boolean, at?: number) => {
+  const press = (on: boolean, at: number) => {
     setDown(on);
     if (effort) {
       if (on && !waiting) make(kind === 'blow' ? control.perTap : 1);
@@ -180,15 +180,15 @@ function Surface({ control, stuck, made, fill, waiting, startsIn, disabled: over
       data-state={kind === 'steer' ? steering.way : on ? 'on' : 'off'}
       aria-label={touch ? `${how}. ${touch.label}` : how}
       disabled={disabled}
-      onPress={(at) => {
-        press(true, at.at);
-        steering.hold(at);
+      onPress={(thumb) => {
+        press(true, thumb.at);
+        steering.hold(thumb, thumb.at);
       }}
-      // The thumb left behind has been down a while; it steers from now.
-      onHandover={(at) => steering.hold({ ...at, at: performance.now() })}
-      onRelease={() => {
-        press(false);
-        steering.hold(null);
+      // The thumb left behind has been down a while; it steers from when the other lifted.
+      onHandover={(thumb, at) => steering.hold(thumb, at)}
+      onRelease={(at) => {
+        press(false, at);
+        steering.hold(null, at);
       }}
       // A phone only asks for the microphone, and only lets sound start, as a finger lifts.
       onTap={kind === 'blow' ? start : touch?.send}
@@ -264,9 +264,9 @@ function useSteer(axis: SteerAxis | null, off: boolean, send: (steer: number, ma
     leaning,
     steer,
     way,
-    hold(at: Press | null) {
-      held.current = !!at;
-      point(at && (axis === 'y' ? (at.y < 0.5 ? 1 : -1) : at.x < 0.5 ? -1 : 1), at?.at);
+    hold(thumb: Press | null, at: number) {
+      held.current = !!thumb;
+      point(thumb && (axis === 'y' ? (thumb.y < 0.5 ? 1 : -1) : thumb.x < 0.5 ? -1 : 1), at);
     },
     /** Arrow keys have no release: they steer until one across the axis centres it. A thumb that slides while it holds is no key. */
     key(dir: SwipeDir) {
