@@ -1,0 +1,161 @@
+/* Hot Potato Quiz. Prefix: hpq. The TV is a dusk meadow; one unit is a hundredth of a 16:9 screen's width. */
+.hpq {
+  --hpq-u: min(1vw, 1.7778vh);
+  --hpq-ink: #1b0d3c;
+  --hpq-sun: #ffdf4d;
+  --hpq-mint: #57f5ce;
+  /* An avatar's box: as big as the row allows, eight across at the most. */
+  --hpq-size: min(calc(88vw / var(--hpq-n)), calc(11.5 * var(--hpq-u)));
+  --hpq-floor: calc(9.5 * var(--hpq-u));
+  position: fixed; inset: 0; overflow: hidden; background: #3a1d7a; color: #fff;
+  font-family: var(--font-display); image-rendering: pixelated;
+}
+.hpq, .hpq-pad { --hpq-spud: #d99a4e; --hpq-spud-light: #f6c980; --hpq-spud-shade: #9a5a34; }
+.hpq[data-heat='1'], .hpq-pad { --hpq-spud: #f08a3c; --hpq-spud-light: #ffc56b; --hpq-spud-shade: #a8452f; }
+.hpq[data-heat='2'], .hpq[data-phase='swell'], .hpq-pad--hot { --hpq-spud: #ff5468; --hpq-spud-light: #ffc0a8; --hpq-spud-shade: #b3203f; }
+.hpq__sky { position: absolute; inset: 0; background: url('./art/dusk.webp') center 78% / cover no-repeat; }
+.hpq__glow { position: absolute; inset: 0; background: #ff2d55; opacity: 0; transition: opacity 0.5s; mix-blend-mode: soft-light; }
+.hpq[data-heat='1'] .hpq__glow { opacity: 0.35; }
+.hpq[data-heat='2'] .hpq__glow, .hpq[data-phase='swell'] .hpq__glow { opacity: 0.9; animation: hpq-throb 0.4s steps(2) infinite; }
+
+.hpq__title {
+  position: absolute; top: calc(2 * var(--hpq-u)); left: 3vw; font-size: calc(3 * var(--hpq-u)); line-height: 1; rotate: -3deg; color: var(--hpq-sun);
+  -webkit-text-stroke: calc(0.8 * var(--hpq-u)) var(--hpq-ink); paint-order: stroke fill; filter: drop-shadow(0 calc(0.35 * var(--hpq-u)) 0 var(--hpq-ink));
+}
+.hpq__round {
+  position: absolute; top: calc(1.8 * var(--hpq-u)); right: 3vw; padding: calc(0.3 * var(--hpq-u)) calc(1.4 * var(--hpq-u)); font-size: calc(2.4 * var(--hpq-u)); line-height: 1.2;
+  color: var(--hpq-ink); background: var(--hpq-sun); border: calc(0.35 * var(--hpq-u)) solid var(--hpq-ink); border-radius: calc(1.2 * var(--hpq-u)); box-shadow: 0 calc(0.5 * var(--hpq-u)) 0 var(--hpq-ink);
+}
+.hpq__call {
+  position: absolute; top: calc(1.8 * var(--hpq-u)); left: 50%; translate: -50% 0; max-width: 46vw; padding: calc(0.3 * var(--hpq-u)) calc(2 * var(--hpq-u));
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: calc(2.6 * var(--hpq-u)); line-height: 1.2;
+  background: var(--hpq-ink); border-radius: calc(1.2 * var(--hpq-u));
+}
+.hpq[data-phase='swell'] .hpq__call { background: #ff5468; }
+
+/* ---- The question, and one slot per shout ---- */
+.hpq__card {
+  position: absolute; top: calc(7.6 * var(--hpq-u)); left: 50%; translate: -50% 0; width: calc(84 * var(--hpq-u)); height: calc(12 * var(--hpq-u)); display: grid; place-items: center;
+  padding: 0 calc(3 * var(--hpq-u)); color: var(--hpq-ink); background: #fff; border: calc(0.5 * var(--hpq-u)) solid var(--hpq-ink); border-radius: calc(2 * var(--hpq-u)); box-shadow: 0 calc(0.8 * var(--hpq-u)) 0 var(--hpq-ink);
+}
+.hpq__question { font-size: calc(4.2 * var(--hpq-u)); line-height: 1.12; text-align: center; text-wrap: balance; }
+.hpq__slots {
+  position: absolute; top: calc(21.8 * var(--hpq-u)); left: 50%; translate: -50% 0; width: calc(84 * var(--hpq-u)); margin: 0; padding: 0; list-style: none;
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: calc(1.6 * var(--hpq-u));
+}
+.hpq__slot {
+  height: calc(7.4 * var(--hpq-u)); display: flex; align-items: center; justify-content: center; gap: calc(0.8 * var(--hpq-u)); padding: 0 calc(1 * var(--hpq-u)); overflow: hidden;
+  font-size: calc(3 * var(--hpq-u)); line-height: 1; border: calc(0.4 * var(--hpq-u)) solid var(--hpq-ink); border-radius: calc(1.6 * var(--hpq-u)); background: #45318f; box-shadow: 0 calc(0.6 * var(--hpq-u)) 0 var(--hpq-ink);
+}
+.hpq__slot b { font-weight: 400; white-space: nowrap; }
+.hpq__slot[data-state='off'] { color: #c9b9ff; }
+.hpq__slot[data-state='off'] .hpq__cue { opacity: 0.35; }
+.hpq__slot[data-state='on'] { background: #8961e7; }
+.hpq__slot[data-state='now'] { color: var(--hpq-ink); background: var(--hpq-sun); }
+.hpq__slot[data-state='right'] { color: var(--hpq-ink); background: var(--hpq-mint); }
+.hpq__slot[data-state='wrong'] { color: #c9b9ff; }
+.hpq__cue { width: calc(6 * var(--hpq-u)); }
+
+/* ---- The row: everyone stands on the grass, left to right ---- */
+.hpq__row { position: absolute; left: 4vw; right: 4vw; bottom: 0; height: 100%; display: flex; align-items: flex-end; }
+.hpq__seat { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; padding-bottom: calc(1 * var(--hpq-u)); }
+.hpq__fig { position: relative; width: var(--hpq-size); height: var(--hpq-size); margin-bottom: calc(0.6 * var(--hpq-u)); }
+.hpq__fig .avatar { width: 100%; filter: drop-shadow(0 calc(0.3 * var(--hpq-u)) 0 rgb(27 13 60 / 0.4)); }
+.hpq__stun, .hpq__cheer { position: absolute; left: 0; top: -35%; width: 100%; }
+.hpq__name {
+  max-width: 96%; padding: calc(0.2 * var(--hpq-u)) calc(1 * var(--hpq-u)) calc(0.7 * var(--hpq-u)); font-size: calc(2 * var(--hpq-u)); line-height: 1.2; color: var(--hpq-ink);
+  background: #fff; border: calc(0.3 * var(--hpq-u)) solid var(--hpq-ink); border-radius: calc(0.9 * var(--hpq-u)); box-shadow: inset 0 calc(-0.5 * var(--hpq-u)) 0 var(--player);
+}
+.hpq__name b { display: block; font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hpq__seat[data-holder='true'] .hpq__name { background: var(--hpq-sun); }
+.hpq__score { display: flex; align-items: center; gap: calc(0.3 * var(--hpq-u)); height: calc(3.6 * var(--hpq-u)); font-size: calc(2.4 * var(--hpq-u)); line-height: 1; }
+.hpq__score em { margin-left: calc(0.6 * var(--hpq-u)); font-style: normal; color: var(--hpq-mint); }
+.hpq__score em[data-lost='true'] { color: #ff9d92; }
+.hpq__coin { width: calc(3.4 * var(--hpq-u)); }
+.hpq__pick {
+  position: absolute; z-index: 2; bottom: calc(var(--hpq-floor) + var(--hpq-size) * 0.72); right: calc(50% - var(--hpq-size) * 0.55); min-width: calc(3 * var(--hpq-u)); text-align: center;
+  font-size: calc(2.2 * var(--hpq-u)); line-height: calc(2.8 * var(--hpq-u)); color: var(--hpq-ink); background: #fff; border: calc(0.3 * var(--hpq-u)) solid var(--hpq-ink); border-radius: calc(0.8 * var(--hpq-u));
+}
+.hpq__pick[data-right='true'] { background: var(--hpq-mint); }
+.hpq__pick[data-right='false'] { background: #ff9d92; }
+
+/* ---- The potato: over the holder's head, or in the air ---- */
+.hpq__potato {
+  --hpq-w: calc(var(--hpq-size) * 0.62);
+  position: absolute; z-index: 1; width: var(--hpq-w); left: calc(var(--hpq-x) * 100% - var(--hpq-w) / 2); bottom: calc(var(--hpq-floor) + var(--hpq-size) * 0.92);
+  transition: left 0.55s linear, bottom 0.3s ease-out;
+}
+.hpq[data-phase='toss'] .hpq__potato { bottom: calc(var(--hpq-floor) + var(--hpq-size) * 1.02); }
+.hpq[data-phase='reveal'] .hpq__potato { transition: left 0.55s linear, bottom 0.3s ease-in 0.3s; }
+.hpq__potato > svg:last-child { display: block; width: 100%; animation: hpq-tick 0.8s steps(2) infinite; }
+.hpq[data-phase='toss'] .hpq__potato > svg:last-child { animation: hpq-spin 0.4s steps(8) infinite; }
+.hpq[data-heat='2'] .hpq__potato > svg:last-child { animation: hpq-rattle 0.12s steps(2) infinite; }
+.hpq[data-phase='swell'] .hpq__potato > svg:last-child { animation: hpq-swell 0.45s ease-in forwards; }
+.hpq__steam { position: absolute; left: 0; bottom: 15%; width: 100%; }
+
+.hpq__blast {
+  --hpq-w: calc(var(--hpq-size) * 1.7);
+  position: absolute; z-index: 2; width: var(--hpq-w); left: calc(var(--hpq-x) * 100% - var(--hpq-w) / 2); bottom: calc(var(--hpq-floor) + var(--hpq-size) * 0.1); aspect-ratio: 1; display: grid; place-items: center; pointer-events: none;
+}
+.hpq__blast > * { grid-area: 1 / 1; }
+.hpq__blast svg { width: 100%; }
+.hpq__blast span {
+  align-self: start; margin-top: calc(var(--hpq-size) * 0.36); font-size: calc(var(--hpq-size) * 0.32); rotate: -6deg; color: var(--hpq-sun); white-space: nowrap; animation: hpq-pop 0.3s steps(4);
+  -webkit-text-stroke: calc(0.8 * var(--hpq-u)) var(--hpq-ink); paint-order: stroke fill;
+}
+
+/* Grass and earth, in pixels a third of a unit wide. */
+.hpq__ground {
+  --hpq-px: calc(0.35 * var(--hpq-u));
+  position: absolute; left: 0; right: 0; bottom: 0; height: var(--hpq-floor); border-top: var(--hpq-px) solid var(--hpq-ink);
+  background:
+    repeating-linear-gradient(90deg, #7be04a 0 calc(3 * var(--hpq-px)), #57c93c 0 calc(5 * var(--hpq-px)), #7be04a 0 calc(9 * var(--hpq-px)), #9af05c 0 calc(10 * var(--hpq-px))) top / 100% calc(2 * var(--hpq-px)) no-repeat,
+    linear-gradient(#57c93c 0 calc(5 * var(--hpq-px)), #2f9a3c 0 calc(7 * var(--hpq-px)), var(--hpq-ink) 0 calc(8 * var(--hpq-px)), #5b3aa8 0 calc(11 * var(--hpq-px)), #45298a 0);
+}
+
+@keyframes hpq-tick { 50% { transform: translateY(-4%) rotate(-3deg); } }
+@keyframes hpq-rattle { 0% { transform: translate(-3%, 0) rotate(-3deg); } 100% { transform: translate(3%, 2%) rotate(3deg); } }
+@keyframes hpq-spin { to { transform: rotate(360deg); } }
+@keyframes hpq-swell { to { transform: scale(1.5); filter: brightness(2); } }
+@keyframes hpq-throb { 50% { opacity: 0.55; } }
+@keyframes hpq-pop { from { transform: scale(0.3); } }
+
+/* ---- Phone: the console controller, one touch surface ---- */
+.hpq-pad {
+  flex: 1; width: 100%; min-height: 0; border-radius: var(--radius); border: 0.5rem solid transparent; color: var(--text); background: var(--surface);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.9rem; padding: 1rem 1.25rem; text-align: center;
+}
+.hpq-pad[data-state='hold'] { background: var(--accent); color: var(--accent-fg); }
+.hpq-pad[data-state='answer'] { border-color: var(--accent); }
+.hpq-pad[data-state='good'] { border-color: var(--ok); }
+.hpq-pad[data-state='bad'] { border-color: var(--danger); }
+.hpq-pad--hot { animation: hpq-pad-shake 0.12s steps(2) infinite; }
+.hpq-pad__potato { width: 8rem; image-rendering: pixelated; }
+.hpq-pad__coin { width: 7rem; }
+.hpq-pad__cue { width: 6rem; }
+.hpq-pad__big { font-family: var(--font-display); font-size: 3.4rem; line-height: 1.05; overflow-wrap: anywhere; }
+.hpq-pad__hint { font-size: 1.4rem; font-weight: 800; min-height: 2.6em; }
+.hpq-pad__said { width: 100%; margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.5rem; }
+.hpq-pad__said li {
+  display: grid; place-items: center; min-height: 3.2rem; padding: 0.3rem; font-size: 1.05rem; line-height: 1.1; font-weight: 900; overflow-wrap: anywhere;
+  border: 3px solid currentColor; border-radius: 0.8rem; opacity: 0.45;
+}
+.hpq-pad__said [data-on='true'] { opacity: 1; }
+.hpq-pad__said [data-now='true'] { background: var(--accent-fg); color: var(--accent); border-color: var(--accent-fg); }
+/* The three ways lie where the thumb goes. */
+.hpq-pad__ways { width: 100%; display: grid; grid-template: 'u u' auto 'l r' auto / 1fr 1fr; gap: 0.75rem; }
+.hpq-pad__ways > span {
+  display: flex; align-items: center; justify-content: center; gap: 0.6rem; padding: 0.9rem 0.5rem; font-family: var(--font-display); font-size: 1.8rem; line-height: 1;
+  border: 3px solid currentColor; border-radius: var(--radius); opacity: 0.35;
+}
+.hpq-pad__ways i { font-style: normal; }
+.hpq-pad__ways [data-dir='up'] { grid-area: u; justify-self: center; width: 50%; }
+.hpq-pad__ways [data-dir='left'] { grid-area: l; }
+.hpq-pad__ways [data-dir='right'] { grid-area: r; }
+.hpq-pad__ways [data-on='true'] { opacity: 1; }
+.hpq-pad__ways [data-pick='true'] { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
+@keyframes hpq-pad-shake { 0% { transform: translateX(-2px); } 100% { transform: translateX(2px); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .hpq .hpq__glow, .hpq .hpq__potato > svg:last-child, .hpq .hpq__blast span, .hpq-pad--hot { animation: none !important; }
+}
