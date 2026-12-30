@@ -43,13 +43,17 @@
   --ggf-lane: calc(40 * var(--ggf-u) / var(--ggf-lanes));
   /* An avatar draws up to 9 of its 44 pixels above its box (ears, hats, a running stride), so 0.78 of a lane keeps all of it inside. */
   --ggf-size: min(calc(var(--ggf-lane) * 0.78), calc(16 * var(--ggf-u)));
-  --ggf-px: round(up, calc(var(--ggf-size) / 44), 1px);
+  --ggf-px: calc(var(--ggf-size) / 44);
   background:
     url('./art/kerb.png') left 0 top calc(var(--ggf-verge) - 5 * var(--ggf-px)) / calc(64 * var(--ggf-px)) calc(5 * var(--ggf-px)) repeat-x,
     url('./art/kerb.png') left 0 bottom calc(var(--ggf-verge) - 5 * var(--ggf-px)) / calc(64 * var(--ggf-px)) calc(5 * var(--ggf-px)) repeat-x,
     url('./art/grass.png') 0 0 / calc(32 * var(--ggf-px)) calc(32 * var(--ggf-px));
   image-rendering: pixelated;
   box-shadow: 0 calc(-0.4 * var(--ggf-u)) 0 var(--ink);
+}
+/* Whole pixels keep the tiles free of seams, where the browser can round. */
+@supports (width: round(up, 1px, 1px)) {
+  .ggf__lanes { --ggf-px: round(up, calc(var(--ggf-size) / 44), 1px); }
 }
 .ggf__lane {
   position: relative; display: grid; grid-template-columns: 1fr calc(27 * var(--ggf-u)); align-items: center;
@@ -138,4 +142,6 @@
 
 @media (prefers-reduced-motion: reduce) {
   .ggf [data-sprite='stoplight'], .ggf .ggf__headline, .ggf .ggf__oops, .ggf-ice::before { animation: none !important; }
+  /* Amber has no blink and no alert to tell it from green, so its lamp stays dim. */
+  .ggf[data-light='amber'] .ggf__signal [data-sprite='stoplight'] { opacity: 0.45; }
 }
