@@ -303,9 +303,10 @@ export class Hub {
     return room;
   }
 
-  /** Closes a connection that a newer one replaced, without marking its seat as gone. */
+  /** Closes a connection that a newer one replaced, without marking its seat as gone, and tells it why so it stays away. */
   private drop(conn: Conn): void {
     this.bindings.delete(conn);
+    conn.send({ t: 'error', d: { code: 'replaced' } });
     conn.close();
   }
 
