@@ -44,6 +44,7 @@ test('Butter Churn: the hardest shaker makes the most butter, and a phone withou
   await expectApart(cy.getByTestId('controller-big'), cy.locator('.controller__cue'));
 
   await expect(ann.getByText('Shake!', { exact: true })).toBeVisible({ timeout: 8_000 });
+  await expect(bob.getByText('Shake!', { exact: true })).toBeVisible({ timeout: 8_000 });
   await expect(cy.getByText('Swipe fast!')).toBeVisible();
   // The host's End game is the only button on any phone.
   expect(await buttonCount(ann)).toBeLessThanOrEqual(1);
