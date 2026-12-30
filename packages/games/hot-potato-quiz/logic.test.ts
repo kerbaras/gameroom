@@ -275,6 +275,23 @@ describe('Hot Potato Quiz', () => {
     });
   });
 
+  it('keeps the answer made before the throw when a later swipe overtakes it', () => {
+    play(3, (g) => {
+      toShout(g);
+      shoutAll(g);
+      const [a] = others(g) as [number];
+      const [right, wrong] = [rightDir(g), wrongDir(g)];
+      const at = g.now();
+      g.advance(200);
+      answer(g, a, wrong, at + 100);
+      answer(g, a, right, at);
+      act(g, 'throw', at + 50);
+      expect(g.tv()).toMatchObject({ phase: 'toss', answered: [g.players[a]!.id] });
+      g.advance(LAG_MS + TICK);
+      expect(g.tv().scores[g.players[a]!.id]).toBe(1);
+    });
+  });
+
   it('blows up on a throw that was queued but not free to go when the fuse ended', () => {
     // The fuse is hidden, so find when it ends in this room, then play it again up to just before.
     let fuse = 0;
