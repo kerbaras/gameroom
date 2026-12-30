@@ -10,7 +10,7 @@ export const GROUND = { cols: 20, rows: 2, variants: 4 };
 export const variantAt = (x: number, y: number) => ((x * 7 + y * 13 + ((x * y) % 5)) >>> 0) % GROUND.variants;
 
 /** `fixtures.png`: a row of eight frames for each. */
-export const FIXTURES = ['spruce', 'oak', 'bush', 'flower', 'mushroom', 'lantern'] as const;
+export const FIXTURES = ['spruce', 'oak', 'cactus', 'reed', 'coral', 'lantern'] as const;
 export type Fixture = (typeof FIXTURES)[number];
 
 /** A fixture on the shore: `x` is where its foot is, in vw, and `delay` puts its sway out of step with its neighbours. */
@@ -26,13 +26,13 @@ export const SHORE: Planted[] = [
   { name: 'spruce', x: 3.5, scale: 1.25 },
   { name: 'lantern', x: 8.5, delay: -0.4 },
   { name: 'oak', x: 13.5, delay: -0.2 },
-  { name: 'flower', x: 17, delay: -0.3 },
-  { name: 'mushroom', x: 19 },
-  { name: 'bush', x: 21, delay: -0.6 },
-  { name: 'bush', x: 79, delay: -0.1 },
-  { name: 'mushroom', x: 82 },
+  { name: 'reed', x: 17, delay: -0.3 },
+  { name: 'coral', x: 19 },
+  { name: 'cactus', x: 21, delay: -0.6 },
+  { name: 'cactus', x: 79, delay: -0.1 },
+  { name: 'coral', x: 82 },
   { name: 'spruce', x: 86, scale: 0.9, delay: -0.5 },
-  { name: 'flower', x: 84.2, delay: -0.7 },
+  { name: 'reed', x: 84.2, delay: -0.7 },
   { name: 'lantern', x: 90.5, delay: -0.8 },
   { name: 'oak', x: 95.5, scale: 1.2, delay: -0.35 },
 ];

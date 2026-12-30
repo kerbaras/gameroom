@@ -6,7 +6,7 @@ built with `npm run assets -- Terrain Life`:
 
   backdrop.png       the kit's night scenery (seed 1722)
   terrain.png        Terrain/side*.png: the moon ground of all four variants, with open air above it and without
-  fixtures.png       Terrain/props.png: spruce, oak, bush, flower, mushroom and lantern, eight frames each
+  fixtures.png       Terrain/props.png: spruce, oak, cactus, reed, coral and lantern, eight frames each
   wisp.png           Life/monster/wisp.png: the wisp's idle clip
 
 kit.ts says where each piece is on those sheets and on the stage. The players, the star on the storyteller's card
