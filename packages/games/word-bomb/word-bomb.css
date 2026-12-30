@@ -114,7 +114,7 @@
 .wb__char .avatar { height: 100%; }
 /* An effect over a player's head. */
 .wb__over { position: absolute; left: 0; bottom: 45%; width: 100%; }
-.wb__over .sprite, .wb__fx .sprite, .wb__smoke .sprite, .wb__spark .sprite, .wb-pad__art .sprite { width: 100%; }
+.wb__over .sprite, .wb__fx .sprite, .wb__smoke .sprite, .wb__spark .sprite { width: 100%; }
 .wb__over:has([data-sprite='alert']) { left: 15%; bottom: 38%; width: 70%; }
 .wb__name {
   max-width: 100%; box-sizing: border-box; overflow: hidden; text-overflow: ellipsis; padding: 0.5vh 1vw 0.9vh;
@@ -141,40 +141,3 @@
   20%, 60% { transform: translateX(-0.6em); }
   40%, 80% { transform: translateX(0.6em); }
 }
-
-/* The field sits near the top so the phone keyboard never covers it. */
-.wb-pad { flex: 1; width: 100%; display: flex; flex-direction: column; gap: 0.8rem; text-align: center; }
-.wb-pad__headline { font-size: 1.35rem; font-weight: 800; min-height: 1.7rem; }
-.wb-pad[data-state='boom'] .wb-pad__headline { color: var(--danger); }
-.wb-pad__prompt {
-  font-size: 4.5rem; font-weight: 900; line-height: 1; letter-spacing: 0.06em; text-transform: uppercase;
-  height: 6.7rem; display: grid; place-items: center; overflow: hidden; border-radius: var(--radius); background: var(--surface); border: 3px solid var(--border); color: var(--text-muted);
-}
-/* The phone is already the player's colour, so their turn is marked in ink. */
-.wb-pad[data-state='mine'] .wb-pad__prompt { border-color: var(--text); color: var(--accent); }
-.wb-pad[data-state='boom'] .wb-pad__prompt { background: #d93a40; border-color: #d93a40; }
-.wb-pad__fuse { height: 0.7rem; }
-.wb-pad:not([data-state='mine']) .wb-pad__fuse span { background: var(--border); }
-.wb-pad__field {
-  width: 100%; min-height: 4rem; padding: 0 1rem; font: inherit; font-size: 1.8rem; font-weight: 900; text-align: center;
-  text-transform: uppercase; letter-spacing: 0.04em; color: var(--text); background: var(--bg);
-  border: 3px solid var(--border); border-radius: 0.9rem; outline: none;
-}
-.wb-pad__field::placeholder { color: #565e85; font-weight: 700; text-transform: none; letter-spacing: 0; }
-.wb-pad[data-state='mine'] .wb-pad__field { border-color: var(--text); }
-.wb-pad__field:disabled { opacity: 0.5; }
-.wb-pad__send {
-  min-height: 4rem; border: 0; border-radius: 0.9rem; background: var(--text); color: var(--player);
-  font: inherit; font-size: 1.6rem; font-weight: 900; touch-action: manipulation;
-}
-.wb-pad__send:active { filter: brightness(1.15); }
-.wb-pad__send:disabled { background: var(--surface-2); color: var(--text-muted); }
-.wb-pad__note { font-size: 1.1rem; color: var(--text-muted); min-height: 1.4rem; overflow-wrap: anywhere; }
-.wb-pad__note[data-reject='true'] { color: var(--danger); font-weight: 800; animation: wb-shake 0.4s; }
-.wb-pad__me { display: flex; justify-content: center; align-items: center; gap: 1.2rem; font-size: 1.3rem; font-weight: 800; }
-.wb-pad__fuse { border-radius: 99vw; background: var(--surface-2); overflow: hidden; }
-.wb-pad__fuse span { display: block; height: 100%; border-radius: inherit; background: var(--accent); transition: width 0.1s linear; }
-.wb-pad__fuse[data-low='true'] span { background: var(--danger); }
-.wb-pad__art { grid-area: 1 / 1; height: 9rem; aspect-ratio: 1; }
-.wb-pad__art:has([data-sprite='smoke']) { translate: 0 2rem; }
-.wb-pad .wb-hearts { --s: 1.5rem; display: flex; gap: 0.2rem; }

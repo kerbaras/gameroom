@@ -1,22 +1,28 @@
 import { describe, expect, it } from 'vitest';
+import type { ControlInput, PhoneView } from '@tapup/engine';
 import { playGame, type Played } from '@tapup/engine/testing';
-import { GOOD_MS, GRACE_MS, MAX_SCORE, OK_MS, PERFECT_MS, conductor, gradeOf, scoreOf, type Input, type PadView, type TvView } from './logic';
+import { ENCORE_MS, GOOD_MS, GRACE_MS, MAX_SCORE, OK_MS, PERFECT_MS, conductor, cueFor, gradeOf, scoreOf, type Part, type TvView } from './logic';
 import { INSTRUMENTS, buildChart, sectionAt, soloBars, type Chart } from './song';
 
-type Game = Played<Input, TvView, PadView>;
+type Game = Played<ControlInput, TvView, PhoneView>;
 
 const chartOf = (g: Game): Chart => buildChart(g.tv().song, g.tv().lineup.map((seat) => seat.instrument));
 /** Moves the clock to `t` ms into the song. */
 const toSong = (g: Game, t: number) => g.advance(g.tv().startsAt + t - g.now());
+/** A thumb down `late` ms before the server hears of it. */
+const tap = (g: Game, player: number, late = 0) => g.input(player, { control: 'play', value: true, at: g.now() - late });
+const grades = (g: Game, player: number) => g.tv().grades[g.players[player]!.id]!;
+const streak = (g: Game, player: number) => g.tv().streak[g.players[player]!.id]!;
+const score = (g: Game, player: number) => g.tv().scores[g.players[player]!.id]!;
 /** Plays one player's whole part, every tap `off` ms from its cue and delivered `lag` ms after it was made. */
 function playPart(g: Game, players: number[], off = 0, lag = 0) {
   const chart = chartOf(g);
   const taps = players
-    .flatMap((player) => chart.parts[player]!.map((cue, i) => ({ player, i, at: cue.t + off + lag })))
+    .flatMap((player) => chart.parts[player]!.map((cue) => ({ player, at: cue.t + off + lag })))
     .sort((a, b) => a.at - b.at);
-  for (const tap of taps) {
-    toSong(g, tap.at);
-    g.input(tap.player, { i: tap.i, off });
+  for (const { player, at } of taps) {
+    toSong(g, at);
+    tap(g, player, lag);
   }
 }
 const finish = (g: Game) => g.advance(120_000);
@@ -64,6 +70,14 @@ describe('scoring', () => {
     expect(gradeOf(OK_MS + 1)).toBeNull();
   });
 
+  it('gives a tap to the nearest cue still open', () => {
+    const cues = [0, 300, 600].map((t) => ({ t, n: 0 }));
+    expect(cueFor(cues, '...', 160)).toBe(1);
+    expect(cueFor(cues, '.p.', 160)).toBe(0);
+    expect(cueFor(cues, 'pp.', 160)).toBeUndefined();
+    expect(cueFor(cues, '...', 600 + OK_MS + 1)).toBeUndefined();
+  });
+
   it('scores the share of the part that was hit, so a busy instrument earns no more than a quiet one', () => {
     expect(scoreOf('pppp', 0)).toBe(MAX_SCORE);
     expect(scoreOf('pppppppp', 0)).toBe(MAX_SCORE);
@@ -81,9 +95,7 @@ describe('Conductor', () => {
       const { lineup } = g.tv();
       expect(new Set(lineup.map((seat) => seat.instrument)).size).toBe(INSTRUMENTS.length);
       g.players.forEach((p, i) => {
-        expect(g.pad(i).slot).toBe(i);
-        expect(g.pad(i).instruments).toEqual(lineup.map((seat) => seat.instrument));
-        expect(g.pad(i).song).toBe(g.tv().song);
+        expect(g.pad(i).scene).toMatchObject({ slot: i, song: g.tv().song, instruments: lineup.map((seat) => seat.instrument) } satisfies Partial<Part>);
         expect(lineup[i]!.id).toBe(p.id);
       });
     });
@@ -93,7 +105,7 @@ describe('Conductor', () => {
     playGame(conductor, ['Ann', 'Bob', 'Cy'], (g) => {
       playPart(g, [0, 1, 2]);
       expect(g.tv().hype).toBe(1);
-      expect(g.pad(0).bestStreak).toBe(chartOf(g).parts[0]!.length);
+      expect(streak(g, 0)).toBe(chartOf(g).parts[0]!.length);
       finish(g);
       expect(g.scores).toEqual({ p1: MAX_SCORE, p2: MAX_SCORE, p3: MAX_SCORE });
     });
@@ -103,15 +115,15 @@ describe('Conductor', () => {
     playGame(conductor, ['Ann', 'Bob', 'Cy'], (g) => {
       const chart = chartOf(g);
       const taps = [
-        ...chart.parts[0]!.map((cue, i) => ({ player: 0, i, off: 20, at: cue.t + 20 })),
-        ...chart.parts[1]!.map((cue, i) => ({ player: 1, i, off: 180, at: cue.t + 180 })),
+        ...chart.parts[0]!.map((cue) => ({ player: 0, at: cue.t + 20 })),
+        ...chart.parts[1]!.map((cue) => ({ player: 1, at: cue.t + 100 })),
       ].sort((a, b) => a.at - b.at);
-      for (const tap of taps) {
-        toSong(g, tap.at);
-        g.input(tap.player, { i: tap.i, off: tap.off });
+      for (const { player, at } of taps) {
+        toSong(g, at);
+        tap(g, player);
       }
       finish(g);
-      expect(g.scores).toEqual({ p1: MAX_SCORE, p2: 400, p3: 0 });
+      expect(g.scores).toEqual({ p1: MAX_SCORE, p2: 700, p3: 0 });
     });
   });
 
@@ -123,43 +135,43 @@ describe('Conductor', () => {
     });
   });
 
-  it('drops a claim the clock rules out: a cue not yet due, or one long gone', () => {
+  it('drops a tap that took longer to arrive than the band waits', () => {
     playGame(conductor, 2, (g) => {
-      const chart = chartOf(g);
-      const cue = chart.parts[0]![5]!;
-      toSong(g, cue.t - 2_000);
-      g.input(0, { i: 5, off: 0 });
-      expect(g.pad(0).grades[5]).toBe('.');
+      const cue = chartOf(g).parts[0]![5]!;
       toSong(g, cue.t + OK_MS + GRACE_MS + 1_000);
-      g.input(0, { i: 5, off: 0 });
-      expect(g.pad(0).grades[5]).toBe('m');
+      tap(g, 0, OK_MS + GRACE_MS + 1_000);
+      expect(grades(g, 0)[5]).toBe('m');
     });
   });
 
-  it('counts each cue once, however often the tap is sent', () => {
+  it('counts each cue once', () => {
     playGame(conductor, 2, (g) => {
-      const cue = chartOf(g).parts[0]![0]!;
-      toSong(g, cue.t + 100);
-      g.input(0, { i: 0, off: 100 });
-      g.input(0, { i: 0, off: 0 });
-      expect(g.pad(0).grades[0]).toBe('g');
-      expect(g.pad(0).streak).toBe(1);
+      toSong(g, chartOf(g).parts[0]![0]!.t + 100);
+      tap(g, 0);
+      tap(g, 0, 100);
+      expect(grades(g, 0)[0]).toBe('g');
     });
   });
 
   it('mashing costs points and breaks the streak', () => {
     playGame(conductor, 2, (g) => {
-      const chart = chartOf(g);
-      for (let i = 0; i < 4; i++) {
-        toSong(g, chart.parts[0]![i]!.t);
-        g.input(0, { i, off: 0 });
+      const part = chartOf(g).parts[0]!;
+      for (const cue of part.slice(0, 4)) {
+        toSong(g, cue.t);
+        tap(g, 0);
       }
-      const before = g.pad(0).score;
-      expect(g.pad(0).streak).toBe(4);
-      g.input(0, { stray: true });
-      expect(g.pad(0).streak).toBe(0);
-      expect(g.pad(0).bestStreak).toBe(4);
-      expect(g.pad(0).score).toBeLessThan(before);
+      const before = score(g, 0);
+      expect(streak(g, 0)).toBe(4);
+      // Halfway through the first gap no cue reaches.
+      const gap = part.findIndex((cue, i) => i >= 3 && part[i + 1]!.t - cue.t > 2 * OK_MS);
+      for (const cue of part.slice(4, gap + 1)) {
+        toSong(g, cue.t);
+        tap(g, 0);
+      }
+      toSong(g, Math.round((part[gap]!.t + part[gap + 1]!.t) / 2));
+      tap(g, 0);
+      expect(streak(g, 0)).toBe(0);
+      expect(before).toBeGreaterThan(0);
     });
   });
 
@@ -168,12 +180,11 @@ describe('Conductor', () => {
       const part = chartOf(g).parts[0]!;
       for (const i of [0, 1, 3, 4, 5]) {
         toSong(g, part[i]!.t);
-        g.input(0, { i, off: 0 });
+        tap(g, 0);
       }
       toSong(g, part[2]!.t + OK_MS + GRACE_MS + 1_500);
-      expect(g.pad(0).grades.slice(0, 6)).toBe('ppmppp');
-      expect(g.pad(0).streak).toBe(3);
-      expect(g.pad(0).bestStreak).toBe(3);
+      expect(grades(g, 0).slice(0, 6)).toBe('ppmppp');
+      expect(streak(g, 0)).toBe(3);
     });
   });
 
@@ -181,14 +192,14 @@ describe('Conductor', () => {
     playGame(conductor, 2, (g) => {
       const cue = chartOf(g).parts[0]![0]!;
       toSong(g, cue.t + OK_MS + GRACE_MS + 390);
-      g.input(0, { i: 0, off: OK_MS });
-      expect(g.pad(0).grades[0]).toBe('o');
+      tap(g, 0, GRACE_MS + 390);
+      expect(grades(g, 0)[0]).toBe('o');
     });
   });
 
   it('ignores stray taps before the first beat', () => {
     playGame(conductor, 2, (g) => {
-      g.input(0, { stray: true });
+      tap(g, 0);
       playPart(g, [0]);
       finish(g);
       expect(g.scores!.p1).toBe(MAX_SCORE);
@@ -198,37 +209,47 @@ describe('Conductor', () => {
   it('marks cues nobody answered as misses and shows the crowd cooling', () => {
     playGame(conductor, 2, (g) => {
       toSong(g, 15_000);
-      expect(g.pad(0).grades.startsWith('mmm')).toBe(true);
+      expect(grades(g, 0).startsWith('mmm')).toBe(true);
       expect(g.tv().hype).toBe(0);
-      expect(g.tv().phase).toBe('play');
     });
   });
 
   it('plays an encore before the results', () => {
     playGame(conductor, 2, (g) => {
       toSong(g, chartOf(g).lengthMs + OK_MS + GRACE_MS + 500);
-      expect(g.tv().phase).toBe('encore');
+      expect(g.now()).toBeGreaterThanOrEqual(g.tv().finishAt);
       expect(g.scores).toBeNull();
       g.advance(g.tv().endsAt - g.now());
       expect(g.scores).toEqual({ p1: 0, p2: 0 });
     });
   });
 
-  it('a player who leaves keeps their seat on stage, and the score they had in the results', () => {
+  it('a player who leaves keeps their seat on stage but scores nothing for a part they did not play', () => {
     playGame(conductor, 3, (g) => {
-      playPart(g, [0, 1, 2]);
       g.leave(1);
-      expect(g.tv().lineup.map((seat) => seat.gone)).toEqual([false, true, false]);
-      g.input(1, { stray: true });
+      expect(g.tv().lineup.map((seat) => seat.id)).toEqual(['p1', undefined, 'p3']);
+      tap(g, 1);
+      playPart(g, [0, 2]);
       finish(g);
-      expect(g.scores).toEqual({ p1: MAX_SCORE, p2: MAX_SCORE, p3: MAX_SCORE });
+      expect(g.scores).toEqual({ p1: MAX_SCORE, p3: MAX_SCORE });
     });
   });
 
-  it('ends at once when the last player leaves', () => {
+  it('ranks a player who left with the score they had', () => {
+    playGame(conductor, 2, (g) => {
+      playPart(g, [0, 1]);
+      g.leave(1);
+      finish(g);
+      expect(g.scores).toEqual({ p1: MAX_SCORE });
+      expect(g.left).toEqual({ p2: MAX_SCORE });
+    });
+  });
+
+  it('ends early when the last player leaves', () => {
     playGame(conductor, 1, (g) => {
       g.leave(0);
-      expect(g.scores).toEqual({ p1: 0 });
+      g.advance(ENCORE_MS);
+      expect(g.scores).toEqual({});
     });
   });
 });

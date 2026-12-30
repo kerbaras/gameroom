@@ -52,7 +52,8 @@ export interface RoundDef<Level, Body> {
   decided?(world: World<Level, Body>, scores: Record<string, number>): boolean;
   /** The countdown before anything moves. */
   readyMs: number | ((round: number) => number);
-  playMs: number;
+  /** How long play lasts, at most. */
+  playMs: number | ((map: Level) => number);
   /** The world keeps moving this long after play ends, before the next round or the results. */
   outroMs: number;
   /** How far back a phone may date its input, when waiting longer than `LATE_MS` for one spoils nothing. */
@@ -121,6 +122,7 @@ export interface PhoneView extends PhoneText {
   hand?: HandDie[];
   secret?: Secret;
   signal?: Signal;
+  back?: Returned;
   /** What the game's `Scene` draws on this phone. */
   scene?: unknown;
 }
@@ -133,6 +135,13 @@ export interface Signal {
   /** What takes the note's place at the signal, and once it is too late. */
   note: string;
   missed: string;
+}
+
+/** A text the game would not take, handed back to be changed. */
+export interface Returned {
+  /** Another number for every text, so the same one can come back twice. */
+  n: number;
+  text: string;
 }
 
 /** What a `peek` shows. */
@@ -267,10 +276,11 @@ class Builder<Level, Body> {
       const startsAt = ctx.now() + readyMs;
       if (physics) ctx.setTimer('view', readyMs + viewMs);
       const map = worldDef.map?.(ctx.rng, players.length, number, last?.world) as Level;
+      const playMs = typeof round.playMs === 'number' ? round.playMs : round.playMs(map);
       return {
         startsAt,
-        finishAt: startsAt + round.playMs,
-        endsAt: ctx.setTimer('end', readyMs + round.playMs + round.outroMs),
+        finishAt: startsAt + playMs,
+        endsAt: ctx.setTimer('end', readyMs + playMs + round.outroMs),
         t: 0,
         round: number,
         world: { map, bodies: Object.fromEntries(players.map((p, i) => [p, worldDef.spawn(i, players.length, map, last?.world.bodies[p], cast[p]!)])) },

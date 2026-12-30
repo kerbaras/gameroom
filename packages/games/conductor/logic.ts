@@ -1,6 +1,5 @@
-import { z } from 'zod';
-import { defineGame, type Ctx } from '@tapup/engine/game-sdk';
-import { INSTRUMENTS, SONGS, buildChart, type Chart } from './song';
+import { game, tap, type World } from '@tapup/engine';
+import { INSTRUMENTS, SONGS, buildChart, type Chart, type Cue } from './song';
 
 /** From the game starting to the first beat: the launch card, then a bar counted in. */
 export const LEAD_IN_MS = 5_000;
@@ -12,10 +11,11 @@ export const OK_MS = 230;
 export const GRACE_MS = 2_500;
 /** How far a phone's idea of the server clock may be off. */
 const CLOCK_SLACK_MS = 400;
+const LATE_MS = GRACE_MS + CLOCK_SLACK_MS;
 const SWEEP_MS = 500;
 /** How long after a cue a tap on it can still arrive and count. */
-const CLOSE_MS = OK_MS + GRACE_MS + CLOCK_SLACK_MS;
-const ENCORE_MS = 6_000;
+const CLOSE_MS = OK_MS + LATE_MS;
+export const ENCORE_MS = 6_000;
 /** A tap on no cue costs this much of a cue, so mashing does not pay. */
 const STRAY_COST = 0.25;
 export const MAX_SCORE = 1_000;
@@ -29,38 +29,39 @@ export const gradeOf = (offMs: number): Grade | null => {
   return off <= PERFECT_MS ? 'p' : off <= GOOD_MS ? 'g' : off <= OK_MS ? 'o' : null;
 };
 
-interface Seat {
-  id: string;
-  /** Index into `INSTRUMENTS`. */
-  instrument: number;
-  gone: boolean;
+/** The open cue a tap at `at` ms into the song is for: the nearest one it can still be graded on. */
+export function cueFor(cues: Cue[], grades: string, at: number): number | undefined {
+  let best: number | undefined;
+  cues.forEach((cue, i) => {
+    if (grades[i] === '.' && gradeOf(at - cue.t) && (best === undefined || Math.abs(at - cue.t) < Math.abs(at - cues[best]!.t))) best = i;
+  });
+  return best;
 }
 
-interface State {
+/** What the band plays. The chart is written for this line-up, so a player who leaves keeps their slot in it. */
+interface Gig {
   song: number;
-  /** Server time of the first beat. */
-  startsAt: number;
-  phase: 'play' | 'encore';
-  /** When the results take over, once the song is done. */
-  endsAt: number;
-  /** Fixed at the start: the chart is written for this line-up, so a player who leaves keeps their slot. */
-  lineup: Seat[];
-  grades: Record<string, string>;
+  /** By slot, each an index into `INSTRUMENTS`. */
+  instruments: number[];
+}
+
+interface Musician {
+  slot: number;
+  grades: string;
   /** Each stray tap, as the index of the player's next cue when it landed. */
-  strays: Record<string, number[]>;
+  strays: number[];
 }
 
 /** The chart is a pure function of the song and the line-up; one copy per game in play. */
-const charts = new WeakMap<State, Chart>();
-const chartOf = (s: State): Chart => {
-  let chart = charts.get(s);
-  if (!chart) charts.set(s, (chart = buildChart(s.song, s.lineup.map((seat) => seat.instrument))));
+const charts = new WeakMap<Gig, Chart>();
+const chartOf = (gig: Gig): Chart => {
+  let chart = charts.get(gig);
+  if (!chart) charts.set(gig, (chart = buildChart(gig.song, gig.instruments)));
   return chart;
 };
 
-const setGrade = (s: State, id: string, i: number, grade: Grade): void => {
-  const grades = s.grades[id]!;
-  s.grades[id] = grades.slice(0, i) + grade + grades.slice(i + 1);
+const setGrade = (musician: Musician, i: number, grade: Grade): void => {
+  musician.grades = musician.grades.slice(0, i) + grade + musician.grades.slice(i + 1);
 };
 
 /**
@@ -86,137 +87,83 @@ export function scoreOf(grades: string, strays: number): number {
   return grades.length ? Math.max(0, Math.round((MAX_SCORE * earned) / grades.length)) : 0;
 }
 
-const scores = (s: State): Record<string, number> =>
-  Object.fromEntries(s.lineup.map((seat) => [seat.id, scoreOf(s.grades[seat.id]!, s.strays[seat.id]!.length)]));
-
-/** Cues nobody can answer any more become misses. */
-function sweep(s: State, ctx: Ctx, all = false): void {
-  const chart = chartOf(s);
-  const closed = ctx.now() - s.startsAt - CLOSE_MS;
-  s.lineup.forEach((seat, slot) => {
-    if (seat.gone) return;
-    chart.parts[slot]!.forEach((cue, i) => {
-      if (s.grades[seat.id]![i] === '.' && (all || cue.t < closed)) setGrade(s, seat.id, i, 'm');
-    });
-  });
-}
+const scoreFor = ({ grades, strays }: Musician) => scoreOf(grades, strays.length);
 
 /** How well the band as a whole is doing right now, 0 to 1: the share of everybody's last few cues that were hit. */
-function hype(s: State): number {
-  let hit = 0;
-  let judged = 0;
-  for (const seat of s.lineup) {
-    if (seat.gone) continue;
-    const recent = s.grades[seat.id]!.replace(/\./g, '').slice(-6);
-    judged += recent.length;
-    for (const grade of recent) hit += WORTH[grade as Grade];
-  }
-  return judged ? Math.round((hit / judged) * 100) / 100 : 0;
+function hype({ bodies }: World<Gig, Musician>): number {
+  const recent = Object.values(bodies).flatMap(({ grades }) => [...grades.replace(/\./g, '').slice(-6)]);
+  const hit = recent.reduce((sum, grade) => sum + WORTH[grade as Grade], 0);
+  return recent.length ? Math.round((hit / recent.length) * 100) / 100 : 0;
 }
 
-export const conductor = defineGame({
+export const conductor = game({
   id: 'conductor',
   name: 'Conductor',
   blurb: 'Every phone is an instrument. Tap on your cue and play as one band.',
-  minPlayers: 1,
-  maxPlayers: 8,
-  input: z.union([
-    /** A tap on cue `i` of the player's own part, `off` ms after it (negative is early), timed by the phone. */
-    z.object({ i: z.number().int().min(0).max(999), off: z.number().int().min(-OK_MS).max(OK_MS) }),
-    /** A tap with no cue near it. */
-    z.object({ stray: z.literal(true) }),
-  ]),
-
-  init(ctx, players): State {
-    // Deal the instruments at random so a small band is not always keys and guitar.
-    const deck = INSTRUMENTS.map((_, i) => i);
-    for (let i = deck.length - 1; i > 0; i--) {
-      const j = Math.floor(ctx.rng() * (i + 1));
-      [deck[i], deck[j]] = [deck[j]!, deck[i]!];
-    }
-    const lineup = players.map((p, slot) => ({ id: p.id, instrument: deck[slot % deck.length]!, gone: false }));
-    const song = Math.floor(ctx.rng() * SONGS.length);
-    const ids = players.map((p) => p.id);
-    const s: State = {
-      song,
-      startsAt: ctx.now() + LEAD_IN_MS,
-      phase: 'play',
-      endsAt: 0,
-      lineup,
-      grades: {},
-      strays: Object.fromEntries(ids.map((id) => [id, []])),
-    };
-    const chart = chartOf(s);
-    lineup.forEach((seat, slot) => (s.grades[seat.id] = '.'.repeat(chart.parts[slot]!.length)));
-    ctx.setTimer('sweep', SWEEP_MS);
-    ctx.setTimer('encore', LEAD_IN_MS + chart.lengthMs + CLOSE_MS + 1);
-    return s;
-  },
-
-  onInput(s, ctx, playerId, input) {
-    const slot = s.lineup.findIndex((seat) => seat.id === playerId && !seat.gone);
-    if (slot < 0 || s.phase !== 'play') return;
-    const t = ctx.now() - s.startsAt;
-    if ('stray' in input) {
-      // Only while there is music to be out of step with.
-      const chart = chartOf(s);
-      if (t >= 0 && t <= chart.lengthMs) s.strays[playerId]!.push(chart.parts[slot]!.filter((cue) => cue.t <= t).length);
-      return;
-    }
-    const cue = chartOf(s).parts[slot]![input.i];
-    const grade = gradeOf(input.off);
-    if (!cue || !grade || s.grades[playerId]![input.i] !== '.') return;
-    // The phone timed the tap; the server only checks that the claim could be true: not before the tap can have
-    // happened, and not after a slow link would have delivered it.
-    const tappedAt = cue.t + input.off;
-    if (t < tappedAt - CLOCK_SLACK_MS || t > tappedAt + GRACE_MS + CLOCK_SLACK_MS) return;
-    setGrade(s, playerId, input.i, grade);
-  },
-
-  onTimer(s, ctx, name) {
-    if (name === 'sweep') {
-      sweep(s, ctx);
-      if (s.phase === 'play') ctx.setTimer('sweep', SWEEP_MS);
-    } else if (name === 'encore') {
-      sweep(s, ctx, true);
-      s.phase = 'encore';
-      s.endsAt = ctx.setTimer('end', ENCORE_MS);
-    } else if (name === 'end') {
-      ctx.end(scores(s));
-    }
-  },
-
-  onLeave(s, ctx, playerId) {
-    const seat = s.lineup.find((seat) => seat.id === playerId);
-    if (seat) seat.gone = true;
-    if (s.lineup.every((seat) => seat.gone)) ctx.end(scores(s));
-  },
-
-  tvView: (s) => ({
-    song: s.song,
-    startsAt: s.startsAt,
-    phase: s.phase,
-    endsAt: s.endsAt,
-    lineup: s.lineup,
-    grades: s.grades,
-    streak: Object.fromEntries(s.lineup.map((seat) => [seat.id, streaksOf(s.grades[seat.id]!, s.strays[seat.id]!).streak])),
-    scores: scores(s),
-    hype: hype(s),
-  }),
-
-  padView: (s, playerId) => ({
-    song: s.song,
-    startsAt: s.startsAt,
-    phase: s.phase,
-    /** Every slot's instrument: the phone builds the same chart from it and reads its own part. */
-    instruments: s.lineup.map((seat) => seat.instrument),
-    slot: s.lineup.findIndex((seat) => seat.id === playerId),
-    grades: s.grades[playerId] ?? '',
-    ...streaksOf(s.grades[playerId] ?? '', s.strays[playerId] ?? []),
-    score: scoreOf(s.grades[playerId] ?? '', s.strays[playerId]?.length ?? 0),
-  }),
-});
+  players: [1, 8],
+})
+  .world<Gig, Musician>({
+    map(rng, players) {
+      // Deal the instruments at random so a small band is not always keys and guitar.
+      const deck = INSTRUMENTS.map((_, i) => i);
+      for (let i = deck.length - 1; i > 0; i--) {
+        const j = Math.floor(rng() * (i + 1));
+        [deck[i], deck[j]] = [deck[j]!, deck[i]!];
+      }
+      return { song: Math.floor(rng() * SONGS.length), instruments: deck.slice(0, players) };
+    },
+    spawn: (slot, _count, gig) => ({ slot, grades: '.'.repeat(chartOf(gig).parts[slot]!.length), strays: [] }),
+    physics: {
+      stepMs: SWEEP_MS,
+      viewMs: SWEEP_MS,
+      /** Cues nobody can answer any more become misses. */
+      step({ map, bodies }, t) {
+        for (const musician of Object.values(bodies)) {
+          chartOf(map).parts[musician.slot]!.forEach((cue, i) => {
+            if (musician.grades[i] === '.' && cue.t < t + SWEEP_MS - CLOSE_MS) setGrade(musician, i, 'm');
+          });
+        }
+      },
+    },
+  })
+  .round({
+    readyMs: LEAD_IN_MS,
+    playMs: (gig) => chartOf(gig).lengthMs + CLOSE_MS,
+    outroMs: ENCORE_MS,
+    lateMs: LATE_MS,
+    score: scoreFor,
+    over: ({ bodies }) => !Object.keys(bodies).length,
+  })
+  .control('play', tap('Tap on your cue'), (musician, _tapped, { map }, { t, madeAt }) => {
+    // One this late has lost the time it was made.
+    if (madeAt <= t - LATE_MS) return;
+    const chart = chartOf(map);
+    const cues = chart.parts[musician.slot]!;
+    const i = cueFor(cues, musician.grades, madeAt);
+    if (i !== undefined) setGrade(musician, i, gradeOf(madeAt - cues[i]!.t)!);
+    // Only while there is music to be out of step with.
+    else if (madeAt >= 0 && madeAt <= chart.lengthMs) musician.strays.push(cues.filter((cue) => cue.t <= madeAt).length);
+  })
+  .build({
+    tv(world, { startsAt, finishAt, endsAt }, scores) {
+      const { map, bodies } = world;
+      const ids = Object.fromEntries(Object.entries(bodies).map(([id, { slot }]) => [slot, id]));
+      return {
+        song: map.song,
+        startsAt,
+        finishAt,
+        endsAt,
+        /** By slot. One whose player left has no `id`. */
+        lineup: map.instruments.map((instrument, slot): { instrument: number; id?: string } => ({ instrument, id: ids[slot] })),
+        grades: Object.fromEntries(Object.entries(bodies).map(([id, { grades }]) => [id, grades])),
+        streak: Object.fromEntries(Object.entries(bodies).map(([id, { grades, strays }]) => [id, streaksOf(grades, strays).streak])),
+        scores,
+        hype: hype(world),
+      };
+    },
+    /** Enough for the phone to build the same chart and judge its own taps at once. */
+    scene: ({ slot, grades }, { map }, { startsAt }) => ({ ...map, slot, grades, startsAt }),
+  });
 
 export type TvView = ReturnType<typeof conductor.tvView>;
-export type PadView = ReturnType<typeof conductor.padView>;
-export type Input = z.infer<typeof conductor.input>;
+export type Part = Gig & Pick<Musician, 'slot' | 'grades'> & { startsAt: number };

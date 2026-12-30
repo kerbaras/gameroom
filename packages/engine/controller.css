@@ -67,6 +67,21 @@
   .controller__control:not(:only-child) .controller__cue:has(+ .controller__stick--y) { display: none; }
   .controller__control:not(:only-child) .controller__stick--y { height: min(20rem, calc(100vh - 20rem)); }
 }
+/* A keyboard covers the lower half of the phone, so all there is to read and type stays at the top. */
+.controller--write { flex-direction: column; gap: 1rem; }
+.controller--write .controller__status { position: static; padding: 0 0.25rem; }
+.controller__status .controller__bar { display: block; box-sizing: border-box; margin-top: 0.75rem; }
+.controller--write .controller__controls { flex: none; }
+.controller__write { display: grid; gap: 0.75rem; }
+.controller__field, .controller__send {
+  width: 100%; box-sizing: border-box; min-height: 4rem; border: var(--block); border-radius: var(--radius);
+  color: var(--ink); font-family: var(--font-display); font-size: 1.8rem; text-align: center;
+}
+.controller__field { padding: 0 1rem; background: #fff8de; }
+.controller__field::placeholder { color: color-mix(in srgb, var(--ink) 55%, transparent); font-size: 1.3rem; }
+.controller__send { background: var(--sun); box-shadow: var(--drop); }
+.controller__send:active { box-shadow: none; transform: translateY(0.3rem); }
+.controller__send:disabled { background: #fff8de; box-shadow: none; opacity: 0.6; }
 /* Dice to keep an eye on take more room than a control can spare, so they get their own, above the controls. */
 .controller--hand:not(.controller--idle) { flex-direction: column; gap: 1rem; }
 .controller--hand:not(.controller--idle) .controller__status { position: static; }
@@ -83,6 +98,7 @@
 /* A picture only this player may see fills the phone under the words, and the touch areas lie over it. */
 .controller--scene { flex-direction: column; gap: 0.75rem; }
 .controller--scene .controller__status { position: static; flex: none; display: block; max-width: none; padding: 0; background: none; border: none; box-shadow: none; }
+.controller--scene .controller__status[hidden] { display: none; }
 .controller--scene .controller__big { --size: 3rem; padding: 0.4rem 1.25rem; }
 .controller--scene .controller__note { font-size: 1.4rem; }
 .controller__scene { position: relative; flex: 1; }
@@ -129,4 +145,13 @@
   .controller--scene { flex-direction: row; }
   .controller--scene .controller__status { flex: 0 0 16rem; align-self: center; text-align: center; }
   .controller__hand { gap: 0.3rem; font-size: 2.6rem; }
+}
+@media (max-height: 30rem) {
+  .controller--write { flex-direction: column; gap: 0.75rem; }
+  .controller--write .controller__status {
+    width: auto; max-width: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.5rem 1rem; text-align: center;
+  }
+  .controller--write .controller__note { padding: 0; }
+  .controller--write .controller__status .controller__bar { width: 100%; margin: 0; }
+  .controller__write { grid-template-columns: minmax(0, 1fr) 9rem; }
 }

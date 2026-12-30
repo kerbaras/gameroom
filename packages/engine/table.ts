@@ -1,6 +1,6 @@
 import { defineGame, type Ctx, type GameDef, type Player } from './game-sdk';
-import { areasOf, controlInput, MAX_CONTROLS, type Aim, type Control, type ControlInput, type Controls, type ControlValues, type PickOption } from './controls';
-import { LATE_MS, type GameInfo, type HandDie, type PhoneText, type PhoneView, type Secret, type Signal } from './game';
+import { areasOf, controlInput, MAX_CONTROLS, type Aim, type Control, type ControlInput, type Controls, type ControlValues, type PickOption, type Written } from './controls';
+import { LATE_MS, type GameInfo, type HandDie, type PhoneText, type PhoneView, type Returned, type Secret, type Signal } from './game';
 
 /** What a game may ask of the engine. The clock and the results are the phases' business. */
 export interface TableCtx extends Pick<Ctx, 'now' | 'rng' | 'fx'> {
@@ -53,6 +53,10 @@ export interface TableClock<Phase extends string = string> {
 }
 
 export interface TablePhone extends Pick<PhoneText, 'big' | 'note' | 'buzz'> {
+  /** Which of the phase's controls this player has; all of them without it. */
+  use?: string[];
+  /** The last text of a `write` that the game turned down, for its player to change. */
+  back?: Returned;
   /** Drawn as a die after `big`. */
   die?: number;
   /** The dice only this player sees. */
@@ -77,6 +81,8 @@ interface State<Table, Phase extends string> extends TableClock<Phase> {
   players: string[];
   /** Goes up with every phase. An input carrying another number was meant for a phase that is over. */
   turn: number;
+  /** By player: when their phone last sent a text or a part of one. */
+  wrote: Record<string, number>;
   /** By player: when they made the last input the game has dealt with, taken or not. */
   heard: Record<string, number>;
 }
@@ -89,6 +95,9 @@ interface Spec<Table, Phase extends string> {
   controls: Record<string, Control>;
   handlers: Record<string, Handler<Table>>;
 }
+
+/** What a phone keeps while its player has nothing to do: a secret to look at, and a field whose keyboard would close with it. */
+const STAYS = new Set<Control['kind']>(['peek', 'write']);
 
 /** A game played in phases around one table: turns, quizzes, votes. Started by `game(info).table(…)`. */
 export class TableBuilder<Table, Phase extends string> {
@@ -175,7 +184,7 @@ export class TableBuilder<Table, Phase extends string> {
 
       init(ctx, players) {
         const phase = Object.keys(phases)[0] as Phase;
-        const s: S = { table: tableDef.deal(players, ctx.rng), players: players.map((p) => p.id), phase, turn: 0, since: 0, deadline: 0, heard: {} };
+        const s: S = { table: tableDef.deal(players, ctx.rng), players: players.map((p) => p.id), phase, turn: 0, since: 0, deadline: 0, wrote: {}, heard: {} };
         enter(s, ctx, phase);
         return s;
       },
@@ -186,6 +195,12 @@ export class TableBuilder<Table, Phase extends string> {
         if (controls[control]!.kind === 'pick') {
           const { options } = views.phone(s.table, playerId, clockOf(s));
           if (!options?.some((option) => option.id === value)) return;
+        }
+        if (controls[control]!.kind === 'write') {
+          // Inputs can overtake each other: what was being typed says nothing once a later text is in.
+          const { [playerId]: last = 0 } = s.wrote;
+          if (!(value as Written).done && at < last) return;
+          s.wrote[playerId] = Math.max(at, last);
         }
         handlers[control]!(s.table, playerId, value as never, tableCtx(s, ctx, at));
         finishIfDone(s, ctx);
@@ -207,7 +222,8 @@ export class TableBuilder<Table, Phase extends string> {
       padView: (s, playerId) => {
         const phone = views.phone(s.table, playerId, clockOf(s));
         const acts = !!acting(s)?.includes(playerId);
-        const names = phases[s.phase].controls ?? [];
+        const { use, ...rest } = phone;
+        const names = (phases[s.phase].controls ?? []).filter((name) => use?.includes(name) ?? true);
         return {
           // Always on: a phase says for itself whose controls work.
           startsAt: 0,
@@ -218,9 +234,9 @@ export class TableBuilder<Table, Phase extends string> {
           turn: s.turn,
           heard: s.heard[playerId],
           // A phone with nothing to do has only its note to show, unless it still shows what its player chose.
-          use: acts || phone.chosen !== undefined ? names : names.filter((name) => controls[name]!.kind === 'peek'),
+          use: acts || phone.chosen !== undefined ? names : names.filter((name) => STAYS.has(controls[name]!.kind)),
           done: !acts,
-          ...phone,
+          ...rest,
         };
       },
     });
