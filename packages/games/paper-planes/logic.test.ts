@@ -12,8 +12,6 @@ interface TvView {
 interface PadView {
   place: number;
   of: number;
-  metres: number;
-  rings: number;
   stalling: boolean;
   down: boolean;
   over: boolean;
@@ -255,17 +253,16 @@ describe('paper planes', () => {
     });
   });
 
-  it('tells each phone its place, distance and rings, and when it is down', () => {
+  it('tells each phone its place and when it is down, and nothing that ticks during the flight', () => {
     playGame(paperPlanes, 2, (g: Game) => {
       const pilot = autopilot(g, 0, 100);
       for (let i = 0; i < 80; i++) pilot();
-      expect(g.pad(0)).toMatchObject({ of: 2, down: false, over: false });
-      expect(g.pad(0).metres).toBeGreaterThan(50);
+      expect(g.tv().planes.p1!.x).toBeGreaterThan(50);
+      // The phone is not sent the distance or the rings: those are read on the TV.
+      expect(g.pad(0)).toEqual({ place: expect.any(Number), of: 2, stalling: false, down: false, over: false });
       finish(g, pilot);
       expect(g.pad(0)).toMatchObject({ place: 1, down: true, over: true });
       expect(g.pad(1)).toMatchObject({ place: 2, down: true, over: true });
-      expect(g.pad(0).rings).toBe(g.tv().planes.p1!.rings);
-      expect(g.pad(0).metres).toBe(Math.round(g.scores!.p1!));
     });
   });
 
