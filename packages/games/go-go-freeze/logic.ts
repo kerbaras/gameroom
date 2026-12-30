@@ -89,9 +89,11 @@ function stand(r: Runner, pos: number): void {
   r.since = null;
 }
 
-function bust(r: Runner, lit: Lit): void {
+/** `held` says whether the thumb is still down: a late release is caught with it already up. */
+function bust(r: Runner, lit: Lit, held: boolean): void {
   stand(r, Math.max(0, reached(r, lit, lit.from) - SETBACK));
-  r.out = r.spent = true;
+  r.out = true;
+  r.spent = held;
   r.busts++;
 }
 
@@ -120,7 +122,7 @@ function step(race: Race, t: number): void {
   if (lit.light === 'green' && passed(lit.from)) for (const r of runners) r.out = false;
   // Judged late, so a release sent in time over a slow link has arrived by now.
   if (lit.light === 'red' && passed(lit.from + GRACE_MS + LATE_MS)) {
-    for (const r of runners) if (r.since !== null && onRed(lit, r.since)) bust(r, lit);
+    for (const r of runners) if (r.since !== null && onRed(lit, r.since)) bust(r, lit, true);
   }
   finish(race, lit, now);
   map.over = now >= Math.min(map.lastCall ?? Infinity, MAX_RACE_MS) || map.finished.length === runners.length;
@@ -172,7 +174,7 @@ export const goGoFreeze = game({
       r.spent = false;
       if (r.since === null) return;
       const moving = onRed(lit, r.since);
-      if (moving && madeAt > lit.from + GRACE_MS) return bust(r, lit);
+      if (moving && madeAt > lit.from + GRACE_MS) return bust(r, lit, false);
       const pos = reached(r, lit, madeAt);
       // The thumb was down past the flag, which no step has seen yet.
       if (pos >= GOAL) finish(race, lit, t);
@@ -186,7 +188,7 @@ export const goGoFreeze = game({
     else if (t < 0 || madeAt >= lit.next - EARLY_MS) r.since = lit.next;
     else if (madeAt <= lit.from) r.since = madeAt;
     // A thumb that lands as the light turns is not punished.
-    else if (madeAt > lit.from + GRACE_MS) bust(r, lit);
+    else if (madeAt > lit.from + GRACE_MS) bust(r, lit, true);
     finish(race, lit, t);
   })
   .build({

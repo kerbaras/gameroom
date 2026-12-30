@@ -66,6 +66,12 @@ test('License to Crash: two share a car, one steers and one has the pedals, and 
   await expect.poll(() => carVar(car, '--a')).toBeGreaterThan(0.3);
   await lift(wheel);
   await expect(wheel).toHaveAttribute('data-state', 'centre');
+  // An arrow key steers for as long as it is down.
+  await wheel.focus();
+  await ann.keyboard.down('ArrowRight');
+  await expect(wheel).toHaveAttribute('data-state', 'right');
+  await ann.keyboard.up('ArrowRight');
+  await expect(wheel).toHaveAttribute('data-state', 'centre');
   // A second thumb takes over from the first without a gap.
   await hold(wheel, 0.15, 1);
   await hold(wheel, 0.85, 2);

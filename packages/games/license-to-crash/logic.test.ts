@@ -98,6 +98,20 @@ describe('License to Crash', () => {
     expect(game.scores).toEqual({ p1: 100, p2: 100 });
   });
 
+  it("a pedal let go before a swap but heard after it does not lift the next driver's foot", () => {
+    playGame(licenseToCrash, 2, (g) => {
+      g.advance(4_000);
+      driveUntil(g, 60_000, () => seat(g, 0) === 'pedals', () => chase(g, 0, [0, 1], INSIDE));
+      const lifted = g.now() - TICK_MS + 1;
+      g.advance(50);
+      g.input(0, { control: 'gas', value: true, at: g.now() });
+      const full = car(g).v;
+      g.input(1, { control: 'gas', value: false, at: lifted });
+      g.advance(400);
+      expect(car(g).v).toBeGreaterThan(full);
+    });
+  });
+
   it('a lap does not count on the grass beside the line', () => {
     playGame(licenseToCrash, 2, (g) => {
       g.advance(4_000);

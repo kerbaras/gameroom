@@ -234,6 +234,19 @@ describe('Star Crew', () => {
     expect(Object.keys(game.scores!)).toEqual(['p3']);
   });
 
+  it('ends in peace when the last crew leaves in the middle of a wave', () => {
+    // A quarter of the last wave is darts, which aim at a ship: some of these seeds send one during the outro.
+    for (let seed = 1; seed <= 20; seed++) {
+      const game = play(2, (g) => {
+        g.advance(READY + 2 * (WAVE_MS + SWAP_MS) + 5_000);
+        g.leave(0);
+        g.leave(1);
+        g.advance(3_000);
+      }, seed);
+      expect(game.scores).toEqual({});
+    }
+  });
+
   it('keeps the views small', () => {
     play(8, (g) => {
       let biggest = 0;

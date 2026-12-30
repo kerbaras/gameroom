@@ -116,6 +116,7 @@ export class TableBuilder<Table, Phase extends string> {
       s.turn += 1;
       begin(s, ctx);
       phases[phase].start?.(s.table, tableCtx(s, ctx));
+      finishIfDone(s, ctx);
     };
     const finish = (s: S, ctx: Ctx) => {
       ctx.clearTimer('phase');
