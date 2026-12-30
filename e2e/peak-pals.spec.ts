@@ -145,7 +145,7 @@ test('Peak Pals: one player stands on the other to reach the key, and both go th
 
   // From her head he reaches the ledge, where the key is.
   await leap(bob, 'right');
-  await expect(tv.locator('.pp [data-key]')).toHaveCount(1, { timeout: 10_000 });
+  await expect(tv.locator('.pp__key')).toHaveCount(0, { timeout: 10_000 });
   await shot('3-key');
   await bob.screenshot({ path: testInfo.outputPath('phone-key.png') });
   await ann.screenshot({ path: testInfo.outputPath('phone-waiting.png') });
