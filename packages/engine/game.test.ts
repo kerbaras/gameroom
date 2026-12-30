@@ -381,6 +381,21 @@ describe('a game with a round to spare', () => {
   });
 });
 
+it('plays for as long as the map of the round says', () => {
+  const songs = game({ id: 'songs', name: 'Songs', blurb: '', players: [1, 2] })
+    .world({ map: (_rng, _players, round) => ({ lengthMs: round * 1_000 }), spawn: () => ({}) })
+    .round({ count: 2, readyMs: 0, playMs: ({ lengthMs }) => lengthMs, outroMs: 0, score: () => 0 })
+    .control('play', tap('Tap'), () => {})
+    .build({ tv: (_world, { startsAt, finishAt }) => finishAt - startsAt });
+  playGame(songs, 1, (g) => {
+    expect(g.tv()).toBe(1_000);
+    g.advance(1_000);
+    expect(g.tv()).toBe(2_000);
+    g.advance(2_000);
+    expect(g.scores).toEqual({ p1: 0 });
+  });
+});
+
 describe('a game with a picture for one phone', () => {
   /** One walker, the next player each round, goes on by themselves while their phone is there. Only their phone shows where they are. */
   const walkers = game({ id: 'walkers', name: 'Walkers', blurb: '', players: [2, 4] })

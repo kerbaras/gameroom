@@ -117,15 +117,7 @@
 .cnd__progress { height: calc(1.2 * var(--cnd-u)); background: var(--ink); }
 .cnd__progress i { display: block; height: 100%; background: var(--sun); }
 /* ---- The phone: the whole screen is the instrument ---- */
-.cnd-pad {
-  --cnd-u: 0.62rem;
-  flex: 1; min-height: 0; width: 100%; position: relative; overflow: hidden;
-  display: flex; align-items: center; justify-content: center;
-  background: var(--night); border: 0.25rem solid var(--ink); border-radius: calc(1.4 * var(--radius));
-  box-shadow: 0 0.35rem 0 var(--ink); font-family: var(--font-display);
-}
-.cnd-pad[data-state='solo'] { background: #6a4bd0; border-color: var(--sun); }
-.cnd-pad.gesture--held { transform: translateY(0.15rem); box-shadow: 0 0.2rem 0 var(--ink); }
+.cnd-pad { display: grid; place-items: center; overflow: hidden; border-radius: calc(1.4 * var(--radius)); }
 
 @keyframes cnd-slam { from { transform: scale(1.5); opacity: 0; } }
 @keyframes cnd-call {
@@ -144,8 +136,8 @@
 .cnd-seat__hit { bottom: calc(100% + 3.4 * var(--cnd-u)); width: calc(9 * var(--cnd-u)); transform: translate(-50%, 50%); }
 .cnd-seat__spot { bottom: 62%; left: 38%; width: calc(7 * var(--cnd-u)); transform: translateX(-50%); }
 .cnd-seat__confetti { bottom: calc(12 * var(--cnd-u)); width: calc(14 * var(--cnd-u)); transform: translateX(-50%); }
-.cnd-pad__cue { position: absolute; left: 50%; pointer-events: none; overflow: visible; }
-.cnd-pad__cue { bottom: 8%; width: 8rem; transform: translateX(-50%); }
+.cnd-pad__cue { position: absolute; left: 50%; bottom: 4%; width: min(8rem, 16vh); height: auto; transform: translateX(-50%); overflow: visible; }
+@media (orientation: landscape) { .cnd-pad__cue { left: auto; right: 0; bottom: 50%; width: 18%; transform: translateY(50%); } }
 .cnd-pad__instrument {
   width: min(58%, 15rem); height: auto; box-sizing: border-box; padding: 1.4rem; pointer-events: none;
   background: #fff; border: 0.3rem solid var(--ink); border-radius: 2.2rem; box-shadow: 0 0.5rem 0 var(--lilac);

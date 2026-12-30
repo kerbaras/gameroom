@@ -9,7 +9,7 @@ import { FlingSurface } from './Fling';
 import { PickSurface } from './Pick';
 import { MAX_BATCH, areasOf, type Control, type ControlInput, type Controls, type SteerAxis, type SwipeDir } from './controls';
 import type { PhoneView, Secret } from './game';
-import type { GameUi } from './game-sdk';
+import type { GameUi, SceneProps } from './game-sdk';
 import './controller.css';
 
 const CUES = { hold: 'hold', tap: 'tap', mash: 'tap', shake: 'shake', blow: 'blow', steer: 'hold', pick: 'swipeUp', peek: 'hold', aim: 'swipeUp', fling: 'swipeUp' } as const;
@@ -48,7 +48,7 @@ interface Props {
   send: (input: ControlInput) => void;
   now: () => number;
   /** The game's drawing of `view.scene`. */
-  Scene?: FC<{ scene: any; now: () => number }>;
+  Scene?: FC<SceneProps>;
   /** The view after an input the server has yet to answer. */
   ahead?: GameUi['ahead'];
 }
@@ -74,6 +74,7 @@ export function Controller({ controls, view: told, send, now, Scene, ahead }: Pr
   const late = useSignal(signal?.at, now);
   const lastAt = useRef(0);
   const [shown, show] = useState<string>();
+  const [pressed, setPressed] = useState<SceneProps['press']>();
   const t = now();
   const waiting = t < view.startsAt;
   const finished = t >= view.finishAt;
@@ -95,6 +96,7 @@ export function Controller({ controls, view: told, send, now, Scene, ahead }: Pr
     const made = now() - Math.max(0, performance.now() - madeAt);
     const at = !signal ? made : go ? made - late : Math.min(made, signal.at - 1);
     lastAt.current = Math.max(Math.round(at), lastAt.current + 1);
+    if (controls[name]!.kind === 'tap') setPressed({ control: name, at: lastAt.current });
     const input = { control: name, value, at: lastAt.current, turn: view.turn };
     if (ahead) setSent((all) => [...all.filter(({ turn, at }) => turn === view.turn && at > (told.heard ?? 0)), input]);
     send(input);
@@ -111,11 +113,13 @@ export function Controller({ controls, view: told, send, now, Scene, ahead }: Pr
     : {};
   const playing = !waiting && !finished;
   const big = playing ? view.big : undefined;
+  // A game whose picture needs no words gives it the whole phone.
+  const pictureOnly = !!Scene && !!view.scene && !signal && !view.hand && view.big === undefined && !view.note;
   // Two areas with nothing but a cue on each could be told apart only by trying them.
   const labelled = areasOf(all.map(([, control]) => control)) > 1;
   return (
     <div className={`controller${all.length ? '' : ' controller--idle'}${view.hand ? ' controller--hand' : ''}${Scene && view.scene ? ' controller--scene' : ''}${signal && !over ? (go ? ' controller--go' : ' controller--wait') : ''}`}>
-      <div className="controller__status">
+      <div className="controller__status" hidden={pictureOnly}>
         {view.hand && (
           <p className="controller__hand" data-testid="controller-hand" aria-label="Your dice">
             {view.hand.map(({ face, lit }, i) => (
@@ -133,7 +137,7 @@ export function Controller({ controls, view: told, send, now, Scene, ahead }: Pr
       </div>
       {Scene && !!view.scene && (
         <div className="controller__scene" data-testid="controller-scene">
-          <Scene scene={view.scene} now={now} />
+          <Scene scene={view.scene} now={now} press={pressed} />
         </div>
       )}
       <div
