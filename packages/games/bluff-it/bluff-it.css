@@ -152,38 +152,3 @@
 @media (prefers-reduced-motion: reduce) {
   .bi-option, .bi-option--lie, .bi-option--truth, .bi .bi-clock--low, .bi-seat--done .bi-seat__body, .bi-seat__gain, .bi-fixture { animation: none; }
 }
-
-/* ---------- Phone: stays in the console's look ---------- */
-.bi-pad { flex: 1; width: 100%; display: flex; flex-direction: column; justify-content: center; gap: 0.9rem; }
-.bi-pad__meta { display: flex; justify-content: space-between; align-items: center; color: var(--text-muted); font-size: 1rem; }
-.bi-pad__meta .bi-clock { font-size: 1.6rem; font-weight: 900; font-variant-numeric: tabular-nums; color: var(--accent); }
-.bi-pad__meta .bi-clock--low { color: var(--danger); }
-.bi-pad__question { font-size: 1.35rem; font-weight: 800; line-height: 1.25; }
-.bi-pad__label { display: flex; align-items: center; gap: 0.5rem; font-size: 1.15rem; font-weight: 800; color: var(--accent); }
-.bi-pad__cue { width: 3.5rem; margin: -0.6rem 0; }
-.bi-pad__prize { width: 6rem; align-self: center; margin: -0.8rem 0; }
-.bi-pad__note, .bi-pad__watch { color: var(--text-muted); font-size: 1.2rem; text-align: center; }
-.bi-pad__watch { font-size: 1.8rem; font-weight: 900; color: var(--text); padding: 2rem 0; }
-.bi-pad__sent {
-  display: flex; flex-direction: column; gap: 0.3rem; text-align: center; color: var(--text-muted); font-size: 1.05rem;
-  background: var(--surface); border: 2px solid var(--text); border-radius: var(--radius); padding: 1rem;
-}
-.bi-pad__sent b { color: var(--text); font-size: 1.6rem; font-weight: 900; overflow-wrap: anywhere; }
-.bi-deck { display: flex; flex-direction: column; gap: 0.8rem; touch-action: pan-y; user-select: none; -webkit-user-select: none; outline: none; }
-.bi-deck__card {
-  min-height: 11rem; padding: 1rem 1.25rem; border-radius: var(--radius); border: 3px solid var(--border);
-  display: grid; place-items: center; text-align: center; background: var(--surface);
-  font-size: 2rem; font-weight: 900; line-height: 1.15; overflow-wrap: anywhere;
-  transform: translateX(var(--dx)) rotate(calc(var(--dx) * 0.03deg));
-  transition: transform 0.2s; animation: bi-card 0.2s ease-out;
-}
-.bi-deck__card--held { transition: none; border-color: var(--accent); }
-.bi-deck--locked .bi-deck__card { background: var(--text); border-color: var(--text); color: var(--player); }
-.bi-deck__dots { display: flex; justify-content: center; gap: 0.5rem; }
-.bi-deck__dot { width: 0.7rem; height: 0.7rem; border-radius: 50%; background: var(--surface-2); }
-.bi-deck__dot--on { background: var(--accent); transform: scale(1.3); }
-@keyframes bi-card { from { opacity: 0; scale: 0.92; } }
-.bi-pad__lines { list-style: none; display: flex; flex-direction: column; gap: 0.5rem; font-size: 1.25rem; font-weight: 800; text-align: center; }
-.bi-pad__line--bad { color: var(--text-muted); font-weight: 600; }
-.bi-pad__score { text-align: center; color: var(--text-muted); font-size: 1.1rem; }
-.bi-pad__score b { color: var(--text); font-size: 2.2rem; font-weight: 900; font-variant-numeric: tabular-nums; margin-left: 0.4rem; }
