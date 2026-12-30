@@ -239,7 +239,7 @@ function Tv({ view, players, now }: { view: TvView; players: Player[]; now: () =
                 {solo && <EffectSprite name="star" className="cnd-seat__spot" />}
               </div>
               <p className="cnd-seat__name">
-                {player?.name ?? '—'}
+                <span>{player?.name ?? '—'}</span>
                 <small>{encore ? `${Math.round((view.scores[seat.id] ?? 0) / 10)}%` : streak >= 4 ? `${streak} in a row` : INSTRUMENT_NAMES[instrument]}</small>
               </p>
             </section>
