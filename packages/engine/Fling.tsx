@@ -54,7 +54,7 @@ export function FlingSurface({ label, flick, disabled, send }: {
     path.current = null;
     if (stroke) fling(readFlick(stroke, surface.current?.clientHeight ?? 0) ?? readSwing(motion.current, performance.now()));
   };
-  const how = weak ? (canSwing ? 'Swing harder, or flick up!' : 'Flick up, faster!') : canSwing ? label : flick;
+  const how = weak ? (canSwing ? 'Swing harder, or flick up!' : 'Flick up, faster!') : canSwing && label;
   return (
     <div
       ref={surface}
@@ -92,7 +92,7 @@ export function FlingSurface({ label, flick, disabled, send }: {
             <CueSprite name={canSwing ? 'hold' : 'swipeUp'} className="controller__cue" />
           </span>
         )}
-        <span>{how}</span>
+        {how && <span>{how}</span>}
       </GestureSurface>
     </div>
   );
