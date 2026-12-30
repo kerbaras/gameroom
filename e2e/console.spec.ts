@@ -160,7 +160,7 @@ test('shaking the phone gallops in Tap Derby', async ({ browser }) => {
   const { tv, ann } = await room(browser);
   await chooseGame(ann, 'Tap Derby');
   await gesture(ann.getByTestId('gesture'));
-  await expect(ann.getByText('Tap or shake to gallop!')).toBeVisible({ timeout: 8_000 });
+  await expect(ann.getByRole('button', { name: 'Tap to gallop' })).toBeEnabled({ timeout: 8_000 });
   await expect(ann.locator('[data-sprite="tap"], [data-sprite="shake"]')).toHaveCount(2);
   await shake(ann, 5);
   await expect.poll(() => derbyTaps(tv, 0)).toBeGreaterThan(0);
@@ -171,7 +171,7 @@ test('a phone that refuses motion access still plays Tap Derby by tapping', asyn
   const { tv, ann } = await room(browser, true);
   await chooseGame(ann, 'Tap Derby');
   await gesture(ann.getByTestId('gesture'));
-  await expect(ann.getByText('Tap anywhere to gallop!')).toBeVisible({ timeout: 8_000 });
+  await expect(ann.getByRole('button', { name: 'Tap to gallop' })).toBeEnabled({ timeout: 8_000 });
   await expect(ann.locator('[data-sprite="tap"]')).toBeVisible();
   await expect(ann.locator('[data-sprite="shake"]')).toHaveCount(0);
   await shake(ann, 3);
@@ -284,7 +284,7 @@ test('a reloaded phone is asked for motion on its next tap and can shake again',
   await expect(ann.getByTestId('remote-game')).toBeVisible();
   await chooseGame(ann, 'Tap Derby');
   await ann.getByTestId('gesture').click();
-  await expect(ann.getByText('Tap or shake to gallop!')).toBeVisible({ timeout: 8_000 });
+  await expect(ann.getByRole('button', { name: 'Tap to gallop' })).toBeEnabled({ timeout: 8_000 });
   await expect(ann.locator('[data-sprite="tap"], [data-sprite="shake"]')).toHaveCount(2);
 });
 

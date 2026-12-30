@@ -5,8 +5,27 @@ export type Control =
   | { kind: 'hold'; label: string; held: string }
   | { kind: 'tap'; label: string }
   | { kind: 'swipe'; label: string }
-  | { kind: 'mash'; label: string }
-  | ({ kind: 'shake'; label: string } & ShakeOptions);
+  | ({ kind: 'mash'; label: string } & MashOptions)
+  | ({ kind: 'shake'; label: string } & ShakeOptions)
+  | ({ kind: 'blow'; label: string } & BlowOptions);
+
+export interface MashOptions {
+  /** More than a thumb makes in a second; anything past it is not counted. */
+  perSecond?: number;
+  /** A jolt of the phone counts as a touch too. */
+  orShake?: boolean;
+}
+
+export interface BlowOptions {
+  /** What the phone says instead of the label when it cannot hear: tapping counts too. */
+  tap: string;
+  /** What blowing as hard as the microphone can tell makes in a second. */
+  full: number;
+  /** What one tap makes. */
+  perTap: number;
+  /** More than the hardest blow makes in a second; anything past it is not counted. */
+  perSecond: number;
+}
 
 export interface ShakeOptions {
   /** What the phone says instead of the label when it cannot feel motion: swiping and tapping count too. */
@@ -19,13 +38,14 @@ export interface ShakeOptions {
 
 export type SwipeDir = 'left' | 'right' | 'up' | 'down';
 
-/** What a control sends: a hold its new state, a swipe its direction, a tap nothing more, a mash or a shake how much of it is new. */
+/** What a control sends: a hold its new state, a swipe its direction, a tap nothing more, a mash, a shake or a blow how much of it is new. */
 export interface ControlValues {
   hold: boolean;
   tap: true;
   swipe: SwipeDir;
   mash: number;
   shake: number;
+  blow: number;
 }
 
 /** On while a finger is down. `label` shows when it is up, `held` while it is down. */
@@ -36,9 +56,12 @@ export const tap = (label: string) => ({ kind: 'tap', label }) as const;
 export const swipe = (label: string) => ({ kind: 'swipe', label }) as const;
 
 /** Touches counted as fast as they come. The phone shows only the cue: `label` is for screen readers. */
-export const mash = (label: string) => ({ kind: 'mash', label }) as const;
+export const mash = (label: string, options: MashOptions = {}) => ({ kind: 'mash', label, ...options }) as const;
 /** One to three for each jolt of the phone, by how hard it was. A tap counts one and a stroke two. */
 export const shake = (label: string, options: ShakeOptions) => ({ kind: 'shake', label, ...options }) as const;
+
+/** Breath on the microphone, by how hard it is. The phone asks for the microphone at the first tap; without it, tapping counts. */
+export const blow = (label: string, options: BlowOptions) => ({ kind: 'blow', label, ...options }) as const;
 
 export type Controls = Readonly<Record<string, Control>>;
 
@@ -52,8 +75,8 @@ export interface ControlInput {
   at: number;
 }
 
-/** The most of a mash or a shake one message carries. Phones send them in batches, so a slow link costs nothing. */
-export const MAX_BATCH = { mash: 12, shake: 60 };
+/** The most of a mash, a shake or a blow one message carries. Phones send them in batches, so a slow link costs nothing. */
+export const MAX_BATCH = { mash: 12, shake: 60, blow: 40 };
 
 const batch = (max: number) => z.number().int().min(1).max(max);
 
@@ -63,6 +86,7 @@ const VALUES = {
   swipe: z.enum(['left', 'right', 'up', 'down']),
   mash: batch(MAX_BATCH.mash),
   shake: batch(MAX_BATCH.shake),
+  blow: batch(MAX_BATCH.blow),
 };
 
 /** Accepts only the inputs these controls can send. */

@@ -37,31 +37,28 @@ test('Tap Derby: taps made while the phone is offline reach the race when it is 
   await openPhone(browser, joinUrl, 'Bob');
   await start(phone, 'Tap Derby');
 
-  const pad = phone.locator('.td-pad');
+  const pad = phone.getByTestId('gesture');
   const tapTimes = async (times: number) => {
     for (let i = 0; i < times; i++) await gesture(pad);
   };
-  /** Ann's lane on the TV as the percentage her phone shows. */
+  /** Ann's lane on the TV as a percentage of the race. */
   const tvPercent = () =>
     tv
       .locator('.td__horse')
       .first()
       .evaluate((horse) => `${Math.round(Number((horse as HTMLElement).style.getPropertyValue('--run')) * 100)}%`);
 
-  await expect(phone.locator('.td-pad__hint')).toContainText('gallop', { timeout: 15_000 });
+  await expect(phone.getByRole('button', { name: 'Tap to gallop' })).toBeEnabled({ timeout: 15_000 });
   await tapTimes(10);
-  await expect(phone.locator('.td-pad__big')).toHaveText('10%');
   await expect.poll(tvPercent).toBe('10%');
 
   cut();
   await tapTimes(20);
-  await expect(phone.locator('.td-pad__big')).toHaveText('30%');
   // Long enough for the phone to have tried to send every tap into the dead connection.
   await phone.waitForTimeout(600);
   await restore();
 
   await expect.poll(tvPercent).toBe('30%');
-  await expect(phone.locator('.td-pad__big')).toHaveText('30%');
 });
 
 /** A swipe up on the vote card in one step: the last vote takes the card away before a locator could lift the finger. */
