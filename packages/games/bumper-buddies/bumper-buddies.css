@@ -48,11 +48,6 @@
 }
 .bump-pad__surface > * { pointer-events: none; }
 .bump-pad__surface[aria-disabled] { box-shadow: none; }
-.bump-pad__score {
-  padding: 0.45rem 1.1rem; font-size: 1.4rem; color: #fff; background: var(--ink);
-  border: 3px solid var(--player); border-radius: 99em; box-shadow: 0 0.25rem 0 var(--ink);
-}
-.bump-pad__score span { color: #ffdf4d; font-variant-numeric: tabular-nums; }
 /* The float: a deck of timber tiles inside the TV's striped rim. */
 .bump-pad__dial {
   position: relative; width: min(62vw, 34vh); aspect-ratio: 1; display: grid; place-items: center; border-radius: 50%;
