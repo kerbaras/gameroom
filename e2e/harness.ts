@@ -1,7 +1,18 @@
-import { expect, type Browser, type Locator, type Page } from '@playwright/test';
+import { expect, test as base, type Browser, type Locator, type Page } from '@playwright/test';
 import { GAMES } from '@tapup/games';
 
 export const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true };
+
+/** Playwright's `test`, which also closes every TV and phone a test opened: left open, they slow the tests after it. */
+export const test = base.extend<{ closePages: void }>({
+  closePages: [
+    async ({ browser }, use) => {
+      await use();
+      await Promise.all(browser.contexts().map((context) => context.close()));
+    },
+    { auto: true },
+  ],
+});
 
 export type Transport = 'ws' | 'sse';
 const query = (transport?: Transport) => (transport ? `?transport=${transport}` : '');

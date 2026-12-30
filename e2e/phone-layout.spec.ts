@@ -1,5 +1,5 @@
-import { expect, test, type Browser, type Locator, type Page } from '@playwright/test';
-import { openTv } from './harness';
+import { expect, type Browser, type Locator, type Page } from '@playwright/test';
+import { openTv, test } from './harness';
 
 const SIZES = {
   'small Android': { width: 360, height: 640, keyboard: 290 },

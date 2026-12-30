@@ -1,5 +1,5 @@
-import { expect, test, type Browser, type Page } from '@playwright/test';
-import { chooseGame, expectSeats, gesture, openPhone, openTv } from './harness';
+import { expect, type Browser, type Page } from '@playwright/test';
+import { chooseGame, expectSeats, gesture, openPhone, openTv, test } from './harness';
 
 /** Ann and Bob in a room, Bob on a link so slow that Heist's code reaches his phone only when `arrive` is called. */
 async function roomWithSlowPhone(browser: Browser) {

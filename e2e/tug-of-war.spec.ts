@@ -1,5 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
-import { buttonCount, chooseGame, expectSeats, gesture, openPhone, openTv } from './harness';
+import { expect, type Page } from '@playwright/test';
+import { buttonCount, chooseGame, expectSeats, gesture, openPhone, openTv, test } from './harness';
 
 /**
  * Taps the pad once a beat for `beats` beats: right as the pad's ring closes (`on`), or half a beat away from it.
