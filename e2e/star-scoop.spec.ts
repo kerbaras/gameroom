@@ -39,6 +39,10 @@ test('Star Scoop: each half of the phone steers its own ship, and scooping stars
   await ann.getByTestId('gesture').nth(1).focus();
   await ann.keyboard.press('Enter');
   await expect.poll(() => laneOf(annShip)).toBe(annStart);
+  await ann.keyboard.press('ArrowLeft');
+  await expect.poll(() => laneOf(annShip)).toBe(annStart - 1);
+  await ann.keyboard.press('ArrowRight');
+  await expect.poll(() => laneOf(annShip)).toBe(annStart);
 
   // The phone says which side is which and counts down; the score and the clock are the TV's.
   await expect(ann.getByTestId('gesture')).toHaveText(['Left', 'Right']);
@@ -62,4 +66,37 @@ test('Star Scoop: each half of the phone steers its own ship, and scooping stars
   await expect(tv.locator('.ss__scores li').first()).toContainText('Ann');
 
   await expect(tv.getByTestId('results')).toBeVisible({ timeout: 60_000 });
+});
+
+test('a tap counts from when the thumb landed, not from when a busy phone got to it', async ({ browser }) => {
+  const { joinUrl } = await openTv(browser);
+  const ann = await openPhone(browser, joinUrl, 'Ann', undefined, true);
+  await ann.addInitScript(() => {
+    const send = WebSocket.prototype.send;
+    WebSocket.prototype.send = function (data) {
+      const at = /"control":"left".*?"at":(\d+)/.exec(String(data));
+      if (at) (window as unknown as { sentAt: number[] }).sentAt.push(Number(at[1]));
+      return send.call(this, data);
+    };
+    (window as unknown as { sentAt: number[] }).sentAt = [];
+  });
+  await ann.reload();
+  await openPhone(browser, joinUrl, 'Bob', undefined, true);
+  await chooseGame(ann, 'Star Scoop');
+  await gesture(ann.getByTestId('gesture'));
+  await expect(ann.getByTestId('gesture')).toHaveCount(2);
+  const [onTime, late] = await ann.getByTestId('gesture').first().evaluate((surface) => {
+    const touch = (busyMs: number) => {
+      const event = (type: string) => new PointerEvent(type, { pointerId: 1, pointerType: 'touch', isPrimary: true, bubbles: true });
+      const down = event('pointerdown');
+      const from = performance.now();
+      while (performance.now() - from < busyMs);
+      const handled = Date.now();
+      surface.dispatchEvent(down);
+      surface.dispatchEvent(event('pointerup'));
+      return (window as unknown as { sentAt: number[] }).sentAt.at(-1)! - handled;
+    };
+    return [touch(0), touch(400)];
+  });
+  expect(onTime! - late!).toBeGreaterThan(300);
 });

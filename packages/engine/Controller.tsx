@@ -49,14 +49,15 @@ export function Controller({ controls, view, send, now }: Props) {
   useEffect(() => {
     if (beat !== null && !over) navigator.vibrate?.(12);
   }, [beat]);
-  const sendAs = (name: string) => (value: ControlInput['value']) => {
-    // The server's clock, as this phone knows it, says when each input was made; no two share a time.
-    lastAt.current = Math.max(Math.round(now()), lastAt.current + 1);
+  const sendAs = (name: string) => (value: ControlInput['value'], madeAt = performance.now()) => {
+    // The server's clock, as this phone knows it, says when each input was made, not when a busy phone got to it; no two share a time.
+    lastAt.current = Math.max(Math.round(now() - Math.max(0, performance.now() - madeAt)), lastAt.current + 1);
     send({ control: name, value, at: lastAt.current });
   };
   const all = Object.entries(controls).filter(([name]) => view.use?.includes(name) ?? true);
   // A stroke and a touch cannot be mistaken for each other, so they need no area of their own.
   const touch = all.some(([, { kind }]) => kind === 'swipe') ? all.find(([, { kind }]) => kind === 'tap') : undefined;
+  const pair = all.length === 2 && all.every(([, { kind }]) => kind === 'tap');
   const big = waiting ? Math.ceil((view.startsAt - t) / (beatMs ?? 1000)) : view.big;
   return (
     <div className="controller">
@@ -68,7 +69,16 @@ export function Controller({ controls, view, send, now }: Props) {
         )}
         <p className="controller__note">{finished ? (view.more ? 'Round over' : 'Finish!') : !waiting && view.note}</p>
       </div>
-      <div className="controller__controls">
+      <div
+        className="controller__controls"
+        // On a keyboard, two taps side by side are the left and right arrows, whichever of them has focus.
+        onKeyDownCapture={(e) => {
+          if (!pair || over || e.repeat || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
+          e.preventDefault();
+          e.stopPropagation();
+          sendAs(all[e.key === 'ArrowLeft' ? 0 : 1]![0])(true);
+        }}
+      >
         {all.filter((entry) => entry !== touch).map(([name, control]) => (
           <Surface
             key={name}
@@ -100,7 +110,7 @@ function Surface({ control, stuck, made, fill, into, waiting, startsIn, disabled
   /** Ms until the round starts; negative after that. */
   startsIn: number;
   disabled: boolean;
-  send: (value: ControlInput['value']) => void;
+  send: (value: ControlInput['value'], madeAt?: number) => void;
   /** The tap that shares this area with a swipe. */
   touch?: { label: string; send: () => void };
 }) {
@@ -138,20 +148,20 @@ function Surface({ control, stuck, made, fill, into, waiting, startsIn, disabled
   const steering = useSteer(kind === 'steer' ? control.axis : null, disabled, send, kind === 'steer' && control.thumbOnly);
   const lastHold = useRef(false);
   const chargeFrom = useRef(0);
-  const press = (on: boolean) => {
+  const press = (on: boolean, at: number) => {
     setDown(on);
     if (effort) {
       if (on && !waiting) make(kind === 'blow' ? control.perTap : 1);
       return;
     }
     if (on) navigator.vibrate?.(12);
-    if (kind === 'tap' && on) send(true);
+    if (kind === 'tap' && on) send(true, at);
     // Every finger on the surface presses it; the control changes once.
     if (kind === 'hold' && on !== lastHold.current) {
       lastHold.current = on;
       // A finger that is down before the start charges from the start.
       if (on) chargeFrom.current = performance.now() + Math.max(0, startsIn);
-      send(on);
+      send(on, at);
     }
   };
   const on = down && !disabled;
@@ -179,14 +189,15 @@ function Surface({ control, stuck, made, fill, into, waiting, startsIn, disabled
       data-state={kind === 'steer' ? steering.way : on ? 'on' : 'off'}
       aria-label={touch ? `${how}. ${touch.label}` : how}
       disabled={disabled}
-      onPress={(at) => {
-        press(true);
-        steering.hold(at);
+      onPress={(thumb) => {
+        press(true, thumb.at);
+        steering.hold(thumb, thumb.at);
       }}
-      onHandover={steering.hold}
-      onRelease={() => {
-        press(false);
-        steering.hold(null);
+      // The thumb left behind has been down a while; it steers from when the other lifted.
+      onHandover={(thumb, at) => steering.hold(thumb, at)}
+      onRelease={(at) => {
+        press(false, at);
+        steering.hold(null, at);
       }}
       // A phone only asks for the microphone, and only lets sound start, as a finger lifts.
       onTap={kind === 'blow' ? start : touch?.send}
@@ -216,7 +227,7 @@ function Surface({ control, stuck, made, fill, into, waiting, startsIn, disabled
  * Turns leaning the phone, or a finger on one half of the surface, into a steer from -1 to 1. A finger wins over the lean.
  * With no `axis` it does nothing.
  */
-function useSteer(axis: SteerAxis | null, off: boolean, send: (steer: number) => void, thumbOnly = false) {
+function useSteer(axis: SteerAxis | null, off: boolean, send: (steer: number, madeAt?: number) => void, thumbOnly = false) {
   const canTilt = useMotionAccess() === 'granted' && !thumbOnly;
   // A phone can allow motion and still never report any: it leans once a reading arrives.
   const [leaning, setLeaning] = useState(false);
@@ -227,7 +238,7 @@ function useSteer(axis: SteerAxis | null, off: boolean, send: (steer: number) =>
   const sent = useRef({ steer: 0, at: 0 });
   const latest = useRef({ send, off });
   latest.current = { send, off };
-  const say = (force = false) => {
+  const say = (force = false, at?: number) => {
     if (!axis || latest.current.off) return;
     const steer = finger.current ?? lean.current;
     show(steer);
@@ -237,7 +248,7 @@ function useSteer(axis: SteerAxis | null, off: boolean, send: (steer: number) =>
     const due = force || (turned > 0 && steer === 0) || (turned >= STEER_STEP && since >= STEER_GAP_MS) || since >= STEER_REPEAT_MS;
     if (!due) return;
     sent.current = { steer, at: Date.now() };
-    latest.current.send(steer);
+    latest.current.send(steer, at);
   };
   useTilt((tilt) => {
     if (!axis) return;
@@ -253,9 +264,9 @@ function useSteer(axis: SteerAxis | null, off: boolean, send: (steer: number) =>
     const id = setInterval(say, STEER_REPEAT_MS / 2);
     return () => clearInterval(id);
   }, [axis]);
-  const point = (steer: number | null) => {
+  const point = (steer: number | null, at?: number) => {
     finger.current = steer;
-    say(true);
+    say(true, at);
   };
   const steer = off ? 0 : shown;
   const way = steer === 0 ? 'centre' : axis === 'y' ? (steer > 0 ? 'up' : 'down') : steer > 0 ? 'right' : 'left';
@@ -263,9 +274,9 @@ function useSteer(axis: SteerAxis | null, off: boolean, send: (steer: number) =>
     leaning,
     steer,
     way,
-    hold(at: Press | null) {
-      held.current = !!at;
-      point(at && (axis === 'y' ? (at.y < 0.5 ? 1 : -1) : at.x < 0.5 ? -1 : 1));
+    hold(thumb: Press | null, at: number) {
+      held.current = !!thumb;
+      point(thumb && (axis === 'y' ? (thumb.y < 0.5 ? 1 : -1) : thumb.x < 0.5 ? -1 : 1), at);
     },
     /** Arrow keys have no release: they steer until one across the axis centres it. A thumb that slides while it holds is no key. */
     key(dir: SwipeDir) {

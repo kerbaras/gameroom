@@ -54,3 +54,40 @@ test('Bumper Buddies: holding charges, letting go launches, and the game plays t
   }
   await expect(tv.getByTestId('results')).toBeVisible({ timeout: 15_000 });
 });
+
+test('a short hold stays short when a busy phone gets to the press and the lift together', async ({ browser }) => {
+  const { tv, joinUrl } = await openTv(browser);
+  const ann = await openPhone(browser, joinUrl, 'Ann', undefined, true);
+  await ann.addInitScript(() => {
+    const sent: { down: boolean; at: number }[] = ((window as unknown as { sent: unknown[] }).sent = []);
+    const send = WebSocket.prototype.send;
+    WebSocket.prototype.send = function (data) {
+      const input = /"control":"charge","value":(true|false),"at":(\d+)/.exec(String(data));
+      if (input) sent.push({ down: input[1] === 'true', at: Number(input[2]) });
+      return send.call(this, data);
+    };
+  });
+  await ann.reload();
+  await openPhone(browser, joinUrl, 'Bob', undefined, true);
+  await chooseGame(ann, 'Bumper Buddies');
+  await gesture(ann.getByTestId('gesture'));
+  await expect(tv.getByTestId('bump')).toHaveAttribute('data-phase', 'play', { timeout: 10_000 });
+  const heldMs = await ann.getByTestId('gesture').evaluate((surface) => {
+    const event = (type: string) => new PointerEvent(type, { pointerId: 1, pointerType: 'touch', isPrimary: true, bubbles: true });
+    const busy = (ms: number) => {
+      const from = performance.now();
+      while (performance.now() - from < ms);
+    };
+    const down = event('pointerdown');
+    busy(100);
+    const up = event('pointerup');
+    busy(500);
+    surface.dispatchEvent(down);
+    surface.dispatchEvent(up);
+    const [lift, press] = (window as unknown as { sent: { down: boolean; at: number }[] }).sent.slice(-2).reverse();
+    if (!press!.down || lift!.down) throw new Error('expected a press, then a lift');
+    return lift!.at - press!.at;
+  });
+  expect(heldMs).toBeGreaterThan(80);
+  expect(heldMs).toBeLessThan(300);
+});
