@@ -36,8 +36,8 @@
 }
 /* The count sits on the float's emblem, inside the ring everyone starts on, so it covers no buddy. */
 .bump__banner--ready { top: 52%; font-size: 10vw; }
-/* Who won is said under the float, clear of the winner wherever they stopped. */
-.bump__banner--over { top: auto; bottom: 1.6vw; translate: -50% 0; font-size: 5vw; white-space: nowrap; color: #57f5ce; }
+/* Who won is said under the float, clear of the winner wherever they stopped; long names wrap upwards from there. */
+.bump__banner--over { top: auto; bottom: 1.6vw; translate: -50% 0; font-size: 5vw; width: max-content; color: #57f5ce; }
 .bump__how, .bump__ko {
   margin: 0; padding: 0.8vw 1.8vw; white-space: nowrap;
   font-size: 2.6vw; color: var(--ink); background: #fff; border: 0.3vw solid var(--ink); border-radius: 1vw; box-shadow: 0 0.4vw 0 var(--ink);
