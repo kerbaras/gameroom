@@ -95,6 +95,11 @@ export function Tv() {
         <div className={Game ? 'launch launch--out' : 'launch'} key={room!.gameId} aria-hidden>
           <p className="label launch__label">Starting</p>
           <p className="launch__title">{gameById(room!.gameId ?? '')?.name}</p>
+          <p className="launch__wait" data-testid="launch-wait">
+            <i />
+            <i />
+            <i />
+          </p>
         </div>
         {lost && (
           <div className="tv__lost" role="alert" data-testid="lost">

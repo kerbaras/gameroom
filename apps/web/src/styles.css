@@ -394,6 +394,29 @@ h1, h2, p, ul { margin: 0; padding: 0; }
 @keyframes launch-in {
   from { opacity: 0; transform: scale(0.8); }
 }
+/* Past the moment it takes to name the game, a screen is still fetching it: the TV says the wait is on purpose. */
+.launch__wait {
+  display: flex;
+  gap: calc(1 * var(--u));
+  margin-top: calc(2 * var(--u));
+  animation: lost-in 0.3s 1.5s both;
+}
+.launch__wait i {
+  width: calc(1.4 * var(--u));
+  height: calc(1.4 * var(--u));
+  border-radius: 50%;
+  background: var(--mint);
+  animation: launch-wait 0.9s ease-in-out infinite;
+}
+.launch__wait i:nth-child(2) { animation-delay: 0.15s; }
+.launch__wait i:nth-child(3) { animation-delay: 0.3s; }
+@keyframes launch-wait {
+  0%, 60%, 100% { transform: none; opacity: 0.45; }
+  30% { transform: translateY(calc(-1 * var(--u))); opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .launch__wait i { animation: none; }
+}
 @keyframes launch-out {
   to { opacity: 0; visibility: hidden; }
 }

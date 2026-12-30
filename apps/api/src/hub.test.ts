@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { LAUNCH_MS, type ServerMsg } from '@tapup/shared/protocol';
+import { LAUNCH_MS, LOAD_CAP_MS, type ServerMsg } from '@tapup/shared/protocol';
 import { Hub, type Conn } from './hub';
 import { HOST_GRACE_MS, RoomStore, SEAT_GRACE_MS } from './rooms';
 
@@ -217,15 +217,72 @@ describe('Hub', () => {
       return { hub, tv, host, guest };
     }
 
+    const loaded = (hub: Hub, ...screens: ReturnType<typeof fakeConn>[]) => {
+      for (const screen of screens) hub.handle(screen.conn, { t: 'loaded', d: { gameId: 'count-up' } });
+    };
+
     it('begins the game only once the TV has had time to name it', () => {
-      const { tv, host } = launch();
+      const { hub, tv, host, guest } = launch();
       expect(tv.last('room')!.d).toMatchObject({ phase: 'playing', gameId: 'count-up' });
+      loaded(hub, tv, host, guest);
       vi.advanceTimersByTime(LAUNCH_MS - 1);
       expect(tv.last('view')).toBeUndefined();
       expect(host.last('view')).toBeUndefined();
       vi.advanceTimersByTime(1);
       expect(tv.last('view')).toBeDefined();
       expect(host.last('view')).toBeDefined();
+    });
+
+    it('waits for a phone that is still loading the game, and begins the moment it has it', () => {
+      const { hub, tv, host, guest } = launch();
+      loaded(hub, tv, host);
+      vi.advanceTimersByTime(LAUNCH_MS + 2_000);
+      expect(tv.last('view')).toBeUndefined();
+      loaded(hub, guest);
+      expect(tv.last('view')).toBeDefined();
+      expect(guest.last('view')).toBeDefined();
+    });
+
+    it('waits for the TV as it does for a phone', () => {
+      const { hub, tv, host, guest } = launch();
+      loaded(hub, host, guest);
+      vi.advanceTimersByTime(LAUNCH_MS + 2_000);
+      expect(host.last('view')).toBeUndefined();
+      loaded(hub, tv);
+      expect(host.last('view')).toBeDefined();
+    });
+
+    it('begins anyway after the cap, so a phone that never loads cannot hold the room', () => {
+      const { hub, tv, host } = launch();
+      loaded(hub, tv, host);
+      vi.advanceTimersByTime(LOAD_CAP_MS - 1);
+      expect(tv.last('view')).toBeUndefined();
+      vi.advanceTimersByTime(1);
+      expect(tv.last('view')).toBeDefined();
+    });
+
+    it('stops waiting for a phone that drops while the others have the game', () => {
+      vi.useFakeTimers();
+      const { hub, tv, code } = setup();
+      const [host, guest, slow] = ['Ann', 'Bob', 'Cat'].map((name) => {
+        const phone = fakeConn();
+        hub.handle(phone.conn, { t: 'pad.hello', d: { code, name } });
+        return phone;
+      }) as [ReturnType<typeof fakeConn>, ReturnType<typeof fakeConn>, ReturnType<typeof fakeConn>];
+      hub.handle(host.conn, { t: 'menu', d: { action: 'start', gameId: 'count-up' } });
+      loaded(hub, tv, host, guest);
+      vi.advanceTimersByTime(LAUNCH_MS);
+      expect(tv.last('view')).toBeUndefined();
+      hub.disconnected(slow.conn);
+      expect(tv.last('view')).toBeDefined();
+    });
+
+    it('ignores a screen that reports another game than the one being launched', () => {
+      const { hub, tv, host, guest } = launch();
+      loaded(hub, tv, host);
+      hub.handle(guest.conn, { t: 'loaded', d: { gameId: 'heist' } });
+      vi.advanceTimersByTime(LAUNCH_MS);
+      expect(tv.last('view')).toBeUndefined();
     });
 
     it('does not begin a game the host ended while it was being named', () => {
@@ -245,7 +302,7 @@ describe('Hub', () => {
         return phone;
       }) as [ReturnType<typeof fakeConn>, ReturnType<typeof fakeConn>];
       hub.handle(ann.conn, { t: 'menu', d: { action: 'start', gameId: 'updraft' } });
-      vi.advanceTimersByTime(LAUNCH_MS);
+      vi.advanceTimersByTime(LOAD_CAP_MS);
       const bobId = bob.last('welcome')!.d.playerId!;
       const holding = () => (tv.last('view')!.d.v as { flyers: Record<string, { hold: boolean }> }).flyers[bobId]!.hold;
 
@@ -266,7 +323,7 @@ describe('Hub', () => {
     it('goes back to the home screen when too few players are left to begin', () => {
       const { hub, tv, guest } = launch();
       hub.handle(guest.conn, { t: 'pad.hello', d: { code: 'ZZZZ', name: 'Bob' } });
-      vi.advanceTimersByTime(LAUNCH_MS);
+      vi.advanceTimersByTime(LOAD_CAP_MS);
       expect(tv.last('room')!.d.phase).toBe('lobby');
       expect(tv.last('view')).toBeUndefined();
     });
@@ -285,7 +342,7 @@ describe('Hub', () => {
       expect(tv.last('room')!.d.players.map((p) => p.connected)).toEqual([true, true, false]);
 
       hub.handle(host.conn, { t: 'menu', d: { action: 'start', gameId: 'count-up' } });
-      vi.advanceTimersByTime(LAUNCH_MS);
+      vi.advanceTimersByTime(LOAD_CAP_MS);
       expect(tv.last('view')!.d.v).toMatchObject({ taps: { [playerId]: 0 } });
 
       const back = fakeConn();
@@ -324,7 +381,7 @@ describe('Hub', () => {
         return phone;
       });
       hub.handle(phones[0]!.conn, { t: 'menu', d: { action: 'start', gameId: 'count-up' } });
-      vi.advanceTimersByTime(LAUNCH_MS + 1_000);
+      vi.advanceTimersByTime(LOAD_CAP_MS + 1_000);
       for (const phone of phones) hub.disconnected(phone.conn);
       return { hub, tv };
     }
@@ -367,7 +424,7 @@ describe('Hub', () => {
         return phone;
       });
       hub.handle(phones[0]!.conn, { t: 'menu', d: { action: 'start', gameId: 'count-up' } });
-      vi.advanceTimersByTime(LAUNCH_MS + 1_000);
+      vi.advanceTimersByTime(LOAD_CAP_MS + 1_000);
       for (const phone of phones) {
         hub.handle(phone.conn, { t: 'pad.hello', d: { code: other.last('welcome')!.d.code, name: 'Ann' } });
       }
