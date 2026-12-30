@@ -1,0 +1,32 @@
+{
+  "name": "@tapup/engine",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "exports": {
+    ".": "./index.ts",
+    "./Controller": "./Controller.tsx",
+    "./game-sdk": "./game-sdk.ts",
+    "./player": "./player.ts",
+    "./runtime": "./runtime.ts",
+    "./testing": "./testing.ts",
+    "./avatar": "./avatar/index.ts",
+    "./avatar/*": "./avatar/*.ts",
+    "./sprites": "./sprites/index.ts",
+    "./sprites/*": "./sprites/*.ts",
+    "./client/avatar": "./client/avatar.tsx",
+    "./client/clock": "./client/clock.ts",
+    "./client/gestures": "./client/gestures.tsx",
+    "./client/pixel-art": "./client/pixel-art.ts",
+    "./client/sprites": "./client/sprites.tsx"
+  },
+  "dependencies": {
+    "react": "^19.3.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "react-dom": "^19.3.1"
+  }
+}

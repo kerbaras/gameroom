@@ -1,7 +1,19 @@
 Star Crew art
 
-Everything on the TV (the dusk sky, the planet and moon, the ships, the bugs,
-tanks, darts, rocks and stars, the bolts and the bursts) is original and drawn
-in code by scene.ts for GameRoom. The crews in the windows are the players' own
-avatars, drawn by the console. thumbnail.webp is a screenshot of the game.
-No third-party art is used.
+Everything on the TV comes from the Sunset Club sprite kit, GameRoom's own
+(assets/kit, built with `npm run assets`). The sheets in art/ are copies of the
+kit's output, and kit.ts is the part of the kit's notes they are read by:
+
+  space.png            the orbit example's space backdrop
+  terrain-side.png     Terrain, side view: the moon rock along the bottom
+  dropship-*.png       Garage, the dropship flying right (repainted per ship)
+  blaster.png          Gear, the plasma blaster in the hand
+  plasma.png           Gear, the plasma blaster's projectile (the bolts)
+  rocket.png           Gear, the rocket pod's projectile (the darts)
+  bat.png, drone.png   Life, monsters (the bugs and the tanks)
+  boulder.png, crystal.png   Life, obstacles (the rocks)
+
+The stars to catch, the bursts, shields and engine streaks, and the gesture
+cues on the phones are the console's shared kit props, effects and cues. The
+crews are the players' own avatars, drawn by the console. thumbnail.webp is a
+screenshot of the game. No third-party art is used.

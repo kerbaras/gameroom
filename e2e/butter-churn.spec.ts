@@ -50,7 +50,7 @@ test('Butter Churn: the hardest shaker makes the most butter, and a phone withou
   await expect.poll(() => grams(tv, 0)).toBe(27);
   await expect.poll(() => grams(tv, 1)).toBe(9);
   expect(await grams(tv, 2)).toBe(0);
-  await expect(tv.getByTestId('bc-seat').nth(0).locator('.bc__crown')).toBeVisible();
+  await expect(tv.getByTestId('bc-seat').nth(0).locator('.bc__trophy')).toBeVisible();
 
   // A swipe is a press and a stroke; a tap is a press.
   const pad = cy.getByTestId('gesture');

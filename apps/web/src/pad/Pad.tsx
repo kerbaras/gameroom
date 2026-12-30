@@ -1,16 +1,16 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { gameById } from '../../../../packages/games';
-import { NAME_MAX, cleanName, clipName } from '../../../../packages/shared/protocol';
-import { AvatarSprite } from '../../../../packages/engine/client/avatar';
-import { serverNow } from '../../../../packages/engine/client/clock';
+import { gameById } from '@tapup/games';
+import { NAME_MAX, cleanName, clipName } from '@tapup/shared/protocol';
+import { AvatarSprite } from '@tapup/engine/client/avatar';
+import { serverNow } from '@tapup/engine/client/clock';
 import { GAME_UI } from '../games';
 import { Logo } from '../Logo';
-import { requestMotion } from '../../../../packages/engine/client/gestures';
+import { requestMotion } from '@tapup/engine/client/gestures';
 import { storage } from '../storage';
 import { useRoom } from '../useRoom';
-import { hasWinner, placeOf } from '../../../../packages/shared/results';
-import { Controller } from '../../../../packages/engine/Controller';
-import type { PhoneView } from '../../../../packages/engine';
+import { hasWinner, placeOf } from '@tapup/shared/results';
+import { Controller } from '@tapup/engine/Controller';
+import type { PhoneView } from '@tapup/engine';
 import { useZoomLock } from '../viewport';
 import { EnterCode } from './EnterCode';
 import { Remote, focusedGame, playersShort } from './Remote';
@@ -108,6 +108,22 @@ export function Pad({ code }: { code: string }) {
   // A phone that was in the room before the game was started is in it; one that joined during it waits.
   const sawStart = useRef(false);
   if (room && room.phase !== 'playing') sawStart.current = true;
+
+  if (error === 'replaced') {
+    return (
+      <main className="pad pad--in" data-testid="replaced">
+        <p className="room-tag">Room {code}</p>
+        <AvatarSprite className="badge" avatar={avatar} action="sleep" />
+        <h1 className="in__title">Playing in another tab</h1>
+        <p className="in__sub" role="status">
+          Room {code} is open in another tab on this phone, so this one has stopped.
+        </p>
+        <button className="big" onClick={() => location.reload()}>
+          Use this tab
+        </button>
+      </main>
+    );
+  }
 
   if (gone) {
     return (

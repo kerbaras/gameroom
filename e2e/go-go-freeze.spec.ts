@@ -55,6 +55,8 @@ async function play(browser: Browser, count: number, done: (tv: Page, seen: Set<
   // Each runner is the character that player built on their phone.
   for (const [i, look] of looks.entries()) await expect(tv.locator('.ggf__lane').nth(i).locator('.avatar')).toHaveAttribute('data-avatar', look!);
   for (const phone of phones) expect(await buttonCount(phone)).toBeLessThanOrEqual(2);
+  // The light is the kit's stoplight.
+  await expect(tv.locator('.ggf__signal [data-sprite="stoplight"]')).toBeVisible();
 
   const seen = new Set<string>();
   let worst = 0;

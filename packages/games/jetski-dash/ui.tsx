@@ -3,6 +3,7 @@ import type { GameUi } from '../../engine/game-sdk';
 import { AvatarSprite } from '../../engine/client/avatar';
 import { useTicker } from '../../engine/client/clock';
 import { GestureSurface, useMotionAccess, useTilt } from '../../engine/client/gestures';
+import { CueSprite } from '../../engine/client/sprites';
 import { METRES_PER_MS } from './logic';
 import { createScene, type SceneView } from './scene';
 import './jetski-dash.css';
@@ -74,7 +75,7 @@ export const jetskiDashUi: GameUi<Input, SceneView, PadView> = {
             {banner}
           </p>
         )}
-        {t < view.startsAt && <p className="jd__how">Tilt your phone to steer. Dodge everything!</p>}
+        {t < view.startsAt && <p className="jd__how">Steer left and right. Dodge everything!</p>}
       </div>
     );
   },
@@ -152,6 +153,7 @@ export const jetskiDashUi: GameUi<Input, SceneView, PadView> = {
         <span className="jd-pad__big" data-testid="jd-pad-place">
           {waiting ? secondsLeft(view.startsAt, t) : ordinal(view.place)}
         </span>
+        <CueSprite className="jd-pad__cue" name={tilting ? 'tilt' : 'hold'} />
         <span className="jd-pad__wheel" data-testid="jd-pad-control" data-control={tilting ? 'tilt' : 'touch'} aria-hidden="true">
           <span className={`jd-pad__side${side === 'left' ? ' jd-pad__side--on' : ''}`}>◀</span>
           <span className="jd-pad__level">

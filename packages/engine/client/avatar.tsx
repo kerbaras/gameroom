@@ -50,13 +50,15 @@ export interface Attachment {
   behind?: boolean;
   /** Mirrored, for a character facing left. */
   flip?: boolean;
+  /** An avatar colour index (`player.avatar.color`) for the props that carry one, as `PropSprite` takes. */
+  color?: number;
 }
 
 function Attached({ at, attachment }: { at: Sockets; attachment: Attachment }) {
-  const { prop, socket, flip } = attachment;
+  const { prop, socket, flip, color = 0 } = attachment;
   const clip = useMemo(() => itemClip(prop), [prop]);
   const frame = useClipFrame(clip, true);
-  const art = useMemo(() => pixelPaths(item(prop, frame).pixels, X, X), [prop, frame]);
+  const art = useMemo(() => pixelPaths(item(prop, frame, color).pixels, X, X), [prop, frame, color]);
   const [x, y] = at[socket];
   return (
     <g transform={`translate(${x - LEFT} ${y - TOP})${flip ? ' scale(-1 1)' : ''}`} data-prop={prop}>

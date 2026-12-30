@@ -1,35 +1,20 @@
-/* ---------- TV: Bluff It's own world, a loud pop-art game show. Sized in vw to read from the couch. ---------- */
-
-@font-face {
-  font-family: 'Bluff Anton';
-  src: url('./anton.woff2') format('woff2');
-  font-display: swap;
-}
+/* ---------- TV: a quiz night on the Sunset Club boardwalk, built from the sprite kit. Sized in vw to read from the couch. ---------- */
 
 .bi {
-  --ink: #160a2c;
-  --paper: #fff8e6;
-  --card: #ffd93d;
-  --lie: #ff4f79;
-  --true: #3df29b;
+  --ink: #201439;
+  --paper: #fff9e4;
+  --card: #ffcb27;
+  --lie: #ff91af;
+  --true: #96ffaf;
   --edge: 0.38vw;
+  /* One kit pixel of the boardwalk and its fixtures; the avatars standing on it are drawn at the same size. */
+  --px: 0.19vw;
   position: fixed; inset: 0; z-index: 10; overflow: hidden;
-  display: flex; flex-direction: column; gap: 1.6vw; padding: 1vw 7vw 0; isolation: isolate;
+  display: flex; flex-direction: column; gap: 1.6vw; padding: 1.4vw 7vw 0; isolation: isolate;
   color: var(--ink);
-  font-family: 'Bluff Anton', Impact, 'Arial Narrow Bold', sans-serif; font-weight: 400; letter-spacing: 0.02em; text-transform: uppercase;
-  background:
-    radial-gradient(circle at 50% 50%, transparent 0 45%, rgb(22 10 44 / 0.4) 100%),
-    url('./art/wall.png') 0 0 / 16vw 16vw;
-}
-/* The stall: side curtains behind the cards, a valance across the top (Kenney Shooting Gallery, see CREDITS.md). */
-.bi::before, .bi::after {
-  content: ''; position: absolute; top: 3vw; left: 0; width: 10vw; height: 32.5vw; z-index: -2;
-  background: url('./art/curtain.png') 0 0 / 100% 100% no-repeat;
-}
-.bi::after { left: auto; right: 0; transform: scaleX(-1); }
-.bi__meta::before {
-  content: ''; position: absolute; inset: 0 0 auto; height: 7.5vw; z-index: -1;
-  background: url('./art/valance.png') 0 0 / 24vw 7.5vw repeat-x; filter: drop-shadow(0 0.5vw 0 rgb(22 10 44 / 0.35));
+  font-family: var(--font-display); font-weight: 400; letter-spacing: 0.02em; text-transform: uppercase;
+  /* The kit's sunset over the lake (see CREDITS.md). */
+  background: #6d3fa8 url('./art/dusk.png') 50% 100% / cover no-repeat; image-rendering: pixelated;
 }
 .bi__meta { display: flex; justify-content: space-between; align-items: center; gap: 2vw; }
 .bi__logo {
@@ -40,6 +25,8 @@
   margin-right: auto; font-size: 1.9vw; line-height: 1; color: var(--paper); background: var(--ink);
   padding: 0.6vw 1.2vw 0.5vw; border-radius: 99rem;
 }
+.bi__timer { display: flex; align-items: center; }
+.bi__bell { width: 6vw; margin: -1vw -0.6vw -1vw 0; }
 .bi .bi-clock {
   width: 6vw; height: 6vw; display: grid; place-items: center; border-radius: 50%;
   font-size: 3.2vw; line-height: 1; font-variant-numeric: tabular-nums;
@@ -83,6 +70,7 @@
   position: absolute; top: -1.3vw; right: -1vw; padding: 0.5vw 1.1vw 0.35vw; font-size: 1.9vw; line-height: 1;
   color: var(--paper); background: var(--ink); border-radius: 0.6vw; transform: rotate(8deg);
 }
+.bi-option__trophy { position: absolute; top: -2.6vw; left: -2.4vw; width: 6.4vw; rotate: -10deg; }
 .bi-option--lie::after { content: 'Lie!'; }
 .bi-option--truth::after { content: 'True!'; color: var(--true); }
 .bi-chip {
@@ -93,21 +81,27 @@
 /* The avatar stands on the chip's bottom edge; its ears and hat rise past the top. */
 .bi-chip__face { width: 3vw; margin: -1.1vw 0 -0.3vw; filter: drop-shadow(0.12vw 0.12vw 0 rgb(22 10 44 / 0.45)); }
 
-/* The contestants: each player's avatar, standing in the grass behind a name plate in the player's colour. */
+/* The contestants: each player's avatar on the boardwalk, with a name plate in the player's colour on the planks below. */
 .bi__stage {
-  --grass-top: 5.6vw;
-  list-style: none; margin: 0 -7vw; padding: 0 7vw 1.4vw; display: flex; justify-content: center; align-items: flex-end; gap: 1.6vw;
-  background: url('./art/grass.png') 0 var(--grass-top) / 8vw 13vw repeat-x;
+  --floor: calc(46 * var(--px));
+  position: relative; list-style: none; margin: 0 -7vw; padding: 0 7vw 1.4vw; display: flex; justify-content: center; align-items: flex-end; gap: 1.6vw;
+  background: url('./art/boards.png') 50% var(--floor) / calc(640 * var(--px)) calc(96 * var(--px)) repeat-x;
 }
+/* Lamps, lanterns and planting along the back edge of the planks, eight frames each. */
+.bi-fixture {
+  position: absolute; z-index: -1; top: calc(var(--floor) - 79 * var(--px)); translate: -50% 0;
+  width: calc(80 * var(--px)); height: calc(96 * var(--px));
+  background: url('./art/fixtures.png') 0 0 / 800% 400% no-repeat;
+  animation: bi-frames 1.04s steps(8, jump-none) infinite;
+}
+.bi-fixture--lantern { background-position-y: calc(100% / 3); }
+.bi-fixture--bush { background-position-y: calc(200% / 3); }
+.bi-fixture--flower { background-position-y: 100%; }
 .bi-seat { position: relative; display: flex; flex-direction: column; align-items: center; min-width: 8vw; }
-.bi-seat__body { width: 8.4vw; margin: 2.4vw 0 -0.5vw; filter: drop-shadow(0.25vw 0.25vw 0 rgb(22 10 44 / 0.45)); }
+.bi-seat__body { width: calc(44 * var(--px)); margin: 2.4vw 0 -0.5vw; }
 .bi-seat--done .bi-seat__body { animation: bi-hop 0.45s cubic-bezier(0.3, 1.6, 0.5, 1); }
-.bi-seat__emote {
-  position: absolute; top: 0; right: -0.6vw; width: 2.8vw; height: 2.8vw; z-index: 1;
-  display: grid; place-items: center; font-size: 1.6vw; line-height: 1; border-radius: 50% 50% 50% 12%;
-  color: var(--ink); background: var(--paper); border: 0.22vw solid var(--ink);
-}
-.bi-seat--done .bi-seat__emote { background: var(--true); }
+.bi-seat__emote { position: absolute; top: 0.2vw; left: 92%; translate: -50% 0; width: calc(44 * var(--px)); z-index: 1; pointer-events: none; }
+.bi-seat__confetti { position: absolute; top: 1vw; left: 50%; translate: -50% 0; width: calc(44 * var(--px)); z-index: 1; pointer-events: none; }
 .bi-seat__podium {
   position: relative; display: flex; align-items: center; gap: 0.7vw; font-size: 1.7vw; line-height: 1; white-space: nowrap;
   padding: 0.6vw 1.2vw 0.45vw; border-radius: 0.8vw 0.8vw 0.3vw 0.3vw;
@@ -133,10 +127,11 @@
 .bi--dense .bi-chip { font-size: 1.2vw; border-width: 0.15vw; padding: 0.3vw 0.6vw 0.2vw 0.35vw; }
 .bi--dense .bi-chip__face { width: 2.1vw; margin: -0.8vw 0 -0.2vw; }
 .bi--dense .bi-option--lie::after, .bi--dense .bi-option--truth::after { top: -0.9vw; right: -0.7vw; font-size: 1.4vw; padding: 0.35vw 0.8vw 0.25vw; }
-.bi--dense .bi__stage { gap: 0.9vw; }
+.bi--dense .bi__bell { width: 4.6vw; }
+.bi--dense .bi-option__trophy { top: -2vw; left: -1.8vw; width: 4.8vw; }
+.bi--dense .bi__stage { --px: 0.14vw; gap: 0.9vw; padding-bottom: 1vw; }
 .bi--dense .bi-seat { min-width: 6vw; }
-.bi--dense .bi__stage { --grass-top: 4vw; padding-bottom: 1vw; }
-.bi--dense .bi-seat__body { width: 6vw; margin-top: 1.8vw; }
+.bi--dense .bi-seat__body { margin-top: 1.8vw; }
 .bi--dense .bi-seat__podium { font-size: 1.4vw; padding: 0.45vw 0.9vw 0.35vw; }
 
 @keyframes bi-deal { from { opacity: 0; transform: translateY(3vw) rotate(-6deg); } }
@@ -144,8 +139,9 @@
 @keyframes bi-pop { from { scale: 0.85; } 60% { scale: 1.08; } }
 @keyframes bi-hop { 40% { translate: 0 -1.4vw; } }
 @keyframes bi-tick { 50% { scale: 1.12; } }
+@keyframes bi-frames { to { background-position-x: 100%; } }
 @media (prefers-reduced-motion: reduce) {
-  .bi-option, .bi-option--lie, .bi-option--truth, .bi .bi-clock--low, .bi-seat--done .bi-seat__body, .bi-seat__gain { animation: none; }
+  .bi-option, .bi-option--lie, .bi-option--truth, .bi .bi-clock--low, .bi-seat--done .bi-seat__body, .bi-seat__gain, .bi-fixture { animation: none; }
 }
 
 /* ---------- Phone: stays in the console's look ---------- */
@@ -154,7 +150,9 @@
 .bi-pad__meta .bi-clock { font-size: 1.6rem; font-weight: 900; font-variant-numeric: tabular-nums; color: var(--accent); }
 .bi-pad__meta .bi-clock--low { color: var(--danger); }
 .bi-pad__question { font-size: 1.35rem; font-weight: 800; line-height: 1.25; }
-.bi-pad__label { font-size: 1.15rem; font-weight: 800; color: var(--accent); }
+.bi-pad__label { display: flex; align-items: center; gap: 0.5rem; font-size: 1.15rem; font-weight: 800; color: var(--accent); }
+.bi-pad__cue { width: 3.5rem; margin: -0.6rem 0; }
+.bi-pad__prize { width: 6rem; align-self: center; margin: -0.8rem 0; }
 .bi-pad__note, .bi-pad__watch { color: var(--text-muted); font-size: 1.2rem; text-align: center; }
 .bi-pad__watch { font-size: 1.8rem; font-weight: 900; color: var(--text); padding: 2rem 0; }
 .bi-pad__sent {

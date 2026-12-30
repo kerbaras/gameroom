@@ -1,13 +1,14 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { GameUi, Player } from '../../engine/game-sdk';
 import { AvatarSprite } from '../../engine/client/avatar';
 import { useTicker } from '../../engine/client/clock';
 import { GestureSurface } from '../../engine/client/gestures';
+import { CueSprite, EffectSprite, PropSprite, useEffects } from '../../engine/client/sprites';
+import { kit } from './kit';
 import { LAPS } from './logic';
-import {
-  CRATES, CRATE_R, CRATE_RUN, DIRT_HALF, JUMP_RUN, LOOP, POND, RAMP, ROAD_HALF, START_X, Surface, TRAFFIC_COUNT, WORLD_H, WORLD_W,
-  surfaceAt, trafficAt,
-} from './track';
+import { GROUND_H, GROUND_W, PX, paintIsland } from './scene';
+import { carCell, carFrame, fixtures, sheetUrl, usePainted, viewOf, type Model, type View } from './sprites';
+import { CRATES, Surface, TRAFFIC_COUNT, WORLD_H, WORLD_W, surfaceAt, trafficAt } from './track';
 import './license-to-crash.css';
 
 interface TvCar {
@@ -63,148 +64,55 @@ const RESEND_MS = 600;
 const secondsLeft = (until: number, now: number) => Math.max(0, Math.ceil((until - now) / 1000));
 const vars = (v: Record<string, string | number>) => v as CSSProperties;
 const ordinal = (n: number) => `${n}${['th', 'st', 'nd', 'rd'][n % 10 > 3 || (n > 10 && n < 14) ? 0 : n % 10]}`;
-const pathOf = (line: readonly (readonly [number, number])[], closed = false) =>
-  `M${line.map(([x, y]) => `${x.toFixed(2)} ${y.toFixed(2)}`).join('L')}${closed ? 'Z' : ''}`;
 
-const ROAD = pathOf(LOOP, true);
-/** Palms and rocks, dealt over the grass the same way every time. */
-const SCENERY = (() => {
-  const out: Array<{ x: number; y: number; kind: 'palm' | 'bush' | 'rock'; size: number }> = [];
-  let seed = 7;
-  const next = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  const clear = (x: number, y: number, by: number) =>
-    [[0, 0], [by, 0], [-by, 0], [0, by], [0, -by]].every(([dx, dy]) => surfaceAt(x + dx!, y + dy!) === Surface.Grass);
-  for (let i = 0; i < 400 && out.length < 46; i++) {
-    const [x, y] = [3 + next() * (WORLD_W - 6), 3 + next() * (WORLD_H - 6)];
-    // The middle of the island is kept free for the scoreboard.
-    if (!clear(x, y, 3.2) || (x > 50 && x < 128 && y > 21 && y < 40)) continue;
-    if (out.some((o) => Math.hypot(o.x - x, o.y - y) < 5.5)) continue;
-    const pick = next();
-    out.push({ x, y, kind: pick < 0.5 ? 'palm' : pick < 0.8 ? 'bush' : 'rock', size: 0.8 + next() * 0.5 });
-  }
-  return out.sort((a, b) => a.y - b.y);
+/** The island and its circuit: the kit's tiles and fixtures, painted at the kit's size and kept moving on its clips. */
+function Island() {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const c = canvas.current?.getContext('2d');
+    if (!c) return;
+    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let painted = false;
+    const paint = () => {
+      if (!painted || !still) painted = paintIsland(c, still ? 0 : performance.now());
+    };
+    paint();
+    const id = window.setInterval(paint, 107);
+    return () => clearInterval(id);
+  }, []);
+  return <canvas ref={canvas} className="ltc__ground" width={GROUND_W} height={GROUND_H} aria-hidden />;
+}
+
+/** A car from the kit's garage: its rear layer, whoever rides in it, then its front layer. */
+function Ride({ model, view, frame, rear, front, children }: { model: Model; view: View; frame: number; rear?: string; front: string; children?: ReactNode }) {
+  const { index } = carFrame(model, view, frame);
+  return (
+    <span className="ltc__ride" data-view={view}>
+      {rear && <span className="ltc__layer" style={carCell(model, rear, index)} />}
+      {children}
+      <span className="ltc__layer" style={carCell(model, front, index)} />
+    </span>
+  );
+}
+
+/** A crate of the crate run: the kit's box. */
+const CRATE = (() => {
+  const [x, y, w, h] = fixtures.cell('box', 0);
+  const { columns } = kit.fixtures;
+  const rows = Math.ceil((kit.fixtures.clips.checkpoint.start + kit.fixtures.clips.checkpoint.count) / columns);
+  return vars({
+    backgroundImage: `url(${sheetUrl('terrain-props')})`,
+    backgroundSize: `${columns * 100}% ${rows * 100}%`,
+    backgroundPosition: `${(x / w / (columns - 1)) * 100}% ${(y / h / (rows - 1)) * 100}%`,
+  });
 })();
 
-/** The island and its circuit: everything that never moves. */
-const Circuit = () => (
-  <svg className="ltc__ground" viewBox={`0 0 ${WORLD_W} ${WORLD_H}`} preserveAspectRatio="none" aria-hidden>
-    <defs>
-      <pattern id="ltc-grass" width="8" height="8" patternUnits="userSpaceOnUse">
-        <rect width="8" height="8" fill="#3fd07a" />
-        <path d="M1 2.4l.8-1.4.8 1.4M5 6.6l.8-1.4.8 1.4" fill="none" stroke="#27b068" strokeWidth=".5" strokeLinecap="round" />
-        <circle cx="6.2" cy="1.6" r=".45" fill="#8af0a6" />
-      </pattern>
-      <pattern id="ltc-check" width="2" height="2" patternUnits="userSpaceOnUse">
-        <rect width="2" height="2" fill="#fff" />
-        <path d="M0 0h1v1H0zM1 1h1v1H1z" fill="#1b0d3c" />
-      </pattern>
-      <pattern id="ltc-chevron" width="3" height="3" patternUnits="userSpaceOnUse">
-        <rect width="3" height="3" fill="#ffdf4d" />
-        <path d="M0 3l1.5-1.6L3 3" fill="none" stroke="#1b0d3c" strokeWidth=".7" />
-      </pattern>
-    </defs>
-    <rect width={WORLD_W} height={WORLD_H} fill="url(#ltc-grass)" />
-
-    {/* The shortcuts lie under the tarmac, so they join the road cleanly. */}
-    {[CRATE_RUN, JUMP_RUN].map((run, i) => (
-      <g key={i} fill="none" strokeLinecap="round">
-        <path d={pathOf(run)} stroke="#1b0d3c" strokeWidth={DIRT_HALF * 2 + 1.2} />
-        <path d={pathOf(run)} stroke="#f2b25c" strokeWidth={DIRT_HALF * 2} />
-        <path d={pathOf(run)} stroke="#d98f3d" strokeWidth={DIRT_HALF * 2 - 3.6} strokeDasharray="1.2 4.4" />
-      </g>
-    ))}
-
-    <g fill="none" strokeLinejoin="round">
-      <path d={ROAD} stroke="#1b0d3c" strokeWidth={ROAD_HALF * 2 + 2.6} />
-      <path d={ROAD} stroke="#fff" strokeWidth={ROAD_HALF * 2 + 1.4} />
-      <path d={ROAD} stroke="#ff4f7b" strokeWidth={ROAD_HALF * 2 + 1.4} strokeDasharray="3 3" />
-      <path d={ROAD} stroke="#4a3a8c" strokeWidth={ROAD_HALF * 2} />
-      <path d={ROAD} stroke="#5b49a6" strokeWidth={ROAD_HALF * 2 - 5} />
-      <path d={ROAD} stroke="#ffdf4d" strokeWidth=".55" strokeDasharray="2.6 3.4" />
-    </g>
-    <rect x={START_X} y={13.2 - ROAD_HALF} width="2.4" height={ROAD_HALF * 2} fill="url(#ltc-check)" stroke="#1b0d3c" strokeWidth=".35" />
-
-    <ellipse cx={POND.x} cy={POND.y} rx={POND.rx + 0.9} ry={POND.ry + 0.9} fill="#ffe9a8" stroke="#1b0d3c" strokeWidth=".7" />
-    <ellipse cx={POND.x} cy={POND.y} rx={POND.rx} ry={POND.ry} fill="#2bb8ff" stroke="#1b0d3c" strokeWidth=".6" />
-    <ellipse className="ltc__ripple" cx={POND.x} cy={POND.y} rx={POND.rx - 2.4} ry={POND.ry - 1.8} fill="none" stroke="#9fe6ff" strokeWidth=".5" strokeDasharray="5 4" />
-    <path d={`M${POND.x - 5} ${POND.y - 2.6}q2.2-1.4 4.6 0`} fill="none" stroke="#fff" strokeWidth=".7" strokeLinecap="round" />
-
-    <g stroke="#1b0d3c" strokeWidth=".6" strokeLinejoin="round">
-      <rect x={RAMP.x0} y={RAMP.y0} width={RAMP.x1 - RAMP.x0} height={RAMP.y1 - RAMP.y0 + 1.6} rx=".8" fill="#b3471f" />
-      <rect x={RAMP.x0} y={RAMP.y0} width={RAMP.x1 - RAMP.x0} height={RAMP.y1 - RAMP.y0} rx=".8" fill="url(#ltc-chevron)" />
-    </g>
-
-    {SCENERY.map((s, i) => (
-      <g key={i} transform={`translate(${s.x.toFixed(1)} ${s.y.toFixed(1)}) scale(${s.size.toFixed(2)})`} stroke="#1b0d3c" strokeWidth=".5" strokeLinejoin="round">
-        <ellipse cx=".6" cy="1.6" rx="3" ry="1.1" fill="rgb(27 13 60 / .25)" stroke="none" />
-        {s.kind === 'palm' && (
-          <>
-            <path d="M-.6 1.6q.9-3.4.2-6.2h1.3q.8 3-.1 6.2z" fill="#c7813f" />
-            <path d="M.2-4.8q-3.6-2.6-5.6.6 2.8-.8 5.6-.6zM.2-4.8q3.8-2.4 5.6 1 -2.8-1-5.6-1zM.2-4.8q-2-3.6-.4-5.4 1.8 2 .4 5.4zM.2-4.8q-4.4.4-4.2 3.8 1.6-2.6 4.2-3.8zM.2-4.8q4.2.8 3.8 4-1.4-2.8-3.8-4z" fill="#1fd39a" />
-            <circle cx=".9" cy="-4.2" r=".7" fill="#ff8a3d" />
-          </>
-        )}
-        {s.kind === 'bush' && (
-          <>
-            <path d="M-3 1.4a1.8 1.8 0 0 1 .6-3.2 2.2 2.2 0 0 1 4-.8 1.9 1.9 0 0 1 1.6 4z" fill="#19b37d" />
-            <circle cx="-1" cy="-.6" r=".5" fill="#ff5fa2" stroke="none" />
-            <circle cx="1.2" cy=".1" r=".5" fill="#ffdf4d" stroke="none" />
-          </>
-        )}
-        {s.kind === 'rock' && (
-          <>
-            <path d="M-2.6 1.4l.6-2.6 2-1.2 2.2.8.8 3z" fill="#b9a8e8" />
-            <path d="M-1.4-.8l1.4-.8 1.4.5" fill="none" stroke="#fff" strokeWidth=".4" />
-          </>
-        )}
-      </g>
-    ))}
-  </svg>
-);
-
-/** A crew's car seen from above, nose to the right, in the colours of the two who share it. */
-const CarBody = ({ turn }: { turn: number }) => (
-  <svg className="ltc__body" viewBox="-5 -3.4 10 6.8" aria-hidden>
-    <g stroke="#1b0d3c" strokeWidth=".45" strokeLinejoin="round">
-      {[[-2.6, -2.9, 0], [-2.6, 1.7, 0], [2.2, -2.9, 1], [2.2, 1.7, 1]].map(([x, y, front], i) => (
-        <rect key={i} x={x! - 0.9} y={y} width="1.9" height="1.2" rx=".4" fill="#1b0d3c" transform={front ? `rotate(${turn * 24} ${x} ${y! + 0.6})` : undefined} />
-      ))}
-      <path className="ltc__paint" d="M-4.3-1.6q0-.8.9-.8h5.2q2.6.2 2.8 2.4-.2 2.2-2.8 2.4h-5.2q-.9 0-.9-.8z" />
-      <path className="ltc__stripe" d="M-4.3-.55h8.85v1.1H-4.3z" stroke="none" />
-      <path d="M-1.9-1.7h2.6l1 .5v2.4l-1 .5h-2.6z" fill="#1b0d3c" />
-      <path d="M-4.6-2.1h.9v4.2h-.9z" className="ltc__stripe" />
-      <path d="M3.9-1.5l.5.5M3.9 1.5l.5-.5" stroke="#ffdf4d" strokeWidth=".6" strokeLinecap="round" />
-    </g>
-  </svg>
-);
-
-const Truck = () => (
-  <svg className="ltc__truck-art" viewBox="-5.4 -3 10.8 6" aria-hidden>
-    <g stroke="#1b0d3c" strokeWidth=".45" strokeLinejoin="round">
-      <rect x="-5" y="-2.6" width="6.8" height="5.2" rx=".5" fill="#fff7e8" />
-      <path d="M-4-2.6v5.2M-2-2.6v5.2M0-2.6v5.2" stroke="#ff8a3d" strokeWidth=".7" />
-      <rect x="2.1" y="-2.2" width="2.9" height="4.4" rx=".8" fill="#ff8a3d" />
-      <rect x="3.3" y="-1.7" width="1" height="3.4" rx=".3" fill="#9fe6ff" />
-    </g>
-  </svg>
-);
-
-const Crate = ({ whole }: { whole: boolean }) =>
-  whole ? (
-    <svg className="ltc__crate-art" viewBox="-2.6 -2.6 5.2 5.2" aria-hidden>
-      <g stroke="#1b0d3c" strokeWidth=".45" strokeLinejoin="round">
-        <rect x="-2.2" y="-2.2" width="4.4" height="4.4" rx=".3" fill="#ffb347" />
-        <path d="M-2.2-2.2l4.4 4.4M2.2-2.2l-4.4 4.4" stroke="#b3601f" strokeWidth=".7" />
-        <rect x="-2.2" y="-2.2" width="4.4" height="4.4" rx=".3" fill="none" />
-      </g>
-    </svg>
-  ) : (
-    <svg className="ltc__crate-art ltc__crate-art--bits" viewBox="-2.6 -2.6 5.2 5.2" aria-hidden>
-      <g stroke="#1b0d3c" strokeWidth=".3" fill="#ffb347">
-        <path d="M-2-1.4l1.4-.4.3 1-1.4.4zM.6-2l1.2.6-.5.9-1.2-.6zM-1.2.8l1.5.3-.2 1-1.5-.3zM1 .6l1.1-.5.4.9-1.1.5z" />
-      </g>
-    </svg>
-  );
+/** A player's car, in the colour of the player it belongs to. */
+function PlayerCar({ model, color, view, frame, children }: { model: Model; color: string; view: View; frame: number; children: ReactNode }) {
+  const rear = usePainted(`${model}-rear`, color);
+  const front = usePainted(`${model}-front`, color);
+  return <Ride model={model} view={view} frame={frame} rear={rear} front={front}>{children}</Ride>;
+}
 
 /** The badge of a seat: a steering wheel or a pedal. */
 const SeatIcon = ({ seat }: { seat: 'wheel' | 'pedals' }) => (
@@ -225,6 +133,9 @@ const SeatIcon = ({ seat }: { seat: 'wheel' | 'pedals' }) => (
 
 /** The places of a point in the world, as CSS. */
 const at = (x: number, y: number) => vars({ '--x': x, '--y': y });
+
+/** Whatever is lower on the screen is nearer, and drawn over what is behind it. */
+const depth = (y: number) => 10 + Math.round(y);
 
 /** Sends one control with its time, again whenever the server does not show it back. */
 function useControl(
@@ -318,7 +229,7 @@ function Wheel({ steer, set, disabled }: { steer: number; set: (v: number, at?: 
         if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') lift(e.key, e);
       }}
     >
-      <span className={`ltc-pad__arrow${steer < 0 ? ' ltc-pad__arrow--on' : ''}`} aria-hidden>‹</span>
+      <span className={`ltc-pad__arrow${steer < 0 ? ' ltc-pad__arrow--on' : ''}`} aria-hidden>‹<CueSprite name="hold" className="ltc-pad__cue" /></span>
       <svg className="ltc-pad__rim" viewBox="-50 -50 100 100" style={{ rotate: `${steer * 70}deg` }} aria-hidden>
         <circle r="42" fill="none" stroke="#1b0d3c" strokeWidth="15" />
         <circle r="42" fill="none" stroke="#fff7e8" strokeWidth="9" />
@@ -327,7 +238,7 @@ function Wheel({ steer, set, disabled }: { steer: number; set: (v: number, at?: 
         <circle r="11" fill="#ffdf4d" stroke="#1b0d3c" strokeWidth="3" />
         <path d="M-6-42a42 42 0 0 1 12 0" fill="none" stroke="#ff4f7b" strokeWidth="9" />
       </svg>
-      <span className={`ltc-pad__arrow${steer > 0 ? ' ltc-pad__arrow--on' : ''}`} aria-hidden>›</span>
+      <span className={`ltc-pad__arrow${steer > 0 ? ' ltc-pad__arrow--on' : ''}`} aria-hidden>›<CueSprite name="hold" className="ltc-pad__cue" /></span>
     </div>
   );
 }
@@ -339,23 +250,50 @@ export const licenseToCrashUi: GameUi<Input, TvView, PadView> = {
     const waiting = t < view.startsAt;
     const who = (id: string | null): Player | undefined => players.find((p) => p.id === id);
     const board = [...view.cars].sort((a, b) => a.place - b.place);
+    const views = useRef(new Map<string, View>());
+    const facing = (id: string, a: number) => {
+      const view = viewOf(a, views.current.get(id));
+      views.current.set(id, view);
+      return view;
+    };
+
+    // The kit's effects mark what happens on the road: where it happened, in world units.
+    const fx = useEffects<{ x: number; y: number; size: number }>();
+    const seen = useRef({ view, dustAt: new Map<string, number>() });
+    useEffect(() => {
+      const { view: was, dustAt } = seen.current;
+      seen.current.view = view;
+      view.crates.forEach((whole, i) => {
+        if (!whole && was.crates[i]) fx.start('burst', { x: CRATES[i]![0], y: CRATES[i]![1], size: 12 });
+      });
+      for (const car of view.cars) {
+        const before = was.cars.find((c) => c.id === car.id);
+        if (!before) continue;
+        if (car.hitAt !== before.hitAt) fx.start('impact', { x: car.x, y: car.y - 2, size: 13 });
+        if (car.wet && !before.wet) fx.start('splash', { x: car.x, y: car.y, size: 16 });
+        if (!car.air && before.air) fx.start('landing', { x: car.x, y: car.y + 1, size: 13 });
+        if (car.done && !before.done) fx.start('confetti', { x: car.x, y: car.y - 5, size: 22 });
+        const loose = !car.air && !car.wet && Math.abs(car.v) > 8 && surfaceAt(car.x, car.y) !== Surface.Road;
+        if (loose && view.at - (dustAt.get(car.id) ?? 0) >= 240) {
+          dustAt.set(car.id, view.at);
+          fx.start('dust', { x: car.x - Math.cos(car.a) * 3, y: car.y - Math.sin(car.a) * 3 + 1, size: 9 });
+        }
+      }
+    }, [view]);
 
     return (
       <div className="ltc">
-        <div className="ltc__world" style={vars({ '--w': WORLD_W, '--h': WORLD_H })}>
-          <Circuit />
+        <div className="ltc__world" style={vars({ '--w': WORLD_W, '--h': WORLD_H, '--px': 1 / PX })}>
+          <Island />
 
-          {CRATES.map(([x, y], i) => (
-            <div key={i} className={`ltc__crate${view.crates[i] ? '' : ' ltc__crate--smashed'}`} style={{ ...at(x, y), ...vars({ '--r': CRATE_R }) }}>
-              <Crate whole={view.crates[i]!} />
-            </div>
-          ))}
+          {CRATES.map(([x, y], i) => view.crates[i] && <div key={i} className="ltc__crate" data-testid="ltc-crate" style={{ ...at(x, y), ...CRATE }} />)}
 
           {Array.from({ length: TRAFFIC_COUNT }, (_, i) => {
-            const truck = trafficAt(i, t - view.startsAt);
+            const kart = trafficAt(i, t - view.startsAt);
             return (
-              <div key={i} className="ltc__truck" style={{ ...at(truck.x, truck.y), ...vars({ '--a': `${truck.a}rad` }) }}>
-                <Truck />
+              <div key={i} className="ltc__traffic" style={{ ...at(kart.x, kart.y), zIndex: depth(kart.y), ...vars({ '--a': `${kart.a}rad` }) }}>
+                <span className="ltc__shadow" />
+                <Ride model="kart" view={facing(`traffic${i}`, kart.a)} frame={waiting ? 0 : Math.floor(t / 100)} front={sheetUrl('kart-crew')} />
               </div>
             );
           })}
@@ -364,39 +302,52 @@ export const licenseToCrashUi: GameUi<Input, TvView, PadView> = {
             const [driver, mate] = [who(car.wheel), who(car.pedals)];
             if (!driver) return null;
             const owner = who(car.id) ?? driver;
-            const second = car.id === car.wheel ? mate : driver;
             const bang = car.hitAt > 0 && t - car.hitAt < BANG_MS;
             const state = car.wet ? 'wet' : car.air ? 'air' : bang ? 'bang' : car.done ? 'done' : 'drive';
+            const model: Model = mate ? 'rallyCar' : 'kart';
+            const looks = facing(car.id, car.a);
+            const frame = Math.abs(car.v) > 1 ? Math.floor(t / 100) : 0;
+            const { seats } = carFrame(model, looks, frame);
             return (
               <div
                 key={car.id}
                 className={`ltc__car ltc__car--${state}`}
                 data-testid="ltc-car"
                 data-lap={car.lap}
-                style={{ ...at(car.x, car.y), ...vars({ '--a': `${car.a}rad`, '--player': owner.color, '--mate': (second ?? owner).color }) }}
+                style={{ ...at(car.x, car.y), zIndex: depth(car.air ? WORLD_H : car.y), ...vars({ '--a': `${car.a}rad`, '--player': owner.color }) }}
               >
                 <span className="ltc__shadow" />
-                <span className="ltc__chassis">
-                  <CarBody turn={car.turn} />
-                </span>
-                {/* The crew ride on top, facing the screen whichever way the car points. */}
-                <span className="ltc__crew">
-                  {[driver, mate].map(
-                    (p, seat) =>
-                      p && (
-                        <span key={p.id} className={`ltc__rider ltc__rider--${seat ? 'pedals' : 'wheel'}`} style={vars({ '--player': p.color })}>
-                          <AvatarSprite avatar={p.avatar} action={car.wet || bang ? 'stun' : car.done ? 'cheer' : car.air ? 'cheer' : 'sit'} play label={p.name} />
-                          <i><SeatIcon seat={seat ? 'pedals' : 'wheel'} /></i>
-                        </span>
-                      ),
-                  )}
-                </span>
+                <PlayerCar model={model} color={owner.color} view={looks} frame={frame}>
+                  {/* Each of the crew sits on the seat the kit gives that frame: seen from behind when the car drives up the screen. */}
+                  {[driver, mate].map((p, seat) => {
+                    if (!p) return null;
+                    const [x, y, scale] = seats[seat]!;
+                    const action = car.wet || bang ? 'stun' : car.done || car.air ? 'cheer' : looks === 'back' ? 'walkBack' : 'sit';
+                    return (
+                      <span
+                        key={p.id}
+                        className={`ltc__rider ltc__rider--${seat ? 'pedals' : 'wheel'}`}
+                        style={vars({ '--player': p.color, '--sx': x, '--sy': y, '--ss': scale, '--flip': looks === 'left' ? -1 : 1 })}
+                      >
+                        <AvatarSprite avatar={p.avatar} action={action} play={action !== 'walkBack'} frame={Math.floor(t / 212) % 2} label={p.name} />
+                        <i><SeatIcon seat={seat ? 'pedals' : 'wheel'} /></i>
+                      </span>
+                    );
+                  })}
+                </PlayerCar>
+                {car.air > 0 && <EffectSprite name="boost" className="ltc__boost" />}
                 {bang && <span key={car.hitAt} className="ltc__bang">CRASH!</span>}
                 {car.wet && <span className="ltc__splash">SPLASH!</span>}
                 {car.air > 0 && <span className="ltc__whee">WHEEE!</span>}
               </div>
             );
           })}
+
+          {fx.live.map(({ id, name, at: where }) => (
+            <span key={id} className="ltc__fx" style={{ ...at(where.x, where.y), ...vars({ '--size': where.size }) }}>
+              <EffectSprite name={name} onDone={() => fx.end(id)} />
+            </span>
+          ))}
 
           <section className="ltc__board">
             <h1 className="ltc__logo">
@@ -422,7 +373,10 @@ export const licenseToCrashUi: GameUi<Input, TvView, PadView> = {
 
           {waiting && (
             <div className="ltc__banner">
-              <p className="ltc__count" key={secondsLeft(view.startsAt, t)}>{Math.min(3, secondsLeft(view.startsAt, t))}</p>
+              <p className="ltc__count" key={secondsLeft(view.startsAt, t)}>
+                <PropSprite name="stoplight" className="ltc__lights" frame={3 - Math.min(3, secondsLeft(view.startsAt, t))} />
+                {Math.min(3, secondsLeft(view.startsAt, t))}
+              </p>
               <p className="ltc__how">
                 <SeatIcon seat="wheel" /> steers · <SeatIcon seat="pedals" /> has the pedals · seats swap every lap
               </p>
@@ -498,6 +452,7 @@ export const licenseToCrashUi: GameUi<Input, TvView, PadView> = {
               onPress={(p) => press('brake', true, p.at)}
               onRelease={() => press('brake', false)}
             >
+              <CueSprite name="hold" className="ltc-pad__cue" />
               <span>BRAKE</span>
             </GestureSurface>
             <GestureSurface
@@ -508,6 +463,7 @@ export const licenseToCrashUi: GameUi<Input, TvView, PadView> = {
               onPress={(p) => press('gas', true, p.at)}
               onRelease={() => press('gas', false)}
             >
+              <CueSprite name="hold" className="ltc-pad__cue" />
               <span>GAS</span>
             </GestureSurface>
           </div>

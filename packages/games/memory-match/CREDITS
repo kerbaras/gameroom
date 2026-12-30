@@ -1,16 +1,18 @@
 Memory Match art
 
-Card faces (art/dog.png, panda.png, frog.png, pig.png, monkey.png, penguin.png,
-owl.png, elephant.png, giraffe.png, cow.png, rabbit.png, chick.png) are from
-"Animal Pack Remastered" (PNG/Round) by Kenney (www.kenney.nl), licence
-Creative Commons Zero (CC0), http://creativecommons.org/publicdomain/zero/1.0/
-The files were resized; nothing else was changed.
+Everything on the TV and the phone comes from the project's own Sunset Club
+sprite kit (assets/kit), which is part of this repository under its own licence.
 
-art/table.webp and art/back.png are owner supplied: they come from the GameRoom
-art bundle (backgrounds/memory-match.png and one card of
-sprites/sprite-sheet.png) that the project owner generated with GPT and
-provided for this game. They are part of this repository under its own licence.
+art/faces.png holds the twelve creatures on the cards (corgi, tabby, chick,
+turtle, bluebird, bee, koi, reef shark, bat, jelly, imp, mimic), cut from the
+kit's Life sheets. art/table.png is four moss tiles from its Terrain sheets.
+art/README.md says how both are made.
+
+The gem on the card backs, the sparkle and confetti, and the gesture cues on the
+phone are the kit's props, effects and cues, drawn by packages/engine/client/sprites.
 
 The players on the TV (the turn panel, the scores, the card being pointed at and
 the pairs each one found) are the console's avatars, drawn by packages/engine/client/avatar from
 packages/engine/avatar. The game ships no character art of its own.
+
+thumbnail.webp is a TV screenshot of the game being played.

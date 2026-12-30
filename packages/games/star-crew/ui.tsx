@@ -3,6 +3,7 @@ import type { GameUi } from '../../engine/game-sdk';
 import { AvatarSprite } from '../../engine/client/avatar';
 import { useTicker } from '../../engine/client/clock';
 import { GestureSurface, type Press } from '../../engine/client/gestures';
+import { CueSprite } from '../../engine/client/sprites';
 import { PLAY_MS, SKY_H, WAVES, stationOf, timeline, type Station } from './logic';
 import { LIVERY, createScene, type SceneView } from './scene';
 import './star-crew.css';
@@ -215,6 +216,7 @@ export const starCrewUi: GameUi<Input, TvView, PadView> = {
                   ? `Next seat: ${JOBS[next].name}`
                   : JOBS[station].how}
         </span>
+        {live && <CueSprite name={station === 'fire' ? 'tap' : 'hold'} className="sc-pad__cue" />}
       </GestureSurface>
     );
   },
