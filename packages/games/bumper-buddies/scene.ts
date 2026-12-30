@@ -1,6 +1,9 @@
-import { clips, colors, frameAt, type Action, type Avatar } from '../../engine/avatar';
+import { CELL, clips, colors, duration, frameAt, type Action, type Avatar } from '../../engine/avatar';
 import { avatarCanvas } from '../../engine/client/avatar';
+import { effectCanvas } from '../../engine/client/sprites';
+import { effectClips, type Effect } from '../../engine/sprites';
 import { BUDDY_R, TICK_MS, aimAt, floorAt, powerOf, type Bump } from './logic';
+import { EAST, NORTH, SOUTH, TILE, WEST, fish, fixture, ready, tile, type Fish, type Fixture } from './sprites';
 
 /** The stage is painted on a small canvas and scaled up with hard pixels. */
 export const W = 480;
@@ -10,10 +13,16 @@ const CY = 140;
 /** Canvas pixels per arena radius, and how much the floor is squashed by looking at it from the side. */
 const S = 140;
 const Q = 0.6;
-const HORIZON = 118;
 const WALL = 14;
 const INK = '#1b0d3c';
 const TUBE = Math.round(BUDDY_R * S);
+/** Going overboard: how far down the water is, how fast a buddy drops to it and so how long the drop takes. */
+const DROP = WALL + 10;
+const GRAVITY = 0.00028;
+const FALL_MS = Math.sqrt(DROP / GRAVITY);
+const RIPPLE_MS = duration(effectClips.ripple);
+/** A bump at least this fast gets a shock ring as well as the impact. */
+const HARD = 1;
 
 export interface BuddyView {
   x: number;
@@ -64,55 +73,70 @@ function tri(g: Paint, p: Array<[number, number]>, fill: string): void {
   }
 }
 
-const SKY = ['#2a1466', '#3b1a7c', '#5a2194', '#86299c', '#bb3a92', '#ea567e', '#ff8261', '#ffae55', '#ffd45e'];
+/** The lagoon is a map of kit tiles, 15 by 9, sitting 9 px above the canvas so the float is in the middle of it. */
+const COLS = 15;
+const ROWS = 9;
+const MAP_Y = -9;
+/** `#` is a sand bank, `.` open water. */
+const MAP = [
+  '###.........###',
+  '#............##',
+  '...............',
+  '...............',
+  '...............',
+  '...............',
+  '...............',
+  '##...........##',
+  '####.......####',
+];
+const sand = (x: number, y: number) => MAP[y]?.[x] === '#';
+/** What stands on the banks and in the shallows, by where its foot is. */
+const SCENERY: Array<[Fixture, number, number]> = [
+  ['palm', 22, 26],
+  ['rock', 16, 46],
+  ['palm', 452, 22],
+  ['rock', 408, 14],
+  ['reed', 100, 30],
+  ['coral', 410, 46],
+  ['reed', 456, 66],
+  ['coral', 30, 70],
+  ['rock', 14, 246],
+  ['palm', 44, 258],
+  ['palm', 462, 250],
+  ['rock', 420, 266],
+  ['reed', 92, 240],
+  ['coral', 398, 236],
+];
+/** Marker buoys around where the float starts, far side first. */
+const BUOYS: Array<[number, number]> = [[112, 66], [368, 66], [240, 46], [68, 148], [412, 148], [130, 240], [350, 240]];
+/** Fish swim to and fro in open water: which one, its row, the two ends of its run, its speed (px a second) and a head start (ms). */
+const SHOAL: Array<[Fish, number, number, number, number, number]> = [
+  ['koi', 78, -40, W + 40, 14, 0],
+  ['puffer', 122, -40, W + 40, 9, 31_000],
+  ['reefShark', 196, -40, W + 40, 18, 9_000],
+  ['koi', 252, 146, 334, 12, 4_000],
+];
+const WATER = '#27b6f0';
 
-/** The dusk behind everything: painted once. */
-function backdrop(): HTMLCanvasElement {
-  const canvas = document.createElement('canvas');
-  canvas.width = W;
-  canvas.height = H;
-  const g = canvas.getContext('2d')!;
-  const band = HORIZON / SKY.length;
-  SKY.forEach((fill, i) => {
-    g.fillStyle = fill;
-    g.fillRect(0, Math.round(i * band), W, Math.ceil(band) + 1);
-    // A dithered row softens each step, the way pixel skies do.
-    if (i > 0) for (let x = i % 2; x < W; x += 2) g.fillRect(x, Math.round(i * band) - 1, 1, 1);
+/** The lagoon's four drawings: its water tiles come in four variants, shown in turn to make the water move. */
+function lagoon(): HTMLCanvasElement[] {
+  return [0, 1, 2, 3].map((phase) => {
+    const canvas = document.createElement('canvas');
+    canvas.width = W;
+    canvas.height = H;
+    const g = canvas.getContext('2d')!;
+    for (let y = 0; y < ROWS; y++) {
+      for (let x = 0; x < COLS; x++) {
+        const here = sand(x, y);
+        // Off the map counts as more of the same, so no shore is drawn along the canvas edge.
+        const same = (dx: number, dy: number) => x + dx < 0 || x + dx >= COLS || y + dy < 0 || y + dy >= ROWS || sand(x + dx, y + dy) === here;
+        const mask = (same(0, -1) ? NORTH : 0) | (same(1, 0) ? EAST : 0) | (same(0, 1) ? SOUTH : 0) | (same(-1, 0) ? WEST : 0);
+        const variant = x * 7 + y * 13;
+        tile(g, here ? 'dunes' : 'lagoon', mask, here ? variant : variant + phase, x * TILE, MAP_Y + y * TILE);
+      }
+    }
+    return canvas;
   });
-  for (const [x, y, big] of [[38, 14, 1], [96, 34, 0], [150, 9, 0], [331, 22, 1], [402, 12, 0], [452, 40, 0], [210, 26, 0], [284, 6, 0]] as const) {
-    g.fillStyle = '#fff6c9';
-    g.fillRect(x, y, 1 + big, 1 + big);
-  }
-  // The sun, sliced the way a sunset poster slices it.
-  disc(g, CX, HORIZON - 4, 50, 50, '#fff0a0');
-  disc(g, CX, HORIZON - 4, 44, 44, '#ffe066');
-  g.fillStyle = SKY[7]!;
-  for (const [y, h] of [[HORIZON - 34, 1], [HORIZON - 24, 2], [HORIZON - 13, 3]] as const) g.fillRect(CX - 52, y, 104, h);
-  const cloud = (x: number, y: number, w: number, top: string, belly: string) => {
-    disc(g, x, y, w, 7, belly);
-    disc(g, x - w * 0.35, y - 5, w * 0.4, 8, top);
-    disc(g, x + w * 0.2, y - 7, w * 0.45, 10, top);
-    disc(g, x, y - 2, w * 0.9, 5, top);
-    g.fillStyle = belly;
-    g.fillRect(Math.round(x - w), y + 3, Math.round(w * 2), 3);
-  };
-  cloud(70, 62, 44, '#ff9fb5', '#c0489c');
-  cloud(398, 48, 52, '#ffb38f', '#d4517f');
-  cloud(322, 88, 26, '#ffc98a', '#e86a74');
-  cloud(150, 96, 22, '#ffb08c', '#d85a80');
-  // Far islands on the horizon.
-  disc(g, 54, HORIZON + 2, 60, 15, '#4a1d86');
-  disc(g, 20, HORIZON + 2, 34, 23, '#4a1d86');
-  disc(g, 440, HORIZON + 2, 70, 12, '#4a1d86');
-  disc(g, 462, HORIZON + 2, 26, 20, '#4a1d86');
-  const SEA = ['#8f3aa6', '#6c2c9a', '#4f2488', '#3a1d76', '#2b1763', '#211252'];
-  SEA.forEach((fill, i) => {
-    const y = HORIZON + Math.round(((H - HORIZON) * i * i) / (SEA.length * SEA.length) + i * 4);
-    g.fillStyle = fill;
-    g.fillRect(0, y, W, H - y);
-    if (i > 0) for (let x = i % 2; x < W; x += 2) g.fillRect(x, y - 1, 1, 1);
-  });
-  return canvas;
 }
 
 /** Every floor pixel's distance from the middle (in arenas) and its angle, worked out once. */
@@ -130,11 +154,7 @@ for (let py = 0; py < FLOOR_H; py++) {
 }
 const rgb = (hex: string) => [parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16)] as const;
 const FLOOR = {
-  a: rgb('#ffe9b8'),
-  b: rgb('#ffd590'),
-  ring: rgb('#ff9a5c'),
-  hub: rgb('#ff6f91'),
-  star: rgb('#ffdf4d'),
+  plank: rgb('#e8823c'),
   rimA: rgb('#ffdf4d'),
   rimB: rgb('#ff4f7b'),
   warn: rgb('#ffffff'),
@@ -151,25 +171,38 @@ export function createScene(canvas: HTMLCanvasElement): Scene {
   canvas.height = H;
   const g = canvas.getContext('2d')!;
   g.imageSmoothingEnabled = false;
-  const sky = backdrop();
   const floorCanvas = document.createElement('canvas');
   floorCanvas.width = FLOOR_W;
   floorCanvas.height = FLOOR_H;
-  const floorPaint = floorCanvas.getContext('2d')!;
+  const floorPaint = floorCanvas.getContext('2d', { willReadFrequently: true })!;
   const floorPixels = floorPaint.createImageData(FLOOR_W, FLOOR_H);
+  // The float's deck and the lagoon are laid from kit tiles as soon as the sheets have loaded.
+  let planks: Uint8ClampedArray | null = null;
+  let water: HTMLCanvasElement[] | null = null;
+  function lay(): void {
+    if (water || !ready()) return;
+    water = lagoon();
+    for (let y = 0; y * TILE < FLOOR_H; y++) for (let x = 0; x * TILE < FLOOR_W; x++) tile(floorPaint, 'timber', 15, x * 5 + y * 3, x * TILE, y * TILE);
+    planks = floorPaint.getImageData(0, 0, FLOOR_W, FLOOR_H).data;
+  }
+
+  /** One frame of a kit effect, centred on (`x`, `y`), `age` ms into it. A one-shot draws nothing once it has played. */
+  function fx(name: Effect, x: number, y: number, age: number): void {
+    const clip = effectClips[name];
+    if (age < 0 || (!clip.loop && age >= duration(clip))) return;
+    g.drawImage(effectCanvas(name, frameAt(clip, age)), Math.round(x) - CELL / 2, Math.round(y) - CELL / 2);
+  }
 
   function sea(t: number): void {
-    // The sun's path on the water, and a few glints either side.
-    for (let y = HORIZON + 3, row = 0; y < H; y += 3 + Math.floor(row / 3), row++) {
-      const wide = 10 + row * 3;
-      const sway = Math.round(Math.sin(t / 700 + row * 1.3) * 4);
-      g.fillStyle = row % 2 ? '#ffb054' : '#ff7f68';
-      g.fillRect(CX - wide / 2 + sway, y, wide, 1);
-      g.fillStyle = '#b65ad1';
-      for (const side of [-1, 1]) {
-        const x = CX + side * (70 + ((row * 53) % 150)) + Math.round(Math.sin(t / 900 + row) * 6);
-        g.fillRect(x, y, 6 + (row % 3) * 3, 1);
-      }
+    if (water) g.drawImage(water[Math.floor(t / 214) % 4]!, 0, 0);
+    else {
+      g.fillStyle = WATER;
+      g.fillRect(0, 0, W, H);
+    }
+    for (const [name, y, from, to, speed, start] of SHOAL) {
+      const run = to - from;
+      const along = (((t + start) / 1000) * speed) % (run * 2);
+      fish(g, name, from + (along < run ? along : run * 2 - along), y + Math.round(Math.sin(t / 600 + start) * 2), t + start, along >= run);
     }
   }
 
@@ -178,9 +211,9 @@ export function createScene(canvas: HTMLCanvasElement): Scene {
     const ry = rx * Q;
     disc(g, CX, CY + WALL + 9, rx + 8, ry + 5, 'rgba(27, 13, 60, 0.45)');
     disc(g, CX, CY + WALL + 2, rx + 2, ry + 2, INK);
-    disc(g, CX, CY + WALL, rx, ry, '#7c1d63');
-    disc(g, CX, CY + WALL - 5, rx, ry, '#b52a72');
-    disc(g, CX, CY + WALL - 10, rx, ry, '#e2487f');
+    disc(g, CX, CY + WALL, rx, ry, '#7c2f33');
+    disc(g, CX, CY + WALL - 5, rx, ry, '#a3472d');
+    disc(g, CX, CY + WALL - 10, rx, ry, '#c9642f');
     disc(g, CX, CY, rx + 2, ry + 2, INK);
     const px = floorPixels.data;
     const blink = shrinking && Math.floor(t / 180) % 2 === 0;
@@ -191,22 +224,10 @@ export function createScene(canvas: HTMLCanvasElement): Scene {
         continue;
       }
       const turn = floorTurn[i]!;
-      const c =
-        d > radius - 0.07
-          ? Math.floor(turn * 32) % 2
-            ? blink ? FLOOR.warn : FLOOR.rimA
-            : FLOOR.rimB
-          : d > radius - 0.085
-            ? FLOOR.ink
-            : d < 0.05
-              ? FLOOR.star
-              : d < 0.11
-                ? FLOOR.hub
-                : d > 0.4 && d < 0.43
-                  ? FLOOR.ring
-                  : Math.floor(turn * 12) % 2
-                    ? FLOOR.a
-                    : FLOOR.b;
+      const rim = d > radius - 0.07 ? (Math.floor(turn * 32) % 2 ? (blink ? FLOOR.warn : FLOOR.rimA) : FLOOR.rimB) : d > radius - 0.085 ? FLOOR.ink : null;
+      // The centre ring is the deck itself, a shade darker.
+      const shade = d > 0.4 && d < 0.43 ? 0.78 : 1;
+      const c = rim ?? (planks ? ([planks[i * 4]! * shade, planks[i * 4 + 1]! * shade, planks[i * 4 + 2]! * shade] as const) : FLOOR.plank);
       px[i * 4] = c[0];
       px[i * 4 + 1] = c[1];
       px[i * 4 + 2] = c[2];
@@ -259,19 +280,6 @@ export function createScene(canvas: HTMLCanvasElement): Scene {
     g.restore();
   }
 
-  function splash(sx: number, sy: number, age: number): void {
-    const k = age / 700;
-    if (k >= 1) return;
-    disc(g, sx, sy, 10 + k * 26, 3 + k * 6, k < 0.5 ? '#ffffff' : '#ffc4e1');
-    disc(g, sx, sy, 6 + k * 24, 2 + k * 5, '#4f2488');
-    g.fillStyle = '#ffffff';
-    for (let i = 0; i < 7; i++) {
-      const a = (i / 7) * Math.PI + 0.2;
-      const up = Math.sin(k * Math.PI) * (18 + (i % 3) * 8);
-      g.fillRect(Math.round(sx + Math.cos(a) * (8 + k * 22)), Math.round(sy - up), 2, 2);
-    }
-  }
-
   return {
     draw({ prev, cur }, players, serverNow) {
       const { view } = cur;
@@ -284,8 +292,10 @@ export function createScene(canvas: HTMLCanvasElement): Scene {
       const hardest = view.bumps.reduce((most, [at, , , speed]) => (t - at < 140 ? Math.max(most, speed) : most), 0);
       const shake = hardest > 1 ? Math.round(Math.min(3, hardest)) : 0;
       g.setTransform(1, 0, 0, 1, shake && Math.round(Math.sin(t / 17) * shake), shake && Math.round(Math.cos(t / 13) * shake));
-      g.drawImage(sky, 0, 0);
+      lay();
       sea(t);
+      for (const [name, x, y] of SCENERY) if (y < CY) fixture(g, name, x, y, t + x * 9);
+      for (const [x, y] of BUOYS) if (y < CY) fixture(g, 'buoy', x, y, t + x * 9);
 
       const cast = players
         .filter((p) => p.id in view.buddies)
@@ -306,21 +316,28 @@ export function createScene(canvas: HTMLCanvasElement): Scene {
         let sy = Math.round(CY + y * S * Q);
         let action: Action = view.phase === 'ready' ? 'ready' : 'idle';
         let since = t;
+        // How long ago an overboard buddy hit the water: it splashes, then swims where it landed.
+        let wet: number | null = null;
         if (b.out !== null) {
-          // Off the edge: keep sliding outwards and drop into the sea.
-          const age = t - b.out;
+          // Off the edge: keep sliding outwards and drop into the lagoon.
+          const age = Math.min(t - b.out, FALL_MS);
           const far = Math.hypot(b.x, b.y) || 1;
-          sx += Math.round((b.x / far) * age * 0.05);
-          sy += Math.round((b.y / far) * age * 0.05 * Q);
-          const drop = 0.00028 * age * age;
-          const water = WALL + 10;
-          if (drop >= water) {
-            splash(sx, Math.min(sy + water, H - 11), age - Math.sqrt(water / 0.00028));
-            return;
+          sx = Math.min(W - 20, Math.max(20, sx + Math.round((b.x / far) * age * 0.05)));
+          sy = Math.min(H - DROP - 12, sy + Math.round((b.y / far) * age * 0.05 * Q)) + Math.round(GRAVITY * age * age);
+          if (b.y < 0) {
+            // The far side has no room to drop: land clear of the rim, so the float never hides a swimmer.
+            const rx = floorAt(b.out - view.startsAt) * S + 2;
+            const across = Math.min(1, Math.abs(sx - CX) / rx);
+            sy = Math.min(sy, Math.round(CY - (rx * Q + 2) * Math.sqrt(1 - across * across) - TUBE * Q - 8));
           }
-          sy += Math.round(drop);
-          action = 'fall';
-          since = age;
+          if (t - b.out >= FALL_MS) {
+            wet = t - b.out - FALL_MS;
+            sy += Math.round(Math.sin(t / 260 + sx));
+            action = 'swim';
+          } else {
+            action = 'fall';
+            since = age;
+          }
         } else if (view.phase === 'over' && view.winners.includes(p.id)) {
           action = 'win';
         } else if (b.hit !== null && t - b.hit < 480) {
@@ -337,32 +354,29 @@ export function createScene(canvas: HTMLCanvasElement): Scene {
         const pointer = full && Math.floor(t / 90) % 2 ? '#ffffff' : power > 0 ? '#ffdf4d' : look[3];
         const aiming = b.out === null && view.phase !== 'over';
         if (b.out === null) disc(g, sx, sy + 5, TUBE + 5, (TUBE + 5) * Q, 'rgba(27, 13, 60, 0.3)');
+        if (wet !== null) fx('ripple', sx, sy + 6, wet % RIPPLE_MS);
         tube(sx, sy, power * 3, look, false);
         g.drawImage(avatarCanvas(p.avatar, action, frameAt(clips[action], since)), sx - 36, sy + 7 - 60 + Math.round(power * 2));
         tube(sx, sy, power * 3, look, true);
+        if (wet !== null) fx('splash', sx, sy - 6, wet);
+        if (action === 'hit') fx('stun', sx, sy - 44, since);
+        if (action === 'win') fx('star', sx, sy - 52, t);
         if (aiming) arrows.push(() => arrow(sx, sy, aim, power, pointer));
       };
 
       // Whoever falls off the far side drops behind the float.
       for (const one of cast) if (one.b.out !== null && one.y < 0) body(one);
       floor(radius, shrinking, t);
+      for (const [x, y] of BUOYS) if (y >= CY) fixture(g, 'buoy', x, y, t + x * 9);
       for (const one of cast) if (one.b.out === null) body(one);
       for (const one of cast) if (one.b.out !== null && one.y >= 0) body(one);
+      for (const [name, x, y] of SCENERY) if (y >= CY) fixture(g, name, x, y, t + x * 9);
       for (const paint of arrows) paint();
 
       for (const [at, x, y, speed] of view.bumps) {
-        const k = (t - at) / 320;
-        if (k < 0 || k >= 1) continue;
-        const sx = CX + x * S;
-        const sy = CY + y * S * Q - 14;
-        const reach = 6 + k * (12 + Math.min(3, speed) * 8);
-        const size = k < 0.5 ? 3 : 2;
-        for (let i = 0; i < 8; i++) {
-          const a = (i / 8) * 2 * Math.PI + 0.4;
-          g.fillStyle = i % 2 ? '#ffffff' : '#ffdf4d';
-          g.fillRect(Math.round(sx + Math.cos(a) * reach), Math.round(sy + Math.sin(a) * reach * 0.8), size, size);
-        }
-        if (k < 0.35) disc(g, sx, sy, 5, 5, '#ffffff');
+        const [sx, sy] = [CX + x * S, CY + y * S * Q - 14];
+        if (speed > HARD) fx('shock', sx, sy, t - at);
+        fx('impact', sx, sy, t - at);
       }
     },
   };

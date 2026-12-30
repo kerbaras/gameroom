@@ -52,6 +52,8 @@ export function useRoom(hello: (link: Link) => void, room: () => string | undefi
         } else if (msg.t === 'view') setState((s) => ({ ...s, view: msg.d.v }));
         else if (msg.t === 'pong') sampleClock(msg.d.c, msg.d.s);
         else if (msg.t === 'error') {
+          // Another tab holds the seat or the room now: reconnecting would only take it back and start a fight.
+          if (msg.d.code === 'replaced') link.close();
           // Every other error answers a hello with "you are not in this room", so what was shown is no longer true.
           const stillIn = msg.d.code === 'cannot_start' || msg.d.code === 'bad_message';
           setState((s) => ({

@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
+import { memo, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import type { GameUi, Player } from '../../engine/game-sdk';
 import { AvatarSprite } from '../../engine/client/avatar';
 import { useTicker } from '../../engine/client/clock';
+import { CueSprite, EffectSprite } from '../../engine/client/sprites';
 import type { Action } from '../../engine/avatar';
 import { CardArt, CardBack } from './art';
+import { FIXTURES, GROUND, SHORE, WISPS, variantAt } from './kit';
 import { MAX_CLUE, type daydream } from './logic';
 import './daydream.css';
 
@@ -142,6 +144,34 @@ function Minis({ cards }: { cards: number[] }) {
   );
 }
 
+/**
+ * The stage, all of it from the Sunset Club sprite kit: its night scenery, a shore of its moon tiles for the cast to
+ * stand on, its fixtures swaying along the shore and its wisps drifting over the water.
+ */
+const Scene = memo(function Scene() {
+  return (
+    <div className="dd__scene" aria-hidden="true">
+      {WISPS.map((wisp, i) => (
+        <i key={i} className="dd__wisp" style={{ left: `${wisp.x}vw`, bottom: `${wisp.y}vw`, animationDelay: `${wisp.delay}s, ${wisp.delay * 3}s` }} />
+      ))}
+      <div className="dd__ground">
+        {Array.from({ length: GROUND.rows * GROUND.cols }, (_, i) => {
+          const x = i % GROUND.cols;
+          const y = Math.floor(i / GROUND.cols);
+          return <i key={i} style={{ backgroundPosition: `${(variantAt(x, y) / 3) * 100}% ${y === 0 ? 0 : 100}%` }} />;
+        })}
+      </div>
+      {SHORE.map(({ name, x, scale = 1, delay = 0 }, i) => (
+        <i
+          key={i}
+          className="dd__fixture"
+          style={{ '--row': FIXTURES.indexOf(name), '--x': `${x}vw`, '--scale': scale, animationDelay: `${delay}s` } as CSSProperties}
+        />
+      ))}
+    </div>
+  );
+});
+
 /** What a player's avatar does at the foot of the stage: think while the room waits on them, then take the result. */
 function castAction(view: TvView, id: string): Action {
   if (view.phase === 'reveal') return (view.gained[id] ?? 0) > 0 ? 'cheer' : 'lose';
@@ -197,20 +227,7 @@ export const daydreamUi: GameUi<Input, TvView, PadView> = {
 
     return (
       <div className="dd" style={{ '--player': teller?.color } as CSSProperties}>
-        <div className="dd__scene" aria-hidden="true">
-          <i className="dd__moon" />
-          <i className="dd__cloud dd__cloud--a" />
-          <i className="dd__cloud dd__cloud--b" />
-          <i className="dd__mountains" />
-          <i className="dd__hills" />
-          <i className="dd__prop dd__prop--castle" />
-          <i className="dd__prop dd__prop--tower" />
-          <i className="dd__prop dd__prop--pine" />
-          <i className="dd__prop dd__prop--tree" />
-          <i className="dd__prop dd__prop--pine2" />
-          <i className="dd__prop dd__prop--bush" />
-          <i className="dd__prop dd__prop--bush2" />
-        </div>
+        <Scene />
         <header className="dd__head">
           <p className="dd__round">
             Round {view.round} of {view.rounds}
@@ -241,6 +258,7 @@ export const daydreamUi: GameUi<Input, TvView, PadView> = {
                 style={{ '--owner': owner?.color } as CSSProperties}
                 data-testid="dd-slot"
               >
+                {isStory && view.phase === 'reveal' && <EffectSprite name="star" className="dd-slot__star" />}
                 <div className="dd-slot__card">
                   <CardArt card={entry.card} />
                   <span className="dd-slot__number">{i + 1}</span>
@@ -430,7 +448,12 @@ export const daydreamUi: GameUi<Input, TvView, PadView> = {
           </p>
         )}
         {body}
-        {hint && <p className="dd-pad__hint">{hint}</p>}
+        {hint && (
+          <p className="dd-pad__hint">
+            {go && <CueSprite name="swipeUp" className="dd-pad__cue" />}
+            {hint}
+          </p>
+        )}
         <p className="dd-pad__score">
           Round {view.round} of {view.rounds} · Your points: <b>{view.scores[me.id] ?? 0}</b>
         </p>

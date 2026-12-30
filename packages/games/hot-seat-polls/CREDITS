@@ -1,12 +1,18 @@
 Hot Seat Polls: art credits
 
-The scenery is by Kenney (www.kenney.nl), licensed Creative Commons Zero (CC0),
-http://creativecommons.org/publicdomain/zero/1.0/, and was taken from Kenney Game Assets All-in-1 3.9.0,
-supplied by the project owner. Files are renamed and otherwise unmodified.
+Everything in assets/ is cut from the Sunset Club sprite kit, TapUp's own art (assets/kit),
+built with `npm run assets -- Terrain`:
 
-assets/stall-*.png
-  Pack:   Shooting Gallery (1.0), https://kenney.nl/assets/shooting-gallery
-  Files:  from "PNG/Stall": bg_blue, bg_wood, curtain, curtain_straight, grass2, tree_oak, tree_pine.
+assets/backdrop.png
+  The kit's sunset scenery (`scenery('sunset', 7)` in assets/kit/worlds/scene.js).
 
-The contestants are the players' own avatars, drawn by the console (packages/engine/avatar). The title, prompt board, podiums,
-vote bubbles and spotlight are drawn in CSS for this game.
+assets/pier.png
+  Terrain/side*.png: the timber row, the open-topped tile over the solid one, once for each of the four variants.
+
+assets/fixtures.png
+  Terrain/props.png: the lamp and the buoy, a row of eight frames each.
+
+The contestants are the console's avatars, drawn by packages/engine/client/avatar. The bell, the trophy, the confetti,
+stars and sleep marks and the phone's swipe cue are drawn by the shared sprite code (packages/engine/client/sprites).
+The title, prompt board, podiums, vote bubbles and spotlight are drawn in CSS for this game.
+thumbnail.webp is cropped from a screenshot of the game.

@@ -2,6 +2,8 @@ import { useEffect, useState, type CSSProperties } from 'react';
 import type { GameUi, Player } from '../../engine/game-sdk';
 import { AvatarSprite } from '../../engine/client/avatar';
 import { useTicker } from '../../engine/client/clock';
+import { CueSprite, EffectSprite, PropSprite } from '../../engine/client/sprites';
+import type { Effect } from '../../engine/sprites';
 import { FOOL_POINTS, LIE_MAX, REVEAL_STEP_MS, TRUTH_POINTS, type bluffIt } from './logic';
 import './bluff-it.css';
 
@@ -13,10 +15,23 @@ const secondsLeft = (until: number, now: number) => Math.max(0, Math.ceil((until
 /** How far a finger must travel sideways to count as a swipe. */
 const SWIPE_PX = 40;
 const list = (names: string[]) => names.join(', ').replace(/, ([^,]*)$/, ' and $1');
+/** The last seconds of a timer, when the clock turns red and its bell rings. */
+const LOW_SECONDS = 10;
+/** The boardwalk's fixtures (rows of `art/fixtures.png`) and how far across the screen each stands, in percent. */
+const FIXTURES: Array<[string, number]> = [
+  ['lamp', 4], ['bush', 12], ['lantern', 19], ['flower', 26],
+  ['flower', 74], ['lantern', 81], ['bush', 88], ['lamp', 96],
+];
 
 function Clock({ deadline, now }: { deadline: number; now: () => number }) {
   const left = secondsLeft(deadline, now());
-  return <span className={left <= 10 ? 'bi-clock bi-clock--low' : 'bi-clock'}>{left}</span>;
+  return <span className={left <= LOW_SECONDS ? 'bi-clock bi-clock--low' : 'bi-clock'}>{left}</span>;
+}
+
+/** A reaction above a player's head. The kit's one-shots (a heart, an alert) are played again for as long as it shows. */
+function Reaction({ name }: { name: Effect }) {
+  const [round, setRound] = useState(0);
+  return <EffectSprite key={round} name={name} onDone={() => setRound(round + 1)} className="bi-seat__emote" />;
 }
 
 /** A player on an answer card: their character standing beside their name, in their colour. */
@@ -88,6 +103,7 @@ export const bluffItUi: GameUi<Input, TvView, PadView> = {
     const order = view.options.map((_, i) => i).sort((a, b) => Number(view.options[a]!.truth) - Number(view.options[b]!.truth));
     const uncovered = revealing ? Math.floor((now() - view.revealAt) / REVEAL_STEP_MS) : 0;
     const allOut = revealing && uncovered >= order.length;
+    const late = !revealing && secondsLeft(view.deadline, now()) <= LOW_SECONDS;
 
     return (
       <div className={`bi bi--${view.phase}${view.options.length > 6 ? ' bi--dense' : ''}`}>
@@ -96,7 +112,12 @@ export const bluffItUi: GameUi<Input, TvView, PadView> = {
           <span className="bi__round">
             Round {view.round} of {view.rounds}
           </span>
-          {!revealing && <Clock deadline={view.deadline} now={now} />}
+          {!revealing && (
+            <span className="bi__timer">
+              <PropSprite name="bell" play={late} className="bi__bell" />
+              <Clock deadline={view.deadline} now={now} />
+            </span>
+          )}
         </p>
         <h2 className="bi__question" data-testid="bi-question">
           {view.question}
@@ -114,6 +135,7 @@ export const bluffItUi: GameUi<Input, TvView, PadView> = {
                   className={`bi-option${open ? (option.truth ? ' bi-option--truth' : ' bi-option--lie') : ''}`}
                   data-testid="bi-option"
                 >
+                  {open && option.truth && <PropSprite name="trophy" play className="bi-option__trophy" />}
                   <span className="bi-option__text">{option.text}</span>
                   {open && (
                     <span className="bi-option__who">
@@ -146,11 +168,16 @@ export const bluffItUi: GameUi<Input, TvView, PadView> = {
         {view.phase === 'vote' && <p className="bi__hint">Which one is true? Vote on your phone.</p>}
 
         <ul className="bi__stage">
+          {FIXTURES.map(([name, at]) => (
+            <li key={at} className={`bi-fixture bi-fixture--${name}`} style={{ left: `${at}%` }} aria-hidden />
+          ))}
           {playing.map((p) => {
             const gain = allOut ? (view.gains[p.id] ?? 0) : 0;
             const done = !revealing && !view.waitingOn.includes(p.id);
             // Thinking until their answer is in, then waiting; once the round is scored, winners cheer and the rest sulk.
             const mood = allOut ? (gain > 0 ? 'win' : 'lose') : revealing || done ? 'idle' : 'look';
+            // A star once their answer is in and an alert when time is short; a heart for points and a snooze for none.
+            const reaction: Effect | null = allOut ? (gain > 0 ? 'heart' : 'sleep') : revealing ? null : done ? 'star' : late ? 'alert' : null;
             return (
               <li
                 key={p.id}
@@ -161,7 +188,8 @@ export const bluffItUi: GameUi<Input, TvView, PadView> = {
                 data-mood={mood}
               >
                 {gain > 0 && <em className="bi-seat__gain">+{gain}</em>}
-                {!revealing && <span className="bi-seat__emote">{done ? '✓' : '…'}</span>}
+                {reaction && <Reaction key={reaction} name={reaction} />}
+                {gain > 0 && <EffectSprite name="confetti" className="bi-seat__confetti" />}
                 <AvatarSprite avatar={p.avatar} action={mood} play label={p.name} className="bi-seat__body" />
                 <span className="bi-seat__podium">
                   <span className="bi-seat__name">{p.name}</span>
@@ -257,7 +285,10 @@ export const bluffItUi: GameUi<Input, TvView, PadView> = {
       return (
         <div className="bi-pad">
           {header}
-          <p className="bi-pad__label">{locked ? `Locked in. ${waiting}` : 'Swipe through the answers. Which one is true?'}</p>
+          <p className="bi-pad__label">
+            {!locked && <CueSprite name={shown < view.options.length - 1 ? 'swipeLeft' : 'swipeRight'} className="bi-pad__cue" />}
+            {locked ? `Locked in. ${waiting}` : 'Swipe through the answers. Which one is true?'}
+          </p>
           <Deck count={view.options.length} index={shown} locked={locked} onIndex={setCard}>
             {option.text}
           </Deck>
@@ -292,6 +323,9 @@ export const bluffItUi: GameUi<Input, TvView, PadView> = {
           The truth
           <b>{result.truth}</b>
         </p>
+        {(result.foundTruth || result.fooled.length > 0) && (
+          <PropSprite name={result.foundTruth ? 'trophy' : 'heart'} play className="bi-pad__prize" />
+        )}
         <ul className="bi-pad__lines">
           {result.foundTruth && <li className="bi-pad__line--good">You found it! +{TRUTH_POINTS}</li>}
           {result.fellFor && (

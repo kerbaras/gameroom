@@ -21,14 +21,17 @@ test('Pass the Panic: four players swipe the bomb along the row, deflect it, and
   for (const [i, look] of looks.entries()) await expect(seats.nth(i).locator('.avatar')).toHaveAttribute('data-avatar', look!);
   for (const phone of phones) expect(await buttonCount(phone)).toBeLessThanOrEqual(2);
   await expect(tv.getByTestId('ptp-bomb')).toBeVisible();
+  await expect(tv.locator('.ptp__bat')).toBeVisible();
 
   // The holder swipes right: the bomb lands on the next player along.
   await expect(tv.locator('.ptp')).toHaveAttribute('data-phase', 'play', { timeout: 8_000 });
+  await expect(tv.locator('.ptp__bat')).toHaveCount(0);
   const first = await seats.evaluateAll((els) => els.findIndex((el) => ['hold', 'panic'].includes(el.getAttribute('data-pose')!)));
   expect(first).toBeGreaterThanOrEqual(0);
   await expect(big(phones[first]!)).toHaveText(/Pass/);
   // The holder's phone points at both neighbours by name; nobody else's phone shows a way to go, or more than one short line.
   await expect(phones[first]!.locator('.ptp-arrow')).toHaveCount(2);
+  await expect(phones[first]!.locator('.ptp-arrow [data-sprite]')).toHaveCount(2);
   await expect(phones[first]!.locator('.ptp-pad__names b')).toHaveText([NAMES[(first + 3) % 4]!, NAMES[(first + 1) % 4]!]);
   for (const [i, phone] of phones.entries()) {
     if (i === first) continue;

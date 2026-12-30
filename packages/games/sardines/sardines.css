@@ -1,0 +1,59 @@
+.sd { flex: 1; position: relative; overflow: hidden; background: #09051a; color: #fff; font-family: var(--font-display); }
+.sd__vault { position: absolute; inset: 9vh 0 0; width: 100%; height: calc(100% - 9vh); object-fit: contain; image-rendering: pixelated; }
+.sd__board { position: absolute; top: 1.6vh; left: 1.5vw; right: 9vw; list-style: none; display: flex; justify-content: center; gap: 0.8vw; }
+.sd__board--full { gap: 0.4vw; }
+.sd__board--full .sd__player { font-size: 2.7vh; padding-right: 0.7vw; }
+.sd__player {
+  position: relative; display: flex; align-items: center; gap: 0.6vw; padding: 0.3vh 1.1vw 0.3vh 0.5vw; border-radius: 99rem;
+  background: var(--player); color: #1b0d3c; border: 0.35vh solid #1b0d3c; box-shadow: 0 0.5vh 0 #1b0d3c;
+  font-size: 3.4vh; font-weight: 400; line-height: 1.1; min-width: 0; max-width: 23vw;
+}
+.sd__player--hider, .sd__player--squeezed { background: #3a2a6e; color: #e8dcff; border-color: var(--player); }
+.sd__face { flex: none; height: 5.2vh; margin: -1.2vh 0 -0.2vh; }
+.sd__name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sd__score { font-variant-numeric: tabular-nums; }
+.sd__won {
+  position: absolute; right: -0.6vw; top: 4.2vh; z-index: 1; font-size: 4.6vh; color: #fff36b;
+  -webkit-text-stroke: 0.7vh #1b0d3c; paint-order: stroke fill; animation: sd-pop 0.4s cubic-bezier(0.2, 1.6, 0.4, 1) both;
+}
+.sd__clock {
+  position: absolute; top: 1.2vh; right: 2vw; min-width: 6vw; text-align: center; font-size: 5.6vh; line-height: 1.1;
+  font-variant-numeric: tabular-nums; color: #fff36b; -webkit-text-stroke: 0.8vh #1b0d3c; paint-order: stroke fill;
+}
+.sd__banner {
+  position: absolute; left: 0; right: 0; top: 16vh; text-align: center; pointer-events: none;
+  font-size: 10vh; font-weight: 400; line-height: 1; color: #fff36b;
+  -webkit-text-stroke: 1.2vh #1b0d3c; paint-order: stroke fill;
+  animation: sd-pop 0.45s cubic-bezier(0.2, 1.6, 0.4, 1) both;
+}
+/* Out of the way of a hiding spot in the top half of the vault. */
+.sd__banner--low { top: auto; bottom: 14vh; }
+.sd__how {
+  position: absolute; left: 4vw; right: 4vw; bottom: 5vh; text-align: center;
+  font-size: 4.2vh; font-weight: 400; -webkit-text-stroke: 0.7vh #1b0d3c; paint-order: stroke fill;
+}
+@keyframes sd-pop {
+  from { transform: scale(0.4); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
+}
+
+.sd-pad {
+  flex: 1; width: 100%; min-height: 60vh; border: 4px solid transparent; border-radius: var(--radius);
+  background: #1b1140; color: #fff;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.75rem; padding: 1rem;
+}
+.sd-pad--seeking { border-color: var(--accent); }
+.sd-pad__vault { flex: 1 1 0; min-height: 0; max-width: 100%; object-fit: contain; image-rendering: pixelated; border-radius: 0.75rem; }
+.sd-pad__me { position: relative; width: min(46vw, 28vh); margin: 4.5rem 3rem 3rem; display: grid; place-items: center; }
+.sd-pad__me .avatar { width: 100%; }
+.sd-pad__arrow { position: absolute; font-size: 2.2rem; line-height: 1; opacity: 0.4; transition: opacity 0.1s; }
+.sd-pad__arrow--lit { opacity: 1; scale: 1.4; color: #fff36b; }
+.sd-pad__arrow--up { bottom: calc(100% + 1rem); left: 0; right: 0; text-align: center; }
+.sd-pad__arrow--down { top: calc(100% + 0.5rem); left: 0; right: 0; text-align: center; }
+.sd-pad__arrow--left { right: calc(100% + 0.5rem); top: 40%; }
+.sd-pad__arrow--right { left: calc(100% + 0.5rem); top: 40%; }
+.sd-pad__big { font-family: var(--font-display); font-size: 3.4rem; font-weight: 400; line-height: 1; font-variant-numeric: tabular-nums; }
+.sd-pad__hint { min-height: 3.2rem; font-size: 1.25rem; font-weight: 800; text-align: center; }
+@media (prefers-reduced-motion: reduce) {
+  .sd__banner, .sd__won { animation: none; }
+}

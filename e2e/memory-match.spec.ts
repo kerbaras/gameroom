@@ -60,7 +60,7 @@ test('each player is the avatar they built: in turn, on the scores and on the pa
     }
     await gesture(board);
     await expect(cards.nth(card)).toContainClass('mm-card--up');
-    seen.set(card, (await cards.nth(card).locator('.mm-card__sprite').getAttribute('alt'))!);
+    seen.set(card, (await cards.nth(card).locator('.mm-card__sprite').getAttribute('data-face'))!);
   };
 
   for (let turn = 0; turn < total * 2; turn++) {
@@ -70,7 +70,7 @@ test('each player is the avatar they built: in turn, on the scores and on the pa
     const phone = phones[CAST.findIndex((player) => player.name === name)]!;
     await expect(phone.locator('.mm-pad')).toHaveAttribute('data-state', 'go');
     // The phone shows no table and no buttons of the game's own: the host has End game, the others nothing.
-    await expect(phone.locator('.mm-pad > *')).toHaveCount(2);
+    await expect(phone.locator('.mm-pad > *')).toHaveCount(3);
     expect(await buttonCount(phone)).toBe(phone === phones[0] ? 1 : 0);
 
     // The player in turn stands in the turn panel and at the card their phone points at.
