@@ -16,7 +16,7 @@ const TV_ROOM = 'gameroom.tv.room';
 
 function Results({ room }: { room: RoomState }) {
   const scores = room.results ?? {};
-  const ranked = room.players.filter((p) => p.id in scores).sort((a, b) => scores[b.id]! - scores[a.id]!);
+  const ranked = [...room.players, ...room.leavers].filter((p) => p.id in scores).sort((a, b) => scores[b.id]! - scores[a.id]!);
   const host = room.players.find((p) => p.id === room.hostId)?.name ?? 'Host';
   const won = (playerId: string) => hasWinner(scores) && placeOf(scores, playerId) === 1;
   return (

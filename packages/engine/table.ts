@@ -210,6 +210,7 @@ export class TableBuilder<Table, Phase extends string> {
         else finishIfDone(s, ctx);
       },
 
+      scores: scoresOf,
       tvView: (s) => views.tv(s.table, clockOf(s)),
       padView: (s, playerId) => {
         const phone = views.phone(s.table, playerId, clockOf(s));
