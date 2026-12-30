@@ -228,7 +228,16 @@ class Builder<Level, Body> {
       const { stepMs, step } = physics;
       const until = Math.min(ctx.now(), s.endsAt) - s.startsAt;
       for (; s.t + stepMs <= until; s.t += stepMs) step(s.world, s.t, ctx.rng);
+      if (seats) for (const player of Object.keys(s.holds)) letGo(s, ctx, player, seats[textOf(s, player)?.seat ?? '']);
       finishIfOver(s, ctx);
+    };
+    /** Undoes what a player was holding, but for the controls they keep: the release can no longer come. */
+    const letGo = (s: State<Level, Body>, ctx: Ctx, playerId: string, keep: string[] = []) => {
+      for (const [control, held] of Object.entries(s.holds[playerId] ?? {})) {
+        if (!held.down || keep.includes(control)) continue;
+        held.down = false;
+        apply(s, ctx, playerId, control, controls[control]!.kind === 'steer' ? 0 : false);
+      }
     };
     const apply = (s: State<Level, Body>, ctx: Ctx, playerId: string, control: string, value: unknown, at?: number) => {
       const body = s.world.bodies[playerId];
@@ -293,12 +302,7 @@ class Builder<Level, Body> {
         for (const held of Object.values(s.holds[playerId] ?? {})) held.at = Math.min(held.at, ctx.now());
         if (connected) return;
         advance(s, ctx);
-        // A phone that is gone can never send the release.
-        for (const [control, held] of Object.entries(s.holds[playerId] ?? {})) {
-          if (!held.down) continue;
-          held.down = false;
-          apply(s, ctx, playerId, control, controls[control]!.kind === 'steer' ? 0 : false);
-        }
+        letGo(s, ctx, playerId);
       },
 
       onLeave(s, ctx, playerId) {

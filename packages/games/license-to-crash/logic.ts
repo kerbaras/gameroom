@@ -1,5 +1,4 @@
-import { z } from 'zod';
-import { defineGame, type Ctx, type Player } from '../../engine/game-sdk';
+import { game, hold, walk } from '@tapup/engine';
 import {
   CHECKPOINTS, CHECKPOINT_R, CRATES, CRATE_R, LANDING_Y, POND, RAMP, RESPAWN, START_X, Surface, TRAFFIC_COUNT, TRAFFIC_R, WORLD_H, WORLD_W,
   surfaceAt, trafficAt,
@@ -8,7 +7,7 @@ import {
 export const TICK_MS = 50;
 export const LAPS = 3;
 const READY_MS = 4_000;
-const RACE_MS = 120_000;
+export const RACE_MS = 120_000;
 /** Lets the TV show the last car over the line before the results. */
 const OUTRO_MS = 2_500;
 /** A control change may be dated this far back: the race is replayed from then, so a slow link does not steer late. */
@@ -32,15 +31,16 @@ export const JUMP_SPEED = 21;
 const CRATE_BACK_MS = 9_000;
 const SPLASH_MS = 1_600;
 const HIT_MS = 600;
+/** How long the phone shouts about a seat swap. */
+const SWAP_MS = 2_500;
 const PLACE_POINTS = [100, 70, 50, 40];
 const CHECKPOINT_POINTS = 4;
 const STUNT_POINTS = 10;
 
-type Pedal = -1 | 0 | 1;
 /** One control over time, oldest first: it was `v` from `at` on. */
 type Log = Array<{ at: number; v: number }>;
 
-/** Everything about a car that the race changes, flat so a copy is a snapshot. */
+/** Everything about a car that the race changes, flat so a copy is a snapshot. Times are ms since the start. */
 interface Motion {
   x: number;
   y: number;
@@ -68,26 +68,30 @@ interface Motion {
 }
 
 interface Car {
-  id: string;
-  /** Who started at the wheel, then who started on the pedals; one name when someone drives alone. */
-  crew: string[];
+  id: number;
+  /** Who started at the wheel, then who started on the pedals, by `Driver.id`; one when someone drives alone. */
+  crew: number[];
   steer: Log;
-  pedal: Log;
+  gas: Log;
+  brake: Log;
   m: Motion;
 }
 
-interface State {
-  startsAt: number;
-  endsAt: number;
+interface Race {
   /** The race has been worked out up to here. */
-  simAt: number;
+  at: number;
   cars: Car[];
-  names: Record<string, string>;
   /** When each crate is back in one piece. */
   crates: number[];
   /** The race as it stood at the start of each recent tick, oldest first. */
   past: Array<{ at: number; cars: Motion[]; crates: number[] }>;
-  over: boolean;
+}
+
+interface Driver {
+  /** Their place in the lobby. */
+  id: number;
+  /** The `Car.id` they are in. */
+  car: number;
 }
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
@@ -102,13 +106,13 @@ const valueAt = (log: Log, at: number, freshFrom: number): number => {
   return v;
 };
 
-function record(log: Log, at: number, v: number): void {
-  const after = log.findIndex((entry) => entry.at > at);
-  log.splice(after < 0 ? log.length : after, 0, { at, v });
-}
-
 const wheelOf = (car: Car) => car.crew[car.crew.length === 2 && car.m.swapped ? 1 : 0]!;
 const pedalsOf = (car: Car) => (car.crew.length === 2 ? car.crew[car.m.swapped ? 0 : 1]! : null);
+const carOf = (race: Race, driver: Driver) => race.cars.find((car) => car.id === driver.car)!;
+const seatOf = (car: Car, { id }: Driver) => (car.crew.length < 2 ? 'solo' : wheelOf(car) === id ? 'wheel' : 'pedals');
+/** Brake wins when both pedals are down. */
+const pedalAt = ({ gas, brake, m }: Car, at: number) => (valueAt(brake, at, m.freshFrom) ? -1 : valueAt(gas, at, m.freshFrom));
+
 
 /** Shoves a car out of a round obstacle; true when they were touching. */
 function bump(m: Motion, x: number, y: number, reach: number): boolean {
@@ -127,7 +131,7 @@ function hit(m: Motion, at: number): void {
 }
 
 /** Moves one car through `dt` seconds ending at `at`. */
-function drive(car: Car, at: number, dt: number, crates: number[], raceMs: number): void {
+function drive(car: Car, at: number, dt: number, crates: number[]): void {
   const m = car.m;
   if (m.finishedAt) {
     // Over the line: it rolls to a stop on its own.
@@ -142,7 +146,7 @@ function drive(car: Car, at: number, dt: number, crates: number[], raceMs: numbe
   }
   const flying = at < m.airUntil;
   if (!flying) {
-    const pedal = car.crew.length === 2 ? valueAt(car.pedal, at, m.freshFrom) : SOLO_THROTTLE;
+    const pedal = car.crew.length === 2 ? pedalAt(car, at) : SOLO_THROTTLE;
     const want = valueAt(car.steer, at, m.freshFrom);
     m.wheel += clamp(want - m.wheel, -WHEEL_RATE * dt, WHEEL_RATE * dt);
     const grass = surfaceAt(m.x, m.y) === Surface.Grass;
@@ -187,7 +191,7 @@ function drive(car: Car, at: number, dt: number, crates: number[], raceMs: numbe
     hit(m, at);
   });
   for (let i = 0; i < TRAFFIC_COUNT; i++) {
-    const t = trafficAt(i, raceMs);
+    const t = trafficAt(i, at);
     if (!bump(m, t.x, t.y, CAR_R + TRAFFIC_R)) continue;
     // A truck does not give way: the car loses its speed against it and is knocked askew.
     m.v *= 0.3;
@@ -216,205 +220,178 @@ function crossLine(car: Car, from: Motion, at: number): void {
 }
 
 /** Works the race out for one tick, remembering how it stood before. */
-function tick(s: State): void {
-  s.past.push({ at: s.simAt, cars: s.cars.map((car) => ({ ...car.m })), crates: [...s.crates] });
-  if (s.past.length > REWIND_MS / TICK_MS + 2) s.past.shift();
-  s.simAt += TICK_MS;
-  if (s.simAt <= s.startsAt) return;
-  const dt = TICK_MS / 1000;
-  for (const car of s.cars) drive(car, s.simAt, dt, s.crates, s.simAt - s.startsAt);
-  for (let i = 0; i < s.cars.length; i++) {
-    for (let j = i + 1; j < s.cars.length; j++) {
-      const [a, b] = [s.cars[i]!.m, s.cars[j]!.m];
-      const grounded = (m: Motion) => !m.wetUntil && s.simAt >= m.airUntil;
+function tick(race: Race): void {
+  race.past.push({ at: race.at, cars: race.cars.map((car) => ({ ...car.m })), crates: [...race.crates] });
+  if (race.past.length > REWIND_MS / TICK_MS + 2) race.past.shift();
+  const at = (race.at += TICK_MS);
+  for (const car of race.cars) drive(car, at, TICK_MS / 1000, race.crates);
+  const grounded = (m: Motion) => !m.wetUntil && at >= m.airUntil;
+  race.cars.forEach(({ m: a }, i) => {
+    for (const { m: b } of race.cars.slice(i + 1)) {
       if (!grounded(a) || !grounded(b) || Math.hypot(a.x - b.x, a.y - b.y) >= CAR_R * 2) continue;
       const [mx, my] = [(a.x + b.x) / 2, (a.y + b.y) / 2];
       bump(a, mx, my, CAR_R);
       bump(b, mx, my, CAR_R);
       // The faster car gives the slower one a shove.
-      const shared = (a.v + b.v) / 2;
-      a.v = shared * 0.8;
-      b.v = shared * 0.8;
-      hit(a, s.simAt);
-      hit(b, s.simAt);
+      a.v = b.v = ((a.v + b.v) / 2) * 0.8;
+      hit(a, at);
+      hit(b, at);
     }
-  }
-  const before = s.past.at(-1)!.cars;
-  s.cars.forEach((car, i) => crossLine(car, before[i]!, s.simAt));
+  });
+  const before = race.past.at(-1)!.cars;
+  race.cars.forEach((car, i) => crossLine(car, before[i]!, at));
 }
 
 /** Replays the race from the tick that holds `at`, after a control changed in the past. */
-function replayFrom(s: State, at: number): void {
-  const until = s.simAt;
-  let from = s.past.length - 1;
-  while (from >= 0 && s.past[from]!.at > at) from--;
+function replayFrom(race: Race, at: number): void {
+  const until = race.at;
+  let from = race.past.length - 1;
+  while (from >= 0 && race.past[from]!.at > at) from--;
   if (from < 0) return;
-  const snap = s.past[from]!;
-  // A car that has left since then keeps no place in the snapshot.
-  if (snap.cars.length !== s.cars.length) return;
-  s.cars.forEach((car, i) => (car.m = { ...snap.cars[i]! }));
-  s.crates = [...snap.crates];
-  s.simAt = snap.at;
-  s.past.length = from;
-  while (s.simAt < until) tick(s);
+  const snap = race.past[from]!;
+  race.cars.forEach((car, i) => (car.m = { ...snap.cars[i]! }));
+  race.crates = [...snap.crates];
+  race.at = snap.at;
+  race.past.length = from;
+  while (race.at < until) tick(race);
+}
+
+/** Moves a control of the driver's car, as of when the phone says. */
+function set(driver: Driver, control: 'steer' | 'gas' | 'brake', v: number, race: Race, madeAt: number): void {
+  const car = carOf(race, driver);
+  const at = Math.max(madeAt, car.m.freshFrom);
+  // Over the line the controls are dead, but one made before it still counts.
+  if ((car.m.finishedAt && at >= car.m.finishedAt) || valueAt(car[control], Infinity, car.m.freshFrom) === v) return;
+  car[control].push({ at, v });
+  if (at < race.at) replayFrom(race, at);
 }
 
 /** Cars in race order: over the line first, then furthest round. */
-function order(s: State): Car[] {
+function order({ cars }: Race): Car[] {
   const toNext = (m: Motion) => Math.hypot(m.x - CHECKPOINTS[m.next]![0], m.y - CHECKPOINTS[m.next]![1]);
-  return [...s.cars].sort(
+  return [...cars].sort(
     (a, b) =>
       (a.m.finishedAt || Infinity) - (b.m.finishedAt || Infinity) || b.m.passed - a.m.passed || toNext(a.m) - toNext(b.m),
   );
 }
 
-function scores(s: State): Record<string, number> {
-  const out: Record<string, number> = {};
-  order(s).forEach((car, place) => {
-    const points =
-      (car.m.finishedAt ? PLACE_POINTS[place]! : car.m.passed * CHECKPOINT_POINTS) + car.m.stunts * STUNT_POINTS;
-    for (const id of car.crew) out[id] = points;
-  });
-  return out;
+const ordinal = (n: number) => `${n}${['th', 'st', 'nd', 'rd'][n] ?? 'th'}`;
+
+function noteFor(car: Car, seat: ReturnType<typeof seatOf>, place: number, swapping: boolean): string {
+  if (car.m.finishedAt) return `Finished ${ordinal(place)}!`;
+  if (swapping) return 'Swap seats!';
+  if (car.m.wetUntil) return 'Splash! Fishing you out…';
+  if (seat === 'solo') return 'The car keeps its own speed';
+  return seat === 'wheel' ? 'Your mate has the pedals. Shout!' : 'Your mate steers. Shout!';
 }
 
-export const licenseToCrash = defineGame({
+export const licenseToCrash = game({
   id: 'license-to-crash',
   name: 'License to Crash',
   blurb: 'Two to a car: one steers, one has the pedals. Three laps, and the seats swap every lap.',
-  minPlayers: 2,
-  maxPlayers: 8,
-  /** A control and when it changed, on the server clock as the phone knows it. */
-  input: z.object({
-    steer: z.number().min(-1).max(1).optional(),
-    pedal: z.union([z.literal(-1), z.literal(0), z.literal(1)]).optional(),
-    at: z.number().finite(),
-  }),
-
-  init(ctx, players): State {
-    const now = ctx.now();
-    // Neighbours in the lobby share a car; an odd player out drives alone.
-    const crews: Player[][] = [];
-    for (let i = 0; i < players.length; i += 2) crews.push(players.slice(i, i + 2));
-    // A lone driver rolls off on a fixed throttle, so that car takes the front of the grid: nobody sits still ahead of it.
-    const alone = crews.findIndex((crew) => crew.length < 2);
-    const slot = (i: number) => (alone < 0 ? i : i === alone ? 0 : i + 1);
-    ctx.setTimer('tick', TICK_MS);
-    return {
-      startsAt: now + READY_MS,
-      endsAt: now + READY_MS + RACE_MS,
-      simAt: now,
-      crates: CRATES.map(() => 0),
-      past: [],
-      over: false,
-      names: Object.fromEntries(players.map((p) => [p.id, p.name])),
-      cars: crews.map((crew, i) => ({
-        id: crew[0]!.id,
-        crew: crew.map((p) => p.id),
-        steer: [],
-        pedal: [],
-        m: {
-          x: START_X - 8 - slot(i) * 14, y: CHECKPOINTS[0]![1], a: 0, v: 0, wheel: 0, airUntil: 0, wetUntil: 0, hitAt: 0,
-          lap: 0, next: 1, passed: 0, swapped: false, freshFrom: 0, finishedAt: 0, stunts: 0,
-        },
-      })),
-    };
-  },
-
-  onInput(s, ctx, playerId, input) {
-    const car = s.cars.find((c) => c.crew.includes(playerId));
-    if (!car) return;
-    const now = ctx.now();
-    const at = clamp(input.at, Math.max(now - REWIND_MS, car.m.freshFrom), now);
-    // Over the line the controls are dead, but one made before it still counts.
-    if (car.m.finishedAt && at >= car.m.finishedAt) return;
-    let changed = false;
-    if (input.steer !== undefined && wheelOf(car) === playerId) {
-      record(car.steer, at, input.steer);
-      changed = true;
-    }
-    if (input.pedal !== undefined && pedalsOf(car) === playerId) {
-      record(car.pedal, at, input.pedal);
-      changed = true;
-    }
-    if (changed && at < s.simAt) replayFrom(s, at);
-  },
-
-  onTimer(s, ctx, name) {
-    if (name === 'end') return ctx.end(scores(s));
-    if (name !== 'tick' || s.over) return;
-    const now = ctx.now();
-    // A timer that fired late is made up for, within reason.
-    for (let i = 0; i < 6 && s.simAt + TICK_MS <= now; i++) tick(s);
-    if (s.simAt + TICK_MS <= now) s.simAt = now - (now % TICK_MS);
-    for (const car of s.cars) {
-      for (const log of [car.steer, car.pedal]) while (log.length > 1 && log[1]!.at <= now - 2 * REWIND_MS) log.shift();
-    }
-    if (now >= s.endsAt || s.cars.every((car) => car.m.finishedAt)) {
-      s.over = true;
-      ctx.setTimer('end', OUTRO_MS);
-    } else ctx.setTimer('tick', TICK_MS);
-  },
-
-  onLeave(s, ctx, playerId) {
-    const car = s.cars.find((c) => c.crew.includes(playerId));
-    if (!car) return;
-    // Whoever is left takes the wheel; the car keeps rolling on its own throttle.
-    car.crew = car.crew.filter((id) => id !== playerId);
-    car.m.freshFrom = ctx.now();
-    if (!car.crew.length) s.cars = s.cars.filter((c) => c !== car);
-    s.past = [];
-    if (!s.cars.length) ctx.end({});
-  },
-
-  tvView: (s) => {
-    const places = order(s);
-    return {
-      startsAt: s.startsAt,
-      endsAt: s.endsAt,
-      at: s.simAt,
-      over: s.over,
-      crates: s.crates.map((back) => s.simAt >= back),
-      cars: s.cars.map((car) => ({
-        id: car.id,
-        wheel: wheelOf(car),
-        pedals: pedalsOf(car),
-        x: round(car.m.x),
-        y: round(car.m.y),
-        a: round(car.m.a),
-        v: round(car.m.v),
-        turn: round(car.m.wheel),
-        air: car.m.airUntil > s.simAt ? car.m.airUntil : 0,
-        wet: car.m.wetUntil > s.simAt,
-        hitAt: car.m.hitAt,
-        lap: car.m.lap,
-        place: places.indexOf(car) + 1,
-        done: car.m.finishedAt > 0,
-      })),
-    };
-  },
-
-  padView: (s, playerId) => {
-    const car = s.cars.find((c) => c.crew.includes(playerId));
-    if (!car) return null;
-    const role = car.crew.length < 2 ? ('solo' as const) : wheelOf(car) === playerId ? ('wheel' as const) : ('pedals' as const);
-    return {
-      startsAt: s.startsAt,
-      endsAt: s.endsAt,
-      over: s.over,
-      role,
-      /** Who shares the car, by name. */
-      mate: s.names[car.crew.find((id) => id !== playerId) ?? ''] ?? null,
-      /** Changes each time the seats swap, so the phone drops what it was holding. */
-      seatFrom: car.m.freshFrom,
-      lap: Math.min(LAPS, car.m.lap + 1),
-      place: order(s).indexOf(car) + 1,
-      cars: s.cars.length,
-      done: car.m.finishedAt > 0,
-      wet: car.m.wetUntil > s.simAt,
-      // What the server holds, so the phone can tell when a change did not arrive.
-      steer: valueAt(car.steer, Infinity, car.m.freshFrom),
-      pedal: valueAt(car.pedal, Infinity, car.m.freshFrom) as Pedal,
-    };
-  },
-});
+  players: [2, 8],
+})
+  .world({
+    map(_rng, players): Race {
+      // Neighbours in the lobby share a car; an odd player out drives alone.
+      const cars = Math.ceil(players / 2);
+      // A lone driver rolls off on a fixed throttle, so that car takes the front of the grid: nobody sits still ahead of it.
+      const slot = (i: number) => (players % 2 ? (i + 1) % cars : i);
+      return {
+        at: 0,
+        crates: CRATES.map(() => 0),
+        past: [],
+        cars: Array.from({ length: cars }, (_, i) => ({
+          id: i,
+          crew: [2 * i, 2 * i + 1].filter((id) => id < players),
+          steer: [],
+          gas: [],
+          brake: [],
+          m: {
+            x: START_X - 8 - slot(i) * 14, y: CHECKPOINTS[0]![1], a: 0, v: 0, wheel: 0, airUntil: 0, wetUntil: 0, hitAt: 0,
+            lap: 0, next: 1, passed: 0, swapped: false, freshFrom: 0, finishedAt: 0, stunts: 0,
+          },
+        })),
+      };
+    },
+    spawn: (index): Driver => ({ id: index, car: Math.floor(index / 2) }),
+    leave({ map, bodies }, playerId, { t }) {
+      const driver = bodies[playerId]!;
+      const car = carOf(map, driver);
+      // Whoever is left takes the wheel; the car keeps rolling on its own throttle.
+      car.crew = car.crew.filter((id) => id !== driver.id);
+      car.m.freshFrom = Math.max(0, t);
+      if (!car.crew.length) map.cars = map.cars.filter((c) => c !== car);
+      // The race cannot be replayed from before it changed.
+      map.past = [];
+      delete bodies[playerId];
+    },
+    physics: {
+      stepMs: TICK_MS,
+      viewMs: TICK_MS,
+      step({ map }, t) {
+        if (t >= RACE_MS) return;
+        tick(map);
+        for (const car of map.cars) {
+          for (const log of [car.steer, car.gas, car.brake]) while (log.length > 1 && log[1]!.at <= t - 2 * REWIND_MS) log.shift();
+        }
+      },
+    },
+  })
+  .round({
+    readyMs: READY_MS,
+    playMs: RACE_MS,
+    outroMs: OUTRO_MS,
+    lateMs: REWIND_MS,
+    over: ({ map }) => map.cars.every((car) => car.m.finishedAt),
+    score(driver, { map }) {
+      const { m } = carOf(map, driver);
+      const place = order(map).findIndex((car) => car.id === driver.car);
+      return (m.finishedAt ? PLACE_POINTS[place]! : m.passed * CHECKPOINT_POINTS) + m.stunts * STUNT_POINTS;
+    },
+  })
+  .control('steer', walk('x', 'Hold a side to steer'), (driver, way, { map }, { madeAt }) => set(driver, 'steer', way, map, madeAt))
+  .control('brake', hold('Brake', 'Braking'), (driver, down, { map }, { madeAt }) => set(driver, 'brake', +down, map, madeAt))
+  .control('gas', hold('Gas', 'Flooring it!'), (driver, down, { map }, { madeAt }) => set(driver, 'gas', +down, map, madeAt))
+  .seats({ wheel: ['steer'], pedals: ['brake', 'gas'], solo: ['steer'] })
+  .build({
+    tv({ map, bodies }, clock) {
+      const places = order(map);
+      const playerOf = (id: number | null) => Object.keys(bodies).find((player) => bodies[player]!.id === id) ?? null;
+      return {
+        ...clock,
+        crates: map.crates.map((back) => map.at >= back),
+        cars: map.cars.map((car) => ({
+          id: car.id,
+          /** Whose colour the car has. */
+          owner: playerOf(car.crew[0]!)!,
+          wheel: playerOf(wheelOf(car))!,
+          pedals: playerOf(pedalsOf(car)),
+          x: round(car.m.x),
+          y: round(car.m.y),
+          a: round(car.m.a),
+          v: round(car.m.v),
+          air: car.m.airUntil > map.at,
+          wet: car.m.wetUntil > map.at,
+          hitAt: car.m.hitAt,
+          lap: car.m.lap,
+          place: places.indexOf(car) + 1,
+          done: car.m.finishedAt > 0,
+        })),
+      };
+    },
+    phone(driver, { map }) {
+      const car = carOf(map, driver);
+      const { freshFrom, lap, finishedAt } = car.m;
+      const place = order(map).indexOf(car) + 1;
+      const swapping = freshFrom > 0 && map.at - freshFrom < SWAP_MS;
+      const seat = seatOf(car, driver);
+      return {
+        seat,
+        big: `Lap ${Math.min(LAPS, lap + 1)}/${LAPS}`,
+        note: noteFor(car, seat, place, swapping),
+        buzz: swapping,
+        done: finishedAt > 0,
+      };
+    },
+  });
