@@ -1,10 +1,12 @@
-.controller { position: relative; flex: 1; width: 100%; min-height: 60vh; display: flex; }
+.controller { position: relative; flex: 1; width: 100%; min-height: 60vh; display: flex; container-type: inline-size; }
 /* Lies over the controls and lets touches through, so a thumb anywhere on the phone lands on a control. */
 .controller__status { position: absolute; z-index: 1; top: 1.25rem; left: 1rem; right: 1rem; pointer-events: none; color: var(--ink); text-align: center; }
+/* As big as fits: a long word gets smaller, so it stays on the card. */
 .controller__big {
+  --size: 4rem; --room: calc(100cqw - 5rem);
   display: inline-block; min-width: 7rem; padding: 0.5rem 1.25rem;
   background: var(--player); border: var(--block); border-radius: 99rem;
-  font-family: var(--font-display); font-size: 4rem; line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap;
+  font-family: var(--font-display); font-size: min(var(--size), calc(var(--room) / (0.53 * var(--chars)))); line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap;
 }
 .controller__big:has(.die) { display: inline-flex; align-items: center; gap: 0.25em; }
 .controller__hand { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.5rem; margin-bottom: 1rem; font-size: 3.3rem; }
@@ -68,9 +70,8 @@
   position: static; flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; max-width: none; padding: 1rem;
   background: #fff8de; border: var(--block); border-radius: calc(1.4 * var(--radius)); box-shadow: var(--drop); text-align: center;
 }
-/* As big as fits: more letters than five have to be smaller. */
-.controller--idle .controller__big { font-size: min(6rem, calc((100vw - 9rem) / (0.6 * var(--chars)))); padding: 1rem 2rem; }
-.controller--idle .controller__big:has(.die) { font-size: 4.5rem; }
+.controller--idle .controller__big { --size: 6rem; --room: calc(100cqw - 7rem); padding: 1rem 2rem; }
+.controller--idle .controller__big:has(.die) { --size: 4.5rem; }
 .controller--idle .controller__note { font-size: 1.8rem; }
 /* A secret has the whole phone while it shows, so a long word stays in one piece. */
 .controller__controls:has(.controller__secret) .controller__control:not(:has(.controller__secret)) { display: none; }
@@ -94,7 +95,7 @@
    left of the bar and the cue. */
 @media (max-height: 30rem) {
   .controller__status { right: auto; left: 1.5rem; max-width: calc(30% - 1.75rem); text-align: left; }
-  .controller__big { min-width: 5rem; padding: 0.4rem 0.8rem; font-size: 2.4rem; text-align: center; }
+  .controller__big { --size: 2.4rem; --room: calc(40cqw - 3.7rem); min-width: 5rem; padding: 0.4rem 0.8rem; text-align: center; }
   .controller__note { font-size: 1.2rem; }
   .controller__control { gap: 0.5rem; }
   .controller__cue { width: min(8rem, 100%); }
