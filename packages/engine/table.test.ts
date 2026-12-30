@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { game, LATE_MS, peek, pick, swipe, tap, type ControlInput } from '.';
+import { lookAhead } from './Controller';
 import { playGame } from './testing';
 
 interface Table {
@@ -181,5 +182,27 @@ describe('a game with a table', () => {
       g.leave(2);
     });
     expect(scores).toEqual({ p1: 0, p2: 0 });
+  });
+
+  it('lets a phone show what it has sent until the game has dealt with it or the phase is over', () => {
+    const dial = game({ id: 'dial', name: 'Dial', blurb: '', players: [2, 4] })
+      .table({ deal: () => ({ value: 0 }), score: () => 0 })
+      .phases({ turn: { ms: 1_000, controls: ['turn'], acts: (_, players) => players, next: () => 'turn' } })
+      .control('turn', swipe('Turn'), (table) => void (table.value += 1))
+      .build({ tv: () => ({}), phone: ({ value }) => ({ big: `${value}`, ahead: value }) });
+    playGame(dial, 2, (g) => {
+      const sent = [1, 2].map((ms): ControlInput => ({ control: 'turn', value: 'up', at: g.now() + ms, turn: 1 }));
+      const shown = () =>
+        lookAhead(g.pad(0), sent, (view) => ({ ...view, big: `${(view.ahead as number) + 1}`, ahead: (view.ahead as number) + 1 })).big;
+      expect(shown()).toBe('2');
+      g.input(0, sent[0]!);
+      expect([g.pad(0).big, shown()]).toEqual(['1', '2']);
+      g.input(0, sent[1]!);
+      expect([g.pad(0).big, shown()]).toEqual(['2', '2']);
+      sent.push({ ...sent[1]!, at: g.now() + 3 });
+      expect(shown()).toBe('3');
+      g.advance(1_000);
+      expect(shown()).toBe('2');
+    });
   });
 });
