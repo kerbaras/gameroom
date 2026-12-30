@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { PHONE, chooseGame, expectSeats, gesture, openPhone, openTv } from './harness';
 
 const CAST = [
@@ -115,4 +115,60 @@ test('a phone too busy to turn green on time does not count its delay against th
   await gesture(bob.getByTestId('gesture'));
   await expect(ann.getByTestId('controller-big')).toHaveText(/ms$/, { timeout: 10_000 });
   expect(parseInt(await ann.getByTestId('controller-big').innerText())).toBeLessThan(500);
+});
+
+test('the sign and the runners keep step with the round, whatever the names', async ({ browser }) => {
+  test.setTimeout(60_000);
+  const { tv, joinUrl } = await openTv(browser);
+  const wide = await openPhone(browser, joinUrl, 'WWWWWWWWWWWW');
+  const bob = await openPhone(browser, joinUrl, 'Bob');
+  await expectSeats(tv, ['WWWWWWWWWWWW', 'Bob']);
+  await chooseGame(wide, 'Reaction Duel');
+  await gesture(wide.getByTestId('gesture'));
+
+  const light = tv.getByTestId('rd-light');
+  const call = tv.locator('.rd__call');
+  const runner = tv.getByTestId('rd-runner').first();
+  const cut = (el: Locator) => el.evaluate((node) => node.scrollWidth - node.clientWidth);
+  const middle = () => light.evaluate((el) => Math.round(el.getBoundingClientRect().x + el.getBoundingClientRect().width / 2));
+  const left = () => runner.evaluate((el) => Math.round(el.getBoundingClientRect().x));
+  // Quicker than a person can react counts as a false start.
+  const tap = async (phone: Page) => {
+    await expect(phone.locator('.controller')).toHaveClass(/controller--go/, { timeout: 10_000 });
+    await tv.waitForTimeout(200);
+    await gesture(phone.getByTestId('gesture'));
+  };
+
+  // A name of twelve wide letters is set smaller on its lane, never cut.
+  await expect(light).toHaveAttribute('data-state', 'wait', { timeout: 10_000 });
+  await expect(tv.locator('.rd__name').first()).toHaveText('WWWWWWWWWWWW');
+  await expect.poll(() => cut(tv.locator('.rd__name').first())).toBeLessThanOrEqual(0);
+  const centre = await middle();
+  const start = await left();
+
+  // The call names the winner in full, and the sign stays where the players were watching it.
+  await tap(wide);
+  await tv.waitForTimeout(300);
+  await tap(bob);
+  await expect(light).toHaveAttribute('data-state', 'reveal', { timeout: 10_000 });
+  await expect(call).toHaveText('WWWWWWWWWWWW wins!');
+  await expect.poll(() => cut(call)).toBeLessThanOrEqual(0);
+  expect(Math.abs((await middle()) - centre)).toBeLessThanOrEqual(1);
+
+  // A TV that opens once the run is over shows the winner at the line, not running on the spot.
+  await expect(runner).toHaveAttribute('data-action', 'win');
+  await tv.reload();
+  await runner.waitFor();
+  expect(await runner.getAttribute('data-action')).toBe('win');
+
+  // The next round starts on the start line: nobody slides back to it.
+  await expect(light).toHaveAttribute('data-state', 'wait', { timeout: 10_000 });
+  expect(await left()).toBe(start);
+
+  // Bob never taps. The TV stops calling for taps when his phone does.
+  await tap(wide);
+  await expect(bob.locator('.controller')).toContainText('Too slow', { timeout: 10_000 });
+  await expect(light).toHaveAttribute('data-state', 'closed');
+  await expect(call).toHaveText('Time’s up!');
+  await expect(light).toHaveAttribute('data-state', 'reveal', { timeout: 10_000 });
 });
