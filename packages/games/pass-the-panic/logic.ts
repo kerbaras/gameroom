@@ -257,12 +257,9 @@ export const passThePanic = game({
         : incoming && map.guard ? ['Shield up!', undefined]
         : incoming ? ['Incoming!', body.shield ? 'Tap to deflect it' : 'Your shield is used']
         : ['Safe', body.shield ? 'Shield ready' : 'Your shield is used'];
-      const last = alive(world).length < 2;
       return {
         big,
         note,
-        outcome: last && map.over ? (body.out ? 'Game over' : 'You survived!') : big,
-        outcomeNote: last && map.over ? '' : (note ?? ''),
         seat: body.out ? 'out' : 'in',
         buzz: body.has || incoming || map.boom === id,
       };
