@@ -72,7 +72,7 @@ function schedule(rng: () => number): Lit[] {
 }
 
 /** Red until the race starts. */
-const litAt = ({ lights }: Track, t: number): Lit => lights.findLast((lit) => lit.from <= t) ?? { light: 'red', from: -READY_MS, next: 0 };
+const litAt = ({ lights }: Track, t: number): Lit => lights.find((lit) => lit.from <= t && t < lit.next) ?? { light: 'red', from: -READY_MS, next: 0 };
 
 /** A run that began on this red; one queued for the next green has not moved yet. */
 const onRed = (lit: Lit, since: number) => lit.light === 'red' && since < lit.next;
