@@ -250,5 +250,19 @@ describe('Daydream', () => {
       g.leave(2);
     });
     expect(game.scores).toEqual({ p1: 3, p2: 4 });
+    expect(game.left).toEqual({ p3: 0 });
+  });
+
+  it('keeps a player who leaves in the results with the points they had', () => {
+    const game = playGame(daydream, 3, (g) => {
+      const story = tell(g);
+      playAll(g);
+      g.input(1, { type: 'vote', card: story });
+      g.input(2, { type: 'vote', card: g.pad(1).played[0]! });
+      expect(g.tv()).toMatchObject({ phase: 'reveal', scores: { p1: 3, p2: 4, p3: 0 } });
+      g.leave(1);
+    });
+    expect(game.left).toEqual({ p2: 4 });
+    expect(game.scores).toEqual({ p1: 3, p3: 0 });
   });
 });

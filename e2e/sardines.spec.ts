@@ -1,5 +1,5 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
-import { buttonCount, chooseGame, expectSeats, gesture, openPhone, openTv } from './harness';
+import { expect, type Locator, type Page } from '@playwright/test';
+import { buttonCount, chooseGame, expectSeats, gesture, openPhone, openTv, test } from './harness';
 
 const tileOf = async (player: Locator) => `${await player.getAttribute('data-x')},${await player.getAttribute('data-y')}`;
 

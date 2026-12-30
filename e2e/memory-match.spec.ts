@@ -1,7 +1,7 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import type { SwipeDir } from '@tapup/engine';
 import { step } from '@tapup/games/memory-match/logic';
-import { PHONE, buttonCount, chooseGame, expectSeats, gesture, openPhone, openTv } from './harness';
+import { PHONE, buttonCount, chooseGame, expectSeats, gesture, openPhone, openTv, test } from './harness';
 
 const CAST = [
   { name: 'Ann', avatar: { animal: 0, color: 0, outfit: 1, accessory: 1 } },

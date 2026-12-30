@@ -1,6 +1,6 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import { GAMES } from '@tapup/games';
-import { chooseGame, expectSeats, gesture, openPhone, openTv } from './harness';
+import { chooseGame, expectSeats, gesture, openPhone, openTv, test } from './harness';
 
 /** The ids of the games whose code a page has asked for: a game's file is `assets/<id>-<hash>.js`. */
 function gamesFetched(page: Page): string[] {

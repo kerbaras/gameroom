@@ -1,5 +1,5 @@
-import { expect, test } from '@playwright/test';
-import { chooseGame, gesture, hold, openPhone, openTv } from './harness';
+import { expect } from '@playwright/test';
+import { chooseGame, gesture, hold, openPhone, openTv, test } from './harness';
 
 test('when the host drops, the next player runs the room until the host is back', async ({ browser }) => {
   const { tv, joinUrl } = await openTv(browser);

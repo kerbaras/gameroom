@@ -192,6 +192,8 @@ export const bluffIt = defineGame({
     }
   },
 
+  scores: (s) => s.scores,
+
   onLeave(s, ctx, playerId) {
     const seat = s.order.indexOf(playerId);
     if (seat < 0) return;
