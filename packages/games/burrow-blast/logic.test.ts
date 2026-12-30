@@ -290,7 +290,7 @@ describe('Burrow Blast', () => {
         expect(view.winner).toBe(g.players[hunter]!.id);
         expect(view.turn).toBeNull();
         expect(view.moles.filter((m) => m.out === null).map((m) => m.id)).toEqual([g.players[hunter]!.id]);
-        expect(g.pad(hunter).big).toBe('You win!');
+        expect(g.pad(hunter)).toMatchObject({ note: 'Watch the TV' });
         const loser = (hunter + 1) % 3;
         expect(g.pad(loser)).toMatchObject({ note: `${g.players[hunter]!.name} wins`, use: [] });
         // A knocked-out player's input is ignored.
