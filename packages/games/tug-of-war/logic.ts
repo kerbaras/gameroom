@@ -65,10 +65,12 @@ export const tugOfWar = game({
     spawn: (index, _count, _rope, before): Puller => ({ team: before?.team ?? ((index % 2) as Team), last: null }),
     leave({ map, bodies }, playerId, { t, finishIn }) {
       delete bodies[playerId];
-      if (Math.abs(map.at) === 1 || t >= ROUND_MS + SETTLE_MS) return;
-      // A team with nobody left on the rope has let go.
-      for (const team of [0, 1] as const) if (!sizeOf(bodies, team)) map.at = team === 0 ? 1 : -1;
-      if (Math.abs(map.at) === 1) finishIn(0);
+      const gone = ([0, 1] as const).find((team) => !sizeOf(bodies, team));
+      if (gone === undefined) return;
+      const settled = Math.abs(map.at) === 1 || t >= ROUND_MS + SETTLE_MS;
+      // A team with nobody left on the rope has let go, even of a round it had just won: the match ends here.
+      map.at = gone === 0 ? 1 : -1;
+      if (!settled) finishIn(0);
     },
   })
   .round({

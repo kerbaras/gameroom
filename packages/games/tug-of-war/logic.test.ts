@@ -177,6 +177,23 @@ describe('Tug of War', () => {
     });
   });
 
+  it.each(['pulled over', 'out of time'])('gives the match to whoever is left when the winners of a round %s leave as it is shown', (how) => {
+    const g = playGame(tugOfWar, 2, (g) => {
+      countIn(g);
+      if (how === 'pulled over') pullUntilWon(g, [1]);
+      else {
+        g.advance(BEAT_MS[0]);
+        tapAt(g, 1, 1, 0);
+        g.advance(ROUND_MS + SETTLE_MS - BEAT_MS[0]);
+      }
+      g.advance(1_000);
+      g.leave(1);
+      expect(g.scores).toBeNull();
+      g.advance(SHOW_MS);
+    });
+    expect(g.scores).toEqual({ p1: 1 });
+  });
+
   it('ends when a team has nobody left, and plays on when it still has', () => {
     const g = playGame(tugOfWar, 3, (g) => {
       countIn(g);
