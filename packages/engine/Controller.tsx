@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useTicker } from './client/clock';
 import { GestureSurface, SHAKE_MIN, useMotionAccess, useShake, useTilt, type Press } from './client/gestures';
 import { useBlow } from './client/mic';
@@ -81,7 +81,7 @@ export function Controller({ controls, view, send, now }: Props) {
           </p>
         )}
         {big !== undefined && (
-          <p className="controller__big" data-testid="controller-big">
+          <p className="controller__big" data-testid="controller-big" style={{ '--chars': String(big).length } as CSSProperties}>
             {big}
             {view.die && <Die value={view.die} />}
           </p>
