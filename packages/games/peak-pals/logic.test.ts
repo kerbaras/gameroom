@@ -602,7 +602,10 @@ describe('Peak Pals', () => {
       p.wait(TICK_MS);
       expect(g.tv().holder).toBeNull();
       expect(p.pal(0).away).toBe(true);
+      // Back, their phone reports a thumb that is not down: that is not playing yet.
       g.connection(0, true);
+      p.hold(0, 0);
+      expect(p.pal(0).away).toBe(true);
       p.hold(0, 1);
       p.wait(TICK_MS);
       expect(p.pal(0).away).toBe(false);

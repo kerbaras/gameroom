@@ -171,12 +171,19 @@ function roomNear(s: State, id: string, x: number, y: number): number {
   const map = PARSED[s.map.level]!;
   const others = bodyRects(s).filter((r) => r.id !== id);
   const floor = (at: number) => !!map.solid[Math.round(y)]?.[Math.floor(at)];
+  // A side is searched as far as the ground runs on unbroken: not over a pit, and not past a wall or a closed gate.
+  const open = { [-1]: true, [0]: true, [1]: true };
   for (let n = 0; n <= REACH / NUDGE; n++) {
-    for (const side of n ? [-1, 1] : [0]) {
+    for (const side of n ? ([-1, 1] as const) : ([0] as const)) {
+      if (!open[side]) continue;
       const at = x + side * n * NUDGE;
       const r = palRect({ x: at, y, vy: 0 }, id);
-      if (!floor(r.l + EPS) || !floor(r.r - EPS)) continue;
-      if (![...tilesNear(map, s.map.gateOpen, r), ...others].some((o) => overlaps(r, o))) return at;
+      const walled = tilesNear(map, s.map.gateOpen, r).some((o) => overlaps(r, o));
+      if (!floor(r.l + EPS) || !floor(r.r - EPS) || walled) {
+        if (n) open[side] = false;
+        continue;
+      }
+      if (!others.some((o) => overlaps(r, o))) return at;
     }
   }
   return x;
@@ -436,7 +443,8 @@ export const peakPals = game({
   })
   .control('walk', walk('x', 'Hold a side to walk'), (p, by, s, { t, madeAt }) => {
     const dir = Math.sign(by) as Pal['dir'];
-    p.away = false;
+    // A phone that is back says where its thumb is, and that is nowhere: only a push is playing again.
+    if (dir) p.away = false;
     if (dir === p.dir) return;
     const id = Object.keys(s.bodies).find((o) => s.bodies[o] === p)!;
     unwalk(s, id, t, t - madeAt);
