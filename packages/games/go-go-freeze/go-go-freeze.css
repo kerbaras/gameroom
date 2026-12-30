@@ -142,4 +142,6 @@
 
 @media (prefers-reduced-motion: reduce) {
   .ggf [data-sprite='stoplight'], .ggf .ggf__headline, .ggf .ggf__oops, .ggf-ice::before { animation: none !important; }
+  /* Amber has no blink and no alert to tell it from green, so its lamp stays dim. */
+  .ggf[data-light='amber'] .ggf__signal [data-sprite='stoplight'] { opacity: 0.45; }
 }
