@@ -10,10 +10,42 @@ export const DONE_MS = 2_500;
 
 export const FACES = ['🐶', '🐼', '🐸', '🐷', '🐵', '🐧', '🦉', '🐘', '🦒', '🐮', '🐰', '🐥'] as const;
 
-/** More players, more cards: 16, 20 or 24. */
-/** Cards sit in this many rows, on the TV and on the phone, so a swipe moves the same way on both. */
+/** Cards sit in this many rows on the TV. */
 export const ROWS = 4;
 
+export type Dir = 'left' | 'right' | 'up' | 'down';
+
+/**
+ * Where a swipe takes the cursor, among the cards still face down. Left and right walk them in reading
+ * order, running on into the next row, so sideways swipes alone reach every one of them however few are
+ * left. Up and down take the nearest one that way, in the same column when there is one. Returns `from`
+ * when nothing lies that way.
+ */
+export function step(open: readonly boolean[], from: number, dir: Dir): number {
+  if (dir === 'right') {
+    const next = open.indexOf(true, from + 1);
+    return next < 0 ? from : next;
+  }
+  if (dir === 'left') {
+    const previous = from > 0 ? open.lastIndexOf(true, from - 1) : -1;
+    return previous < 0 ? from : previous;
+  }
+  const columns = open.length / ROWS;
+  const sign = dir === 'down' ? 1 : -1;
+  let best = from;
+  let bestCost = Infinity;
+  for (const [i, isOpen] of open.entries()) {
+    if (!isOpen) continue;
+    const rows = (Math.floor(i / columns) - Math.floor(from / columns)) * sign;
+    const aside = Math.abs((i % columns) - (from % columns));
+    if (rows <= 0) continue;
+    const cost = (aside ? open.length : 0) + rows + aside / open.length;
+    if (cost < bestCost) [best, bestCost] = [i, cost];
+  }
+  return best;
+}
+
+/** More players, more cards: 16, 20 or 24. */
 export const pairsFor = (players: number): number => (players <= 3 ? 8 : players <= 5 ? 10 : 12);
 
 interface Card {
@@ -31,7 +63,7 @@ interface State {
   turn: number;
   names: Record<string, string>;
   scores: Record<string, number>;
-  /** The card each player's phone points at; a player who has not moved yet is on the first card. */
+  /** The card each player points at; a player who has not moved yet is on the first card. */
   cursors: Record<string, number>;
   phase: 'pick' | 'miss' | 'done';
   /** When the current phase times out, in server epoch ms. */
@@ -168,14 +200,13 @@ export const memoryMatch = defineGame({
   padView(s, playerId) {
     const view = publicView(s);
     return {
-      cards: view.cards,
+      /** Which cards a tap can still flip. The phone never shows the table: the player watches the TV. */
+      open: s.cards.map((c, i) => c.owner === null && !s.up.includes(i)),
       phase: view.phase,
-      deadline: view.deadline,
       myTurn: view.turn === playerId,
       /** Where this phone pointed last, so a reloaded phone picks up where it was. */
       cursor: s.cursors[playerId] ?? 0,
       turnName: view.turn === null ? null : (s.names[view.turn] ?? null),
-      score: s.scores[playerId] ?? 0,
     };
   },
 });

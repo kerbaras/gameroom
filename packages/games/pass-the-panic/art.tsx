@@ -120,3 +120,15 @@ export function Badge({ className, ready }: { className?: string; ready: boolean
     </svg>
   );
 }
+
+const ARROW_ART = ['    ##     ', '   #o#     ', '  #oo######', ' #oooooooo#', '#ooooooooo#', ' #oooooooo#', '  #oo######', '   #o#     ', '    ##     '];
+const ARROW = raster(11, 9, (x, y) => ({ '#': INK, o: 'currentColor' })[rows(ARROW_ART, x, y)] ?? null);
+
+/** The way a swipe sends the bomb. */
+export function Arrow({ dir, on }: { dir: 'left' | 'right'; on?: boolean }) {
+  return (
+    <svg className="ptp-arrow" data-dir={dir} data-on={on} viewBox="0 0 11 9" shapeRendering="crispEdges" aria-hidden>
+      <g transform={dir === 'right' ? 'matrix(-1 0 0 1 11 0)' : undefined}>{paths(ARROW)}</g>
+    </svg>
+  );
+}

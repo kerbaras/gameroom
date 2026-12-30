@@ -144,20 +144,14 @@
 
 /* ---------- Phone ---------- */
 
-.mm-pad { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 1rem; }
-.mm-pad__status { font-size: 1.35rem; font-weight: 550; text-align: center; color: var(--text-muted); min-height: 2.6em; font-variant-numeric: tabular-nums; }
-.mm-pad__status--go { color: var(--text); }
-.mm-pad__board { display: grid; grid-template-columns: repeat(var(--columns), 1fr); gap: 0.5rem; }
-.mm-key {
-  min-height: 60px; border: 1px solid var(--text); border-radius: 0.9rem; background: transparent;
-  color: var(--text); font: inherit; font-size: 1.4rem; font-weight: 600; line-height: 1;
-  display: grid; place-items: center;
-  touch-action: manipulation; user-select: none; -webkit-user-select: none;
+/* One surface and two lines: the table, the cursor, the clock and the scores are on the TV. */
+.mm-pad {
+  flex: 1; width: 100%; min-height: 15rem; padding: 1rem;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.6rem; text-align: center;
+  background: var(--surface); border: var(--block); border-radius: calc(1.6 * var(--radius)); box-shadow: var(--drop);
+  color: var(--text-muted);
 }
-.mm-key--off { border-color: var(--border); color: var(--text-muted); }
-.mm-key--up, .mm-key--up.mm-key--off { background: var(--signal); border-color: var(--signal); color: var(--signal-fg); font-size: 2rem; }
-.mm-key--won, .mm-key--won.mm-key--off { background: var(--surface); border-color: transparent; opacity: 0.45; }
-.mm-key--tapped { background: var(--accent); color: var(--accent-fg); }
-.mm-pad__score { text-align: center; font-size: 1.2rem; color: var(--text-muted); }
-.mm-pad__score b { color: var(--text); font-size: 1.6rem; font-variant-numeric: tabular-nums; }
-.mm-key--cursor, .mm-key--cursor.mm-key--off { outline: 4px solid var(--text); outline-offset: 2px; opacity: 1; }
+.mm-pad[data-state='go'] { background: var(--accent); color: var(--accent-fg); }
+.mm-pad[data-state='go'].gesture--held { background: var(--surface-2); color: var(--text); }
+.mm-pad__title { font-family: var(--font-display); font-size: 2.6rem; line-height: 1.05; overflow-wrap: anywhere; }
+.mm-pad__hint { font-size: 1.2rem; font-weight: 800; min-height: 1.5em; }

@@ -81,6 +81,11 @@ test('eight players all fit on the TV results screen, clear of the hint under th
   await expectSeats(tv, names);
   endGame();
   await expect(tv.getByTestId('result')).toHaveCount(8);
+  // The screen slides up into place as it arrives: measure where it comes to rest, not a frame of the slide.
+  await tv.locator('.results .tv__hint').evaluate(async (hint) => {
+    const sliding = document.getAnimations().filter((a) => (a.effect as KeyframeEffect).target?.contains(hint));
+    await Promise.all(sliding.map((a) => a.finished));
+  });
   const box = (selector: string) => tv.locator(selector).last().evaluate((el) => el.getBoundingClientRect().toJSON());
   for (const [width, height] of TV_SIZES) {
     await tv.setViewportSize({ width, height });

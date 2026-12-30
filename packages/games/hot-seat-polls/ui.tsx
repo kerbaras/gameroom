@@ -56,6 +56,7 @@ export const hotSeatPollsUi: GameUi<Input, TvView, PadView> = {
           <p className="hs__prompt" data-testid="hs-prompt">
             {view.prompt}?
           </p>
+          {tally ? null : <p className="hs__how">Swipe ← → to choose, swipe ↑ to vote</p>}
           {tally ? (
             <p className={view.seat.length > 0 ? 'hs__verdict hs__verdict--hot' : 'hs__verdict'} data-testid="hs-verdict">
               {view.seat.length > 0 ? (
@@ -112,8 +113,7 @@ export const hotSeatPollsUi: GameUi<Input, TvView, PadView> = {
     );
   },
 
-  Pad({ view, me, send, now }) {
-    useTicker(250);
+  Pad({ view, me, send }) {
     const count = view.choices.length;
     // The card on show. Everyone starts on the player after themselves, so the room does not all start on one name.
     const [shown, setShown] = useState(() => view.choices.findIndex((c) => c.id === me.id) + 1);
@@ -123,9 +123,6 @@ export const hotSeatPollsUi: GameUi<Input, TvView, PadView> = {
     const pick = view.pick ?? cast;
     const locked = pick !== null;
     const card = (locked ? view.choices.find((c) => c.id === pick) : undefined) ?? view.choices[((shown % count) + count) % count];
-    const nameOf = (id: string) => (id === me.id ? 'You' : (view.choices.find((c) => c.id === id)?.name ?? 'Someone'));
-    const seated = view.seat.map((p) => (p.id === me.id ? 'You' : p.name));
-    const youOnly = seated.length === 1 && seated[0] === 'You';
 
     const vote = () => {
       if (locked || !card) return;
@@ -137,64 +134,50 @@ export const hotSeatPollsUi: GameUi<Input, TvView, PadView> = {
       if (dir === 'up') vote();
       else if (dir === 'left') setShown((i) => i + 1);
       else if (dir === 'right') setShown((i) => i - 1);
+      else return;
+      if (dir !== 'up') navigator.vibrate?.(6);
     };
 
-    return (
-      <div className="hs-pad">
-        <p className="hs-pad__round">
-          Round {view.round} of {view.rounds} · Your points: <b>{view.score}</b>
-        </p>
-        <p className="hs-pad__prompt">
-          <span>Most likely to…</span>
-          {view.prompt}?
-        </p>
+    const cardName = card ? (card.id === me.id ? 'Me' : card.name) : '';
 
+    // The question, the clock and how to vote are on the TV; the phone only shows whose card is up.
+    return (
+      <div
+        className="hs-pad"
+        // A finger votes only by swiping up, so a touch that falls short of a swipe never locks a vote in.
+        // Enter, Space and a screen reader's activation have no swipe, so they vote from here.
+        onClick={(e) => e.detail === 0 && vote()}
+        onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && !e.repeat && vote()}
+      >
         {view.phase === 'reveal' ? (
-          <div className="hs-pad__result" data-testid="hs-pad-result">
-            <p className="hs-pad__verdict">
-              {seated.length === 0 ? 'The room is split' : `${list(seated)} ${seated.length > 1 || youOnly ? 'are' : 'is'} in the hot seat`}
-            </p>
-            <p className={view.scored ? 'hs-pad__gain hs-pad__gain--yes' : 'hs-pad__gain'}>
-              {view.scored
-                ? '+1 · You read the room'
-                : view.pick === null
-                  ? 'You did not vote'
-                  : `No point · You picked ${view.pick === me.id ? 'yourself' : nameOf(view.pick)}`}
-            </p>
-          </div>
+          <p
+            className={view.scored ? 'hs-pad__result hs-pad__result--yes' : 'hs-pad__result'}
+            data-testid="hs-pad-result"
+            aria-label={view.scored ? 'Plus one point' : view.pick === null ? 'You did not vote' : 'No point'}
+          >
+            {view.scored ? '+1' : '0'}
+          </p>
         ) : (
           card && (
-            <>
-              <GestureSurface
-                className={locked ? 'hs-card hs-card--locked' : 'hs-card'}
-                data-testid="hs-card"
-                aria-label={`${card.id === me.id ? 'Me' : card.name}. Swipe left or right to change player, swipe up to vote.`}
-                disabled={locked}
-                onSwipe={swipe}
-              >
-                <p className="hs-card__hint">{locked ? 'Vote locked in' : '↑ Swipe up to vote'}</p>
-                <AvatarSprite className="hs-card__avatar" avatar={card.avatar} action={locked ? 'cheer' : 'idle'} play label={card.name} />
-                <p className="hs-card__name">{card.id === me.id ? 'Me' : card.name}</p>
-                <p className="hs-card__dots" aria-hidden>
-                  {view.choices.map((c) => (
-                    <i key={c.id} className={c.id === card.id ? 'on' : undefined} />
-                  ))}
-                </p>
-                <p className="hs-card__hint">{locked ? ' ' : '← Swipe to change player →'}</p>
-              </GestureSurface>
-              {!locked && (
-                <button className="hs-pad__vote" onClick={vote}>
-                  Vote for {card.id === me.id ? 'me' : card.name}
-                </button>
-              )}
-              <p className="hs-pad__status" data-testid="hs-pad-status">
-                {!locked
-                  ? `Pick someone · ${secondsLeft(view.deadline, now())}`
-                  : view.waitingFor > 0
-                    ? `Waiting for ${view.waitingFor} more…`
-                    : 'Everyone is in.'}
+            <GestureSurface
+              className="hs-card"
+              data-testid="hs-card"
+              data-state={locked ? 'locked' : 'open'}
+              aria-label={
+                locked ? `Voted for ${cardName}` : `${cardName}. Swipe left or right to change player, swipe up to vote, or activate.`
+              }
+              disabled={locked}
+              onSwipe={swipe}
+            >
+              <i className="hs-card__mark" aria-hidden />
+              <AvatarSprite className="hs-card__avatar" avatar={card.avatar} action={locked ? 'cheer' : 'idle'} play label={card.name} />
+              <p className="hs-card__name">{cardName}</p>
+              <p className="hs-card__dots" aria-hidden>
+                {view.choices.map((c) => (
+                  <i key={c.id} className={c.id === card.id ? 'on' : undefined} />
+                ))}
               </p>
-            </>
+            </GestureSurface>
           )
         )}
       </div>
