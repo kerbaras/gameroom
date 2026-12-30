@@ -58,6 +58,8 @@ test('Bumper Buddies: holding charges, letting go launches, and the game plays t
 test('a short hold stays short when a busy phone gets to the press and the lift together', async ({ browser }) => {
   const { tv, joinUrl } = await openTv(browser);
   const ann = await openPhone(browser, joinUrl, 'Ann', undefined, true);
+  // A reload before the join is out would lose it, and Bob would be the host.
+  await expectSeats(tv, ['Ann']);
   await ann.addInitScript(() => {
     const sent: { down: boolean; at: number }[] = ((window as unknown as { sent: unknown[] }).sent = []);
     const send = WebSocket.prototype.send;

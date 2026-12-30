@@ -148,6 +148,33 @@ describe('Go Go Freeze', () => {
     });
   });
 
+  it('tells a caught runner to lift only while its thumb is still down', () => {
+    playGame(goGoFreeze, 2, (g: Race) => {
+      const note = (player: number) => {
+        g.advance(VIEW);
+        return g.pad(player).note;
+      };
+      until(g, 'green');
+      press(g, 0);
+      press(g, 1);
+      until(g, 'red');
+      // Ann lets go too late; Bob never lets go.
+      g.advance(GRACE_MS + 50);
+      lift(g, 0);
+      expect(runner(g, 0)).toMatchObject({ out: true, busts: 1 });
+      expect(note(0)).toBe('Wait for green');
+      g.advance(LATE_MS);
+      expect(runner(g, 1)).toMatchObject({ out: true, busts: 1 });
+      expect(note(1)).toBe('Lift your thumb');
+      lift(g, 1);
+      expect(note(1)).toBe('Wait for green');
+      // Nothing tells Ann to lift while she runs the next green.
+      until(g, 'green');
+      press(g, 0);
+      expect(note(0)).toBe('Watch the light on the TV');
+    });
+  });
+
   it('forgives a thumb that lifts just after red', () => {
     playGame(goGoFreeze, 2, (g: Race) => {
       g.advance(READY + VIEW);
