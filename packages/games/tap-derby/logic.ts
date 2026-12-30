@@ -61,6 +61,8 @@ export const tapDerby = game({
     // A race nobody rode has no winner.
     score: (horse, { bodies }) =>
       Object.values(bodies).some(({ taps }) => taps > 0) ? Object.keys(bodies).length + 1 - placeOf(horse, bodies) : 0,
+    // A rider who leaves before the line did not place; a horse that is home stays in the race and keeps its place.
+    kept: () => 0,
   })
   .control('gallop', mash('Tap to gallop', { perSecond: 20, orShake: true }), (horse, taps, { bodies }, ctx) => {
     if (horse.place) return;

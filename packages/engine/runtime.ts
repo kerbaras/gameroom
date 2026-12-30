@@ -112,7 +112,7 @@ export class GameRuntime<S = unknown, In = unknown> {
     if (this.over || !this.players.delete(playerId)) return;
     this.away.delete(playerId);
     this.sent.delete(playerId);
-    const score = this.def.scores?.(this.state)[playerId];
+    const score = this.def.scores?.(this.state, this.ctx)[playerId];
     if (score !== undefined) this.left[playerId] = score;
     this.step(() => this.def.onLeave?.(this.state, this.ctx, playerId));
   }

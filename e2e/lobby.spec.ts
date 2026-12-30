@@ -1,5 +1,5 @@
-import { expect, test, type Browser, type Page } from '@playwright/test';
-import { PHONE, chooseGame, expectSeats, gesture, hold, openPhone, openTv, type Transport } from './harness';
+import { expect, type Browser, type Page } from '@playwright/test';
+import { PHONE, chooseGame, expectSeats, gesture, hold, openPhone, openTv, test, type Transport } from './harness';
 
 for (const transport of ['ws', 'sse'] satisfies Transport[]) {
   test.describe(`lobby over ${transport}`, () => {

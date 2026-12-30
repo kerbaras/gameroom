@@ -1,5 +1,5 @@
-import { expect, test, type Browser, type Page, type WebSocketRoute } from '@playwright/test';
-import { PHONE, chooseGame, gesture, openPhone, openTv } from './harness';
+import { expect, type Browser, type Page, type WebSocketRoute } from '@playwright/test';
+import { PHONE, chooseGame, gesture, openPhone, openTv, test } from './harness';
 
 /** Joins on a phone whose connection the test can cut (nothing passes either way) and bring back (it reconnects). */
 async function cuttablePhone(browser: Browser, joinUrl: string, name: string) {

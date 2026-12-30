@@ -1,5 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
-import { PHONE, expectSeats, openTv, type Transport } from './harness';
+import { expect, type Page } from '@playwright/test';
+import { PHONE, expectSeats, openTv, test, type Transport } from './harness';
 
 /** Counts the connections a page opens from here on, whichever transport carries them. */
 function countConnections(page: Page) {
