@@ -95,7 +95,8 @@ for (const transport of ['ws', 'sse'] as const) {
 
 test('Updraft with a full room: every score chip names its player', async ({ browser }) => {
   test.setTimeout(90_000);
-  const names = ['Ann', 'Bob', 'Cy', 'Dee', 'Eve', 'Fay', 'Gus', 'Hal'];
+  // Long names, and twelve of the widest letters: the longest name the join form takes.
+  const names = ['Maximiliano', 'Guillermina', 'WWWWWWWWWWWW', 'Christopher', 'Bartholomew', 'Ana Sofia', 'Bob', 'Q'];
   const { tv, joinUrl } = await openTv(browser);
   const phones: Page[] = [];
   for (const name of names) {

@@ -59,3 +59,26 @@ test('Thin Ice: swipes hop, a tap stomps, standing still sinks, and three rounds
   await Promise.all([sinks, moves]);
   await expect(tv.getByTestId('results')).toBeVisible({ timeout: 90_000 });
 });
+
+test('Thin Ice with a full room: every score pill shows its whole name, and the countdown stays clear of the pills', async ({ browser }) => {
+  test.setTimeout(90_000);
+  // Long names, and twelve of the widest letters: the longest name the join form takes.
+  const names = ['Maximiliano', 'Guillermina', 'WWWWWWWWWWWW', 'Christopher', 'Bartholomew', 'Ana Sofia', 'Bob', 'Q'];
+  const { tv, joinUrl } = await openTv(browser);
+  const first = await openPhone(browser, joinUrl, names[0]!, undefined, true);
+  for (const name of names.slice(1)) await openPhone(browser, joinUrl, name, undefined, true);
+  await expectSeats(tv, names);
+  await chooseGame(first, 'Thin Ice');
+  await gesture(first.getByTestId('gesture'));
+  await expect(tv.getByTestId('stage')).toHaveAttribute('data-game', 'thin-ice');
+
+  const shown = tv.locator('[data-testid="ti-name"]');
+  await expect(shown).toHaveText(names);
+  const cut = await shown.evaluateAll((all) => all.filter((el) => el.scrollWidth > el.clientWidth || el.clientWidth === 0).map((el) => el.textContent));
+  expect(cut).toEqual([]);
+  const pills = await tv.getByTestId('ti-skater').evaluateAll((els) => els.map((el) => el.getBoundingClientRect()).map(({ left, right, bottom }) => ({ left, right, bottom })));
+  expect(pills[0]!.left).toBeGreaterThanOrEqual(0);
+  expect(pills[7]!.right).toBeLessThanOrEqual(1280);
+  const banner = await tv.getByTestId('ti-banner').boundingBox();
+  expect(banner!.y).toBeGreaterThanOrEqual(Math.max(...pills.map((pill) => pill.bottom)));
+});
