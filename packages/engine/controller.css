@@ -32,7 +32,7 @@
 /* A level stick goes under the cue, an upright one beside it. */
 .controller__cues:has(.controller__stick--x) { flex-wrap: wrap; }
 .controller__stick--x { width: 100%; }
-.controller__stick--y { flex-direction: column-reverse; height: min(20rem, 45vh); }
+.controller__stick--y { flex-direction: column-reverse; height: min(20rem, 60vh); }
 .controller__end { opacity: 0.3; transition: opacity 0.08s linear, transform 0.08s linear; }
 .controller__end--on { opacity: 1; transform: scale(1.3); }
 .controller__track { position: relative; flex: 1; border-radius: 99rem; background: color-mix(in srgb, var(--ink) 20%, transparent); }
