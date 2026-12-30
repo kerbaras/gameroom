@@ -1,8 +1,10 @@
-import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react';
 import type { GameUi } from '../../engine/game-sdk';
 import { AvatarSprite } from '../../engine/client/avatar';
 import { useTicker } from '../../engine/client/clock';
+import { EffectSprite, PropSprite, useEffects } from '../../engine/client/sprites';
 import type { Action } from '../../engine/avatar';
+import type { Effect } from '../../engine/sprites';
 import type { Reason, wordBomb } from './logic';
 import './word-bomb.css';
 
@@ -26,6 +28,9 @@ type Pose = 'idle' | 'turn' | 'panic' | 'hit' | 'out' | 'win';
 /** What a player's avatar does on the TV: braced while holding the bomb, shaking once the fuse is short. */
 const CLIP: Record<Pose, Action> = { idle: 'idle', turn: 'ready', panic: 'shake', hit: 'stun', out: 'down', win: 'win' };
 
+/** When each puff of smoke starts rising after the bomb bursts, left to right. */
+const SMOKE = [300, 150, 450];
+
 /** How much of the fuse is left, from 1 down to 0. */
 const fuseLeft = (view: { deadline: number; fuseMs: number }, now: number) =>
   Math.min(1, Math.max(0, (view.deadline - now) / view.fuseMs));
@@ -42,10 +47,26 @@ function Hearts({ lives, max }: { lives: number; max: number }) {
   return (
     <span className="wb-hearts" aria-label={`${lives} of ${max} lives`}>
       {Array.from({ length: max }, (_, i) => (
-        <span key={i} data-lost={i >= lives}>
-          ♥
+        <span key={i} className="wb-icon" data-lost={i >= lives}>
+          <PropSprite name="heart" />
         </span>
       ))}
+    </span>
+  );
+}
+
+/** A one-shot effect from the kit played over and over, for as long as it is on screen. It is left out with reduced motion. */
+function Repeat({ name, className, delay = 0, at }: { name: Effect; className?: string; delay?: number; at?: number }) {
+  const [round, setRound] = useState(delay ? -1 : 0);
+  const still = useMemo(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches, []);
+  useEffect(() => {
+    if (!delay) return;
+    const id = window.setTimeout(() => setRound(0), delay);
+    return () => clearTimeout(id);
+  }, [delay]);
+  return still || round < 0 ? null : (
+    <span className={className} data-at={at}>
+      <EffectSprite key={round} name={name} onDone={() => setRound(round + 1)} />
     </span>
   );
 }
@@ -73,6 +94,16 @@ export const wordBombUi: GameUi<Input, TvView, PadView> = {
     const left = view.phase === 'turn' ? fuseLeft(view, now()) : 0;
 
     const low = view.phase === 'turn' && left < 0.3;
+
+    // A word that was just accepted pops over whoever played it.
+    const pops = useEffects<string>();
+    const lastWord = view.last?.word;
+    const seen = useRef(lastWord);
+    useEffect(() => {
+      if (seen.current === lastWord) return;
+      seen.current = lastWord;
+      if (view.last) pops.start('pop', view.last.playerId);
+    }, [lastWord, view.last, pops]);
     const who = (p: typeof holder) =>
       p && (
         <span className="wb__who" style={{ '--player': p.color } as CSSProperties}>
@@ -113,10 +144,11 @@ export const wordBombUi: GameUi<Input, TvView, PadView> = {
             <div className="wb__bomb" data-testid="wb-bomb" data-low={low}>
               <div className="wb__rope" data-testid="wb-fuse">
                 <span style={{ height: `${left * 100}%` }}>
-                  <i />
+                  <Repeat name="spark" className="wb__spark" />
                 </span>
               </div>
               <div className="wb__ball">
+                <PropSprite name="bomb" play className="wb__prop" />
                 <span data-testid="wb-prompt" data-long={view.prompt.length > 2}>
                   {view.prompt}
                 </span>
@@ -124,12 +156,19 @@ export const wordBombUi: GameUi<Input, TvView, PadView> = {
             </div>
           ) : view.phase === 'done' && winner ? (
             <div className="wb__burst" data-testid="wb-bomb" data-kind="win">
+              <Repeat name="confetti" className="wb__fx" />
+              <PropSprite name="trophy" play className="wb__trophy" />
               <AvatarSprite className="wb__champ" avatar={winner.avatar} action="win" play label={winner.name} />
-              <span>Winner!</span>
+              <PropSprite name="trophy" play className="wb__trophy" />
+              <span className="wb__word">Winner!</span>
             </div>
           ) : (
             <div className="wb__burst" data-testid="wb-bomb" data-kind="boom">
-              <span>Boom!</span>
+              {SMOKE.map((delay, i) => (
+                <Repeat key={i} name="smoke" className="wb__smoke" at={i} delay={delay} />
+              ))}
+              <EffectSprite name="burst" className="wb__fx" />
+              <span className="wb__word">Boom!</span>
             </div>
           )}
 
@@ -182,11 +221,21 @@ export const wordBombUi: GameUi<Input, TvView, PadView> = {
                       : 'idle';
             return (
               <li key={seat.id} data-pose={pose === 'panic' ? 'turn' : pose} data-testid="wb-player" style={{ '--player': p.color } as CSSProperties}>
-                <AvatarSprite className="wb__char" avatar={p.avatar} action={CLIP[pose]} play label={p.name} />
+                <span className="wb__char">
+                  <AvatarSprite avatar={p.avatar} action={CLIP[pose]} play label={p.name} />
+                  {pose === 'panic' && <Repeat name="alert" className="wb__over" />}
+                  {pose === 'hit' && <EffectSprite name="stun" className="wb__over" />}
+                  {pops.live.map(({ id, name, at }) => at === seat.id && <EffectSprite key={id} name={name} className="wb__over" onDone={() => pops.end(id)} />)}
+                </span>
                 <span className="wb__name">{p.name}</span>
                 <span className="wb__stats">
                   <Hearts lives={seat.lives} max={view.maxLives} />
-                  <span className="wb__words">{seat.words}</span>
+                  <span className="wb__words">
+                    <span className="wb-icon">
+                      <PropSprite name="coin" />
+                    </span>
+                    {seat.words}
+                  </span>
                 </span>
               </li>
             );
@@ -273,7 +322,16 @@ export const wordBombUi: GameUi<Input, TvView, PadView> = {
           {headline}
         </p>
         <div className="wb-pad__prompt" data-testid="wb-pad-prompt">
-          {view.phase === 'turn' ? view.prompt : view.phase === 'boom' ? '💥' : '🏆'}
+          {view.phase === 'turn' ? (
+            view.prompt
+          ) : view.phase === 'boom' ? (
+            <>
+              <Repeat name="smoke" className="wb-pad__art" delay={SMOKE[1]} />
+              <EffectSprite name="burst" className="wb-pad__art" />
+            </>
+          ) : (
+            <PropSprite name="trophy" play className="wb-pad__art" />
+          )}
         </div>
         <Fuse className="wb-pad__fuse" left={left} />
         <input
