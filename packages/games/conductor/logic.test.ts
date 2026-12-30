@@ -224,7 +224,7 @@ describe('Conductor', () => {
     });
   });
 
-  it('a player who leaves keeps their seat on stage but drops out of the scores', () => {
+  it('a player who leaves keeps their seat on stage but scores nothing for a part they did not play', () => {
     playGame(conductor, 3, (g) => {
       g.leave(1);
       expect(g.tv().lineup.map((seat) => seat.id)).toEqual(['p1', undefined, 'p3']);
@@ -232,6 +232,16 @@ describe('Conductor', () => {
       playPart(g, [0, 2]);
       finish(g);
       expect(g.scores).toEqual({ p1: MAX_SCORE, p3: MAX_SCORE });
+    });
+  });
+
+  it('ranks a player who left with the score they had', () => {
+    playGame(conductor, 2, (g) => {
+      playPart(g, [0, 1]);
+      g.leave(1);
+      finish(g);
+      expect(g.scores).toEqual({ p1: MAX_SCORE });
+      expect(g.left).toEqual({ p2: MAX_SCORE });
     });
   });
 
