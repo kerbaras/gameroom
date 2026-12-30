@@ -146,6 +146,8 @@
 .rd-pad[data-state='early'] .rd-pad__big, .rd-pad[data-state='slow'] .rd-pad__big { color: var(--danger); }
 .rd-pad__runner { position: relative; width: 9rem; margin-top: 5.5rem; }
 .rd-pad__cue { width: 6rem; margin-block: -1rem; }
+/* A phone on its side has room for the words only. */
+@media (max-height: 30rem) { .rd-pad__runner, .rd-pad__cue { display: none; } }
 .rd-pad__round { font-size: 1.15rem; font-weight: 550; }
 .rd-pad__big { font-size: 3.6rem; font-weight: 600; line-height: 1.05; font-variant-numeric: tabular-nums; }
 .rd-pad[data-state='go'] .rd-pad__big { font-size: 6rem; }
