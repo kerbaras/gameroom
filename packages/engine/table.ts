@@ -2,6 +2,9 @@ import { defineGame, type Ctx, type GameDef, type Player } from './game-sdk';
 import { controlInput, MAX_CONTROLS, type Control, type ControlInput, type Controls, type ControlValues, type PickOption } from './controls';
 import type { GameInfo, PhoneText, PhoneView } from './game';
 
+/** What a game may ask of the engine. The clock and the results are the phases' business. */
+export type TableCtx = Pick<Ctx, 'now' | 'rng' | 'fx'>;
+
 export interface TableDef<Table> {
   /** Sets the game up. Draw every random number from `rng`, so a seed always gives the same table. */
   deal(players: Player[], rng: () => number): Table;
@@ -21,8 +24,8 @@ export interface PhaseDef<Table, Phase extends string> {
    * there is nobody left. Without it nobody acts and the phase lasts its `ms`.
    */
   acts?(table: Table, players: string[]): string[];
-  start?(table: Table, ctx: Ctx): void;
-  end?(table: Table, ctx: Ctx): void;
+  start?(table: Table, ctx: TableCtx): void;
+  end?(table: Table, ctx: TableCtx): void;
   /** What comes after it: a phase, this one included, or the results. */
   next(table: Table): Phase | 'results';
 }
@@ -49,7 +52,7 @@ interface State<Table, Phase extends string> extends TableClock<Phase> {
   turn: number;
 }
 
-type Handler<Table> = (table: Table, playerId: string, value: never, ctx: Ctx) => void;
+type Handler<Table> = (table: Table, playerId: string, value: never, ctx: TableCtx) => void;
 
 interface Spec<Table, Phase extends string> {
   table: TableDef<Table>;
@@ -69,7 +72,7 @@ export class TableBuilder<Table, Phase extends string> {
   control<C extends Control>(
     name: string,
     control: C,
-    on: (table: Table, playerId: string, value: ControlValues[C['kind']], ctx: Ctx) => void,
+    on: (table: Table, playerId: string, value: ControlValues[C['kind']], ctx: TableCtx) => void,
   ): TableBuilder<Table, Phase> {
     const { controls, handlers } = this.spec;
     if (name in controls) throw new Error(`${this.info.id}: two controls are named "${name}"`);
