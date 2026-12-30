@@ -135,7 +135,7 @@ export const peek = (label: string) => ({ kind: 'peek', label }) as const;
 /** Drag to aim and let go to fire. The game hears of the aim as it moves, with `fire` false, so the TV can show it. For a game with a table. */
 export const aim = (label: string) => ({ kind: 'aim', label }) as const;
 
-/** Hold a thumb down, swing the phone and let go. `flick` is what the phone says when it cannot feel a swing; a flick up works on any. */
+/** Hold a thumb down, swing the phone and let go. `flick` names it on a phone that cannot feel a swing; a flick up works on any. */
 export const fling = (label: string, flick: string) => ({ kind: 'fling', label, flick }) as const;
 
 /** A line of text from the phone's keyboard. For a game with a table. */
