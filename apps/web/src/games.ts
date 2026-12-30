@@ -11,6 +11,7 @@ import { goGoFreezeUi } from '../../../packages/games/go-go-freeze/ui';
 import { jetskiDashUi } from '../../../packages/games/jetski-dash/ui';
 import { licenseToCrashUi } from '../../../packages/games/license-to-crash/ui';
 import { liarsDiceUi } from '../../../packages/games/liars-dice/ui';
+import { hotPotatoQuizUi } from '../../../packages/games/hot-potato-quiz/ui';
 import { hotSeatPollsUi } from '../../../packages/games/hot-seat-polls/ui';
 import { passThePanicUi } from '../../../packages/games/pass-the-panic/ui';
 import { peakPalsUi } from '../../../packages/games/peak-pals/ui';
@@ -54,4 +55,5 @@ export const GAME_UI: Record<string, GameUi> = {
   'boardwalk-bowl': boardwalkBowlUi as GameUi,
   'thin-ice': thinIceUi as GameUi,
   'star-crew': starCrewUi as GameUi,
+  'hot-potato-quiz': hotPotatoQuizUi as GameUi,
 };
