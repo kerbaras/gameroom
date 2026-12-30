@@ -240,4 +240,24 @@ describe('a game with a table', () => {
       expect(g.tv()).toBe(3);
     });
   });
+
+  it('lets a player with nothing to do look through options, and choose none', () => {
+    const cards = game({ id: 'cards', name: 'Cards', blurb: '', players: [2, 2] })
+      .table({ deal: () => ({ played: '' }), score: () => 0 })
+      .phases({ play: { ms: 1_000, controls: ['card'], acts: () => ['p1'], next: () => 'results' } })
+      .control('card', pick('Play it', { pictures: true }), (table, _, card) => void (table.played = card))
+      .build({
+        tv: ({ played }) => played,
+        phone: () => ({ options: [{ id: 'a', label: 'A' }, { id: 'b', label: 'B' }] }),
+      });
+    // The phone waits for the game's own drawings.
+    expect(cards.scene).toBe(true);
+    playGame(cards, 2, (g) => {
+      expect(g.pad(1)).toMatchObject({ use: ['card'], done: true });
+      g.input(1, { control: 'card', value: 'b', at: g.now(), turn: 1 });
+      expect(g.tv()).toBe('');
+      g.input(0, { control: 'card', value: 'b', at: g.now(), turn: 1 });
+      expect(g.tv()).toBe('b');
+    });
+  });
 });

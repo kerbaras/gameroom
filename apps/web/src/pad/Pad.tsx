@@ -260,7 +260,7 @@ export function Pad({ code }: { code: string }) {
             {Game ? (
               <Game view={view} me={me} send={send} now={serverNow} />
             ) : (
-              <Controller controls={controls!} view={view as PhoneView} send={send} now={serverNow} Scene={ui?.Scene} />
+              <Controller controls={controls!} view={view as PhoneView} send={send} now={serverNow} Scene={ui?.Scene} Option={ui?.Option} />
             )}
           </div>
         ) : (

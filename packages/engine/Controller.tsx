@@ -51,13 +51,15 @@ interface Props {
   now: () => number;
   /** The game's drawing of `view.scene`. */
   Scene?: FC<SceneProps>;
+  /** The game's drawing of an option to pick. */
+  Option?: FC<{ id: string }>;
 }
 
 /**
  * The phone of a game that declares its controls: one touch area for each, sharing the screen, so a single control is
  * the whole phone, and so are a swipe and a tap together. Before the round it counts down, and after it the controls are off.
  */
-export function Controller({ controls, view, send, now, Scene }: Props) {
+export function Controller({ controls, view, send, now, Scene, Option }: Props) {
   const { beatMs, signal, timer } = view;
   useTicker(beatMs ? 33 : timer ? 100 : undefined);
   const late = useSignal(signal?.at, now);
@@ -100,7 +102,7 @@ export function Controller({ controls, view, send, now, Scene }: Props) {
     : {};
   const big = waiting ? Math.ceil((view.startsAt - t) / (beatMs ?? 1000)) : (finished && view.outcome) || view.big;
   return (
-    <div className={`controller${all.length ? '' : ' controller--idle'}${view.hand ? ' controller--hand' : ''}${all.some(([, { kind }]) => kind === 'write') ? ' controller--write' : ''}${all.some(([, { kind }]) => kind === 'draw') ? ' controller--draw' : ''}${Scene && view.scene ? ' controller--scene' : ''}${signal && !over ? (go ? ' controller--go' : ' controller--wait') : ''}`}>
+    <div className={`controller${all.length ? '' : ' controller--idle'}${view.hand ? ' controller--hand' : ''}${all.some(([, { kind }]) => kind === 'write') ? ' controller--write' : ''}${all.some(([, { kind }]) => kind === 'draw') ? ' controller--draw' : ''}${all.some(([, control]) => control.kind === 'pick' && control.pictures) ? ' controller--pictures' : ''}${Scene && view.scene ? ' controller--scene' : ''}${signal && !over ? (go ? ' controller--go' : ' controller--wait') : ''}`}>
       <div className="controller__status">
         {view.hand && (
           <p className="controller__hand" data-testid="controller-hand" aria-label="Your dice">
@@ -148,6 +150,7 @@ export function Controller({ controls, view, send, now, Scene }: Props) {
             turn={view.turn}
             disabled={over}
             send={sendAs(name)}
+            Picture={control.pictures ? Option : undefined}
           />
         ) : control.kind === 'aim' ? (
           <AimSurface key={name} label={control.label} from={view.aim} disabled={over} send={sendAs(name)} />

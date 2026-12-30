@@ -33,7 +33,7 @@ export interface GameDef<S = unknown, In = unknown, TvV = unknown, PadV = unknow
   input: z.ZodType<In>;
   /** Declared by games made with the engine: the phone draws itself from these. */
   controls?: Controls;
-  /** Its phone also shows a picture that the game's own `Scene` draws. */
+  /** Its phone also shows a picture that the game's own `Scene` or `Option` draws. */
   scene?: boolean;
   init(ctx: Ctx, players: Player[]): S;
   onInput(s: S, ctx: Ctx, playerId: string, input: In): void;
@@ -77,4 +77,6 @@ export interface GameUi<In = unknown, TvV = unknown, PadV = unknown> {
    * touches, but `press` is the last tap made on this phone, for a picture that answers it before the server can.
    */
   Scene?: FC<SceneProps>;
+  /** Draws one option of a `pick` with `pictures`. */
+  Option?: FC<{ id: string }>;
 }

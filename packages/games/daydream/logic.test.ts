@@ -1,29 +1,42 @@
 import { describe, expect, it } from 'vitest';
-import { playGame } from '@tapup/engine/testing';
+import type { ControlInput, PhoneView } from '@tapup/engine';
+import { playGame, type Played } from '@tapup/engine/testing';
 import { CLUE_MS, MAX_CLUE, PICK_MS, REVEAL_MS, SKIP_MS, VOTE_MS, cardsEach, daydream, handSize, turnsEach } from './logic';
 
-type Input = Parameters<typeof daydream.onInput>[3];
-type Game = Parameters<Parameters<typeof playGame<unknown, Input, ReturnType<typeof daydream.tvView>, ReturnType<typeof daydream.padView>>>[2]>[0];
+type Game = Played<ControlInput, ReturnType<typeof daydream.tvView>, PhoneView>;
+
+const send = (g: Game, player: number, control: string, value: ControlInput['value']) => g.input(player, { control, value, at: g.now(), turn: g.pad(player).turn });
+/** What a phone shows to choose from, or to look at. */
+const cards = (g: Game, player: number): number[] => (g.pad(player).options ?? []).map(({ id }) => Number(id));
+/** The card a phone keeps on show once it is put down or voted for. */
+const chosen = (g: Game, player: number): number | null => (g.pad(player).chosen === undefined ? null : Number(g.pad(player).chosen));
+const playCard = (g: Game, player: number, card = cards(g, player)[0]!) => send(g, player, 'card', String(card));
+const vote = (g: Game, player: number, card: number) => send(g, player, 'vote', String(card));
 
 /** Index of the storyteller among `g.players`. */
 const teller = (g: Game): number => g.players.findIndex((p) => p.id === g.tv().teller);
 const guessers = (g: Game): number[] => g.players.map((_, i) => i).filter((i) => i !== teller(g) && g.players[i]!.id in g.tv().scores);
 
-/** The storyteller gives a clue for their first card; returns that card. */
+/** The storyteller types a clue and tells it with their first card; returns that card. */
 function tell(g: Game, clue = 'a quiet storm'): number {
-  const card = g.pad(teller(g)).hand[0]!;
-  g.input(teller(g), { type: 'clue', card, clue });
+  const card = cards(g, teller(g))[0]!;
+  send(g, teller(g), 'clue', { text: clue, done: false });
+  send(g, teller(g), 'story', String(card));
   return card;
 }
 
-/** Every guesser plays the first cards of their hand. */
-function playAll(g: Game): void {
-  for (const i of guessers(g)) g.input(i, { type: 'play', cards: g.pad(i).hand.slice(0, g.tv().need) });
+/** Every guesser who still has to plays the first cards of their hand. Returns what each played. */
+function playAll(g: Game): Record<number, number[]> {
+  const waiting = guessers(g).filter((i) => g.tv().waiting.includes(g.players[i]!.id));
+  return Object.fromEntries(waiting.map((i) => {
+    const played = cards(g, i).slice(0, g.tv().need);
+    for (const card of played) playCard(g, i, card);
+    return [i, played];
+  }));
 }
 
-/** A card in the lineup that `player` did not play and that is not the story card. */
-const decoyFor = (g: Game, player: number, story: number): number =>
-  g.tv().lineup.map((l) => l.card).find((card) => card !== story && !g.pad(player).played.includes(card))!;
+/** A card `player` may vote for that is not the story card. */
+const decoyFor = (g: Game, player: number, story: number): number => cards(g, player).find((card) => card !== story)!;
 
 describe('Daydream', () => {
   it('deals private hands of distinct cards and starts with the first player as storyteller', () => {
@@ -32,7 +45,7 @@ describe('Daydream', () => {
     expect([3, 4, 5, 8].map(turnsEach)).toEqual([2, 2, 1, 1]);
     for (const players of [3, 4, 8]) {
       playGame(daydream, players, (g) => {
-        const hands = g.players.map((_, i) => g.pad(i).hand);
+        const hands = g.players.map((_, i) => cards(g, i));
         expect(hands.every((hand) => hand.length === handSize(players))).toBe(true);
         expect(new Set(hands.flat()).size).toBe(players * handSize(players));
         expect(g.tv()).toMatchObject({ round: 1, rounds: players * turnsEach(players), phase: 'clue', teller: 'p1', clue: null });
@@ -46,8 +59,9 @@ describe('Daydream', () => {
     playGame(daydream, 4, (g) => {
       const story = tell(g, '  a   quiet\nstorm ');
       expect(g.tv()).toMatchObject({ phase: 'pick', clue: 'a quiet storm', down: 1, lineup: [], storyCard: null });
-      expect(g.pad(0).played).toEqual([story]);
-      g.input(1, { type: 'play', cards: [g.pad(1).hand[0]!] });
+      expect(chosen(g, 0)).toBe(story);
+      const bluff = cards(g, 1)[0]!;
+      playCard(g, 1);
       expect(g.tv()).toMatchObject({ down: 2, waiting: ['p3', 'p4'] });
       playAll(g);
 
@@ -55,13 +69,15 @@ describe('Daydream', () => {
       expect(g.tv().lineup).toHaveLength(4);
       expect(g.tv().lineup.every((l) => l.owner === null && l.voters.length === 0)).toBe(true);
       expect(g.tv().storyCard).toBeNull();
-      expect(g.pad(1).storyCard).toBeNull();
+      // A phone offers every card but its player's own, by the number it has on the TV.
+      expect(cards(g, 1)).toEqual(g.tv().lineup.map((l) => l.card).filter((card) => card !== bluff));
+      expect(g.pad(1).options!.map((o) => o.label)).toEqual(g.tv().lineup.flatMap((l, i) => (l.card === bluff ? [] : [`Number ${i + 1}`])));
 
-      g.input(1, { type: 'vote', card: story });
-      g.input(2, { type: 'vote', card: story });
+      vote(g, 1, story);
+      vote(g, 2, story);
       expect(g.tv()).toMatchObject({ phase: 'vote', waiting: ['p4'] });
       expect(g.tv().lineup.every((l) => l.voters.length === 0)).toBe(true);
-      g.input(3, { type: 'vote', card: g.pad(1).played[0]! });
+      vote(g, 3, bluff);
 
       expect(g.tv()).toMatchObject({ phase: 'reveal', storyCard: story });
       expect(g.tv().lineup.find((l) => l.card === story)).toEqual({ card: story, owner: 'p1', voters: ['p2', 'p3'] });
@@ -72,10 +88,10 @@ describe('Daydream', () => {
   it('scores 3 for the storyteller and each finder, plus 1 per vote a decoy collects', () => {
     playGame(daydream, 4, (g) => {
       const story = tell(g);
-      playAll(g);
-      g.input(1, { type: 'vote', card: story });
-      g.input(2, { type: 'vote', card: g.pad(1).played[0]! });
-      g.input(3, { type: 'vote', card: g.pad(1).played[0]! });
+      const played = playAll(g);
+      vote(g, 1, story);
+      vote(g, 2, played[1]![0]!);
+      vote(g, 3, played[1]![0]!);
       expect(g.tv().gained).toEqual({ p1: 3, p2: 5, p3: 0, p4: 0 });
       expect(g.tv().scores).toEqual({ p1: 3, p2: 5, p3: 0, p4: 0 });
     });
@@ -84,16 +100,16 @@ describe('Daydream', () => {
   it('gives the storyteller nothing when everybody or nobody finds the card', () => {
     playGame(daydream, 4, (g) => {
       const story = tell(g);
-      playAll(g);
-      for (const i of guessers(g)) g.input(i, { type: 'vote', card: story });
+      const played = playAll(g);
+      for (const i of guessers(g)) vote(g, i, story);
       expect(g.tv().gained).toEqual({ p1: 0, p2: 2, p3: 2, p4: 2 });
     });
     playGame(daydream, 4, (g) => {
       const story = tell(g);
-      playAll(g);
-      g.input(1, { type: 'vote', card: g.pad(2).played[0]! });
-      g.input(2, { type: 'vote', card: g.pad(1).played[0]! });
-      g.input(3, { type: 'vote', card: g.pad(1).played[0]! });
+      const played = playAll(g);
+      vote(g, 1, played[2]![0]!);
+      vote(g, 2, played[1]![0]!);
+      vote(g, 3, played[1]![0]!);
       expect(g.tv().lineup.find((l) => l.card === story)!.voters).toEqual([]);
       expect(g.tv().gained).toEqual({ p1: 0, p2: 4, p3: 3, p4: 2 });
     });
@@ -102,59 +118,84 @@ describe('Daydream', () => {
   it('caps decoy points at 3 per round', () => {
     playGame(daydream, 6, (g) => {
       const story = tell(g);
-      playAll(g);
-      const decoy = g.pad(1).played[0]!;
-      g.input(1, { type: 'vote', card: story });
-      for (const i of [2, 3, 4, 5]) g.input(i, { type: 'vote', card: decoy });
+      const played = playAll(g);
+      const decoy = played[1]![0]!;
+      vote(g, 1, story);
+      for (const i of [2, 3, 4, 5]) vote(g, i, decoy);
       expect(g.tv().gained).toEqual({ p1: 3, p2: 6, p3: 0, p4: 0, p5: 0, p6: 0 });
     });
   });
 
-  it('has each guesser play two cards with three players', () => {
+  it('has each guesser play two cards with three players, one after the other', () => {
     playGame(daydream, 3, (g) => {
       const story = tell(g);
       expect(g.tv().need).toBe(2);
-      g.input(1, { type: 'play', cards: [g.pad(1).hand[0]!] });
-      g.input(1, { type: 'play', cards: [g.pad(1).hand[0]!, g.pad(1).hand[0]!] });
-      expect(g.pad(1).played).toEqual([]);
+      const [first, second] = cards(g, 1) as [number, number];
+      playCard(g, 1, first);
+      playCard(g, 1, first); // already on the table
+      expect(g.tv()).toMatchObject({ down: 2, waiting: ['p2', 'p3'] });
+      expect(cards(g, 1)).not.toContain(first);
+      playCard(g, 1, second);
+      expect(g.tv()).toMatchObject({ down: 3, waiting: ['p3'] });
       playAll(g);
       expect(g.tv().lineup).toHaveLength(5);
-      expect(g.pad(1).hand).toHaveLength(5);
-      g.input(1, { type: 'vote', card: story });
-      g.input(2, { type: 'vote', card: g.pad(1).played[1]! });
+      expect(cards(g, 1)).toHaveLength(3);
+      vote(g, 1, story);
+      vote(g, 2, second);
       expect(g.tv().gained).toEqual({ p1: 3, p2: 4, p3: 0 });
     });
   });
 
+  it('takes the clue as it was last typed or sent, and none for one said out loud', () => {
+    const told = (type: (g: Game) => void) => {
+      let clue: string | null = null;
+      playGame(daydream, 3, (g) => {
+        type(g);
+        send(g, 0, 'story', String(cards(g, 0)[0]!));
+        ({ clue } = g.tv());
+      });
+      return clue;
+    };
+    const draft = (text: string) => (g: Game) => send(g, 0, 'clue', { text, done: false });
+    const sent = (text: string) => (g: Game) => send(g, 0, 'clue', { text, done: true });
+    expect(told(() => {})).toBe('');
+    expect(told(draft('half a th'))).toBe('half a th');
+    // The field empties as a clue is sent, and says so.
+    expect(told((g) => { sent('a storm')(g); draft('')(g); })).toBe('a storm');
+    expect(told((g) => { sent('a storm')(g); draft('a calm')(g); })).toBe('a calm');
+  });
+
   it('ignores moves that are out of turn, not in hand, repeated or malformed', () => {
     playGame(daydream, 4, (g) => {
-      const mine = g.pad(0).hand[0]!;
-      g.input(1, { type: 'clue', card: g.pad(1).hand[0]!, clue: 'not my turn' });
-      g.input(0, { type: 'clue', card: g.pad(1).hand[0]!, clue: 'not my card' });
-      g.input(1, { type: 'play', cards: [g.pad(1).hand[0]!] });
-      g.rawInput(0, { type: 'clue', card: mine });
-      g.rawInput(0, { type: 'clue', card: -1, clue: 'x' });
+      const mine = cards(g, 0)[0]!;
+      send(g, 1, 'clue', { text: 'not my turn', done: true });
+      send(g, 1, 'story', String(cards(g, 1)[0]!));
+      send(g, 0, 'story', String(cards(g, 1)[0]!)); // not my card
+      playCard(g, 1);
+      g.rawInput(0, { control: 'clue', value: { text: 'x'.repeat(MAX_CLUE + 1), done: true }, at: g.now(), turn: g.pad(0).turn });
       g.rawInput(0, 'clue');
       expect(g.tv().phase).toBe('clue');
 
-      g.input(0, { type: 'clue', card: mine, clue: 'x'.repeat(MAX_CLUE + 20) });
+      expect(tell(g, 'x'.repeat(MAX_CLUE))).toBe(mine);
       expect(g.tv().clue).toHaveLength(MAX_CLUE);
-      g.input(0, { type: 'play', cards: [g.pad(0).hand[0]!] });
-      g.input(1, { type: 'play', cards: [g.pad(2).hand[0]!] });
+      playCard(g, 0, mine);
+      playCard(g, 1, cards(g, 2)[0]!);
       expect(g.tv().down).toBe(1);
-      const played = g.pad(1).hand[0]!;
-      g.input(1, { type: 'play', cards: [played] });
-      g.input(1, { type: 'play', cards: [g.pad(1).hand[0]!] });
-      expect(g.pad(1).played).toEqual([played]);
+      const [played, other] = cards(g, 1) as [number, number];
+      playCard(g, 1, played);
+      playCard(g, 1, other);
+      expect(chosen(g, 1)).toBe(played);
+      expect(g.tv().down).toBe(2);
       playAll(g);
 
-      g.input(0, { type: 'vote', card: played });
-      g.input(1, { type: 'vote', card: played }); // own card
-      g.input(1, { type: 'vote', card: 123 }); // not in the lineup
-      expect(g.pad(1).vote).toBeNull();
-      g.input(1, { type: 'vote', card: mine });
-      g.input(1, { type: 'vote', card: decoyFor(g, 1, mine) }); // no changing your mind
-      expect(g.pad(1).vote).toBe(mine);
+      vote(g, 0, played);
+      vote(g, 1, played); // own card
+      vote(g, 1, 123); // not in the lineup
+      expect(chosen(g, 1)).toBeNull();
+      expect(g.tv().waiting).toEqual(['p2', 'p3', 'p4']);
+      vote(g, 1, mine);
+      vote(g, 1, decoyFor(g, 1, mine)); // no changing your mind
+      expect(chosen(g, 1)).toBe(mine);
     });
   });
 
@@ -166,19 +207,19 @@ describe('Daydream', () => {
       expect(g.tv()).toMatchObject({ round: 2, phase: 'clue', teller: 'p2' });
 
       const story = tell(g);
-      g.input(0, { type: 'play', cards: [g.pad(0).hand[0]!] });
+      playCard(g, 0);
       g.advance(PICK_MS);
       expect(g.tv().phase).toBe('vote');
       expect(g.tv().lineup).toHaveLength(4);
-      expect(g.pad(2).played).toHaveLength(1);
-      expect(g.pad(2).hand).toHaveLength(5);
+      // Everyone put one card down, and so cannot vote for it.
+      expect(cards(g, 2)).toHaveLength(3);
 
-      g.input(0, { type: 'vote', card: story });
+      vote(g, 0, story);
       g.advance(VOTE_MS);
       expect(g.tv()).toMatchObject({ phase: 'reveal', gained: { p1: 3, p2: 3, p3: 0, p4: 0 } });
       g.advance(REVEAL_MS);
       expect(g.tv()).toMatchObject({ round: 3, phase: 'clue', teller: 'p3' });
-      expect(g.players.every((_, i) => g.pad(i).hand.length === 6)).toBe(true);
+      expect(g.players.every((_, i) => cards(g, i).length === 6)).toBe(true);
     });
   });
 
@@ -196,8 +237,8 @@ describe('Daydream', () => {
             seen.add(card);
           }
           const [first, ...rest] = guessers(g);
-          g.input(first!, { type: 'vote', card: story });
-          for (const i of rest) g.input(i, { type: 'vote', card: decoyFor(g, i, story) });
+          vote(g, first!, story);
+          for (const i of rest) vote(g, i, decoyFor(g, i, story));
           expect(g.scores).toBeNull();
           g.advance(REVEAL_MS);
         }
@@ -211,13 +252,13 @@ describe('Daydream', () => {
   it('drops the round when the storyteller leaves and carries on without them', () => {
     playGame(daydream, 4, (g) => {
       tell(g);
-      g.input(1, { type: 'play', cards: [g.pad(1).hand[0]!] });
+      playCard(g, 1);
       g.leave(0);
       expect(g.tv()).toMatchObject({ phase: 'skip', skipped: 'left', scores: { p2: 0, p3: 0, p4: 0 } });
       g.advance(SKIP_MS);
       // Three are left: two cards each, a hand of seven, and p1's second turn is gone.
       expect(g.tv()).toMatchObject({ round: 2, rounds: 7, phase: 'clue', teller: 'p2' });
-      expect(g.pad(1).hand).toHaveLength(7);
+      expect(cards(g, 1)).toHaveLength(7);
       tell(g);
       expect(g.tv().need).toBe(2);
     });
@@ -226,14 +267,14 @@ describe('Daydream', () => {
   it('does not wait on a guesser who left, and keeps their card in the lineup', () => {
     playGame(daydream, 5, (g) => {
       const story = tell(g);
-      for (const i of [1, 2, 3]) g.input(i, { type: 'play', cards: [g.pad(i).hand[0]!] });
+      for (const i of [1, 2, 3]) playCard(g, i);
+      const gone = chosen(g, 3)!;
       g.leave(4);
       expect(g.tv().phase).toBe('vote');
       expect(g.tv().lineup).toHaveLength(4);
 
-      const gone = g.pad(3).played[0]!;
-      g.input(1, { type: 'vote', card: story });
-      g.input(2, { type: 'vote', card: gone });
+      vote(g, 1, story);
+      vote(g, 2, gone);
       g.leave(3);
       expect(g.tv()).toMatchObject({ phase: 'reveal', gained: { p1: 3, p2: 3, p3: 0 } });
       expect(g.tv().lineup).toHaveLength(4);
@@ -244,9 +285,9 @@ describe('Daydream', () => {
   it('ends with the current scores when fewer than three players are left', () => {
     const game = playGame(daydream, 3, (g) => {
       const story = tell(g);
-      playAll(g);
-      g.input(1, { type: 'vote', card: story });
-      g.input(2, { type: 'vote', card: g.pad(1).played[0]! });
+      const played = playAll(g);
+      vote(g, 1, story);
+      vote(g, 2, played[1]![0]!);
       g.leave(2);
     });
     expect(game.scores).toEqual({ p1: 3, p2: 4 });

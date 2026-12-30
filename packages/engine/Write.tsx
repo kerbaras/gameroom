@@ -64,6 +64,12 @@ export function WriteSurface({ label, max, share, back, turn, disabled, send }: 
         value={text}
         maxLength={max}
         onChange={(e) => setText(e.target.value)}
+        // The player goes on to something else, which may end the turn: say now what they typed.
+        onBlur={() => {
+          if (!share || disabled || shared.current === text) return;
+          shared.current = text;
+          send({ text, done: false });
+        }}
         type="text"
         enterKeyHint="send"
         autoCapitalize="none"

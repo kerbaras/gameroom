@@ -1,5 +1,4 @@
-import { z } from 'zod';
-import { defineGame, type Ctx } from '@tapup/engine/game-sdk';
+import { game, pick, write, type PickOption } from '@tapup/engine';
 
 /** Every phase has a deadline, so a pocketed phone never stalls the room. */
 export const CLUE_MS = 90_000;
@@ -26,9 +25,7 @@ export const CONSOLATION_POINTS = 2;
 /** One point per vote a decoy collects, up to this many. */
 export const MAX_DECOY_POINTS = 3;
 
-type Phase = 'clue' | 'pick' | 'vote' | 'reveal' | 'skip';
-
-interface State {
+interface Table {
   /** Player ids still in the game, in seat order. */
   order: string[];
   names: Record<string, string>;
@@ -39,14 +36,13 @@ interface State {
   queue: string[];
   round: number;
   teller: string;
-  phase: Phase;
-  /** When the current phase times out, in server epoch ms. */
-  deadline: number;
-  /** Empty when the storyteller says the clue out loud. */
-  clue: string;
+  /** The clue as last sent, and as it stands in the field. Both empty when the storyteller says it out loud. */
+  said: string;
+  typing: string;
   storyCard: number | null;
   /** Cards each guesser plays this round. */
   need: number;
+  /** What each player has put down, the storyteller included. */
   plays: Record<string, number[]>;
   /** Shuffled once every guesser has played. */
   lineup: Array<{ card: number; owner: string }>;
@@ -57,250 +53,229 @@ interface State {
   skipped: 'timeout' | 'left' | null;
 }
 
-const guessers = (s: State): string[] => s.order.filter((id) => id !== s.teller);
+const guessers = (t: Table): string[] => t.order.filter((id) => id !== t.teller);
+const tellerIsHere = (t: Table): boolean => t.order.includes(t.teller);
+const playsOf = (t: Table, id: string): number[] => t.plays[id] ?? [];
+const clueOf = (t: Table): string => t.typing || t.said;
+const pickers = (t: Table): string[] => guessers(t).filter((id) => playsOf(t, id).length < t.need);
+const voters = (t: Table): string[] => guessers(t).filter((id) => !(id in t.votes));
 
-function shuffle<T>(items: T[], ctx: Ctx): void {
+function shuffle<T>(items: T[], rng: () => number): void {
   for (let i = items.length - 1; i > 0; i--) {
-    const j = Math.floor(ctx.rng() * (i + 1));
+    const j = Math.floor(rng() * (i + 1));
     [items[i], items[j]] = [items[j]!, items[i]!];
   }
 }
 
-function draw(s: State, ctx: Ctx): number {
+function drawCard(t: Table, rng: () => number): number {
   for (;;) {
-    const card = Math.floor(ctx.rng() * CARD_SPACE);
-    if (s.dealt.has(card)) continue;
-    s.dealt.add(card);
+    const card = Math.floor(rng() * CARD_SPACE);
+    if (t.dealt.has(card)) continue;
+    t.dealt.add(card);
     return card;
   }
 }
 
-function setPhase(s: State, ctx: Ctx, phase: Phase, ms: number): void {
-  s.phase = phase;
-  s.deadline = ctx.setTimer('phase', ms);
+function play(t: Table, id: string, card: number): void {
+  const hand = t.hands[id]!;
+  hand.splice(hand.indexOf(card), 1);
+  (t.plays[id] ??= []).push(card);
 }
 
-function startRound(s: State, ctx: Ctx): void {
-  const teller = s.queue.shift();
-  if (teller === undefined) {
-    ctx.end(s.scores);
-    return;
-  }
-  s.round++;
-  s.teller = teller;
-  s.clue = '';
-  s.storyCard = null;
-  s.plays = {};
-  s.lineup = [];
-  s.votes = {};
-  s.gained = {};
-  s.skipped = null;
-  for (const id of s.order) {
-    const hand = s.hands[id]!;
-    while (hand.length < handSize(s.order.length)) hand.push(draw(s, ctx));
-  }
-  setPhase(s, ctx, 'clue', CLUE_MS);
-}
-
-function skipRound(s: State, ctx: Ctx, why: 'timeout' | 'left'): void {
-  s.skipped = why;
-  setPhase(s, ctx, 'skip', SKIP_MS);
-}
-
-function openVote(s: State, ctx: Ctx): void {
-  s.lineup = [{ card: s.storyCard!, owner: s.teller }];
-  for (const [owner, cards] of Object.entries(s.plays)) for (const card of cards) s.lineup.push({ card, owner });
-  shuffle(s.lineup, ctx);
-  setPhase(s, ctx, 'vote', VOTE_MS);
-}
-
-function reveal(s: State, ctx: Ctx): void {
-  const players = guessers(s);
-  const correct = players.filter((id) => s.votes[id] === s.storyCard);
-  const gained: Record<string, number> = Object.fromEntries(s.order.map((id) => [id, 0]));
+function score(t: Table): void {
+  const players = guessers(t);
+  const correct = players.filter((id) => t.votes[id] === t.storyCard);
+  const gained: Record<string, number> = Object.fromEntries(t.order.map((id) => [id, 0]));
   if (correct.length === 0 || correct.length === players.length) {
     for (const id of players) gained[id]! += CONSOLATION_POINTS;
   } else {
-    for (const id of [s.teller, ...correct]) gained[id]! += STORY_POINTS;
+    for (const id of [t.teller, ...correct]) gained[id]! += STORY_POINTS;
   }
   for (const owner of players) {
-    const decoys = s.plays[owner] ?? [];
-    const fooled = players.filter((id) => decoys.includes(s.votes[id]!)).length;
+    const fooled = players.filter((id) => playsOf(t, owner).includes(t.votes[id]!)).length;
     gained[owner]! += Math.min(fooled, MAX_DECOY_POINTS);
   }
-  for (const id of s.order) s.scores[id]! += gained[id]!;
-  s.gained = gained;
-  setPhase(s, ctx, 'reveal', REVEAL_MS);
+  for (const id of t.order) t.scores[id]! += gained[id]!;
+  t.gained = gained;
 }
 
-/** Moves on as soon as nobody is left to wait for. */
-function advanceIfDone(s: State, ctx: Ctx): void {
-  const players = guessers(s);
-  if (s.phase === 'pick' && players.every((id) => id in s.plays)) openVote(s, ctx);
-  else if (s.phase === 'vote' && players.every((id) => id in s.votes)) reveal(s, ctx);
-}
+const handOf = (t: Table, id: string): PickOption[] => {
+  const hand = t.hands[id]!;
+  return hand.map((card, i) => ({ id: String(card), label: `${i + 1} of ${hand.length}` }));
+};
+/** The one card a player has put down, kept on show. */
+const laid = (card: number, label: string) => ({ options: [{ id: String(card), label }], chosen: String(card) });
 
-function take(hand: number[], cards: number[]): void {
-  for (const card of cards) hand.splice(hand.indexOf(card), 1);
-}
-
-function publicView(s: State) {
-  const shown = s.phase === 'reveal';
-  const players = guessers(s);
-  return {
-    round: s.round,
-    rounds: s.round + s.queue.length,
-    phase: s.phase,
-    deadline: s.deadline,
-    teller: s.teller,
-    /** Null until the storyteller has given it; empty when it is said out loud. */
-    clue: s.phase === 'clue' || s.phase === 'skip' ? null : s.clue,
-    need: s.need,
-    /** Who the room is waiting for. */
-    waiting:
-      s.phase === 'clue'
-        ? [s.teller]
-        : s.phase === 'pick'
-          ? players.filter((id) => !(id in s.plays))
-          : s.phase === 'vote'
-            ? players.filter((id) => !(id in s.votes))
-            : [],
-    /** Cards lying face down while the guessers pick. */
-    down: s.phase === 'pick' ? 1 + Object.values(s.plays).reduce((n, cards) => n + cards.length, 0) : 0,
-    /** Owners and voters stay hidden until the reveal. */
-    lineup: s.lineup.map(({ card, owner }) => ({
-      card,
-      owner: shown ? owner : null,
-      voters: shown ? players.filter((id) => s.votes[id] === card) : [],
-    })),
-    storyCard: shown ? s.storyCard : null,
-    skipped: s.skipped,
-    scores: s.scores,
-    gained: s.gained,
-    names: s.names,
-  };
-}
-
-export const daydream = defineGame({
+export const daydream = game({
   id: 'daydream',
   name: 'Daydream',
   blurb: 'Give a clue for one of your dream cards. Everyone else bluffs with theirs, then votes.',
-  minPlayers: MIN_PLAYERS,
-  maxPlayers: 8,
-  input: z.discriminatedUnion('type', [
-    z.object({ type: z.literal('clue'), card: z.number().int().min(0), clue: z.string().max(200) }),
-    z.object({ type: z.literal('play'), cards: z.array(z.number().int().min(0)).min(1).max(2) }),
-    z.object({ type: z.literal('vote'), card: z.number().int().min(0) }),
-  ]),
-
-  init(ctx, players): State {
-    const order = players.map((p) => p.id);
-    const s: State = {
-      order,
-      names: Object.fromEntries(players.map((p) => [p.id, p.name])),
-      scores: Object.fromEntries(order.map((id) => [id, 0])),
-      hands: Object.fromEntries(order.map((id) => [id, []])),
-      dealt: new Set(),
-      queue: Array.from({ length: turnsEach(order.length) }, () => order).flat(),
-      round: 0,
-      teller: '',
-      phase: 'clue',
-      deadline: 0,
-      clue: '',
-      storyCard: null,
-      need: 1,
-      plays: {},
-      lineup: [],
-      votes: {},
-      gained: {},
-      skipped: null,
-    };
-    startRound(s, ctx);
-    return s;
-  },
-
-  onInput(s, ctx, playerId, input) {
-    const hand = s.hands[playerId];
-    if (!hand) return;
-    const isTeller = playerId === s.teller;
-
-    if (input.type === 'clue') {
-      if (s.phase !== 'clue' || !isTeller || !hand.includes(input.card)) return;
-      take(hand, [input.card]);
-      s.storyCard = input.card;
-      s.clue = input.clue.replace(/\s+/g, ' ').trim().slice(0, MAX_CLUE);
-      s.need = cardsEach(s.order.length);
-      setPhase(s, ctx, 'pick', PICK_MS);
-    } else if (input.type === 'play') {
-      if (s.phase !== 'pick' || isTeller || playerId in s.plays) return;
-      const cards = input.cards;
-      if (cards.length !== s.need || new Set(cards).size !== cards.length) return;
-      if (!cards.every((card) => hand.includes(card))) return;
-      take(hand, cards);
-      s.plays[playerId] = [...cards];
-      advanceIfDone(s, ctx);
-    } else {
-      if (s.phase !== 'vote' || isTeller || playerId in s.votes) return;
-      const entry = s.lineup.find((l) => l.card === input.card);
-      if (!entry || entry.owner === playerId) return;
-      s.votes[playerId] = input.card;
-      advanceIfDone(s, ctx);
-    }
-  },
-
-  onTimer(s, ctx, name) {
-    if (name !== 'phase') return;
-    if (s.phase === 'clue') {
-      skipRound(s, ctx, 'timeout');
-    } else if (s.phase === 'pick') {
-      // Whoever did not pick gets cards played for them, so the lineup keeps its size.
-      for (const id of guessers(s)) {
-        if (id in s.plays) continue;
-        const hand = s.hands[id]!;
-        shuffle(hand, ctx);
-        s.plays[id] = hand.splice(0, s.need);
+  players: [MIN_PLAYERS, 8],
+})
+  .table<Table>({
+    fewest: MIN_PLAYERS,
+    deal(players) {
+      const order = players.map((p) => p.id);
+      return {
+        order,
+        names: Object.fromEntries(players.map((p) => [p.id, p.name])),
+        scores: Object.fromEntries(order.map((id) => [id, 0])),
+        hands: Object.fromEntries(order.map((id) => [id, []])),
+        dealt: new Set(),
+        queue: Array.from({ length: turnsEach(order.length) }, () => order).flat(),
+        round: 0,
+        teller: '',
+        said: '',
+        typing: '',
+        storyCard: null,
+        need: 1,
+        plays: {},
+        lineup: [],
+        votes: {},
+        gained: {},
+        skipped: null,
+      };
+    },
+    score: (t, id) => t.scores[id]!,
+    leave(t, playerId, phase) {
+      t.order = t.order.filter((id) => id !== playerId);
+      t.queue = t.queue.filter((id) => id !== playerId);
+      for (const record of [t.scores, t.names, t.hands, t.gained]) delete record[playerId];
+      // Cards already in the lineup stay: someone may have voted for them.
+      if (phase === 'pick') delete t.plays[playerId];
+      if (phase !== 'reveal') delete t.votes[playerId];
+    },
+  })
+  .phases({
+    clue: {
+      ms: CLUE_MS,
+      controls: ['clue', 'story'],
+      start(t, { rng }) {
+        Object.assign(t, {
+          round: t.round + 1, teller: t.queue.shift()!, said: '', typing: '', storyCard: null,
+          plays: {}, lineup: [], votes: {}, gained: {}, skipped: null,
+        } satisfies Partial<Table>);
+        for (const id of t.order) {
+          const hand = t.hands[id]!;
+          while (hand.length < handSize(t.order.length)) hand.push(drawCard(t, rng));
+        }
+      },
+      acts: (t) => (tellerIsHere(t) && t.storyCard === null ? [t.teller] : []),
+      next: (t) => (tellerIsHere(t) && t.storyCard !== null ? 'pick' : 'skip'),
+    },
+    pick: {
+      ms: PICK_MS,
+      controls: ['card'],
+      start: (t) => void (t.need = cardsEach(t.order.length)),
+      acts: (t) => (tellerIsHere(t) ? pickers(t) : []),
+      end(t, { rng }) {
+        if (!tellerIsHere(t)) return;
+        // Whoever did not pick gets cards played for them, so the lineup keeps its size.
+        for (const id of pickers(t)) {
+          shuffle(t.hands[id]!, rng);
+          while (playsOf(t, id).length < t.need) play(t, id, t.hands[id]![0]!);
+        }
+        t.lineup = Object.entries(t.plays).flatMap(([owner, cards]) => cards.map((card) => ({ card, owner })));
+        shuffle(t.lineup, rng);
+      },
+      next: (t) => (tellerIsHere(t) ? 'vote' : 'skip'),
+    },
+    vote: {
+      ms: VOTE_MS,
+      controls: ['vote'],
+      acts: (t) => (tellerIsHere(t) ? voters(t) : []),
+      end: (t) => tellerIsHere(t) && score(t),
+      next: (t) => (tellerIsHere(t) ? 'reveal' : 'skip'),
+    },
+    reveal: { ms: REVEAL_MS, next: ({ queue }) => (queue.length ? 'clue' : 'results') },
+    skip: {
+      ms: SKIP_MS,
+      start: (t) => void (t.skipped = tellerIsHere(t) ? 'timeout' : 'left'),
+      next: ({ queue }) => (queue.length ? 'clue' : 'results'),
+    },
+  })
+  .control('clue', write('Type a clue or say it', { max: MAX_CLUE, share: true }), (t, _, { text, done }) => {
+    const clue = text.replace(/\s+/g, ' ').trim();
+    t.typing = done ? '' : clue;
+    if (done) t.said = clue;
+  })
+  .control('story', pick('Swipe up to tell it', { pictures: true }), (t, playerId, card) => {
+    play(t, playerId, Number(card));
+    t.storyCard = Number(card);
+  })
+  .control('card', pick('Swipe up to play it', { pictures: true }), (t, playerId, card) => play(t, playerId, Number(card)))
+  .control('vote', pick('Swipe up to vote', { pictures: true }), (t, playerId, card) => {
+    t.votes[playerId] = Number(card);
+  })
+  .build({
+    tv(t, { phase, deadline }) {
+      const shown = phase === 'reveal';
+      const players = guessers(t);
+      return {
+        round: t.round,
+        rounds: t.round + t.queue.length,
+        phase,
+        deadline,
+        teller: t.teller,
+        /** Null until the storyteller has given it; empty when it is said out loud. */
+        clue: phase === 'clue' || phase === 'skip' ? null : clueOf(t),
+        need: t.need,
+        /** Who the room is waiting for. */
+        waiting: phase === 'clue' ? [t.teller] : phase === 'pick' ? pickers(t) : phase === 'vote' ? voters(t) : [],
+        /** Cards lying face down while the guessers pick. */
+        down: phase === 'pick' ? Object.values(t.plays).flat().length : 0,
+        /** Owners and voters stay hidden until the reveal. */
+        lineup: t.lineup.map(({ card, owner }) => ({
+          card,
+          owner: shown ? owner : null,
+          voters: shown ? players.filter((id) => t.votes[id] === card) : [],
+        })),
+        storyCard: shown ? t.storyCard : null,
+        skipped: t.skipped,
+        scores: t.scores,
+        gained: t.gained,
+        names: t.names,
+      };
+    },
+    phone(t, playerId, { phase, since, deadline }) {
+      const telling = playerId === t.teller;
+      const teller = t.names[t.teller] ?? 'The storyteller';
+      const timer = { from: since, until: deadline };
+      if (phase === 'clue') {
+        if (!telling) return { use: ['story'], note: `${teller} is dreaming up a clue. Look through your cards`, options: handOf(t, playerId) };
+        return {
+          note: t.said ? `“${t.said}” it is. Now swipe up its card` : 'You are the storyteller! Give a clue for one of your cards',
+          buzz: true,
+          timer,
+          options: handOf(t, playerId),
+        };
       }
-      openVote(s, ctx);
-    } else if (s.phase === 'vote') {
-      reveal(s, ctx);
-    } else {
-      startRound(s, ctx);
-    }
-  },
-
-  onLeave(s, ctx, playerId) {
-    const seat = s.order.indexOf(playerId);
-    if (seat < 0) return;
-    s.order.splice(seat, 1);
-    s.queue = s.queue.filter((id) => id !== playerId);
-    delete s.scores[playerId];
-    delete s.names[playerId];
-    delete s.hands[playerId];
-    delete s.gained[playerId];
-
-    if (s.order.length < MIN_PLAYERS) {
-      ctx.end(s.scores);
-      return;
-    }
-    if (s.phase === 'reveal' || s.phase === 'skip') return;
-    if (playerId === s.teller) {
-      skipRound(s, ctx, 'left');
-      return;
-    }
-    // Cards already in the lineup stay: someone may have voted for them.
-    if (s.phase === 'pick') delete s.plays[playerId];
-    delete s.votes[playerId];
-    advanceIfDone(s, ctx);
-  },
-
-  tvView: publicView,
-  padView(s, playerId) {
-    return {
-      ...publicView(s),
-      hand: s.hands[playerId] ?? [],
-      /** The cards this player put in the round, the storyteller's included. */
-      played: playerId === s.teller ? (s.storyCard === null ? [] : [s.storyCard]) : (s.plays[playerId] ?? []),
-      vote: s.votes[playerId] ?? null,
-    };
-  },
-});
+      if (phase === 'skip') return { note: `${t.skipped === 'left' ? 'The storyteller left' : `${telling ? 'You' : teller} ran out of time`}. Next one coming up` };
+      const clue = clueOf(t) ? `“${clueOf(t)}”` : `Listen to ${teller}`;
+      if (phase === 'reveal') {
+        const vote = t.votes[playerId];
+        const owner = t.lineup.find(({ card }) => card === vote)?.owner;
+        const found = guessers(t).filter((id) => t.votes[id] === t.storyCard).length;
+        const note = telling ? `${found} of ${guessers(t).length} found your card`
+          : vote === undefined ? 'You did not vote'
+          : vote === t.storyCard ? `You found ${teller}’s card!`
+          : `You fell for ${t.names[owner ?? ''] ?? 'a decoy'}${owner && owner in t.names ? '’s card' : ''}`;
+        return { big: `+${t.gained[playerId] ?? 0}`, note };
+      }
+      if (telling) return { note: phase === 'pick' ? `${clue}. The others are picking` : 'They are voting. Keep a straight face', ...laid(t.storyCard!, 'Your card') };
+      if (phase === 'pick') {
+        const mine = playsOf(t, playerId);
+        if (mine.length === t.need) return { note: clue, ...laid(mine[0]!, 'Played') };
+        const more = t.need === 1 ? 'Bluff with the card that fits' : `Bluff with ${t.need} cards that fit (${mine.length} of ${t.need})`;
+        return { note: `${clue}. ${more}`, timer, options: handOf(t, playerId) };
+      }
+      const vote = t.votes[playerId];
+      return {
+        note: vote === undefined ? `${clue}. Which card is ${teller}’s?` : 'Voted! Watch the TV',
+        timer: vote === undefined ? timer : undefined,
+        // The numbers are the ones on the TV. Nobody can vote for a card of their own.
+        options: t.lineup.flatMap(({ card, owner }, i) => (owner === playerId ? [] : [{ id: String(card), label: `Number ${i + 1}` }])),
+        chosen: vote === undefined ? undefined : String(vote),
+      };
+    },
+  });
