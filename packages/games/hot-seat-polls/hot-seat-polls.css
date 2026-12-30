@@ -7,7 +7,7 @@
   --px: calc(0.3125 * var(--u));
   --line: calc(0.45 * var(--u));
   --gap: calc(0.6 * var(--u));
-  --seat: min(calc(15 * var(--u)), calc((88 * var(--u) - (var(--seats) - 1) * var(--gap)) / var(--seats)));
+  --seat: min(calc(15 * var(--u)), calc((86 * var(--u) - (var(--seats) - 1) * var(--gap)) / var(--seats)));
   position: fixed; inset: 0; overflow: hidden;
   display: grid; grid-template-rows: auto minmax(0, 1fr) auto; justify-items: center;
   color: var(--ink); font-weight: 900;
@@ -29,10 +29,10 @@
 .hs__lamp { --row: 0; bottom: calc(4.6 * var(--u)); }
 /* The buoys are far out on the lake, at the backdrop's pixel size. */
 .hs__buoy { --row: 1; --px: calc(0.15625 * var(--u)); }
-.hs__lamp--left { left: calc(-8 * var(--u)); }
-.hs__lamp--right { right: calc(-8 * var(--u)); transform: scaleX(-1); }
-.hs__buoy--left { left: 13%; bottom: calc(17 * var(--u)); }
-.hs__buoy--right { right: 15%; bottom: calc(20 * var(--u)); animation-delay: -0.5s; }
+.hs__lamp--left { left: calc(-10.5 * var(--u)); }
+.hs__lamp--right { right: calc(-10.5 * var(--u)); transform: scaleX(-1); }
+.hs__buoy--left { left: calc(5.75 * var(--u)); bottom: calc(17 * var(--u)); }
+.hs__buoy--right { right: calc(5.75 * var(--u)); bottom: calc(20 * var(--u)); animation-delay: -0.5s; }
 @keyframes hs-frames { to { background-position-x: calc(-8 * var(--w)); } }
 
 .hs__head {

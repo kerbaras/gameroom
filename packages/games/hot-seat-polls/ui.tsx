@@ -32,7 +32,7 @@ export const hotSeatPollsUi: GameUi<Input, TvView, PadView> = {
       <div className="hs" data-phase={view.phase} style={{ '--seats': playing.length } as CSSProperties}>
         <div className="hs__scenery" aria-hidden>
           {/* The buoys float beside the seats while the row leaves them room. */}
-          {playing.length <= 5 ? (
+          {playing.length <= 4 ? (
             <>
               <i className="hs__buoy hs__buoy--left" />
               <i className="hs__buoy hs__buoy--right" />
