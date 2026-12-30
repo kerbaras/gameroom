@@ -20,6 +20,8 @@ async function peek(phone: Page): Promise<string> {
 
 /** Swipes the pick card until it shows `label`. */
 async function swipeTo(card: Locator, label: string) {
+  // The phone may still show the clue's two controls when the TV already asks for the vote.
+  await expect(card).toHaveCount(1);
   for (let i = 0; i < 8 && !(await card.innerText()).includes(label); i++) await gesture(card, 'left');
   await expect(card).toContainText(label);
 }
