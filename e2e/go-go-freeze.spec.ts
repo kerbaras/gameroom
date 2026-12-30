@@ -45,6 +45,8 @@ async function play(browser: Browser, count: number, done: (tv: Page, seen: Set<
   await tv.setViewportSize({ width: 1920, height: 1080 });
   const phones: Page[] = [];
   for (const name of NAMES.slice(0, count)) phones.push(await openPhone(browser, joinUrl, name));
+  const errors: string[] = [];
+  for (const page of [tv, ...phones]) page.on('pageerror', (error) => errors.push(error.message));
   const [ann, bob] = phones as [Page, Page];
   await expect(tv.getByTestId('seat')).toHaveCount(count);
   const looks = await tv.getByTestId('seat').locator('.avatar').evaluateAll((els) => els.map((el) => el.getAttribute('data-avatar')));
@@ -82,7 +84,7 @@ async function play(browser: Browser, count: number, done: (tv: Page, seen: Set<
     worst = Math.max(worst, now.spill);
     for (const pose of now.poses) seen.add(pose);
   }
-  return { tv, worst, seen };
+  return { tv, worst, seen, errors };
 }
 
 // One at a time: eight phones and a 1080p TV are a heavy room to run beside another like it.
@@ -90,7 +92,8 @@ test.describe.configure({ mode: 'serial' });
 
 test('Go Go Freeze: eight runners each stay inside their own lane on a 1080p TV, through to the results', async ({ browser }) => {
   test.setTimeout(120_000);
-  const { tv, worst, seen } = await play(browser, 8, (tv) => tv.getByTestId('results').isVisible());
+  const { tv, worst, seen, errors } = await play(browser, 8, (tv) => tv.getByTestId('results').isVisible());
+  expect(errors).toEqual([]);
   expect(worst).toBeLessThanOrEqual(0.5);
   expect([...seen].sort()).toEqual(POSES);
   await expect(tv.getByTestId('result')).toHaveCount(8);
@@ -99,7 +102,8 @@ test('Go Go Freeze: eight runners each stay inside their own lane on a 1080p TV,
 for (const count of [2, 5]) {
   test(`Go Go Freeze: ${count} runners stay inside their own lanes while idle, running, frozen and caught`, async ({ browser }) => {
     test.setTimeout(60_000);
-    const { worst } = await play(browser, count, (_tv, seen) => POSES.every((pose) => pose === 'cheer' || seen.has(pose)));
+    const { worst, errors } = await play(browser, count, (_tv, seen) => POSES.every((pose) => pose === 'cheer' || seen.has(pose)));
+    expect(errors).toEqual([]);
     expect(worst).toBeLessThanOrEqual(0.5);
   });
 }

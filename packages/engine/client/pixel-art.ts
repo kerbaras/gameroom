@@ -34,7 +34,11 @@ export function useClipFrame(
 ): number {
   const [frame, setFrame] = useState(0);
   const heard = useRef({ onFrame, onEnd });
-  heard.current = { onFrame, onEnd };
+  // Set in an effect, not while rendering, so the callbacks change in the same pass that stops the clip's timer: a
+  // timer that falls due while a new clip renders never reports its frame to that clip's callbacks.
+  useEffect(() => {
+    heard.current = { onFrame, onEnd };
+  });
   useEffect(() => {
     setFrame(0);
     if (!play) return;
