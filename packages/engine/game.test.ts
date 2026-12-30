@@ -47,6 +47,19 @@ describe('the engine', () => {
     expect(played.scores).toEqual({ p1: 275, p2: 0 });
   });
 
+  it('ignores a press that arrives after its newer release, also from a phone whose clock runs ahead', () => {
+    playGame(twoControls, 1, (g) => {
+      const ahead = g.now() + 300;
+      g.input(0, run(false, ahead + 2));
+      g.advance(10);
+      g.input(0, run(true, ahead + 1));
+      expect(g.pad(0).held).toEqual([]);
+      expect(g.tv().bodies.p1!.running).toBe(false);
+      g.input(0, run(true, ahead + 3));
+      expect(g.pad(0).held).toEqual(['run']);
+    });
+  });
+
   it('gives the same map for the same seed and another for another', () => {
     const mapOf = (seed: number) => {
       let length = 0;
@@ -199,7 +212,8 @@ describe('a game of rounds', () => {
       g.input(0, press(false, g.now() - 200));
       g.input(0, press(true, g.now() + 60_000));
       expect(dates).toEqual([LATE_MS, 200, 0]);
-      // A clock that ran ahead once does not deafen the server to what the phone says next.
+      // A clock that ran ahead once does not deafen the server to what the phone says after it reloads.
+      g.connection(0, true);
       g.advance(100);
       g.input(0, press(false, g.now()));
       expect(g.pad(0).held).toEqual([]);
