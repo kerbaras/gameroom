@@ -462,6 +462,66 @@ describe('Hub', () => {
     });
   });
 
+  describe('the results', () => {
+    afterEach(() => vi.useRealTimers());
+
+    /** Ann, Bob and Cy play Count Up; Bob taps into the lead. */
+    function played(seatGraceMs = SEAT_GRACE_MS) {
+      vi.useFakeTimers();
+      const store = new RoomStore({ seatGraceMs });
+      const hub = new Hub(store);
+      const tv = fakeConn();
+      hub.handle(tv.conn, { t: 'tv.hello', d: {} });
+      const code = tv.last('welcome')!.d.code;
+      const [ann, bob] = ['Ann', 'Bob', 'Cy'].map((name) => {
+        const phone = fakeConn();
+        hub.handle(phone.conn, { t: 'pad.hello', d: { code, name } });
+        return phone;
+      });
+      hub.handle(ann!.conn, { t: 'menu', d: { action: 'start', gameId: 'count-up' } });
+      vi.advanceTimersByTime(LOAD_CAP_MS + 4_000);
+      hub.handle(bob!.conn, { t: 'input', d: { control: 'tap', value: 3, at: Date.now() }, n: 1 });
+      return { hub, tv, ann: ann!, bob: bob!, bobId: bob!.last('welcome')!.d.playerId! };
+    }
+    const ranked = (tv: ReturnType<typeof fakeConn>) => {
+      const { players, leavers, results } = tv.last('room')!.d;
+      return [...players, ...leavers].map((p) => [p.name, results?.[p.id]]);
+    };
+
+    it('rank a player whose seat expired mid game, with the score they had', () => {
+      const { hub, tv, bob, bobId } = played(2_000);
+      hub.disconnected(bob.conn);
+      vi.advanceTimersByTime(2_000);
+      hub.sweep();
+      expect(tv.last('room')!.d.players.map((p) => p.name)).toEqual(['Ann', 'Cy']);
+
+      vi.advanceTimersByTime(60_000);
+      expect(tv.last('room')!.d).toMatchObject({ phase: 'results', results: { [bobId]: 3 } });
+      expect(ranked(tv)).toEqual([['Ann', 0], ['Cy', 0], ['Bob', 3]]);
+    });
+
+    it('keep a player whose seat expires once the game is over', () => {
+      const { hub, tv, bob } = played(2_000);
+      vi.advanceTimersByTime(60_000);
+      expect(tv.last('room')!.d).toMatchObject({ phase: 'results', leavers: [] });
+      hub.disconnected(bob.conn);
+      vi.advanceTimersByTime(2_000);
+      hub.sweep();
+      expect(ranked(tv)).toEqual([['Ann', 0], ['Cy', 0], ['Bob', 3]]);
+    });
+
+    it('forget who left once the room is back in the lobby', () => {
+      const { hub, tv, ann, bob } = played(2_000);
+      hub.disconnected(bob.conn);
+      vi.advanceTimersByTime(2_000);
+      hub.sweep();
+      vi.advanceTimersByTime(60_000);
+      expect(tv.last('room')!.d.leavers).toHaveLength(1);
+      hub.handle(ann.conn, { t: 'menu', d: { action: 'lobby' } });
+      expect(tv.last('room')!.d).toMatchObject({ phase: 'lobby', results: null, leavers: [] });
+    });
+  });
+
   it('counts an input once when a phone sends it again after a reconnect', () => {
     vi.useFakeTimers();
     const { hub, code } = setup();

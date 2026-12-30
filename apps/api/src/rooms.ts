@@ -54,6 +54,8 @@ export interface Room {
   gameId: string | null;
   focus: string | null;
   results: Record<string, number> | null;
+  /** The seats lost by players of the running game or of the one in `results`. */
+  leavers: Seat[];
   tvConnected: boolean;
   tvDisconnectedAt: number | null;
   lastActiveAt: number;
@@ -148,6 +150,7 @@ export class RoomStore {
       gameId: null,
       focus: null,
       results: null,
+      leavers: [],
       tvConnected: false,
       tvDisconnectedAt: null,
       lastActiveAt: this.now(),
@@ -159,6 +162,8 @@ export class RoomStore {
 
   /** Puts back a room that was saved outside this store, for a server that does not keep its memory. */
   adopt(room: Room): void {
+    // A room saved before leavers were kept has none.
+    room.leavers ??= [];
     this.rooms.set(room.code, room);
     this.byTvToken.set(room.tvToken, room.code);
   }
@@ -226,8 +231,10 @@ export class RoomStore {
   }
 
   /** Frees a seat at once, for a phone that moved to another room. */
-  leave(room: Room, seatId: string): void {
+  leave(room: Room, seatId: string): Seat | undefined {
+    const seat = room.seats.find((s) => s.id === seatId);
     this.removeSeat(room, seatId);
+    return seat;
   }
 
   private removeSeat(room: Room, seatId: string): void {
@@ -272,10 +279,10 @@ export class RoomStore {
   }
 
   /** Frees expired seats and closes dead rooms. Returns what changed so callers can notify. */
-  sweep(): { changed: Room[]; closed: Room[]; left: Array<{ room: Room; seatId: string }> } {
+  sweep(): { changed: Room[]; closed: Room[]; left: Array<{ room: Room; seat: Seat }> } {
     const now = this.now();
     const changed: Room[] = [];
-    const left: Array<{ room: Room; seatId: string }> = [];
+    const left: Array<{ room: Room; seat: Seat }> = [];
     const closed: Room[] = [];
     for (const room of this.rooms.values()) {
       const tvGoneFor = room.tvDisconnectedAt === null ? 0 : now - room.tvDisconnectedAt;
@@ -291,7 +298,7 @@ export class RoomStore {
       );
       for (const seat of expired) {
         this.removeSeat(room, seat.id);
-        left.push({ room, seatId: seat.id });
+        left.push({ room, seat });
       }
       if (expired.length) changed.push(room);
     }
@@ -300,16 +307,18 @@ export class RoomStore {
 
   /** `inGame` tells who the running game holds; it is left out while none has begun, when every seat is dealt in. */
   snapshot(room: Room, inGame?: (seatId: string) => boolean): RoomState {
+    const player = ({ id, name, avatar, color, glyph, connected }: Seat) => ({ id, name, avatar, color, glyph, connected });
     return {
       code: room.code,
       phase: room.phase,
-      players: room.seats.map(({ id, name, avatar, color, glyph, connected }) => ({ id, name, avatar, color, glyph, connected })),
+      players: room.seats.map(player),
       hostId: room.hostId,
       tvConnected: room.tvConnected,
       gameId: room.gameId,
       sittingOut: inGame ? room.seats.filter((s) => !inGame(s.id)).map((s) => s.id) : [],
       focus: room.focus,
       results: room.results,
+      leavers: room.leavers.filter((s) => room.results && s.id in room.results).map(player),
       maxPlayers: MAX_PLAYERS,
     };
   }

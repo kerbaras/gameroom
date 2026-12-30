@@ -173,6 +173,28 @@ test('a game everyone walked away from stops, and the TV goes back to the lobby 
   await expect(tv.getByTestId('seat')).toHaveCount(0);
 });
 
+test('a player who left mid-game is in the results with the score they had', async ({ browser }) => {
+  const base = await startServer(3203, { SEAT_GRACE_SEC: '1' });
+  const { tv, phone: ana, code } = await tvAndPhone(browser, base);
+  const bob = await openPhone(browser, `${base}/j/${code}`, 'Bob');
+  await openPhone(browser, `${base}/j/${code}`, 'Cy');
+  await expectSeats(tv, ['Ana', 'Bob', 'Cy']);
+  await chooseGame(ana, 'Count Up');
+  await gesture(ana.getByTestId('gesture'));
+  await expect(bob.getByRole('button', { name: 'Tap anywhere, fast' })).toBeEnabled({ timeout: 10_000 });
+  await gesture(bob.getByTestId('gesture'));
+  await bob.waitForTimeout(500);
+
+  // Bob's seat is gone seconds later, long before Count Up ends.
+  await bob.context().close();
+
+  await expect(tv.getByTestId('results')).toBeVisible({ timeout: 25_000 });
+  await expect(tv.locator('.results__name')).toHaveText(['Bob', 'Ana', 'Cy']);
+  await expect(tv.locator('.results__rank')).toHaveText(['1', '2', '2']);
+  await expect(tv.locator('.results__score')).toHaveText(['1', '0', '0']);
+  await expect(ana.locator('.in__title')).toHaveText('You came 2nd');
+});
+
 test('a player whose phone drops mid-game is shown away on the TV until it is back', async ({ browser }) => {
   const base = await startServer(3201, {});
   const relay = await startRelay(3202, 3201);
