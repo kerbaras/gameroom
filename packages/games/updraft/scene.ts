@@ -1,8 +1,10 @@
 import { avatarCanvas } from '../../engine/client/avatar';
-import { CELL, clips, frameAt, type Action, type Avatar } from '../../engine/avatar';
+import { effectCanvas, itemCanvas } from '../../engine/client/sprites';
+import { CELL, X, Y, character, clips, duration, frameAt, type Action, type Avatar } from '../../engine/avatar';
+import { effectClips, itemClip, type Effect } from '../../engine/sprites';
 import type { Player } from '../../shared/protocol';
 import { STEP_MS, stepFlyer, type Flyer, type Mark } from './logic';
-import { sprite } from './sprites';
+import { TILE, birds, fixtures, sheet, tile, type Bird, type Fixture, type Material, type Rect } from './sprites';
 
 export interface SceneView {
   startsAt: number;
@@ -12,27 +14,52 @@ export interface SceneView {
   flyers: Record<string, Flyer>;
 }
 
+/** The scene is painted on a stage about this many pixels tall, then scaled up by a whole number so every sprite stays crisp. */
+const STAGE_ROWS = 360;
 /** Take-off ms that fit across the screen. */
 const SCREEN_MS = 5_200;
-/** How far from the left edge the last plane flies, as a share of the width. */
-const PLANE_X = 0.1;
-/** Half a plane's height, in course heights: gates are drawn this much wider than they score. */
-const PLANE_HALF = 0.035;
+/** How far from the left edge the last flyer flies, as a share of the width. */
+const FLYER_X = 0.1;
+/** Half a flyer's height, in course heights: gates are drawn this much wider than they score. */
+const FLYER_HALF = 0.035;
+/** Where the ceiling is, as a share of the screen: under the scores, with room for a name. */
+const CEILING = 0.17;
+/** From the bottom of the screen to the floor, in stage pixels: a flyer down there skims the lake. */
+const FLOOR = 20;
+/** Where a flyer's middle sits in the avatar cell. */
+const MIDDLE = [X, 42] as const;
+const STAR = itemClip('sunStar');
+const WINGS = itemClip('wings');
 const TUMBLE_MS = 600;
 const POP_MS = 900;
-/** Heights per second a flyer must be sinking at before it tucks into a dive. */
-const DIVE_SPEED = 0.3;
-/** Where a flyer's middle sits in the avatar cell, as a share of the cell: the cell's feet are at (36, 60). */
-const MIDDLE_X = 36 / CELL;
-const MIDDLE_Y = 42 / CELL;
-/** The avatar cell's side, in flyer sizes: the character fills about half of the cell. */
-const CELL_SIZE = 3.3;
+const PUFF_MS = 430;
+/** How far ahead of the front flyer, in ms, a perched bird takes off. */
+const STARTLE_MS = 1_150;
+const FLEE_MS = 1_400;
+/** Heights per second a flyer sinks at before it tucks into a dive, and at which it comes out of one. */
+const DIVE_AT = 0.45;
+const LEVEL_AT = 0.2;
 const INK = '#1b0d3c';
-const TAU = Math.PI * 2;
+
+/** The run is one evening over the same lake: each third has its own sky, ground, plants and bird. */
+const LEGS: ReadonlyArray<{ sky: string; ground: Material; plants: readonly Fixture[]; bird: Bird }> = [
+  { sky: 'sky-morning', ground: 'meadow', plants: ['bush', 'flower', 'mushroom'], bird: 'bluebird' },
+  { sky: 'sky-sunset', ground: 'dunes', plants: ['cactus', 'palm', 'rock'], bird: 'gull' },
+  { sky: 'sky-night', ground: 'frost', plants: ['snowPine', 'oreVein', 'lantern'], bird: 'bat' },
+];
+/** How long one sky takes to turn into the next. */
+const DUSK_MS = 1_500;
 
 interface Pop {
   text: string;
   colour: string;
+  /** Whose it is: it rises from over their head, wherever they fly. */
+  id: string;
+  at: number;
+}
+/** An effect left in the air at (x, y) on the stage: it drifts back with the course. */
+interface Burst {
+  name: Effect;
   x: number;
   y: number;
   at: number;
@@ -41,6 +68,12 @@ interface Shown {
   y: number;
   score: number;
   bumps: number;
+  action: Action;
+  /** When `action` started, so every clip plays from its first frame. */
+  since: number;
+  puffAt: number;
+  low: boolean;
+  home: boolean;
 }
 
 /** A number in 0..1 that is always the same for the same `n`. */
@@ -49,89 +82,79 @@ const noise = (n: number) => {
   return x - Math.floor(x);
 };
 
-/** Draws the sky and its gates on a canvas. Flies the players on from the last view so they move every frame. */
+const chests = new Map<string, readonly [number, number]>();
+/** Where the wings go on one frame of an avatar. */
+function chestOf(avatar: Avatar, action: Action, frame: number): readonly [number, number] {
+  const key = `${avatar.animal}.${action}.${frame}`;
+  let chest = chests.get(key);
+  if (!chest) chests.set(key, (chest = character(avatar, action, frame).sockets.chest));
+  return chest;
+}
+
+/** Draws the lake and its gates on a canvas. Flies the players on from the last view so they move every frame. */
 export function createScene(canvas: HTMLCanvasElement) {
   const g = canvas.getContext('2d')!;
+  const stage = document.createElement('canvas');
+  const p = stage.getContext('2d')!;
   const shown = new Map<string, Shown>();
+  const caught = new Set<number>();
   let pops: Pop[] = [];
+  let bursts: Burst[] = [];
 
-  /** The painted sky, scaled to cover the screen. */
-  function backdrop(w: number, h: number) {
-    const art = sprite('background');
+  /** One cell of a sheet with its pivot at (x, y). */
+  function cell(art: CanvasImageSource | undefined, [sx, sy, sw, sh]: Rect, [px, py]: readonly [number, number], x: number, y: number) {
+    if (art) p.drawImage(art, sx, sy, sw, sh, Math.round(x) - px, Math.round(y) - py, sw, sh);
+  }
+
+  /** One of the console's effects, `ms` into it, centred on (x, y). Nothing once a one-shot is over. */
+  function effect(name: Effect, ms: number, x: number, y: number) {
+    const clip = effectClips[name];
+    if (clip.loop || ms < duration(clip)) p.drawImage(effectCanvas(name, frameAt(clip, ms)), Math.round(x) - X, Math.round(y) - X);
+  }
+
+  /** The kit's lake, standing on the bottom edge. A wider screen gets its mirror image on both sides, a taller one more sky. */
+  function backdrop(name: string, alpha: number, w: number, h: number) {
+    const art = sheet(name);
+    if (!art || alpha <= 0) return;
+    const { naturalWidth: width, naturalHeight: height } = art;
+    const left = Math.round((w - width) / 2);
+    const top = h - height;
+    p.globalAlpha = alpha;
+    p.save();
+    p.translate(left, 0);
+    for (const mirrored of left > 0 ? [true, false] : [false]) {
+      for (const at of mirrored ? [0, width * 2] : [0]) {
+        p.save();
+        p.translate(at, 0);
+        if (mirrored) p.scale(-1, 1);
+        if (top > 0) p.drawImage(art, 0, 0, 1, 1, 0, 0, width, top);
+        p.drawImage(art, 0, top);
+        p.restore();
+      }
+    }
+    p.restore();
+    p.globalAlpha = 1;
+  }
+
+  /** A block of ground `cols` tiles wide, built from its open end at `tip` to past the edge of the stage. `up` says it stands. */
+  function block(material: Material, x: number, tip: number, end: number, cols: number, up: boolean, seed: number) {
+    const art = sheet('terrain');
     if (!art) return;
-    const scale = Math.max(w / art.naturalWidth, h / art.naturalHeight);
-    const width = art.naturalWidth * scale;
-    const height = art.naturalHeight * scale;
-    g.drawImage(art, (w - width) / 2, h - height, width, height);
+    const rows = Math.ceil(Math.abs(end - tip) / TILE);
+    for (let row = 0; row < rows; row++) {
+      for (let col = 0; col < cols; col++) {
+        // Only ground that stands ends in turf; what hangs goes on into the rock above it.
+        const [north, south] = up ? [row > 0 ? 1 : 0, row < rows - 1 ? 1 : 0] : [1, row > 0 ? 1 : 0];
+        const mask = north | (col < cols - 1 ? 2 : 0) | (south << 2) | (col > 0 ? 8 : 0);
+        const y = up ? tip + row * TILE : tip - (row + 1) * TILE;
+        const [sx, sy, sw, sh] = tile(material, Math.floor(noise(seed + row * 3.1 + col * 7.7) * 4), mask);
+        p.drawImage(art, sx, sy, sw, sh, Math.round(x - (cols * TILE) / 2) + col * TILE, y, sw, sh);
+      }
+    }
   }
 
-  /** One half of a gate: a spire from `from` (its wide end, off-screen side) to its tip at `tip`. */
-  function spire(x: number, from: number, tip: number, width: number, seed: number) {
-    const lean = (noise(seed) - 0.5) * width * 0.3;
-    const cap = tip + (from - tip) * 0.16;
-    g.lineJoin = 'round';
-    g.lineWidth = width * 0.05;
-    g.strokeStyle = INK;
-    g.fillStyle = '#d9783a';
-    g.beginPath();
-    g.moveTo(x - width / 2, from);
-    g.lineTo(x - width * 0.16 + lean, tip);
-    g.lineTo(x + width * 0.16 + lean, tip);
-    g.lineTo(x + width / 2, from);
-    g.closePath();
-    g.fill();
-    g.stroke();
-    // The shaded side, then a bright cap at the tip (grass on the ones that stand up) so the opening reads from across the room.
-    g.fillStyle = '#a9522a';
-    g.beginPath();
-    g.moveTo(x + width / 2, from);
-    g.lineTo(x + width * 0.16 + lean, tip);
-    g.lineTo(x + lean * 0.6, tip + (from - tip) * 0.5);
-    g.lineTo(x + width * 0.12, from);
-    g.fill();
-    g.fillStyle = tip < from ? '#8ee03c' : '#ffd98a';
-    g.beginPath();
-    g.moveTo(x - width * 0.16 + lean, tip);
-    g.lineTo(x + width * 0.16 + lean, tip);
-    g.lineTo(x + width * 0.21 + lean * 0.8, cap);
-    g.lineTo(x + lean * 0.9, cap - (from - tip) * 0.05);
-    g.lineTo(x - width * 0.21 + lean * 0.8, cap);
-    g.closePath();
-    g.fill();
-    g.stroke();
-  }
-
-  function star(x: number, y: number, r: number, tilt: number) {
-    const art = sprite('star');
-    if (!art) return;
-    g.save();
-    g.translate(x, y);
-    g.rotate(tilt);
-    g.drawImage(art, -r, -r, r * 2, r * 2);
-    g.restore();
-  }
-
-  /** A player's avatar as a flyer `size` tall, centred on the origin, `ms` into `action`. */
-  function flyer(avatar: Avatar, size: number, action: Action, ms: number) {
-    const side = size * CELL_SIZE;
-    g.imageSmoothingEnabled = false;
-    g.drawImage(avatarCanvas(avatar, action, frameAt(clips[action], ms)), -side * MIDDLE_X, -side * MIDDLE_Y, side, side);
-    g.imageSmoothingEnabled = true;
-  }
-
-  function puff(x: number, y: number, r: number, alpha: number) {
-    const art = sprite('puff');
-    if (!art) return;
-    g.globalAlpha = alpha;
-    g.drawImage(art, x - r, y - r, r * 2, (r * 2 * art.naturalHeight) / art.naturalWidth);
-    g.globalAlpha = 1;
-  }
-
+  /** A name or a score, on the screen itself: lettering stays as sharp as the TV can show it. */
   function label(text: string, x: number, y: number, px: number, fill: string) {
-    g.font = `${px}px Lilita, "Arial Rounded MT Bold", ui-rounded, system-ui, sans-serif`;
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-    g.lineJoin = 'round';
     g.lineWidth = px * 0.36;
     g.strokeStyle = INK;
     g.strokeText(text, x, y);
@@ -141,14 +164,22 @@ export function createScene(canvas: HTMLCanvasElement) {
 
   return {
     draw(view: SceneView, players: Player[], now: number) {
-      const scale = window.devicePixelRatio || 1;
-      const w = canvas.clientWidth;
-      const h = canvas.clientHeight;
-      if (canvas.width !== Math.round(w * scale) || canvas.height !== Math.round(h * scale)) {
-        canvas.width = Math.round(w * scale);
-        canvas.height = Math.round(h * scale);
+      const ratio = window.devicePixelRatio || 1;
+      const width = canvas.clientWidth;
+      const height = canvas.clientHeight;
+      if (!width || !height) return;
+      if (canvas.width !== Math.round(width * ratio) || canvas.height !== Math.round(height * ratio)) {
+        canvas.width = Math.round(width * ratio);
+        canvas.height = Math.round(height * ratio);
       }
-      g.setTransform(scale, 0, 0, scale, 0, 0);
+      const zoom = Math.max(1, Math.round(height / STAGE_ROWS));
+      const w = Math.ceil(width / zoom);
+      const h = Math.ceil(height / zoom);
+      if (stage.width !== w || stage.height !== h) {
+        stage.width = w;
+        stage.height = h;
+      }
+      p.imageSmoothingEnabled = false;
 
       // The server flies in steps; carry on from its last one up to this frame.
       const t = Math.max(0, now - view.startsAt);
@@ -158,76 +189,172 @@ export function createScene(canvas: HTMLCanvasElement) {
       for (; stepped + STEP_MS <= view.t + ahead; stepped += STEP_MS) for (const [, f] of flyers) stepFlyer(f, view.course, stepped);
       const rest = Math.max(0, view.t + ahead - stepped) / 1000;
 
-      const ground = h * 0.97;
-      const top = h * 0.13;
+      const ground = h - FLOOR;
+      const top = h * CEILING;
       const px = w / SCREEN_MS;
-      const toY = (y: number) => ground - y * (ground - top);
-      // Drawn a little larger than they collide, so a near miss on screen is a pass.
-      const size = PLANE_HALF * 2.6 * (ground - top);
+      const last = w * FLYER_X;
+      const toX = (at: number) => last + (at - t) * px;
+      const toY = (y: number) => Math.round(ground - y * (ground - top));
+      const legAt = (at: number) => LEGS[Math.min(LEGS.length - 1, Math.floor((at / view.runMs) * LEGS.length))]!;
 
-      backdrop(w, h);
+      LEGS.forEach((leg, i) => backdrop(leg.sky, i === 0 ? 1 : Math.min(1, (t - (view.runMs * i) / LEGS.length) / DUSK_MS + 0.5), w, h));
 
-      const finish = w * PLANE_X + (view.runMs - t) * px;
-      if (finish < w) {
-        const cell = (ground - top) / 14;
-        for (let row = 0; row * cell < h; row++) {
-          for (let col = 0; col < 2; col++) {
-            g.fillStyle = (row + col) % 2 ? '#ffffff' : INK;
-            g.fillRect(finish + col * cell, row * cell, cell, cell);
-          }
+      const finish = Math.round(toX(view.runMs));
+      if (finish < w + TILE) {
+        // The kit's chequered tile, from the top of the screen into the lake.
+        const [sx, sy] = fixtures.cell('finish', 0);
+        const art = sheet('fixtures');
+        for (let y = 0; art && y < h; y += TILE) {
+          p.drawImage(art, sx + fixtures.pivot[0] - TILE / 2, sy + fixtures.pivot[1] - TILE, TILE, TILE, finish, y, TILE, TILE);
         }
       }
 
+      const front = Math.max(0, ...flyers.map(([, f]) => f.lead));
+      const flocks: Array<() => void> = [];
       for (const [i, mark] of view.course.entries()) {
-        const x = w * PLANE_X + (mark.at - t) * px;
-        if (x < -w * 0.1 || x > w * 1.1) continue;
+        const x = toX(mark.at);
+        if (x < -120 || x > w + 160) continue;
+        const { ground: material, plants, bird } = legAt(mark.at);
         if (mark.half > 0) {
-          spire(x, h * 1.02, toY(mark.y - mark.half - PLANE_HALF), w * 0.085, i);
-          spire(x, -h * 0.02, toY(mark.y + mark.half + PLANE_HALF), w * 0.085, i + 0.5);
-        } else if (x > w * PLANE_X) {
-          star(x, toY(mark.y) + Math.sin(now / 300 + i) * h * 0.006, size * 0.55, Math.sin(now / 500 + i) * 0.25);
+          const low = toY(mark.y - mark.half - FLYER_HALF);
+          const high = toY(mark.y + mark.half + FLYER_HALF);
+          // A narrow tip on a broad foot, so the rock is widest where nobody should be.
+          const foot = low + TILE * 2;
+          block(material, x, high - TILE * 2, -TILE, 2, false, i);
+          block(material, x, high, high - TILE * 2, 1, false, i + 0.3);
+          if (foot < h) {
+            for (const side of [-1, 1]) {
+              const plant = plants[Math.floor(noise(i + side) * plants.length)]!;
+              cell(sheet('fixtures'), fixtures.cell(plant, now + i * 170), fixtures.pivot, x + side * 24, foot + 1);
+            }
+          }
+          block(material, x, foot, h, 2, true, i + 0.6);
+          block(material, x, low, foot, 1, true, i + 0.9);
+
+          // Something is sitting on every other spire until the pack comes too close.
+          const fled = t - (mark.at - front - STARTLE_MS);
+          if (i % 4 === 0 && fled < FLEE_MS) {
+            const up = Math.max(0, fled);
+            flocks.push(() =>
+              cell(sheet('life'), birds.cell(bird, up ? 'flap' : 'idle', up || now + i * 400), birds.pivot, x + up * 0.24, low + 2 - up * 0.14 - (up * up) / 9_000),
+            );
+          }
+        } else if (x > last || !caught.has(i)) {
+          const y = toY(mark.y) + Math.round(Math.sin(now / 300 + i) * 2);
+          p.drawImage(itemCanvas('sunStar', frameAt(STAR, now + i * 90)), Math.round(x) - CELL, y - CELL, CELL * 2, CELL * 2);
         }
       }
+      for (const fly of flocks) fly();
 
+      const drift = (at: number) => (t > 0 ? (now - at) * px : 0);
       const seen = new Set<string>();
+      const names: Array<{ id: string; text: string; x: number; y: number; colour: string }> = [];
+      const cast: Array<{ player: Player; x: number; y: number; action: Action; ms: number; tumble: number }> = [];
       for (const [id, f] of flyers) {
-        const player = players.find((p) => p.id === id);
+        const player = players.find((one) => one.id === id);
         if (!player) continue;
         seen.add(id);
-        const x = w * PLANE_X + f.lead * px;
-        const target = toY(f.y + f.v * rest);
-        const was = shown.get(id);
+        const x = Math.round(last + f.lead * px);
+        const target = f.y + f.v * rest;
+        let was = shown.get(id);
+        if (!was) shown.set(id, (was = { y: target, score: f.score, bumps: f.bumps, action: 'glide', since: now, puffAt: 0, low: false, home: false }));
         // Ease toward the server's word so a late hold change bends the path instead of jumping it.
-        const y = was ? was.y + (target - was.y) * 0.4 : target;
-        if (was && f.score > was.score) pops.push({ text: `+${f.score - was.score}`, colour: player.color, x, y: y - size, at: now });
-        if (was && f.bumps > was.bumps) pops.push({ text: 'Bonk!', colour: '#ffffff', x, y: y - size, at: now });
-        shown.set(id, { y, score: f.score, bumps: f.bumps });
+        was.y += (target - was.y) * 0.4;
+        // Everyone hovers on the start, and settles out of it as the run begins.
+        const hover = Math.max(0, 1 - t / 500) * Math.sin(now / 260 + f.lead) * 3;
+        const y = toY(was.y) + Math.round(hover);
 
-        if (f.hold && t > 0) {
-          for (let i = 0; i < 4; i++) {
-            const age = ((now / 90 + i * 0.25 + noise(f.lead)) % 1 + 1) % 1;
-            puff(x - size * (1.3 + age * 1.6), y + size * (0.15 + age * 0.5), size * (0.12 + age * 0.2), 0.8 * (1 - age));
-          }
+        if (f.score > was.score) {
+          const star = f.next > 0 && view.course[f.next - 1]!.half === 0;
+          if (star) caught.add(f.next - 1);
+          pops.push({ text: `+${f.score - was.score}`, colour: player.color, id, at: now });
+          bursts.push({ name: star ? 'burst' : 'spark', x: x + 8, y, at: now });
         }
+        if (f.bumps > was.bumps) {
+          pops.push({ text: 'Bonk!', colour: '#ffffff', id, at: now });
+          bursts.push({ name: 'impact', x: x + 14, y, at: now });
+        }
+        was.score = f.score;
+        was.bumps = f.bumps;
+        const low = toY(was.y) + Y - MIDDLE[1] >= h - FLOOR + 4;
+        if (low && !was.low) bursts.push({ name: 'splash', x, y: h - 14, at: now });
+        was.low = low;
+        if (!was.home && t + f.lead >= view.runMs) {
+          was.home = true;
+          bursts.push({ name: 'confetti', x: x + 20, y: y - 20, at: now });
+        }
+
         const sinceBump = f.bumpedAt >= 0 ? t - f.bumpedAt : TUMBLE_MS;
-        const tumble = Math.min(1, sinceBump / TUMBLE_MS);
+        const tumbling = sinceBump < TUMBLE_MS;
+        const climbing = f.hold && t > 0 && !was.home;
         // Each flyer is its player's own character: it flaps while its phone is held, glides when let go and tucks into a dive.
-        const action: Action = tumble < 1 ? 'hit' : f.hold && t > 0 ? 'flap' : f.v < -DIVE_SPEED ? 'dive' : 'glide';
-        g.save();
-        g.translate(x, y + (t === 0 ? Math.sin(now / 260 + f.lead) * size * 0.12 : 0));
-        g.rotate(-f.v * 0.5 + (1 - tumble) * TAU);
-        if (tumble < 1 && Math.floor(tumble * 8) % 2) g.globalAlpha = 0.45;
-        flyer(player.avatar, size, action, tumble < 1 ? sinceBump : now + f.lead);
-        g.restore();
-        label(player.name, x, y - size * 1.2, h * 0.03, player.color);
+        const diving = f.v < (was.action === 'dive' ? -LEVEL_AT : -DIVE_AT);
+        const action: Action = tumbling ? 'hit' : was.home ? 'cheer' : climbing ? 'flap' : diving ? 'dive' : 'glide';
+        if (action !== was.action) {
+          was.action = action;
+          was.since = now;
+        }
+        if (climbing && !tumbling && now - was.puffAt >= PUFF_MS) {
+          was.puffAt = now;
+          bursts.push({ name: 'dust', x: x - 14, y: y + 16, at: now });
+        }
+        cast.push({ player, x, y, action, ms: now - was.since, tumble: tumbling ? sinceBump : -1 });
+        names.push({ id, text: player.name.length > 10 ? `${player.name.slice(0, 9)}…` : player.name, x, y: y - 30, colour: player.color });
       }
       for (const id of shown.keys()) if (!seen.has(id)) shown.delete(id);
 
+      bursts = bursts.filter((burst) => now - burst.at < duration(effectClips[burst.name]));
+      // A hit, a splash and the confetti go over the flyers; the rest would hide their faces.
+      const inFront = (burst: Burst) => burst.name === 'impact' || burst.name === 'splash' || burst.name === 'confetti';
+      const play = (burst: Burst) => effect(burst.name, now - burst.at, burst.x - drift(burst.at), burst.y);
+      bursts.filter((burst) => !inFront(burst)).forEach(play);
+
+      for (const { player, x, y, action, ms, tumble } of cast) {
+        const frame = frameAt(clips[action], ms);
+        const [chestX, chestY] = chestOf(player.avatar, action, frame);
+        // The wings beat while climbing, spread to glide and fold up in a dive.
+        const wings = action === 'flap' || action === 'cheer' ? frameAt(WINGS, ms) : action === 'dive' ? 6 : 0;
+        p.save();
+        p.translate(x, y);
+        // A tumble goes round in quarter turns, which keep the pixels square.
+        if (tumble >= 0) p.rotate((Math.floor((tumble / TUMBLE_MS) * 4) * Math.PI) / 2);
+        p.drawImage(itemCanvas('wings', wings), chestX - MIDDLE[0] - X, chestY - MIDDLE[1] - X);
+        p.drawImage(avatarCanvas(player.avatar, action, frame), -MIDDLE[0], -MIDDLE[1]);
+        p.restore();
+        if (tumble >= 0) effect('stun', tumble, x, y - 22);
+        if (shown.get(player.id)!.low) effect('ripple', now % duration(effectClips.ripple), x, h - 10);
+      }
+      bursts.filter(inFront).forEach(play);
+
+      g.setTransform(ratio, 0, 0, ratio, 0, 0);
+      g.imageSmoothingEnabled = false;
+      g.drawImage(stage, 0, 0, w * zoom, h * zoom);
+
+      const size = Math.max(14, height * 0.032);
+      const font = (px: number) => `${px}px Lilita, "Arial Rounded MT Bold", ui-rounded, system-ui, sans-serif`;
+      g.font = font(size);
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.lineJoin = 'round';
+      // Names that would run into each other are stacked.
+      const placed: Array<{ id: string; x: number; y: number; half: number }> = [];
+      for (const name of names.sort((a, b) => b.y - a.y || a.x - b.x)) {
+        const half = g.measureText(name.text).width / 2 + size * 0.3;
+        const x = Math.max(half, name.x * zoom);
+        let y = name.y * zoom;
+        while (placed.some((other) => Math.abs(other.x - x) < other.half + half && Math.abs(other.y - y) < size * 1.05)) y -= size * 1.05;
+        placed.push({ id: name.id, x, y, half });
+        label(name.text, x, y, size, name.colour);
+      }
+
+      g.font = font(height * 0.045);
       pops = pops.filter((pop) => now - pop.at < POP_MS);
       for (const pop of pops) {
+        const over = placed.find((name) => name.id === pop.id);
+        if (!over) continue;
         const age = (now - pop.at) / POP_MS;
-        g.globalAlpha = 1 - age * age;
-        label(pop.text, pop.x, pop.y - age * h * 0.06, h * 0.045, pop.colour);
+        g.globalAlpha = 1 - age ** 3;
+        label(pop.text, over.x, over.y - height * (0.04 + age * 0.05), height * 0.045, pop.colour);
         g.globalAlpha = 1;
       }
     },

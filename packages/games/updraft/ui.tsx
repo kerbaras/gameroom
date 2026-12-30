@@ -2,12 +2,15 @@ import { useEffect, useRef, type CSSProperties } from 'react';
 import type { GameUi } from '../../engine/game-sdk';
 import { AvatarSprite } from '../../engine/client/avatar';
 import { useTicker } from '../../engine/client/clock';
+import { CueSprite } from '../../engine/client/sprites';
 import { createScene, type SceneView } from './scene';
 import './updraft.css';
 
 interface TvView extends SceneView {
   endsAt: number;
 }
+/** Up to this many players, the chips have room for names on one row; past it the avatar says whose it is. */
+const CHIP_NAMES = 5;
 const secondsLeft = (until: number, now: number) => Math.max(0, Math.ceil((until - now) / 1000));
 
 export const updraftUi: GameUi<never, TvView> = {
@@ -39,7 +42,7 @@ export const updraftUi: GameUi<never, TvView> = {
           {board.map((p) => (
             <li key={p.id} className="ud__flyer" data-testid="ud-flyer" style={{ '--player': p.color } as CSSProperties}>
               <AvatarSprite className="ud__face" avatar={p.avatar} label="" />
-              <span className="ud__name">{p.name}</span>
+              {board.length <= CHIP_NAMES && <span className="ud__name">{p.name}</span>}
               <span className="ud__score" data-testid="ud-score">
                 {view.flyers[p.id]!.score}
               </span>
@@ -54,7 +57,16 @@ export const updraftUi: GameUi<never, TvView> = {
             {banner}
           </p>
         )}
-        {t < view.startsAt && <p className="ud__how">Hold your phone to climb. Let go to sink.</p>}
+        {t < view.startsAt && (
+          <p className="ud__how">
+            <CueSprite name="hold" className="ud__cue" />
+            <span>
+              Hold your phone to climb.
+              <br />
+              Let go to sink.
+            </span>
+          </p>
+        )}
       </div>
     );
   },
