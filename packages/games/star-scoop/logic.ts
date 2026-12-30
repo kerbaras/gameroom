@@ -27,9 +27,9 @@ export const GROUND_PX = 60;
 const GROUND_MS = (GROUND_PX * FALL_MS) / FALL_PX;
 /** A ship crosses the field in about a second and a quarter. */
 export const SPEED = 480;
-/** A ship's boxes: the hull, and the pilot standing in it. Each is half its width, its top and its bottom. */
+/** A ship's boxes: the hull out to its wing tips, and the pilot standing in it. Each is half its width, its top and its bottom. */
 const SHIP: ReadonlyArray<readonly [half: number, top: number, bottom: number]> = [
-  [42, -33, -5],
+  [50, -40, -5],
   [13, -58, -33],
 ];
 const HULL = SHIP[0]![0];
@@ -43,6 +43,7 @@ const CLIMB = 300;
  * slow link moves nobody past where their thumb stopped.
  */
 export const GRACE_MS = 350;
+const GRACE_STEPS = GRACE_MS / STEP_MS;
 /** Steering nobody has confirmed for this long stops: the phone dropped off or fell asleep. */
 export const STALE_MS = 1_500;
 
@@ -59,6 +60,8 @@ export type Drop = [lane: number, kind: number, at: number];
 export interface Ship {
   /** The middle of the ship. */
   x: number;
+  /** Where it was after each of the last steps, oldest first: what a steer dated back starts again from. */
+  trail: number[];
   /** What the phone last asked for: left (-1), right (1) or neither. */
   dir: number;
   /** Round ms when the server heard it. */
@@ -148,7 +151,11 @@ function stack(ships: Ship[]): void {
 /** Moves the ships from `t` to `t + STEP_MS`, then gives every drop a ship now touches to the ships touching it. */
 function step(map: Sky, ships: Ship[], t: number): void {
   if (t >= PLAY_MS) return;
-  for (const ship of ships) ship.x = steered(ship.x, going(ship, t), STEP_MS);
+  for (const ship of ships) {
+    ship.x = steered(ship.x, going(ship, t), STEP_MS);
+    ship.trail.push(ship.x);
+    if (ship.trail.length > GRACE_STEPS + 1) ship.trail.shift();
+  }
   stack(ships);
   const now = t + STEP_MS;
   while (map.drops[map.passed] && map.drops[map.passed]![2] + GROUND_MS <= now) delete map.caught[map.passed++];
@@ -177,14 +184,15 @@ export const starScoop = game({
   .world({
     map: (rng): Sky => ({ drops: sky(rng), passed: 0, caught: {} }),
     // Ships start spread out so everyone can find theirs.
-    spawn: (i, count): Ship => ({ x: within(((i + 0.5) * FIELD) / count), dir: 0, heard: 0, row: 0, lift: 0, score: 0, last: null }),
+    spawn: (i, count): Ship => ({ x: within(((i + 0.5) * FIELD) / count), trail: [], dir: 0, heard: 0, row: 0, lift: 0, score: 0, last: null }),
     physics: { stepMs: STEP_MS, viewMs: VIEW_MS, step: ({ map, bodies }, t) => step(map, Object.values(bodies), t) },
   })
   .round({ readyMs: READY_MS, playMs: PLAY_MS, outroMs: OUTRO_MS, score: (ship) => ship.score })
   .control('steer', walk('x', 'Hold a side to steer'), (ship, to, _world, { t, madeAt }) => {
-    // The touch was made a moment before it got here: the ship goes where it would be had it flown this way since.
-    const late = Math.max(0, Math.min(t - madeAt, GRACE_MS, t));
-    ship.x = steered(ship.x, to - going(ship, t), late);
+    // The touch was made a few steps before it got here: the ship flies them again, this way, from where it was then.
+    const late = Math.min(Math.round(Math.max(0, t - madeAt) / STEP_MS), ship.trail.length - 1);
+    for (let i = ship.trail.length - late; i < ship.trail.length; i++) ship.trail[i] = steered(ship.trail[i - 1]!, to, STEP_MS);
+    ship.x = ship.trail.at(-1) ?? ship.x;
     ship.dir = to;
     ship.heard = Math.max(0, t);
   })

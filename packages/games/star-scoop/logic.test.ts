@@ -8,8 +8,8 @@ type Game = Played<ControlInput, ReturnType<typeof starScoop.tvView>, PhoneView>
 const READY_MS = 4_000;
 const STAR = 0;
 const ROCK = 2;
-/** Half a hull: how close to an edge a ship's middle gets. */
-const HULL = 42;
+/** Half a ship, to its wing tips: how close to an edge its middle gets. */
+const HULL = 50;
 /** How long before its middle reaches the line a star first touches the pilot of a ship under it: 58 px of pilot and 18 of star. */
 const TOUCH_MS = ((58 + 18) * FALL_MS) / FALL_PX;
 
@@ -147,8 +147,8 @@ describe('star scoop', () => {
       g.advance(star.at - 80 - g.now());
       expect(g.tv().caught[star.i]).toBeUndefined();
       steer(g, 0, park < dropX(star.drop) ? 1 : -1);
-      g.advance(60);
-      // 100 px apart less the hull's 42 and the star's 18 is 40 px to fly: about 85 ms.
+      g.advance(40);
+      // 100 px apart less the ship's 50 and the star's 18 is 32 px to fly: about 70 ms.
       expect(g.tv().caught[star.i]).toBeUndefined();
       g.advance(60);
       expect(g.tv().caught[star.i]).toBeDefined();
@@ -225,6 +225,24 @@ describe('star scoop', () => {
     });
   });
 
+  it('leaves a ship at the edge it was held against when the release arrives late', () => {
+    playGame(starScoop, 1, (g) => {
+      g.advance(READY_MS);
+      steer(g, 0, -1);
+      g.advance(1_400);
+      expect(ship(g, 0).x).toBe(HULL);
+      steer(g, 0, 0, g.now() - 200);
+      expect(ship(g, 0).x).toBe(HULL);
+    });
+  });
+
+  it('catches a star that clips a wing tip', () => {
+    const drop: Drop = [3, STAR, 1_000];
+    // 64 px aside: the star's 18 reach 4 px into the wing, level with the hull.
+    expect(touches(350 - 64, 0, drop, 900)).toBe(true);
+    expect(touches(350 - 70, 0, drop, 900)).toBe(false);
+  });
+
   it('starts a ship from when the thumb landed when the press arrives late', () => {
     playGame(starScoop, 1, (g) => {
       g.advance(READY_MS + 1_000);
@@ -281,8 +299,8 @@ describe('star scoop', () => {
   it('starts ships spread across the field', () => {
     playGame(starScoop, 8, (g) => {
       const xs = Object.values(g.tv().ships).map((ship) => ship.x);
-      expect(Math.min(...xs)).toBeLessThan(50);
-      expect(Math.max(...xs)).toBeGreaterThan(FIELD - 50);
+      expect(Math.min(...xs)).toBe(HULL);
+      expect(Math.max(...xs)).toBe(FIELD - HULL);
       expect(new Set(xs).size).toBe(8);
     });
   });
