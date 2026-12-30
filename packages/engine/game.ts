@@ -67,6 +67,8 @@ export interface PhoneText {
   fill?: number;
   /** Ms between the beats this player taps along to, the first as the round starts: the phone counts them in, shows them and ticks. */
   beatMs?: number;
+  /** Which of the game's `seats` this player is in: their phone has that seat's controls and no others. */
+  seat?: string;
   /** This player is done before the others: their controls switch off. */
   done?: boolean;
   /** Something to feel as well as read: a phone that can buzzes each time this turns true. iPhones cannot, so say it in `note` too. */
@@ -113,6 +115,7 @@ interface Spec<Level, Body> {
   round: RoundDef<Level, Body>;
   controls: Record<string, Control>;
   handlers: Record<string, Handler<Level, Body>>;
+  seats?: Record<string, string[]>;
 }
 
 export interface GameInfo {
@@ -154,9 +157,6 @@ class Builder<Level, Body> {
   ): Builder<Level, Body> {
     const { controls, handlers } = this.spec;
     if (name in controls) throw new Error(`${this.info.id}: two controls are named "${name}"`);
-    if (Object.keys(controls).length === MAX_CONTROLS) {
-      throw new Error(`${this.info.id}: a phone has at most ${MAX_CONTROLS} controls`);
-    }
     return new Builder(this.info, {
       ...this.spec,
       controls: { ...controls, [name]: control },
@@ -164,15 +164,24 @@ class Builder<Level, Body> {
     });
   }
 
+  /** For a game where players do different jobs: the controls on the phone in each. `phone` says who is in which seat. */
+  seats(seats: Record<string, string[]>): Builder<Level, Body> {
+    return new Builder(this.info, { ...this.spec, seats });
+  }
+
   build<TvV>(views: {
     /** `scores` are by player id, this round's included. */
     tv(world: World<Level, Body>, clock: Clock, scores: Record<string, number>): TvV;
     phone?(body: Body, world: World<Level, Body>, clock: Clock): PhoneText;
-  }): GameDef<State<Level, Body>, ControlInput, TvV, PhoneView> & { controls: Controls } {
+  }): GameDef<State<Level, Body>, ControlInput, TvV, PhoneView> & { controls: Controls; seats?: Record<string, string[]> } {
     const { id, name, blurb, players: [minPlayers, maxPlayers] } = this.info;
-    const { world: worldDef, round, controls, handlers } = this.spec;
+    const { world: worldDef, round, controls, handlers, seats } = this.spec;
     const { physics } = worldDef;
     if (!Object.keys(controls).length) throw new Error(`${id}: a game needs a control`);
+    for (const names of Object.values(seats ?? { all: Object.keys(controls) })) {
+      if (names.length > MAX_CONTROLS) throw new Error(`${id}: a phone has at most ${MAX_CONTROLS} controls`);
+      for (const name of names) if (!(name in controls)) throw new Error(`${id}: a seat has no control named "${name}"`);
+    }
 
     const rounds = round.count ?? 1;
     const viewMs = physics?.viewMs ?? VIEW_MS;
@@ -223,6 +232,10 @@ class Builder<Level, Body> {
       const body = s.world.bodies[playerId];
       if (body) handlers[control]!(body, value as never, s.world, engineCtx(s, ctx, at));
     };
+    const textOf = (s: State<Level, Body>, playerId: string): PhoneText | undefined => {
+      const body = s.world.bodies[playerId];
+      return body && views.phone?.(body, s.world, clockOf(s));
+    };
     /** How much of a batch counts: none before the start, and never more than a person could have made by now. */
     const counted = (s: State<Level, Body>, ctx: Ctx, playerId: string, name: string, batch: number) => {
       const control = controls[name]!;
@@ -247,6 +260,8 @@ class Builder<Level, Body> {
       onInput(s, ctx, playerId, { control, value, at }) {
         const holds = s.holds[playerId];
         if (!holds) return;
+        // Sent from a seat the player has since moved out of.
+        if (seats && !seats[textOf(s, playerId)?.seat ?? '']?.includes(control)) return;
         const { kind } = controls[control]!;
         // A phone's idea of the server's clock is only nearly right; ahead of it would be the future.
         const when = Math.min(at, ctx.now());
@@ -294,12 +309,11 @@ class Builder<Level, Body> {
 
       tvView: (s) => views.tv(s.world, clockOf(s), scoresOf(s)),
       padView(s, playerId) {
-        const { world, holds, made, startsAt, finishAt } = s;
-        const body = world.bodies[playerId];
+        const { holds, made, startsAt, finishAt } = s;
         const held = Object.entries(holds[playerId] ?? {}).flatMap(([control, { down }]) => (down ? [control] : []));
-        return { startsAt, finishAt, held, made: made[playerId] ?? {}, more: more(s), ...(body && views.phone?.(body, world, clockOf(s))) };
+        return { startsAt, finishAt, held, made: made[playerId] ?? {}, more: more(s), ...textOf(s, playerId) };
       },
     });
-    return { ...def, controls };
+    return { ...def, controls, seats };
   }
 }
