@@ -250,11 +250,11 @@ function step(world: Flight, rng: () => number): void {
   const s = world.map;
   const { wave, phase } = timeline(s.t);
   if (wave !== s.wave || phase === 'over') {
-    // The wave is over: the sky clears and nobody is holding anything in their new seat.
+    // The wave is over: the sky clears and nobody is holding anything in their new seat. One alone keeps theirs.
     for (const foe of s.foes) if (foe.k !== STAR && foe.x < SKY_W) flash(s, 'pop', foe.x, foe.y);
     s.foes = [];
     s.bolts = [];
-    for (const ship of s.ships) ship.hold = { x: 0, y: 0, a: 0 };
+    for (const ship of s.ships) if (phase === 'over' || crewOf(world, ship).length > 1) ship.hold = { x: 0, y: 0, a: 0 };
     s.wave = wave;
     s.nextSpawn = s.t + SWAP_MS + 600;
   }
@@ -310,15 +310,25 @@ const jobOf = (world: Flight, pilot: Pilot, wave: number) => {
 /** The sky is simulated in whole steps, so only the part of an input's delay it has already flown needs making up. */
 const lateBy = (sky: Sky, { madeAt }: EngineCtx) => Math.max(0, sky.t - madeAt);
 
+/** The part of the game a thumb moved in. One that moved just as a wave ended was still playing that wave. */
+const waveOf = (ctx: EngineCtx) => timeline(ctx.madeAt - 1);
+
 /** Moves a ship along or around `way`. It has already flown on the old way since the thumb moved: those steps are flown again. */
 function turn(world: Flight, pilot: Pilot, way: Way, v: number, ctx: EngineCtx): void {
   const ship = shipOf(world, pilot);
-  if (ship.hold[way] === v) return;
-  ship.hold[way] = v;
+  const { t } = world.map;
+  const { phase, until } = waveOf(ctx);
+  /** The wave ended while this was on its way: it counts up to then, and the seat is somebody else's now. */
+  const ended = phase === 'play' && t >= until;
+  if (!ended) {
+    if (ship.hold[way] === v) return;
+    ship.hold[way] = v;
+  }
   const { trail } = ship;
   for (let i = Math.min(trail.length - 1, Math.round(lateBy(world.map, ctx) / STEP_MS)) - 1; i >= 0; i--) {
     const pose = { ...trail[i + 1]! };
-    moveShip(pose, way === 'x' ? v : 0, way === 'y' ? v : 0, way === 'a' ? v : 0, STEP_MS);
+    const held = ended && t - (i + 1) * STEP_MS >= until ? 0 : v;
+    moveShip(pose, way === 'x' ? held : 0, way === 'y' ? held : 0, way === 'a' ? held : 0, STEP_MS);
     trail[i]![way] = ship[way] = pose[way];
   }
 }
@@ -382,8 +392,9 @@ export const starCrew = game({
   .control('aim', walk('y', 'Hold the top or bottom to aim'), (pilot, up, world, ctx) => turn(world, pilot, 'a', 0 - Math.sign(up), ctx))
   .control('fire', tap('Tap to shoot'), (pilot, _, world, ctx) => {
     const ship = shipOf(world, pilot);
+    const { phase, until } = waveOf(ctx);
     // Taps can overtake each other; each one still counts, as long as the cannon had cooled between the two thumbs.
-    if (timeline(ctx.madeAt).phase !== 'play' || (ship.triggerAt >= 0 && Math.abs(ctx.madeAt - ship.triggerAt) < FIRE_GAP_MS)) return;
+    if (phase !== 'play' || world.map.t >= until || (ship.triggerAt >= 0 && Math.abs(ctx.madeAt - ship.triggerAt) < FIRE_GAP_MS)) return;
     ship.triggerAt = ctx.madeAt;
     shoot(world.map, ship, lateBy(world.map, ctx));
   })
@@ -420,7 +431,9 @@ export const starCrew = game({
       };
     },
     phone(pilot, world, { t }) {
-      const { wave, phase, until } = timeline(t);
+      const { phase, until } = timeline(t);
+      // The seats swap with the sky, so a thumb down as the wave turns is not let go of again.
+      const { wave } = world.map;
       const seat = jobOf(world, pilot, wave);
       const swapping = phase === 'swap';
       const next = wave + 1 < WAVES && until - t < 5_000 ? jobOf(world, pilot, wave + 1) : seat;

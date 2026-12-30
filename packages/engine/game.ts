@@ -106,6 +106,8 @@ interface State<Level, Body> extends Clock {
   holds: Record<string, Record<string, { down: boolean; at: number }>>;
   /** By player, then control: how much of a mash, a shake or a blow has counted. */
   made: Record<string, Record<string, number>>;
+  /** By player, for a game with `seats`: the seat they are in, the one before it, and the ms of the round at which they moved, if they have. */
+  seats: Record<string, { seat?: string; before?: string; since?: number }>;
   /** By player: what the rounds before this one scored. */
   banked: Record<string, number>;
 }
@@ -207,6 +209,7 @@ class Builder<Level, Body> {
         world: { map, bodies: Object.fromEntries(players.map((p, i) => [p, worldDef.spawn(i, players.length, map, last?.world.bodies[p])])) },
         holds: Object.fromEntries(players.map((p) => [p, {}])),
         made: Object.fromEntries(players.map((p) => [p, {}])),
+        seats: {},
         banked: last ? scoresOf(last) : {},
       };
     };
@@ -228,9 +231,21 @@ class Builder<Level, Body> {
       const { stepMs, step } = physics;
       const until = Math.min(ctx.now(), s.endsAt) - s.startsAt;
       for (; s.t + stepMs <= until; s.t += stepMs) step(s.world, s.t, ctx.rng);
-      if (seats) for (const player of Object.keys(s.holds)) letGo(s, ctx, player, seats[textOf(s, player)?.seat ?? '']);
+      reseat(s, ctx);
       finishIfOver(s, ctx);
     };
+    /** Notes who has changed seats, and lets go of what they held in the one they left. */
+    const reseat = (s: State<Level, Body>, ctx: Ctx) => {
+      if (!seats) return;
+      for (const player of Object.keys(s.holds)) {
+        const { seat } = textOf(s, player) ?? {};
+        const was = s.seats[player];
+        if (was && was.seat === seat) continue;
+        s.seats[player] = { seat, before: was?.seat, since: was && s.t };
+        letGo(s, ctx, player, controlsOf(seat));
+      }
+    };
+    const controlsOf = (seat = '') => seats?.[seat] ?? [];
     /** Undoes what a player was holding, but for the controls they keep: the release can no longer come. */
     const letGo = (s: State<Level, Body>, ctx: Ctx, playerId: string, keep: string[] = []) => {
       for (const [control, held] of Object.entries(s.holds[playerId] ?? {})) {
@@ -271,23 +286,28 @@ class Builder<Level, Body> {
       onInput(s, ctx, playerId, { control, value, at }) {
         const holds = s.holds[playerId];
         if (!holds) return;
-        // Sent from a seat the player has since moved out of.
-        if (seats && !seats[textOf(s, playerId)?.seat ?? '']?.includes(control)) return;
+        advance(s, ctx);
+        reseat(s, ctx);
+        const { seat, before, since } = s.seats[playerId] ?? {};
+        // What counts is the seat the player was in when they made it, not when it got here.
+        if (seats && !controlsOf(since !== undefined && at - s.startsAt < since ? before : seat).includes(control)) return;
+        /** Made before they moved to a seat without this control: it counts up to the move, and no longer. */
+        const left = !!seats && !controlsOf(seat).includes(control);
         const { kind } = controls[control]!;
         // A phone's idea of the server's clock is only nearly right; ahead of it would be the future.
         const when = Math.min(at, ctx.now());
         if (kind === 'hold' || kind === 'steer') {
           // Inputs can overtake each other on the way, so a press must not undo the release that followed it.
           if (at <= (holds[control]?.at ?? -1)) return;
-          holds[control] = { down: !!value, at };
+          holds[control] = { down: !!value && !left, at };
         } else if (typeof value === 'number') {
           value = counted(s, ctx, playerId, control, value);
           if (!value) return;
           const made = s.made[playerId]!;
           made[control] = (made[control] ?? 0) + value;
         }
-        advance(s, ctx);
         apply(s, ctx, playerId, control, value, when);
+        if (left && value && (kind === 'hold' || kind === 'steer')) apply(s, ctx, playerId, control, kind === 'steer' ? 0 : false, s.startsAt + since!);
       },
 
       onTimer(s, ctx, timer) {

@@ -283,6 +283,37 @@ describe('a game of seats', () => {
       expect(g.pad(0).held).toEqual(['duck']);
     });
   });
+
+  it('counts what was done in a seat just left, up to the move, and nothing more', () => {
+    const did: Array<[boolean, number]> = [];
+    const relay = game({ id: 'relay', name: 'Relay', blurb: '', players: [1, 1] })
+      .world({
+        spawn: () => ({ seat: 'one' }),
+        physics: {
+          stepMs: 100,
+          step({ bodies }, t) {
+            for (const body of Object.values(bodies)) body.seat = t < 1_000 ? 'one' : 'two';
+          },
+        },
+      })
+      .round({ readyMs: 0, playMs: 5_000, outroMs: 0, score: () => 0 })
+      .control('run', hold('Run', 'Running'), (_, down, _world, { madeAt }) => void did.push([down, madeAt]))
+      .control('duck', hold('Duck', 'Ducking'), () => {})
+      .seats({ one: ['run'], two: ['duck'] })
+      .build({ tv: ({ bodies }) => bodies.p1, phone: ({ seat }) => ({ seat }) });
+    playGame(relay, 1, (g) => {
+      const from = g.now();
+      g.advance(1_300);
+      expect(g.pad(0).seat).toBe('two');
+      g.input(0, { control: 'run', value: true, at: from + 900 });
+      expect(did[0]).toEqual([true, 900]);
+      expect(did[1]![0]).toBe(false);
+      expect(did[1]![1]).toBeLessThanOrEqual(1_200);
+      expect(g.pad(0).held).toEqual([]);
+      g.input(0, { control: 'run', value: true, at: from + 1_250 });
+      expect(did).toHaveLength(2);
+    });
+  });
 });
 
 describe('a game with a round to spare', () => {
