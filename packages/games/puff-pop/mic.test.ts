@@ -31,4 +31,14 @@ describe('hearing a blow', () => {
     for (let ms = 0; ms < 4_000; ms += 16) room = roomDb(room, -25, 16);
     expect(blowStrength(-25, room)).toBe(1);
   });
+
+  it('does not take the silence a microphone starts with for the room', () => {
+    // What the phone reads as it comes on: nothing, then the room filling in.
+    const heard = [-100, -100, -97, -93, -91, -90];
+    let room = -100;
+    for (let ms = 0; ms < 6_000; ms += 16) room = roomDb(room, heard[ms / 16] ?? -90, 16, ms);
+    expect(room).toBeCloseTo(-90, 0);
+    // A gentle blow, 19 dB over the room, is still a gentle one.
+    expect(blowStrength(-71, room)).toBeLessThan(0.5);
+  });
 });
