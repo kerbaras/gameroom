@@ -3,37 +3,37 @@ import type { GameUi, Player } from '../../engine/game-sdk';
 import { AvatarSprite } from '../../engine/client/avatar';
 import { useTicker } from '../../engine/client/clock';
 import { GestureSurface, type SwipeDir } from '../../engine/client/gestures';
+import { CueSprite, EffectSprite, PropSprite } from '../../engine/client/sprites';
 import { ROWS, step, type memoryMatch } from './logic';
-import { sprite } from './art';
+import { Face } from './face';
 import './memory-match.css';
 
 type TvView = ReturnType<typeof memoryMatch.tvView>;
 type PadView = ReturnType<typeof memoryMatch.padView>;
 type Input = { card: number } | { cursor: number };
 
-/** How long the player in turn cheers on the TV after finding a pair. */
+/** How long a pair that was just found, and the player who found it, celebrate on the TV. */
 const CHEER_MS = 1600;
+/** Where the confetti bursts over the finished board, in % of its width and height. */
+const CONFETTI = [[14, 30], [38, 62], [62, 26], [86, 58]] as const;
 
 const secondsLeft = (until: number, now: number) => Math.max(0, Math.ceil((until - now) / 1000));
 
-function Face({ face }: { face: string }) {
-  const src = sprite(face);
-  return src ? <img className="mm-card__sprite" src={src} alt={face} /> : <span className="mm-card__emoji">{face}</span>;
-}
-
-function TvCard({ number, face, owner, pointer, cheering }: {
+function TvCard({ number, face, owner, pointer, fresh, missed }: {
   number: number;
   face: string | null;
   /** Whoever matched this card. */
   owner: Player | undefined;
   /** The player in turn, when their phone points at this card. */
   pointer: Player | undefined;
-  cheering: boolean;
+  /** Its pair was found a moment ago. */
+  fresh: boolean;
+  /** It is one of two cards that did not match. */
+  missed: boolean;
 }) {
   // The face stays painted while the card turns back over.
   const shown = useRef(face);
   if (face) shown.current = face;
-  const back = sprite('back');
   return (
     <li
       className={`mm-card${face ? ' mm-card--up' : ''}${owner ? ' mm-card--won' : ''}${pointer ? ' mm-card--cursor' : ''}`}
@@ -41,16 +41,25 @@ function TvCard({ number, face, owner, pointer, cheering }: {
       style={owner ? ({ '--owner': owner.color } as CSSProperties) : undefined}
     >
       <div className="mm-card__flip">
-        <div className="mm-card__back" style={back ? { backgroundImage: `url(${back})` } : undefined}>
+        <div className="mm-card__back">
+          <PropSprite name="gem" className="mm-card__gem" />
           <span className="mm-card__number">{number}</span>
         </div>
         <div className="mm-card__front" aria-hidden={!face}>
-          {shown.current && <Face face={shown.current} />}
+          {shown.current && (
+            <Face face={shown.current} clip={fresh ? 'cheer' : missed ? 'refuse' : 'idle'} play={fresh || (face !== null && !owner)} />
+          )}
           {owner && <AvatarSprite className="mm-card__owner" avatar={owner.avatar} label={owner.name} />}
         </div>
       </div>
+      {fresh && (
+        <>
+          <EffectSprite name="pop" className="mm-card__fx" />
+          <EffectSprite name="star" className="mm-card__fx" />
+        </>
+      )}
       {pointer && (
-        <AvatarSprite className="mm-card__pointer" avatar={pointer.avatar} action={cheering ? 'cheer' : 'look'} play label={pointer.name} />
+        <AvatarSprite className="mm-card__pointer" avatar={pointer.avatar} action={fresh ? 'cheer' : 'look'} play label={pointer.name} />
       )}
     </li>
   );
@@ -63,14 +72,20 @@ export const memoryMatchUi: GameUi<Input, TvView, PadView> = {
     const current = view.turn === null ? undefined : byId.get(view.turn);
     const seconds = secondsLeft(view.deadline, now());
 
-    const found = view.cards.filter((card) => card.owner).length;
-    const [cheering, setCheering] = useState(false);
+    // The cards of a pair found a moment ago. A TV that opens on a game under way celebrates nothing.
+    const owners = view.cards.map((card) => card.owner);
+    const known = useRef(owners);
+    const found = owners.filter(Boolean).length;
+    const [fresh, setFresh] = useState<number[]>([]);
     useEffect(() => {
-      if (!found) return;
-      setCheering(true);
-      const timer = window.setTimeout(() => setCheering(false), CHEER_MS);
+      const pair = owners.flatMap((owner, i) => (owner && !known.current[i] ? [i] : []));
+      known.current = owners;
+      if (!pair.length) return;
+      setFresh(pair);
+      const timer = window.setTimeout(() => setFresh([]), CHEER_MS);
       return () => window.clearTimeout(timer);
     }, [found]);
+    const cheering = fresh.length > 0;
 
     const seated = players.filter((p) => p.id in view.scores);
     const best = Math.max(...seated.map((p) => view.scores[p.id]!));
@@ -82,9 +97,16 @@ export const memoryMatchUi: GameUi<Input, TvView, PadView> = {
         >
           {view.cards.map((card, i) => (
             <TvCard key={i} number={i + 1} face={card.face} owner={card.owner ? byId.get(card.owner) : undefined}
-              pointer={view.cursor === i ? current : undefined} cheering={cheering}
+              pointer={view.cursor === i ? current : undefined} fresh={fresh.includes(i)}
+              missed={view.phase === 'miss' && !card.owner}
             />
           ))}
+          {view.phase === 'done' &&
+            CONFETTI.map(([left, top]) => (
+              <li key={left} className="mm__confetti" style={{ left: `${left}%`, top: `${top}%` }} aria-hidden>
+                <EffectSprite name="confetti" />
+              </li>
+            ))}
         </ol>
         <aside className="mm__side">
           <h2 className="mm__title">Memory Match</h2>
@@ -166,7 +188,7 @@ export const memoryMatchUi: GameUi<Input, TvView, PadView> = {
           ? ['No match', 'Remember them!']
           : view.myTurn
             ? ['Your turn', 'Swipe to a card, tap to flip']
-            : [`${view.turnName}'s turn`, 'Watch the TV']; 
+            : [`${view.turnName}'s turn`, 'Watch the TV'];
 
     return (
       <GestureSurface
@@ -178,6 +200,12 @@ export const memoryMatchUi: GameUi<Input, TvView, PadView> = {
         onTap={flip}
       >
         <span className="mm-pad__title">{title}</span>
+        {canFlip && (
+          <span className="mm-pad__cues">
+            <CueSprite name="swipeRight" />
+            <CueSprite name="tap" />
+          </span>
+        )}
         <span className="mm-pad__hint">{hint}</span>
       </GestureSurface>
     );

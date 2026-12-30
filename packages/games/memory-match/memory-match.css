@@ -10,12 +10,14 @@
   display: grid; grid-template-columns: 1fr calc(30 * var(--u)); gap: calc(3 * var(--u));
   padding: calc(2.6 * var(--u)) calc(4 * var(--u));
   color: #fff;
-  background: linear-gradient(rgb(6 30 60 / 0.38), rgb(6 30 60 / 0.38)), url('./art/table.webp') center / cover no-repeat, #1565c0;
+  /* The table is the kit's moss ground, four tiles a repeat, each pixel four units of the screen's grid. */
+  background: linear-gradient(rgb(6 30 60 / 0.3), rgb(6 30 60 / 0.3)), url('./art/table.png') 0 0 / calc(16 * var(--u)) repeat, #2fae8e;
+  image-rendering: pixelated;
   box-shadow: inset 0 0 calc(12 * var(--u)) rgb(4 30 45 / 0.55);
 }
 
 .mm__board {
-  list-style: none; margin: 0; padding: 0; min-height: 0; align-self: center; justify-self: center;
+  position: relative; list-style: none; margin: 0; padding: 0; min-height: 0; align-self: center; justify-self: center;
   height: 100%; max-width: 100%; aspect-ratio: calc(var(--columns) * 3) / 16;
   display: grid; grid-template-columns: repeat(var(--columns), 1fr); grid-template-rows: repeat(4, 1fr);
   gap: calc(1.1 * var(--u));
@@ -29,36 +31,38 @@
 .mm-card--up .mm-card__flip { transform: rotateY(180deg); }
 .mm-card__back, .mm-card__front {
   position: absolute; inset: 0; display: grid; place-items: center; backface-visibility: hidden;
-  border-radius: calc(1.3 * var(--u)); border: calc(0.45 * var(--u)) solid #fff;
-  box-shadow: 0 calc(0.6 * var(--u)) 0 var(--mm-ink), 0 calc(1.2 * var(--u)) calc(1.6 * var(--u)) rgb(4 30 45 / 0.45);
+  border-radius: calc(1 * var(--u)); border: calc(0.5 * var(--u)) solid var(--mm-ink);
+  box-shadow: 0 calc(0.7 * var(--u)) 0 var(--mm-ink);
 }
-.mm-card__back {
-  background:
-    radial-gradient(circle, #ff8a3d 0 34%, transparent 35%) center / calc(2.4 * var(--u)) calc(2.4 * var(--u)),
-    linear-gradient(150deg, #ff4f79, #c2185b);
-  background-size: calc(2.4 * var(--u)) calc(2.4 * var(--u)), 100% 100%;
-}
-.mm-card__back[style] { background-size: 100% 100%; }
+/* The back is a block of the kit's purple with a lighter inner rim and its gem in the middle. */
+.mm-card__back { background: #7a5cd0; box-shadow: inset 0 0 0 calc(0.5 * var(--u)) #a88fe8, 0 calc(0.7 * var(--u)) 0 var(--mm-ink); }
+.mm-card__gem { width: 62%; }
 .mm-card__number {
-  min-width: calc(4.6 * var(--u)); padding: calc(0.3 * var(--u)) calc(0.9 * var(--u)); text-align: center;
-  border-radius: 99vw; background: var(--mm-ink); color: var(--mm-sun); border: calc(0.3 * var(--u)) solid #fff;
-  font-size: calc(2.6 * var(--u)); font-weight: 900; line-height: 1.2; font-variant-numeric: tabular-nums;
+  position: absolute; top: calc(0.9 * var(--u)); left: calc(0.9 * var(--u));
+  min-width: calc(3.4 * var(--u)); padding: 0 calc(0.5 * var(--u)); text-align: center;
+  border-radius: calc(0.6 * var(--u)); background: var(--mm-ink); color: var(--mm-sun);
+  font-size: calc(2.1 * var(--u)); font-weight: 900; line-height: 1.35; font-variant-numeric: tabular-nums;
 }
-.mm-card__front { transform: rotateY(180deg); background: var(--mm-paper); border-color: var(--mm-sun); }
-.mm-card__sprite { width: 82%; height: 82%; object-fit: contain; }
-.mm-card__emoji { font-size: calc(6 * var(--u)); line-height: 1; color: var(--mm-ink); }
+.mm-card__front { transform: rotateY(180deg); background: var(--mm-paper); box-shadow: inset 0 0 0 calc(0.5 * var(--u)) var(--mm-sun), 0 calc(0.7 * var(--u)) 0 var(--mm-ink); }
+/* The creature fills the card's upper square; whoever wins it stands in the strip below. */
+.mm-card__sprite { align-self: start; width: 100%; aspect-ratio: 1; background-repeat: no-repeat; }
+/* The sparkle over a pair that was just found. */
+.mm-card__fx { position: absolute; z-index: 2; inset: 50% auto auto 50%; width: 130%; translate: -50% -50%; pointer-events: none; }
+.mm__confetti { position: absolute; z-index: 3; width: 34%; translate: -50% -50%; pointer-events: none; }
+.mm__confetti > * { width: 100%; }
 
 /* Whoever found the pair stands on its cards. */
 .mm-card__owner {
-  position: absolute; right: calc(-0.9 * var(--u)); bottom: calc(-0.5 * var(--u)); width: calc(4.6 * var(--u));
+  position: absolute; right: calc(0.4 * var(--u)); bottom: calc(0.6 * var(--u)); width: calc(3.8 * var(--u));
   filter: drop-shadow(0 calc(0.25 * var(--u)) 0 rgb(11 42 58 / 0.45));
 }
 
 .mm-card--won .mm-card__front {
-  border-color: var(--owner); background: color-mix(in srgb, var(--owner) 30%, var(--mm-paper));
+  background: color-mix(in srgb, var(--owner) 30%, var(--mm-paper));
+  box-shadow: inset 0 0 0 calc(0.5 * var(--u)) var(--owner), 0 calc(0.7 * var(--u)) 0 var(--mm-ink);
   animation: mm-pop 0.5s cubic-bezier(0.3, 1.6, 0.5, 1);
 }
-.mm__board--miss .mm-card--up:not(.mm-card--won) .mm-card__front { border-color: #ff4f5e; animation: mm-shake 0.5s 0.45s; }
+.mm__board--miss .mm-card--up:not(.mm-card--won) .mm-card__front { box-shadow: inset 0 0 0 calc(0.5 * var(--u)) #ff4f5e, 0 calc(0.7 * var(--u)) 0 var(--mm-ink); animation: mm-shake 0.5s 0.45s; }
 
 @keyframes mm-pop { 0% { scale: 1; } 45% { scale: 1.16; } 100% { scale: 1; } }
 @keyframes mm-shake {
@@ -125,7 +129,7 @@
 /* The card the player in turn points at from their phone. */
 .mm-card--cursor { position: relative; z-index: 1; transform: scale(1.08); }
 .mm-card--cursor::after {
-  content: ''; position: absolute; inset: calc(-0.9 * var(--u)); border-radius: calc(2.2 * var(--u));
+  content: ''; position: absolute; inset: calc(-0.9 * var(--u)); border-radius: calc(1.8 * var(--u));
   border: calc(0.7 * var(--u)) solid var(--player, #fff);
   box-shadow: 0 0 0 calc(0.3 * var(--u)) var(--mm-ink), 0 0 calc(3 * var(--u)) var(--player, #fff);
   animation: mm-point 0.9s ease-in-out infinite alternate; pointer-events: none;
@@ -155,3 +159,6 @@
 .mm-pad[data-state='go'].gesture--held { background: var(--surface-2); color: var(--text); }
 .mm-pad__title { font-family: var(--font-display); font-size: 2.6rem; line-height: 1.05; overflow-wrap: anywhere; }
 .mm-pad__hint { font-size: 1.2rem; font-weight: 800; min-height: 1.5em; }
+/* The two gestures, drawn by the kit: swipe to a card, tap to flip it. */
+.mm-pad__cues { display: flex; align-items: center; justify-content: center; gap: 1rem; }
+.mm-pad__cues > * { width: 7rem; }
