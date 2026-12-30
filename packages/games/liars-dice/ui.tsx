@@ -190,8 +190,11 @@ export const liarsDiceUi: GameUi<Input, TvView, PadView> = {
           {reveal ? (
             <>
               <p className="ld__who">
-                {mate(reveal.challenger, 'refuse', 'alert')} calls <em>Liar!</em>
-                <PropSprite name="bell" play className="ld__bell" />
+                {mate(reveal.challenger, 'refuse', 'alert')}
+                <span className="ld__call">
+                  calls <em>Liar!</em>
+                  <PropSprite name="bell" play className="ld__bell" />
+                </span>
               </p>
               <BidTag bid={reveal.bid} />
               <p className="ld__count" data-testid="ld-count">
