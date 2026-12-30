@@ -104,7 +104,7 @@ export const countUpUi: GameUi<never, TvView> = {
     return (
       <div className="cu">
         <p className="cu__clock">
-          {waiting ? `Get ready… ${secondsLeft(view.startsAt, t)}` : `Tap! ${secondsLeft(view.endsAt, t)}`}
+          {waiting ? `Get ready… ${secondsLeft(view.startsAt, t)}` : t < view.endsAt ? `Tap! ${secondsLeft(view.endsAt, t)}` : 'Finish!'}
         </p>
         <ul className="cu__bars" style={{ '--rows': racers.length } as React.CSSProperties}>
           {racers.map((p, lane) => (
