@@ -1,5 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
-import { buttonCount, chooseGame, expectSeats, gesture, openPhone, openTv } from './harness';
+import { expect, type Page } from '@playwright/test';
+import { buttonCount, chooseGame, expectSeats, gesture, openPhone, openTv, test } from './harness';
 
 const pointer = { pointerId: 1, pointerType: 'touch', isPrimary: true, bubbles: true };
 

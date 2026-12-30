@@ -118,6 +118,18 @@ describe('Tap Derby', () => {
     expect(game.scores).toEqual({ p1: 2, p2: 1 });
   });
 
+  it('never ranks a rider who left before the line above the ones who rode on', () => {
+    const game = playGame(tapDerby, 4, (g) => {
+      g.advance(3_000);
+      gallop(g, { 0: 60, 1: 40, 2: 20, 3: 10 });
+      g.leave(0);
+      gallop(g, { 1: GOAL - 40 });
+      g.advance(8_000);
+    });
+    expect(game.left).toEqual({ p1: 0 });
+    expect(game.scores).toEqual({ p2: 3, p3: 2, p4: 1 });
+  });
+
   it('keeps a finisher who left on the podium', () => {
     const game = playGame(tapDerby, 2, (g) => {
       g.advance(3_000);

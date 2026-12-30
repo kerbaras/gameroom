@@ -1,5 +1,5 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
-import { buttonCount, chooseGame, endGame, expectSeats, gesture, openPhone, openTv, type Transport } from './harness';
+import { expect, type Locator, type Page } from '@playwright/test';
+import { buttonCount, chooseGame, endGame, expectSeats, gesture, openPhone, openTv, test, type Transport } from './harness';
 
 const SHOTS = process.env.STAR_CREW_SHOTS;
 const finger = { pointerId: 1, pointerType: 'touch', isPrimary: true, bubbles: true };

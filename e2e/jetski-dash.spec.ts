@@ -1,5 +1,5 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
-import { buttonCount, buttons, chooseGame, endGame, expectSeats, gesture, openPhone, openTv, type Transport } from './harness';
+import { expect, type Locator, type Page } from '@playwright/test';
+import { buttonCount, buttons, chooseGame, endGame, expectSeats, gesture, openPhone, openTv, test, type Transport } from './harness';
 
 const finger = { pointerId: 1, pointerType: 'touch', isPrimary: true, bubbles: true };
 /** Puts a finger on the pad `across` of the way from its left edge. */

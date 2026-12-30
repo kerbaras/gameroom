@@ -1,5 +1,5 @@
-import { expect, test, type Browser, type Locator, type Page } from '@playwright/test';
-import { chooseGame, endGame, expectSeats, gesture, openPhone, openTv } from './harness';
+import { expect, type Browser, type Locator, type Page } from '@playwright/test';
+import { chooseGame, endGame, expectSeats, gesture, openPhone, openTv, test } from './harness';
 
 /**
  * Taps the phone every `everyMs`, on the phone's own timer so the beat does not wait on the test runner: `times` taps,

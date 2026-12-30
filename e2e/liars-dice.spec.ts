@@ -1,5 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
-import { chooseGame, expectSeats, gesture, openPhone, openTv } from './harness';
+import { expect, type Page } from '@playwright/test';
+import { chooseGame, expectSeats, gesture, openPhone, openTv, test } from './harness';
 
 test("Liar's Dice: the bid is made on the dial, and only the player whose turn it is has controls", async ({
   browser,

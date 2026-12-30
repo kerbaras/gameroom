@@ -8,7 +8,7 @@ import { LATE_MS } from './game';
 import type { Control } from './controls';
 
 /** Runners on a random track: holding runs, a tap jumps. */
-const runners = () =>
+const runners = (round: { count?: number; kept?: () => number } = {}) =>
   game({ id: 'runners', name: 'Runners', blurb: '', players: [1, 8] })
     .world({
       map: (rng) => ({ length: Math.floor(rng() * 1e6) }),
@@ -20,7 +20,7 @@ const runners = () =>
         },
       },
     })
-    .round({ readyMs: 1_000, playMs: 5_000, outroMs: 500, score: (body) => body.x })
+    .round({ readyMs: 1_000, playMs: 5_000, outroMs: 500, score: (body) => body.x, ...round })
     .control('run', hold('Hold to run', 'Running'), (body, held) => {
       body.running = held;
     });
@@ -158,6 +158,22 @@ describe('the engine', () => {
     });
     expect(scores).toEqual({ p2: 0 });
     expect(left).toEqual({ p1: 50 });
+  });
+
+  it('ranks a player who left with what the game says a round they left is worth', () => {
+    const race = runners({ count: 2, kept: () => 0 }).build({ tv: (world) => world, phone: () => ({}) });
+    const { scores, left } = playGame(race, 3, (g) => {
+      g.input(0, run(true, 1));
+      g.input(1, run(true, 1));
+      g.advance(2_000);
+      g.leave(0);
+      g.advance(4_500 + 2_000);
+      g.leave(1);
+      g.advance(4_500);
+    });
+    // The first runner left the round they were ahead in; the second keeps the round they finished.
+    expect(left).toEqual({ p1: 0, p2: 275 });
+    expect(scores).toEqual({ p3: 0 });
   });
 
   it('accepts only what the declared controls can send', () => {

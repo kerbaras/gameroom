@@ -1,5 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
-import { buttonCount, chooseGame, expectSeats, gesture, openPhone, openTv } from './harness';
+import { expect, type Page } from '@playwright/test';
+import { buttonCount, chooseGame, expectSeats, gesture, openPhone, openTv, test } from './harness';
 
 /** Feeds the phone `readings` motion readings, each `swing` m/s² from the last: one jolt fewer than readings. */
 const shake = (phone: Page, readings: number, swing: number) =>
