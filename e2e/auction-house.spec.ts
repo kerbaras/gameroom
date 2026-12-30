@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { PHONE, buttonCount, chooseGame, gesture, openTv } from './harness';
+import { PHONE, buttonCount, chooseGame, gesture, openPhone, openTv } from './harness';
 
 const CAST = [
   { name: 'Ann', avatar: { animal: 0, color: 0, outfit: 1, accessory: 1 } },
@@ -69,4 +69,25 @@ test('two phones bid in secret by swipes, the TV reveals the sale and what it wa
     await expect(ann.getByText('You paid $10.')).toBeVisible();
   }
   await expect(tv.getByTestId('results')).toBeVisible({ timeout: 20_000 });
+});
+
+test('without a WebSocket, a raise that is slow to leave the phone still counts before the lock that follows it', async ({ browser }) => {
+  const { tv, joinUrl } = await openTv(browser, 'sse');
+  const ann = await openPhone(browser, joinUrl, 'Ann', 'sse');
+  const bob = await openPhone(browser, joinUrl, 'Bob', 'sse');
+  await expect(bob.locator('.me')).toBeVisible();
+  await chooseGame(ann, 'Auction House');
+  await gesture(ann.getByTestId('gesture'));
+  const shown = ann.getByTestId('controller-big');
+  await expect(shown).toHaveText('Pass');
+
+  await ann.route('**/in?sid=*', async (route) => {
+    if (route.request().postData()?.includes('"up"')) await new Promise((r) => setTimeout(r, 800));
+    await route.continue();
+  });
+  const paddle = ann.getByTestId('gesture');
+  await gesture(paddle, 'up');
+  await gesture(paddle, 'right');
+  await expect(tv.getByTestId('ah-bidder').nth(0).getByTestId('ah-paddle')).not.toHaveText('…');
+  await expect(shown).toHaveText('$10');
 });

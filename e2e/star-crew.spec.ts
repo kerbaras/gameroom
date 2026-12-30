@@ -10,6 +10,12 @@ async function touchDown(control: Locator, x: number, y: number, pointerId = 1) 
 }
 const lift = (control: Locator, pointerId = 1) => control.dispatchEvent('pointerup', { ...finger, pointerId });
 const job = (phone: Page) => phone.getByTestId('controller-big');
+/** How far the job's name sticks out of the card, in pixels. */
+const jobOverflow = (phone: Page) =>
+  job(phone).evaluate((el) => {
+    const [word, room] = [el, el.closest('.controller')!].map((e) => e.getBoundingClientRect());
+    return Math.round(Math.max(room!.left - word!.left, word!.right - room!.right));
+  });
 const controls = (phone: Page) => phone.getByTestId('gesture');
 const CLIMB = 'Hold the top to climb, the bottom to dive';
 const STRAFE = 'Hold a side to fly that way';
@@ -99,6 +105,12 @@ for (const transport of ['ws', 'sse'] as const) {
 
     await expect(tv.getByTestId('sc-banner')).toHaveText('Go!', { timeout: 10_000 });
     for (const [i, name] of ['Up & Down', 'Left & Right', 'Aim', 'Fire'].entries()) await expect(job(phones[i]!)).toHaveText(name);
+    // The longest job stays inside its card, with the phone upright and on its side.
+    const upright = bob.viewportSize()!;
+    for (const size of [{ width: upright.height, height: upright.width }, upright]) {
+      await bob.setViewportSize(size);
+      await expect.poll(() => jobOverflow(bob)).toBeLessThanOrEqual(0);
+    }
     const start = (await fins(tv));
 
     // Ann's phone only moves the ship up and down.
@@ -116,7 +128,8 @@ for (const transport of ['ws', 'sse'] as const) {
     await lifter.evaluate((pad: HTMLElement) => pad.click());
     await expect(lifter).toHaveAttribute('data-state', 'centre');
     await tv.waitForTimeout(700);
-    expect(Math.abs((await fins(tv)).y - stopped.y)).toBeLessThan(0.04);
+    const nudged = await fins(tv);
+    expect(Math.abs(nudged.y - stopped.y)).toBeLessThan(0.04);
 
     // Bob's only moves it left and right.
     const strafer = bob.getByTestId('gesture');
@@ -125,7 +138,7 @@ for (const transport of ['ws', 'sse'] as const) {
     await expect.poll(async () => (await fins(tv)).x, { timeout: 5_000 }).toBeGreaterThan(start.x + 0.25);
     await lift(strafer);
     if (SHOTS) await bob.screenshot({ path: `${SHOTS}/pad-strafe.png` });
-    expect(Math.abs((await fins(tv)).y - stopped.y)).toBeLessThan(0.03);
+    expect(Math.abs((await fins(tv)).y - nudged.y)).toBeLessThan(0.03);
 
     // Cat's turns the cannon and Dan's fires it: bring the ship down, point the cannon up, and the bolts fly up the screen.
     await touchDown(lifter, 0.5, 0.9);
