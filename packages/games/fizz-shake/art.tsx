@@ -123,14 +123,14 @@ type Fixture = (typeof FIXTURES)[number];
 
 /** Where each fixture stands along the back of the bar, in kit pixels from the left of a 640 wide screen. */
 const SET: Array<{ fixture: Fixture; x: number; flip?: boolean }> = [
-  { fixture: 'palm', x: 38 },
-  { fixture: 'bush', x: 84 },
+  { fixture: 'palm', x: 54 },
+  { fixture: 'bush', x: 100 },
   { fixture: 'lamp', x: 150 },
   { fixture: 'flower', x: 214 },
   { fixture: 'flower', x: 426 },
   { fixture: 'lamp', x: 490, flip: true },
-  { fixture: 'bush', x: 556, flip: true },
-  { fixture: 'palm', x: 602, flip: true },
+  { fixture: 'bush', x: 540, flip: true },
+  { fixture: 'palm', x: 586, flip: true },
 ];
 
 /** The boardwalk behind the players: the kit's sunset, a gull over the water, and palms, lamps and planters on the deck. */
