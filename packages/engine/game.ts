@@ -245,7 +245,7 @@ class Builder<Level, Body> {
         if (kind === 'hold' || kind === 'steer') {
           // Inputs can overtake each other on the way, so a press must not undo the release that followed it.
           if (at <= (holds[control]?.at ?? -1)) return;
-          holds[control] = { down: !!value, at: when };
+          holds[control] = { down: !!value, at };
         } else if (typeof value === 'number') {
           value = counted(s, ctx, playerId, control, value);
           if (!value) return;
@@ -264,6 +264,8 @@ class Builder<Level, Body> {
       },
 
       onConnection(s, ctx, playerId, connected) {
+        // A page that loads again reads the clock afresh, so a time its last one put in the future must not mute it.
+        for (const held of Object.values(s.holds[playerId] ?? {})) held.at = Math.min(held.at, ctx.now());
         if (connected) return;
         advance(s, ctx);
         // A phone that is gone can never send the release.
