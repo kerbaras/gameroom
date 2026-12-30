@@ -148,6 +148,17 @@ describe('the engine', () => {
     });
   });
 
+  it('ranks a player who left with the score they had', () => {
+    const { scores, left } = playGame(twoControls, 2, (g) => {
+      g.input(0, run(true, 1));
+      g.advance(2_000);
+      g.leave(0);
+      g.advance(4_500);
+    });
+    expect(scores).toEqual({ p2: 0 });
+    expect(left).toEqual({ p1: 50 });
+  });
+
   it('accepts only what the declared controls can send', () => {
     playGame(twoControls, 1, (g) => {
       g.rawInput(0, { control: 'jump', value: false, at: 1 });

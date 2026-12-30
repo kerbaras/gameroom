@@ -71,6 +71,8 @@ export const RoomState = z.object({
   focus: z.string().nullable(),
   /** Scores by player id of the game that just ended; set in the `results` phase. */
   results: z.record(z.string(), z.number()).nullable(),
+  /** The players in `results` whose seat is gone, as they were when they left, so the results can still name them. */
+  leavers: z.array(Player),
   maxPlayers: z.number(),
 });
 export type RoomState = z.infer<typeof RoomState>;
