@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import type { GameUi } from '../../engine/game-sdk';
 import type { Player } from '../../shared/protocol';
 import { AvatarSprite, socketPosition, type Attachment } from '../../engine/client/avatar';
@@ -124,10 +124,8 @@ export const countUpUi: GameUi<Input, TvView, PadView> = {
 
   Pad({ view, send, now }) {
     useTicker();
-    // Taps not yet sent, and taps sent that the server has not shown back yet.
+    // Taps not yet sent.
     const pending = useRef(0);
-    const [local, setLocal] = useState(view.taps);
-    useEffect(() => setLocal((n) => Math.max(n, view.taps)), [view.taps]);
     // `send` changes identity whenever a view arrives; the timer must not restart with it.
     const sendRef = useRef(send);
     sendRef.current = send;
@@ -147,16 +145,14 @@ export const countUpUi: GameUi<Input, TvView, PadView> = {
     return (
       <GestureSurface
         className="cu-pad"
+        aria-label="Tap anywhere, fast"
         disabled={waiting || over}
         onPress={() => {
           pending.current++;
-          setLocal((n) => n + 1);
           navigator.vibrate?.(8);
         }}
       >
-        <span className="cu-pad__count">{waiting ? secondsLeft(view.startsAt, t) : local}</span>
         {!waiting && !over && <CueSprite name="tap" className="cu-pad__cue" />}
-        <span className="cu-pad__hint">{waiting ? 'Get ready…' : over ? 'Time!' : 'Tap anywhere, fast!'}</span>
       </GestureSurface>
     );
   },
