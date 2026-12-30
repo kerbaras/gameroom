@@ -3,9 +3,11 @@ import type { GameUi } from '../../engine/game-sdk';
 import { AvatarSprite } from '../../engine/client/avatar';
 import { useTicker } from '../../engine/client/clock';
 import { GestureSurface, type SwipeDir } from '../../engine/client/gestures';
-import { paintFooting } from './art';
+import { CueSprite } from '../../engine/client/sprites';
 import { ROUNDS, STOMP_MS, THROW_MS, type Go, type Move } from './logic';
 import { createScene, type SceneView } from './scene';
+import { floe, sheet, sheetsReady, tile, TILE } from './sprites';
+import { DUSK } from './backdrop';
 import './thin-ice.css';
 
 interface TvView extends SceneView {
@@ -32,16 +34,35 @@ const GO_SHOW_MS = 900;
 const ARROWS: Record<SwipeDir, string> = { up: '▲', left: '◀', right: '▶', down: '▼' };
 const secondsLeft = (until: number, now: number) => Math.max(0, Math.ceil((until - now) / 1000));
 
-/** The ice under this player's feet, drawn like the TV's. */
+/** The footing canvas: a floe with open water showing round it. */
+const POOL = TILE * 1.25;
+const RIM = (POOL - TILE) / 2;
+
+/** The ice under this player's feet, from the same kit tiles as the TV's: whole, in pieces once it is going, or open water. */
 function Footing({ cracks, broken, wet }: { cracks: number; broken: boolean; wet: boolean }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
-    const art = paintFooting(cracks, broken, wet);
-    const c = canvas.current!;
-    [c.width, c.height] = [art.width, art.height];
-    c.getContext('2d')!.drawImage(art, 0, 0);
+    let live = true;
+    void sheetsReady.then(() => {
+      const g = canvas.current?.getContext('2d');
+      const water = sheet('terrain-top');
+      const ice = floe(broken ? 2 : cracks);
+      if (!live || !g || !water || !ice) return;
+      for (const x of [-RIM, TILE - RIM]) for (const y of [-RIM, TILE - RIM]) g.drawImage(water, ...tile('lagoon', 15), x, y, TILE, TILE);
+      g.fillStyle = DUSK[0];
+      g.fillRect(0, 0, POOL, POOL);
+      if (wet) return;
+      if (!broken) return g.drawImage(ice, RIM, RIM);
+      const half = TILE / 2;
+      for (const [qx, qy] of [[0, 0], [1, 0], [0, 1], [1, 1]] as const) {
+        g.drawImage(ice, qx * half, qy * half, half, half, RIM + qx * half + (qx * 2 - 1) * 3, RIM + qy * half + (qy * 2 - 1) * 3, half, half);
+      }
+    });
+    return () => {
+      live = false;
+    };
   }, [cracks, broken, wet]);
-  return <canvas ref={canvas} className="ti-pad__ice" />;
+  return <canvas ref={canvas} className="ti-pad__ice" width={POOL} height={POOL} />;
 }
 
 export const thinIceUi: GameUi<Input, TvView, PadView> = {
@@ -151,6 +172,7 @@ export const thinIceUi: GameUi<Input, TvView, PadView> = {
       breaking: ['Hop!', 'The ice is going!'],
       skating: ['Swipe', ready ? 'or tap to stomp' : 'Catching your breath…'],
     }[state] as [string, string];
+    const cue = over ? null : wet || state === 'skating' ? (ready ? 'tap' : null) : 'swipeRight';
     const lit = swiped && t - swiped.at < 260 ? swiped.dir : null;
 
     return (
@@ -180,7 +202,10 @@ export const thinIceUi: GameUi<Input, TvView, PadView> = {
         <span className="ti-pad__charge" data-testid="ti-pad-charge" data-ready={ready}>
           <span className="ti-pad__fill" style={{ width: `${Math.max(0, charge) * 100}%` }} />
         </span>
-        <span className="ti-pad__hint">{hint}</span>
+        <span className="ti-pad__hint">
+          {cue && <CueSprite name={cue} className="ti-pad__cue" />}
+          {hint}
+        </span>
       </GestureSurface>
     );
   },
