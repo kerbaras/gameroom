@@ -98,6 +98,12 @@ export type Controls = Readonly<Record<string, Control>>;
 /** A phone is played without looking at it, which stops working past two controls. */
 export const MAX_CONTROLS = 2;
 
+/** How many places to touch these controls take: a stroke and a tap cannot be mistaken for each other, so a swipe shares its own. */
+export const areasOf = (controls: Control[]): number => {
+  const has = (kind: Control['kind']) => controls.some((control) => control.kind === kind);
+  return controls.length - (has('swipe') && has('tap') ? 1 : 0);
+};
+
 /** The message every engine game receives. `at` is the phone's clock and orders one phone's inputs. */
 export interface ControlInput {
   control: string;

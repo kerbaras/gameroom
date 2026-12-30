@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useTicker } from './client/clock';
 import { GestureSurface, SHAKE_MIN, useMotionAccess, useShake, useTilt, type Press } from './client/gestures';
 import { useBlow } from './client/mic';
+import { Die } from './client/die';
 import { CueSprite } from './client/sprites';
 import { PickSurface } from './Pick';
 import { MAX_BATCH, type Control, type ControlInput, type Controls, type ShakeOptions, type SteerAxis, type SwipeDir } from './controls';
@@ -59,7 +60,7 @@ export function Controller({ controls, view, send, now }: Props) {
   const all = Object.entries(controls).filter(([name]) => view.use?.includes(name) ?? true);
   // A stroke and a touch cannot be mistaken for each other, so they need no area of their own.
   const touch = all.some(([, { kind }]) => kind === 'swipe') ? all.find(([, { kind }]) => kind === 'tap') : undefined;
-  const taps = all.filter(([, { kind }]) => kind === 'tap').map(([name]) => name);
+  const taps = all.filter((entry) => entry !== touch && entry[1].kind === 'tap').map(([name]) => name);
   // The keys that reach a tap whichever control has focus: two side by side are the left and right arrows, and one beside
   // a control that steers across is up or space.
   const keys: Record<string, string> =
@@ -68,11 +69,19 @@ export function Controller({ controls, view, send, now }: Props) {
     : {};
   const big = waiting ? Math.ceil((view.startsAt - t) / (beatMs ?? 1000)) : (finished && view.outcome) || view.big;
   return (
-    <div className={`controller${all.length ? '' : ' controller--idle'}`}>
+    <div className={`controller${all.length ? '' : ' controller--idle'}${view.hand ? ' controller--hand' : ''}`}>
       <div className="controller__status">
+        {view.hand && (
+          <p className="controller__hand" data-testid="controller-hand" aria-label="Your dice">
+            {view.hand.map(({ face, lit }, i) => (
+              <Die key={i} value={face} hit={lit} />
+            ))}
+          </p>
+        )}
         {big !== undefined && (
           <p className="controller__big" data-testid="controller-big">
             {big}
+            {view.die && <Die value={view.die} />}
           </p>
         )}
         <p className="controller__note">{finished ? (view.outcomeNote ?? (view.more ? 'Round over' : 'Finish!')) : !waiting && view.note}</p>

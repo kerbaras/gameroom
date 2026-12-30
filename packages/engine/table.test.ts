@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { game, pick, tap, type ControlInput } from '.';
+import { game, pick, swipe, tap, type ControlInput } from '.';
 import { playGame } from './testing';
 
 interface Table {
@@ -125,8 +125,12 @@ describe('a game with a table', () => {
         .control('a', tap('A'), () => {})
         .control('b', tap('B'), () => {})
         .control('c', tap('C'), () => {})
+        .control('s', swipe('S'), () => {})
         .build({ tv: () => ({}), phone: () => ({}) });
     expect(() => build(['a', 'nope'])).toThrow('no control named "nope"');
     expect(() => build(['a', 'b', 'c'])).toThrow('at most 2 controls');
+    // A swipe and a tap share one touch area, which leaves room for one more.
+    expect(() => build(['s', 'a', 'b'])).not.toThrow();
+    expect(() => build(['s', 'a', 'b', 'c'])).toThrow('at most 2 controls');
   });
 });

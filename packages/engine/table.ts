@@ -1,6 +1,6 @@
 import { defineGame, type Ctx, type GameDef, type Player } from './game-sdk';
-import { controlInput, MAX_CONTROLS, type Control, type ControlInput, type Controls, type ControlValues, type PickOption } from './controls';
-import type { GameInfo, PhoneText, PhoneView } from './game';
+import { areasOf, controlInput, MAX_CONTROLS, type Control, type ControlInput, type Controls, type ControlValues, type PickOption } from './controls';
+import type { GameInfo, HandDie, PhoneText, PhoneView } from './game';
 
 /** What a game may ask of the engine. The clock and the results are the phases' business. */
 export interface TableCtx extends Pick<Ctx, 'now' | 'rng' | 'fx'> {
@@ -41,6 +41,10 @@ export interface TableClock<Phase extends string = string> {
 }
 
 export interface TablePhone extends Pick<PhoneText, 'big' | 'note' | 'buzz'> {
+  /** Drawn as a die after `big`. */
+  die?: number;
+  /** The dice only this player sees. */
+  hand?: HandDie[];
   /** What this player can choose from with a `pick`, the first one on show. The engine takes no other answer. */
   options?: PickOption[];
   /** The id of what they chose. */
@@ -96,8 +100,8 @@ export class TableBuilder<Table, Phase extends string> {
     const { table: tableDef, phases, controls, handlers } = this.spec;
     if (!Object.keys(controls).length) throw new Error(`${id}: a game needs a control`);
     for (const [phase, { controls: names = [] }] of Object.entries<PhaseDef<Table, Phase>>(phases)) {
-      if (names.length > MAX_CONTROLS) throw new Error(`${id}: a phone has at most ${MAX_CONTROLS} controls`);
       for (const control of names) if (!(control in controls)) throw new Error(`${id}: ${phase} has no control named "${control}"`);
+      if (areasOf(names.map((name) => controls[name]!)) > MAX_CONTROLS) throw new Error(`${id}: a phone has at most ${MAX_CONTROLS} controls`);
     }
     type S = State<Table, Phase>;
 

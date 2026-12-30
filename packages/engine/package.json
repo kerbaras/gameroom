@@ -16,6 +16,7 @@
     "./sprites/*": "./sprites/*.ts",
     "./client/avatar": "./client/avatar.tsx",
     "./client/clock": "./client/clock.ts",
+    "./client/die": "./client/die.tsx",
     "./client/gestures": "./client/gestures.tsx",
     "./client/pixel-art": "./client/pixel-art.ts",
     "./client/sprites": "./client/sprites.tsx"

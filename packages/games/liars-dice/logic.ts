@@ -1,5 +1,4 @@
-import { z } from 'zod';
-import { defineGame, type Ctx } from '@tapup/engine/game-sdk';
+import { game, swipe, tap, type SwipeDir, type TableCtx } from '@tapup/engine';
 
 /** A player who does not act in time gets the lowest raise made for them, so a pocketed phone never stalls the room. */
 export const TURN_MS = 30_000;
@@ -28,6 +27,23 @@ export function lowestRaise(over: Bid | null, total: number): Bid | null {
   return over.qty < total ? { qty: over.qty + 1, face: FACES[0] } : null;
 }
 
+/**
+ * The bid one swipe away from `bid`: up and down change how many dice, left and right the face. Only bids that raise
+ * `over` are on the dial, so it returns `bid` itself when there is none that way.
+ */
+export function turnDial(bid: Bid, dir: SwipeDir, over: Bid | null, total: number): Bid {
+  const open = (b: Bid) => b.qty >= 1 && b.qty <= total && raises(b, over);
+  if (dir === 'left' || dir === 'right') {
+    const face = FACES.find((f) => f === bid.face + (dir === 'right' ? 1 : -1));
+    const next = face && { qty: bid.qty, face };
+    return next && open(next) ? next : bid;
+  }
+  const qty = bid.qty + (dir === 'up' ? 1 : -1);
+  // The face stays when it still makes a raise; otherwise the lowest one that does.
+  const face = [bid.face, ...FACES].find((f) => open({ qty, face: f }));
+  return face === undefined ? bid : { qty, face };
+}
+
 /** How many of these dice count toward a bid on `face`: the face itself and the wild ones. */
 export const countFace = (dice: readonly number[], face: number): number =>
   dice.filter((d) => d === face || d === WILD).length;
@@ -46,7 +62,7 @@ interface Reveal {
   dice: Record<string, number[]>;
 }
 
-interface State {
+interface Table {
   /** Player ids in seat order. */
   order: string[];
   names: Record<string, string>;
@@ -57,167 +73,164 @@ interface State {
   round: number;
   /** Index in `order` of the player to act. */
   turn: number;
-  /** Goes up with every turn; an input carrying an older one arrived late and is dropped. */
-  seq: number;
+  /** What the player to act has on their dial; null when no bid is left to make. */
+  dial: Bid | null;
   bid: (Bid & { by: string }) | null;
-  phase: 'bid' | 'reveal';
   reveal: Reveal | null;
   /** Who opens the next round. */
   starter: string;
-  /** When the current phase times out, in server epoch ms. */
-  deadline: number;
+  /** What ends the turn before its time: the player acted, or someone left and the round is dealt again. */
+  over: 'acted' | 'redeal' | null;
 }
 
-const totalDice = (s: State): number => s.order.reduce((n, id) => n + s.counts[id]!, 0);
+const inTurn = ({ order, turn }: Table): string => order[turn]!;
+const totalDice = ({ order, counts }: Table): number => order.reduce((n, id) => n + counts[id]!, 0);
 
-function startTurn(s: State, ctx: Ctx): void {
-  s.seq++;
-  s.deadline = ctx.setTimer('turn', TURN_MS);
-}
-
-function startRound(s: State, ctx: Ctx): void {
-  s.round++;
-  s.dice = Object.fromEntries(
-    s.order.map((id) => [id, Array.from({ length: s.counts[id]! }, () => 1 + Math.floor(ctx.rng() * 6)).sort()]),
+function deal(table: Table, ctx: TableCtx): void {
+  table.round += 1;
+  table.dice = Object.fromEntries(
+    table.order.map((id) => [id, Array.from({ length: table.counts[id]! }, () => 1 + Math.floor(ctx.rng() * 6)).sort()]),
   );
-  s.bid = null;
-  s.reveal = null;
-  s.phase = 'bid';
-  s.turn = Math.max(0, s.order.indexOf(s.starter));
-  startTurn(s, ctx);
+  table.bid = null;
+  table.reveal = null;
+  table.turn = Math.max(0, table.order.indexOf(table.starter));
 }
 
-function placeBid(s: State, ctx: Ctx, playerId: string, bid: Bid): void {
-  s.bid = { qty: bid.qty, face: bid.face, by: playerId };
-  s.turn = (s.turn + 1) % s.order.length;
-  ctx.fx('all', 'bid', { playerId });
-  startTurn(s, ctx);
+function startTurn(table: Table): void {
+  table.over = null;
+  table.dial = lowestRaise(table.bid, totalDice(table));
 }
 
-function challenge(s: State, ctx: Ctx, challenger: string): void {
-  const { qty, face, by } = s.bid!;
-  const count = s.order.reduce((n, id) => n + countFace(s.dice[id]!, face), 0);
+function placeBid(table: Table, bid: Bid, ctx: TableCtx): void {
+  const by = inTurn(table);
+  table.over = 'acted';
+  table.bid = { ...bid, by };
+  table.turn = (table.turn + 1) % table.order.length;
+  ctx.fx('all', 'bid', { playerId: by });
+}
+
+function challenge(table: Table, ctx: TableCtx): void {
+  const { qty, face, by } = table.bid!;
+  const challenger = inTurn(table);
+  const count = table.order.reduce((n, id) => n + countFace(table.dice[id]!, face), 0);
   const loser = count >= qty ? challenger : by;
-  s.counts[loser]! -= 1;
-  s.reveal = {
+  table.over = 'acted';
+  table.counts[loser]! -= 1;
+  table.reveal = {
     bid: { qty, face },
     bidder: by,
     challenger,
     count,
     loser,
-    final: s.counts[loser] === 0,
-    seats: [...s.order],
-    dice: { ...s.dice },
+    final: table.counts[loser] === 0,
+    seats: [...table.order],
+    dice: { ...table.dice },
   };
-  s.starter = loser;
-  s.phase = 'reveal';
-  s.seq++;
-  ctx.clearTimer('turn');
-  s.deadline = ctx.setTimer('reveal', REVEAL_MS);
+  table.starter = loser;
   ctx.fx('all', 'liar', { loser });
 }
 
-function publicView(s: State) {
-  return {
-    phase: s.phase,
-    round: s.round,
-    deadline: s.deadline,
-    /** Seat order, with the dice each player holds this round. */
-    players: (s.reveal?.seats ?? s.order).map((id) => ({ id, dice: (s.reveal?.dice ?? s.dice)[id]!.length })),
-    names: s.names,
-    turn: s.phase === 'bid' ? (s.order[s.turn] ?? null) : null,
-    bid: s.bid,
-    reveal: s.reveal,
-  };
-}
+/** One player's turn. What they can do in it depends on the bid that stands, so there is a phase for each case. */
+const turn = {
+  ms: TURN_MS,
+  acts: (table: Table) => (table.over ? [] : [inTurn(table)]),
+  start: startTurn,
+  end(table: Table, ctx: TableCtx) {
+    if (table.over) return;
+    if (table.dial) placeBid(table, lowestRaise(table.bid, totalDice(table))!, ctx);
+    else challenge(table, ctx);
+  },
+  next(table: Table) {
+    if (table.over === 'redeal') return 'open';
+    if (table.reveal) return 'reveal';
+    return lowestRaise(table.bid, totalDice(table)) ? 'raise' : 'call';
+  },
+} as const;
 
-export const liarsDice = defineGame({
+export const liarsDice = game({
   id: 'liars-dice',
   name: "Liar's Dice",
   blurb: 'Your dice are secret. Bid on what is under every cup, or call the last bid a lie.',
-  minPlayers: 2,
-  maxPlayers: 8,
-  input: z.discriminatedUnion('type', [
-    z.object({
-      type: z.literal('bid'),
-      seq: z.number().int(),
-      qty: z.number().int().min(1).max(40),
-      face: z.number().int().min(FACES[0]).max(6),
-    }),
-    z.object({ type: z.literal('liar'), seq: z.number().int() }),
-  ]),
-
-  init(ctx, players): State {
-    const dice = diceFor(players.length);
-    const s: State = {
+  players: [2, 8],
+})
+  .table({
+    deal: (players, rng): Table => ({
       order: players.map((p) => p.id),
       names: Object.fromEntries(players.map((p) => [p.id, p.name])),
-      counts: Object.fromEntries(players.map((p) => [p.id, dice])),
+      counts: Object.fromEntries(players.map((p) => [p.id, diceFor(players.length)])),
       dice: {},
       round: 0,
       turn: 0,
-      seq: 0,
+      dial: null,
       bid: null,
-      phase: 'bid',
       reveal: null,
-      starter: players[Math.floor(ctx.rng() * players.length)]!.id,
-      deadline: 0,
-    };
-    startRound(s, ctx);
-    return s;
-  },
-
-  onInput(s, ctx, playerId, input) {
-    if (s.phase !== 'bid' || s.order[s.turn] !== playerId || input.seq !== s.seq) return;
-    if (input.type === 'liar') {
-      if (s.bid) challenge(s, ctx, playerId);
-    } else if (input.qty <= totalDice(s) && raises(input, s.bid)) {
-      placeBid(s, ctx, playerId, input);
-    }
-  },
-
-  onTimer(s, ctx, name) {
-    if (name === 'turn') {
-      const playerId = s.order[s.turn]!;
-      const bid = lowestRaise(s.bid, totalDice(s));
-      if (bid) placeBid(s, ctx, playerId, bid);
-      else challenge(s, ctx, playerId);
-    } else if (name === 'reveal') {
-      if (s.reveal?.final) ctx.end(s.counts);
-      else startRound(s, ctx);
-    }
-  },
-
-  onLeave(s, ctx, playerId) {
-    const seat = s.order.indexOf(playerId);
-    if (seat < 0) return;
-    const acting = s.order[s.turn];
-    s.order.splice(seat, 1);
-    delete s.counts[playerId];
-    delete s.dice[playerId];
-    if (s.order.length < 2) {
-      ctx.end(s.counts);
-      return;
-    }
-    const next = s.order[seat % s.order.length]!;
-    if (s.phase === 'reveal') {
-      if (s.starter === playerId) s.starter = next;
-      return;
-    }
-    // Their dice are gone, so the bids made so far no longer mean anything: deal the round again.
-    s.starter = acting === playerId ? next : acting!;
-    s.round--;
-    startRound(s, ctx);
-  },
-
-  tvView: publicView,
-  padView(s, playerId) {
-    return {
-      ...publicView(s),
-      seq: s.seq,
-      /** This player's own roll. */
-      mine: s.dice[playerId] ?? [],
-      total: totalDice(s),
-    };
-  },
-});
+      starter: players[Math.floor(rng() * players.length)]!.id,
+      over: null,
+    }),
+    score: ({ counts }, playerId) => counts[playerId]!,
+    leave(table, playerId, phase) {
+      const seat = table.order.indexOf(playerId);
+      const acting = inTurn(table);
+      table.order.splice(seat, 1);
+      delete table.counts[playerId];
+      delete table.dice[playerId];
+      const next = table.order[seat % table.order.length]!;
+      if (phase === 'reveal') {
+        if (table.starter === playerId) table.starter = next;
+        return;
+      }
+      // Their dice are gone, so the bids made so far no longer mean anything: deal the round again.
+      table.starter = acting === playerId ? next : acting;
+      table.round -= 1;
+      table.over = 'redeal';
+    },
+  })
+  .phases({
+    /** The first turn of a round: there is no bid to call yet. */
+    open: {
+      ...turn,
+      controls: ['dial', 'bid'],
+      start(table, ctx) {
+        deal(table, ctx);
+        startTurn(table);
+      },
+    },
+    raise: { ...turn, controls: ['dial', 'bid', 'liar'] },
+    /** The bid that stands is the highest there is. */
+    call: { ...turn, controls: ['liar'] },
+    reveal: { ms: REVEAL_MS, next: ({ reveal }) => (reveal!.final ? 'results' : 'open') },
+  })
+  .control('dial', swipe('Swipe to change it'), (table, _, dir) => {
+    table.dial = turnDial(table.dial!, dir, table.bid, totalDice(table));
+  })
+  .control('bid', tap('Tap to bid'), (table, _, __, ctx) => placeBid(table, table.dial!, ctx))
+  .control('liar', tap('Liar!'), (table, _, __, ctx) => challenge(table, ctx))
+  .build({
+    tv: (table, { phase, deadline }) => ({
+      phase: phase === 'reveal' ? phase : 'bid',
+      round: table.round,
+      deadline,
+      /** Seat order, with the dice each player holds this round. */
+      players: (table.reveal?.seats ?? table.order).map((id) => ({ id, dice: (table.reveal?.dice ?? table.dice)[id]!.length })),
+      names: table.names,
+      turn: phase === 'reveal' ? null : inTurn(table),
+      bid: table.bid,
+      reveal: table.reveal,
+    }),
+    phone(table, playerId, { phase }) {
+      const { bid, dial, reveal, names } = table;
+      const hand = (table.dice[playerId] ?? []).map((face) => ({ face, lit: !!reveal && countFace([face], reveal.bid.face) > 0 }));
+      const who = (id: string) => (id === playerId ? 'You' : names[id]!);
+      if (phase === 'reveal' && reveal) {
+        const lost = reveal.loser === playerId ? 'You lose a die' : `${names[reveal.loser]} loses a die`;
+        return { hand, big: `${reveal.count} ×`, die: reveal.bid.face, note: `The bid was ${reveal.bid.qty}. ${lost}` };
+      }
+      if (inTurn(table) !== playerId) {
+        const now = `${names[inTurn(table)]}'s turn`;
+        return bid ? { hand, big: `${bid.qty} ×`, die: bid.face, note: `${who(bid.by)} bid. ${now}` } : { hand, note: `${now} to open` };
+      }
+      if (!dial) return { hand, big: `${bid!.qty} ×`, die: bid!.face, note: 'No higher bid is left', buzz: true };
+      const last = bid ? `Beat ${names[bid.by]}'s ${bid.qty} × ${bid.face}` : 'You open. Ones are wild';
+      return { hand, big: `${dial.qty} ×`, die: dial.face, note: last, buzz: true };
+    },
+  });

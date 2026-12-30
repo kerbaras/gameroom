@@ -107,6 +107,14 @@ export interface PhoneView extends PhoneText {
   turn?: number;
   options?: PickOption[];
   chosen?: string;
+  die?: number;
+  hand?: HandDie[];
+}
+
+export interface HandDie {
+  face: number;
+  /** Picked out from the others. */
+  lit?: boolean;
 }
 
 interface State<Level, Body> extends Clock {

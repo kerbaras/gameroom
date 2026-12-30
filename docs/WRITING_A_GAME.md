@@ -39,7 +39,7 @@ export const updraft = game({ id: 'updraft', name: 'Updraft', blurb: '…', play
   .build({ tv: ({ map, bodies }, clock) => ({ … }), phone: (body) => ({ big: String(body.score) }) });
 ```
 
-- **Controls** are `hold(label, heldLabel)`, `tap(label)`, `swipe(label)`, `mash(label)`, `shake(label, …)`, `blow(label, …)`, `steer(axis, label, touchLabel)` and `walk(axis, label)`, one or two per game. The phone draws one touch area for each, except that a `swipe` and a `tap` share the whole phone, as in Thin Ice; leave `Pad` out of the game's `GameUi`.
+- **Controls** are `hold(label, heldLabel)`, `tap(label)`, `swipe(label)`, `mash(label)`, `shake(label, …)`, `blow(label, …)`, `steer(axis, label, touchLabel)` and `walk(axis, label)`, one or two per game. The phone draws one touch area for each, except that a `swipe` and a `tap` share one, as in Thin Ice, so a phone can have both and a second `tap` beside them, as in Liar's Dice; leave `Pad` out of the game's `GameUi`.
 - **`mash`, `shake` and `blow` count effort.** The handler gets how much is new. The engine sends it in batches, ignores what comes before the start, takes what a slow link delivers in the outro, and drops anything past `perSecond`. Tap Derby, Fizz Shake and Puff Pop are the references.
 - **`steer` gives -1 to 1**, by leaning the phone (`'x'` for left and right, `'y'` like a stick) or by holding one half of it. The phone repeats it twice a second, so a game can centre one it has not heard from: keep `ctx.t` with it. Jetski Dash and Paper Planes are the references. `walk` is the same by thumb only, for -1, 0 and 1, as in Peak Pals.
 - **`map` and `physics` are optional**, for a game where only the players' controls change anything. `map(rng, players, round)` can size itself to the room, and `step(world, t, rng)` can draw random numbers.
@@ -60,6 +60,7 @@ A game that is not played in one moving world has a table and phases instead: `g
 - **`phases`** names each step and opens on the first. `ms` is the longest it lasts, `start` and `end` change the table, and `next(table)` names the phase after it or `'results'`.
 - **`acts(table, players)`** returns who still has something to do. Only their controls work, and the phase ends once nobody is left: everyone who has not voted, or the one player whose turn it is. Leave it out for a phase to watch on the TV.
 - **`pick(label)`** chooses one of the `options` that `phone` returns: swipe sideways to go round them, up to choose. The engine takes no answer it did not offer to that player. Return what they chose as `chosen`, so a phone that reloads still shows it.
+- **Dice:** return `hand` for the dice only that player sees, with `lit` on those to pick out, and `die` to draw a face after `big`. The TV draws the same dice with `Die` from `@tapup/engine/client/die`. Liar's Dice is the reference.
 - **Secrets:** `tv(table, clock)` is public and `phone(table, playerId, clock)` goes to one player. Never return the whole table from either.
 - **The engine takes care of** the timers, answers that arrive after their phase or twice, and ending the game when too few players are left.
 

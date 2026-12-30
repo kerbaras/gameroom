@@ -1,0 +1,23 @@
+/* A die is sized by its font size: 1em square. It is drawn here as pixel art in the sprite kit's colours: an ivory
+   face inside a dark outline with notched corners, square pips, and a shaded bottom edge. */
+.die {
+  --die-face: #fff6dc; --die-shade: #dcc39c; --die-pip: #2a1838; --die-line: #2a1838; --px: 0.07em;
+  display: inline-grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr); flex: none;
+  forced-color-adjust: none;
+  width: 1em; height: 1em; padding: calc(2.4 * var(--px)) calc(2.4 * var(--px)) calc(3.4 * var(--px)); vertical-align: middle;
+  background:
+    linear-gradient(var(--die-face), var(--die-face)) var(--px) var(--px) / calc(100% - 2 * var(--px)) calc(100% - 4 * var(--px)) no-repeat,
+    linear-gradient(var(--die-shade), var(--die-shade)) var(--px) var(--px) / calc(100% - 2 * var(--px)) calc(100% - 2 * var(--px)) no-repeat,
+    var(--die-line);
+  clip-path: polygon(
+    var(--px) 0, calc(100% - var(--px)) 0, calc(100% - var(--px)) var(--px), 100% var(--px),
+    100% calc(100% - var(--px)), calc(100% - var(--px)) calc(100% - var(--px)), calc(100% - var(--px)) 100%, var(--px) 100%,
+    var(--px) calc(100% - var(--px)), 0 calc(100% - var(--px)), 0 var(--px), var(--px) var(--px)
+  );
+}
+.die__pip { background: var(--die-pip); transform: scale(0.62); }
+.die--down { --die-face: #e2433d; --die-shade: #a92a26; }
+.die--hit { --die-line: #ffc22e; --die-face: #fff; --px: 0.1em; animation: die-pop 0.4s cubic-bezier(0.2, 1.6, 0.4, 1) both; }
+
+@keyframes die-pop { from { transform: scale(0.6); } }
+@media (prefers-reduced-motion: reduce) { .die--hit { animation: none; } }
