@@ -23,6 +23,7 @@ import { puffPopUi } from '../../../packages/games/puff-pop/ui';
 import { reactionDuelUi } from '../../../packages/games/reaction-duel/ui';
 import { sketchAndGuessUi } from '../../../packages/games/sketch-and-guess/ui';
 import { starCrewUi } from '../../../packages/games/star-crew/ui';
+import { auctionHouseUi } from '../../../packages/games/auction-house/ui';
 import { starScoopUi } from '../../../packages/games/star-scoop/ui';
 import { tapDerbyUi } from '../../../packages/games/tap-derby/ui';
 import { thinIceUi } from '../../../packages/games/thin-ice/ui';
@@ -62,4 +63,5 @@ export const GAME_UI: Record<string, GameUi> = {
   'star-crew': starCrewUi as GameUi,
   'hot-potato-quiz': hotPotatoQuizUi as GameUi,
   conductor: conductorUi as GameUi,
+  'auction-house': auctionHouseUi as GameUi,
 };

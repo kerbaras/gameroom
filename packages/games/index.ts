@@ -23,6 +23,7 @@ import { puffPop } from './puff-pop/logic';
 import { reactionDuel } from './reaction-duel/logic';
 import { sketchAndGuess } from './sketch-and-guess/logic';
 import { starCrew } from './star-crew/logic';
+import { auctionHouse } from './auction-house/logic';
 import { starScoop } from './star-scoop/logic';
 import { tapDerby } from './tap-derby/logic';
 import { thinIce } from './thin-ice/logic';
@@ -62,6 +63,7 @@ export const GAMES: readonly GameDef[] = [
   hotPotatoQuiz as GameDef,
   tugOfWar as GameDef,
   conductor as GameDef,
+  auctionHouse as GameDef,
 ];
 
 export const gameById = (id: string): GameDef | undefined => GAMES.find((g) => g.id === id);
