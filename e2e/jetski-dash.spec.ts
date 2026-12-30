@@ -118,20 +118,23 @@ for (const transport of ['ws', 'sse'] as const) {
   });
 }
 
-test('Jetski Dash: riders in the same water are drawn where they are hit, one over the other', async ({ browser }) => {
+test('Jetski Dash: riders steering into the same water stay side by side on the TV, none hidden', async ({ browser }) => {
   const { tv, ann, bob } = await startJetskiDash(browser);
   await expect(tv.getByTestId('jd-banner')).toHaveText('Go!', { timeout: 10_000 });
-  // Both hold right until the bank stops them: the same place across the bay, where the same obstacles hit both.
+  // Both hold right until the bank stops them: the second queues up beside the first instead of riding under them.
   await touchDown(ann.getByTestId('gesture'), 0.8);
   await touchDown(bob.getByTestId('gesture'), 0.8);
-  await expect
-    .poll(
+  const bay = (await tv.getByTestId('jd-bay').boundingBox())!;
+  const apart = () =>
+    expect.poll(
       async () => {
         const [annAt, bobAt] = (await ridersAcross(tv, ['Ann', 'Bob'])) as [number, number];
-        return annAt > 0.7 && bobAt > 0.7 ? Math.abs(annAt - bobAt) : NaN;
+        return annAt > 0.6 && bobAt > 0.6 ? Math.abs(annAt - bobAt) * bay.width : NaN;
       },
       { timeout: 10_000 },
-    )
-    .toBeLessThan(0.01);
+    );
+  // The race keeps them 0.085 of the 384 px lane apart, which this TV draws at twice the size: 65 px, give or take how their names sit.
+  await apart().toBeLessThan(73);
+  await apart().toBeGreaterThan(57);
   await endGame(ann);
 });

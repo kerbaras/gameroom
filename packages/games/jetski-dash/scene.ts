@@ -3,7 +3,7 @@ import { effectCanvas } from '../../engine/client/sprites';
 import { clips, frameAt, type Action, type Avatar } from '../../engine/avatar';
 import { effectClips, type Effect } from '../../engine/sprites';
 import type { Player } from '../../shared/protocol';
-import { buildCourse, KINDS, LANE_PX, MAX_BEHIND_MS, SPIN_MS, STEP_MS, stepRace, type Mark, type Rider } from './logic';
+import { acrossIn, buildCourse, KINDS, LANE_PX, MAX_BEHIND_MS, SPIN_MS, STEP_MS, stepRace, type Mark, type Rider } from './logic';
 import { fixtures, jetski, life, sheet, tile, TILE, TILE_SHEETS, type Fixture, type Material, type View } from './sprites';
 
 export interface SceneView {
@@ -255,15 +255,20 @@ export function createScene(canvas: HTMLCanvasElement) {
         });
       }
 
+      // Riders keep apart in the race itself, so each is drawn where it is hit and nobody is hidden.
+      const shown = acrossIn(
+        riders.map(([, f]) => f),
+        stepped,
+        Math.min(rest, STEP_MS),
+      );
       const names: Array<{ text: string; x: number; y: number; fill: string }> = [];
       const seen = new Set<string>();
-      for (const [id, f] of riders) {
+      for (const [i, [id, f]] of riders.entries()) {
         const player = players.find((one) => one.id === id);
         if (!player) continue;
         seen.add(id);
         const d = along(f);
-        // Riders pass through each other and are drawn where they are hit, so two in the same water overlap.
-        const across = f.x + (f.v * Math.min(rest, STEP_MS)) / 1000;
+        const across = shown[i]!;
         const x = toX(across);
         const y = toY(d);
         const spin = raced < f.spinUntil;
