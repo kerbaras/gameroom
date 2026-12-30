@@ -95,3 +95,55 @@ test('three phones find the spy by voice and vote, through three rounds to the r
   }
   await expect(tv.getByTestId('results')).toBeVisible({ timeout: 20_000 });
 });
+
+test('the TV shows every call in full when the names are as long as they come', async ({ browser }) => {
+  test.setTimeout(90_000);
+  // Twelve of the widest letters: the longest name the join form takes.
+  const names = ['WWWWWWWWWWWW', 'MMMMMMMMMMMM', 'WMWMWMWMWMWM'];
+  const { tv, joinUrl } = await openTv(browser);
+  const phones: Page[] = [];
+  for (const name of names) {
+    const phone = await openPhone(browser, joinUrl, name);
+    await expect(phone.locator('.me')).toBeVisible();
+    phones.push(phone);
+  }
+  await chooseGame(phones[0]!, 'Spy Among Us');
+  await gesture(phones[0]!.getByTestId('gesture'));
+
+  const call = tv.getByTestId('spy-call');
+  /** The call reads `text` with none of it cut off, inside its board, and the board stays clear of the line-up. */
+  const expectWholeCall = async (text: string | RegExp) => {
+    await expect(call).toHaveText(text);
+    const cut = await call.evaluate((el) => el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight);
+    expect(cut, `"${await call.innerText()}" is cut`).toBe(false);
+    const board = (await tv.locator('.spy__board').boundingBox())!;
+    const title = (await call.boundingBox())!;
+    expect(title.x).toBeGreaterThanOrEqual(board.x);
+    expect(title.x + title.width).toBeLessThanOrEqual(board.x + board.width);
+    for (const seat of await tv.getByTestId('spy-seat').all()) {
+      expect((await seat.boundingBox())!.y).toBeGreaterThanOrEqual(board.y + board.height);
+    }
+  };
+
+  const secrets: string[] = [];
+  for (const phone of phones) secrets.push(await peek(phone));
+  const spy = secrets.indexOf('SPY');
+
+  for (let turn = 0; turn < 3; turn++) {
+    await expect(call).toContainText('say one clue');
+    const called = (await call.innerText()).split(',')[0]!;
+    await expectWholeCall(`${called}, say one clue!`);
+    await phones[names.indexOf(called)]!.getByRole('button', { name: 'I said my clue' }).tap();
+    await expect(call).not.toContainText(`${called},`);
+  }
+
+  await expect(call).toHaveText('Who is the spy?');
+  for (const [voter, phone] of phones.entries()) {
+    const suspect = names[voter === spy ? (spy + 1) % 3 : spy]!;
+    await swipeTo(phone.getByTestId('spy-pick'), suspect);
+    await phone.getByRole('button', { name: `Accuse ${suspect}` }).tap();
+  }
+  await expectWholeCall(`${names[spy]} is the spy!`);
+  await phones[spy]!.getByRole('button', { name: /^Guess / }).tap();
+  await expectWholeCall(`${names[spy]} was the spy!`);
+});
