@@ -283,7 +283,7 @@ export const sketchAndGuessUi: GameUi<Input, TvView, PadView> = {
 
     // Confetti goes off over a guesser the moment their guess is right.
     const bursts = useEffects<string>();
-    const solvers = view.phase === 'draw' ? Object.keys(view.gained).filter((id) => id !== view.drawer) : [];
+    const solvers = view.phase === 'choose' ? [] : Object.keys(view.gained).filter((id) => id !== view.drawer);
     const seen = useRef<string[]>(solvers);
     useEffect(() => {
       for (const id of solvers) if (!seen.current.includes(id)) bursts.start('confetti', id);
@@ -379,9 +379,21 @@ export const sketchAndGuessUi: GameUi<Input, TvView, PadView> = {
 
   Pad({ view, send, now }) {
     useTicker(250);
+
+    // Confetti goes off once, the moment this player's guess is right, also when that guess ends the turn.
+    const solved = !view.drawing && view.phase !== 'choose' && view.gained !== null;
+    const [burst, setBurst] = useState(false);
+    const was = useRef(solved);
+    useEffect(() => {
+      if (solved && !was.current) setBurst(true);
+      was.current = solved;
+    }, [solved]);
+    const confetti = burst && <EffectSprite key="burst" name="confetti" className="sg-pad__burst" onDone={() => setBurst(false)} />;
+
     if (view.phase === 'reveal') {
       return (
         <div className="sg-pad sg-pad--center">
+          {confetti}
           <p className="sg-pad__status">The word was</p>
           <p className="sg-pad__big">{view.word}</p>
           <p className="sg-pad__gain">{view.gained ? `+${view.gained}` : view.drawing ? 'Nobody got it' : 'Missed it'}</p>
@@ -407,7 +419,7 @@ export const sketchAndGuessUi: GameUi<Input, TvView, PadView> = {
     if (view.gained !== null) {
       return (
         <div className="sg-pad sg-pad--center">
-          <EffectSprite name="confetti" className="sg-pad__burst" />
+          {confetti}
           <PropSprite name="heart" play className="sg-pad__heart" />
           <p className="sg-pad__status sg-pad__status--go">You got it!</p>
           <p className="sg-pad__big">{view.word}</p>
