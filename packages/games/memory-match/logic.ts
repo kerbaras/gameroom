@@ -4,6 +4,8 @@ import { game, swipe, tap, type SwipeDir, type TableCtx } from '@tapup/engine';
 export const TURN_MS = 20_000;
 /** How long a missed pair stays face up for everyone to memorize. */
 export const MISS_MS = 2_500;
+/** How long the TV says that a player ran out of time, before the turn moves on. */
+export const LATE_MS = 1_500;
 /** The finished board stays on the TV this long before the results. */
 export const DONE_MS = 2_500;
 
@@ -69,9 +71,21 @@ const inTurn = ({ order, turn }: Table) => order[turn]!;
 const isOpen = ({ cards, up }: Table) => cards.map((card, i) => card.owner === null && !up.includes(i));
 const isCleared = ({ cards }: Table) => cards.every((card) => card.owner !== null);
 
+/** The player in turn starts on a card they can flip: the one they pointed at last may have been taken since. */
+function point(table: Table): void {
+  const playerId = inTurn(table);
+  const open = isOpen(table);
+  const at = table.cursors[playerId] ?? 0;
+  if (open[at]) return;
+  const after = open.indexOf(true, at);
+  const next = after < 0 ? open.indexOf(true) : after;
+  if (next >= 0) table.cursors[playerId] = next;
+}
+
 function passTurn(table: Table): void {
   table.up = [];
   table.turn = (table.turn + 1) % table.order.length;
+  point(table);
 }
 
 function flip(table: Table, playerId: string, ctx: TableCtx): void {
@@ -83,7 +97,7 @@ function flip(table: Table, playerId: string, ctx: TableCtx): void {
   if (table.up.length < 2) return;
   const [first, second] = table.up.map((i) => table.cards[i]!) as [Card, Card];
   if (first.face !== second.face) {
-    ctx.fx('all', 'miss');
+    ctx.fx('all', 'miss', { playerId });
     return;
   }
   first.owner = second.owner = playerId;
@@ -110,7 +124,7 @@ export const memoryMatch = game({
         cards,
         up: [],
         order: players.map((p) => p.id),
-        turn: 0,
+        turn: Math.floor(rng() * players.length),
         names: Object.fromEntries(players.map((p) => [p.id, p.name])),
         scores: Object.fromEntries(players.map((p) => [p.id, 0])),
         cursors: {},
@@ -122,11 +136,12 @@ export const memoryMatch = game({
       const wasTurn = seat === table.turn;
       table.order.splice(seat, 1);
       delete table.scores[playerId];
-      // A miss they leave behind stays up for its time, and then passes the turn to whoever is next.
-      if (seat < table.turn || (wasTurn && phase === 'miss')) table.turn -= 1;
+      // A miss or a time-out they leave behind stays up for its time, and then passes the turn to whoever is next.
+      if (seat < table.turn || (wasTurn && (phase === 'miss' || phase === 'late'))) table.turn -= 1;
       else if (wasTurn) {
         table.up = [];
         table.turn %= table.order.length || 1;
+        if (table.order.length) point(table);
         if (phase === 'pick') ctx.again();
       }
     },
@@ -136,12 +151,11 @@ export const memoryMatch = game({
       ms: TURN_MS,
       controls: ['move', 'flip'],
       acts: (table) => (table.up.length === 2 || isCleared(table) ? [] : [inTurn(table)]),
-      end: (table) => {
-        if (table.up.length < 2 && !isCleared(table)) passTurn(table);
-      },
-      next: (table) => (isCleared(table) ? 'done' : table.up.length === 2 ? 'miss' : 'pick'),
+      // Nobody is left to act once two cards are up or the board is cleared: anything else is the clock running out.
+      next: (table) => (isCleared(table) ? 'done' : table.up.length === 2 ? 'miss' : 'late'),
     },
     miss: { ms: MISS_MS, end: passTurn, next: () => 'pick' },
+    late: { ms: LATE_MS, end: passTurn, next: () => 'pick' },
     done: { ms: DONE_MS, next: () => 'results' },
   })
   .control('move', swipe('Swipe to a card'), (table, playerId, dir) => {
@@ -165,6 +179,7 @@ export const memoryMatch = game({
     phone(table, playerId, { phase }) {
       if (phase === 'done') return { note: 'All pairs found!' };
       if (phase === 'miss') return { note: 'No match. Remember them!' };
+      if (phase === 'late') return { note: 'Out of time' };
       if (inTurn(table) === playerId) return { note: 'Your turn', buzz: true };
       return { note: `${table.names[inTurn(table)]}'s turn. Watch the TV` };
     },

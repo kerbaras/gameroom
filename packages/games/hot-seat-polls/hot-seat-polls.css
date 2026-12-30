@@ -104,7 +104,8 @@
   background: var(--player); border: var(--line) solid var(--ink); border-radius: calc(0.8 * var(--u));
   box-shadow: 0 calc(0.6 * var(--u)) 0 var(--ink); color: var(--ink);
 }
-.hs-seat__name { max-width: 100%; font-size: min(calc(2.3 * var(--u)), calc(var(--seat) * 0.17)); line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* `--fit` shrinks a name too wide for its podium; the line keeps its height, so every podium stays as tall. */
+.hs-seat__name { --size: min(calc(2.3 * var(--u)), calc(var(--seat) * 0.17)); align-self: stretch; text-align: center; font-size: calc(var(--size) * var(--fit, 1)); line-height: calc(var(--size) * 1.25); white-space: nowrap; overflow: hidden; }
 .hs-seat__score { font-size: min(calc(2.2 * var(--u)), calc(var(--seat) * 0.17)); line-height: 1.2; font-variant-numeric: tabular-nums; }
 .hs-seat__trophy { position: absolute; right: calc(-1.4 * var(--u)); top: calc(-3 * var(--u)); width: calc(4.8 * var(--u)); }
 .hs-seat--hot { z-index: 1; }

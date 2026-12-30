@@ -5,6 +5,7 @@ import { AvatarSprite } from '@tapup/engine/client/avatar';
 import { useTicker } from '@tapup/engine/client/clock';
 import { EffectSprite } from '@tapup/engine/client/sprites';
 import { Balloon } from './art';
+import { BLOW_MS, READY_MS } from './logic';
 import './puff-pop.css';
 
 interface TvView {
@@ -21,7 +22,8 @@ const INHALE_MS = duration(clips.inhale);
 /** A balloon this full is drawn straining. */
 const STRAINING = 0.8;
 
-const secondsLeft = (until: number, now: number) => Math.max(0, Math.ceil((until - now) / 1000));
+/** Whole seconds until `until`, never more than the phase is long: a TV whose clock runs a moment behind must not open the count on 6. */
+const secondsLeft = (until: number, now: number, phaseMs: number) => Math.max(0, Math.ceil(Math.min(phaseMs, until - now) / 1000));
 
 /** When `value` last changed, on the `performance.now()` clock; 0 until it does. */
 function useChangedAt(value: number): number {
@@ -79,7 +81,7 @@ function Seat({
         {phase !== 'over' && (
           <Balloon className={`pf__balloon${full >= STRAINING ? ' pf__balloon--straining' : ''}`} full={full} color={player.avatar.color} />
         )}
-        {popped > 0 && (
+        {poppedAt > 0 && (
           <span key={popped} className="pf__pop">
             <EffectSprite name="pop" />
           </span>
@@ -117,9 +119,9 @@ export const puffPopUi: GameUi<never, TvView> = {
           {phase === 'ready' ? 'Deep breath…' : phase === 'over' ? 'All out of puff!' : 'Blow! Blow! Blow!'}
         </p>
         <p className="pf__clock" data-testid="pf-clock">
-          {secondsLeft(phase === 'ready' ? view.startsAt : view.endsAt, t)}
+          {phase === 'ready' ? secondsLeft(view.startsAt, t, READY_MS) : secondsLeft(view.endsAt, t, BLOW_MS)}
         </p>
-        <ul className="pf__row" style={{ '--pf-seats': blowers.length } as CSSProperties}>
+        <ul className="pf__row" style={{ '--pf-seats': blowers.length, '--pf-letters': Math.max(1, ...blowers.map((p) => p.name.length)) } as CSSProperties}>
           {blowers.map((p) => {
             const { popped, full } = view.balloons[p.id]!;
             return <Seat key={p.id} player={p} popped={popped} full={full} phase={phase} leads={best > 0 && popped === best} untilStart={view.startsAt - t} />;

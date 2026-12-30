@@ -7,7 +7,7 @@
   --mm-sun: #ffd23f;
   --mm-paper: #fff8e7;
   position: fixed; inset: 0; overflow: hidden;
-  display: grid; grid-template-columns: 1fr calc(30 * var(--u)); gap: calc(3 * var(--u));
+  display: grid; grid-template-columns: minmax(0, 1fr) calc(30 * var(--u)); gap: calc(3 * var(--u));
   padding: calc(2.6 * var(--u)) calc(4 * var(--u));
   color: #fff;
   /* The table is the kit's moss ground, four tiles a repeat, each pixel four units of the screen's grid. */
@@ -17,8 +17,11 @@
 }
 
 .mm__board {
-  position: relative; list-style: none; margin: 0; padding: 0; min-height: 0; align-self: center; justify-self: center;
-  height: 100%; max-width: 100%; aspect-ratio: calc(var(--columns) * 3) / 16;
+  /* As large as fits beside the side panel: as tall as the screen on a wide TV, as wide as the room left on a narrow one. */
+  --room: calc(100vw - 41 * var(--u));
+  --tall: calc(100vh - 5.2 * var(--u));
+  position: relative; list-style: none; margin: 0; padding: 0; align-self: center; justify-self: center;
+  width: min(var(--room), var(--tall) * var(--columns) * 3 / 16); aspect-ratio: calc(var(--columns) * 3) / 16;
   display: grid; grid-template-columns: repeat(var(--columns), 1fr); grid-template-rows: repeat(4, 1fr);
   gap: calc(1.1 * var(--u));
 }
@@ -58,10 +61,12 @@
 }
 
 .mm-card--won .mm-card__front {
-  background: color-mix(in srgb, var(--owner) 30%, var(--mm-paper));
-  box-shadow: inset 0 0 0 calc(0.5 * var(--u)) var(--owner), 0 calc(0.7 * var(--u)) 0 var(--mm-ink);
-  animation: mm-pop 0.5s cubic-bezier(0.3, 1.6, 0.5, 1);
+  /* A pair whose finder left the room stays found, in nobody's colour. */
+  --found: var(--owner, #9fb3bd);
+  background: color-mix(in srgb, var(--found) 30%, var(--mm-paper));
+  box-shadow: inset 0 0 0 calc(0.5 * var(--u)) var(--found), 0 calc(0.7 * var(--u)) 0 var(--mm-ink);
 }
+.mm-card--fresh .mm-card__front { animation: mm-pop 0.5s cubic-bezier(0.3, 1.6, 0.5, 1); }
 .mm__board--miss .mm-card--up:not(.mm-card--won) .mm-card__front { box-shadow: inset 0 0 0 calc(0.5 * var(--u)) #ff4f5e, 0 calc(0.7 * var(--u)) 0 var(--mm-ink); animation: mm-shake 0.5s 0.45s; }
 
 @keyframes mm-pop { 0% { scale: 1; } 45% { scale: 1.16; } 100% { scale: 1; } }
@@ -88,9 +93,11 @@
 /* The game is over: whoever found the most pairs celebrates. */
 .mm__turn--done { flex-direction: column; gap: 0; }
 .mm__winners { display: flex; justify-content: center; margin-top: calc(-3 * var(--u)); }
-.mm__winners .mm__player { width: calc(8 * var(--u)); margin: 0 calc(-0.6 * var(--u)); }
+/* However many tie, they stand side by side inside the panel. */
+.mm__winners .mm__player { width: min(calc(8 * var(--u)), calc(25.8 * var(--u) / var(--winners) + 1.2 * var(--u))); margin: 0 calc(-0.6 * var(--u)); }
 .mm__status { flex: 1; min-width: 0; font-size: calc(2.3 * var(--u)); font-weight: 800; line-height: 1.2; text-align: center; text-wrap: balance; }
-.mm__status b { display: block; color: var(--player); font-weight: 900; font-size: calc(3 * var(--u)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The longest name a player can have still shows whole beside the avatar. */
+.mm__status b { display: block; color: var(--player); font-weight: 900; font-size: min(calc(3 * var(--u)), calc(26 * var(--u) / var(--letters))); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mm__clock {
   position: absolute; top: calc(-2.6 * var(--u)); right: calc(-1.4 * var(--u));
   width: calc(6 * var(--u)); height: calc(6 * var(--u)); display: grid; place-items: center;
@@ -135,13 +142,16 @@
   animation: mm-point 0.9s ease-in-out infinite alternate; pointer-events: none;
 }
 @keyframes mm-point { to { inset: calc(-0.4 * var(--u)); } }
-/* That player, standing at the card's corner. */
-.mm-card__pointer {
-  position: absolute; z-index: 1; left: calc(-3.2 * var(--u)); bottom: calc(-1.6 * var(--u)); width: calc(6.4 * var(--u));
+/* That player, standing at the card's lower left corner without stepping onto the card beside it. */
+.mm__pointer {
+  --pitch-x: calc((100% + 1.1 * var(--u)) / var(--columns));
+  --pitch-y: calc((100% + 1.1 * var(--u)) / 4);
+  position: absolute; z-index: 2; pointer-events: none; width: calc(5.6 * var(--u));
+  left: calc(var(--column) * var(--pitch-x) - 1 * var(--u)); bottom: calc((3 - var(--row)) * var(--pitch-y) - 1.4 * var(--u));
   filter: drop-shadow(0 calc(0.3 * var(--u)) 0 rgb(11 42 58 / 0.5));
 }
 
 @media (prefers-reduced-motion: reduce) {
   .mm-card__flip { transition: none; }
-  .mm-card--won .mm-card__front, .mm__board--miss .mm-card--up .mm-card__front, .mm__clock--low, .mm-card--cursor::after { animation: none; }
+  .mm-card--fresh .mm-card__front, .mm__board--miss .mm-card--up:not(.mm-card--won) .mm-card__front, .mm__clock--low, .mm-card--cursor::after { animation: none; }
 }
