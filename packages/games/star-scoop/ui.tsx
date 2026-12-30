@@ -112,7 +112,11 @@ export const starScoopUi: GameUi<never, TvView> = {
       return a + (b - a) * part;
     };
     /** Each ship's score and last touch as of the moment shown. */
-    const then = (id: string) => from.ships[id] ?? view.ships[id]!;
+    const then = (id: string) => {
+      // The view after holds nothing later than its last touch, so once that is shown the whole of it is.
+      const next = to.ships[id];
+      return next?.last && next.last.at <= shown ? next : (from.ships[id] ?? view.ships[id]!);
+    };
 
     // A frame that came late does not show as a jump: the picture makes the distance up over the next ones.
     const drawn = useRef({ at, x: {} as Record<string, number>, lift: {} as Record<string, number> }).current;

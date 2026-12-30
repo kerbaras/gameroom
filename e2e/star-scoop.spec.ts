@@ -170,7 +170,8 @@ test('Star Scoop: on slow phones the TV shows only catches that score, where the
   // Every frame the TV draws: where each ship is, and each drop and each effect as it first appears.
   await tv.evaluate(() => {
     const known = new WeakSet<Element>();
-    const seen = { frames: [] as Array<[number, number[][]]>, drops: [] as number[], pops: [] as number[] };
+    const seen = { frames: [] as Array<[number, number[][]]>, drops: [] as number[], pops: [] as number[], unscored: 0 };
+    let scores: number[] = [];
     Object.assign(window, { seen });
     const num = (el: Element, name: string) => Number((el as HTMLElement).style.getPropertyValue(name));
     const fresh = (el: Element) => !known.has(el) && !!known.add(el);
@@ -179,7 +180,12 @@ test('Star Scoop: on slow phones the TV shows only catches that score, where the
       seen.frames.push([performance.now(), ships]);
       // How far down the screen a drop is when it is first drawn, and how far aside of the nearest ship an effect is.
       for (const el of [...document.querySelectorAll('.ss__drop')].filter(fresh)) seen.drops.push(el.getBoundingClientRect().top);
-      for (const el of [...document.querySelectorAll('.ss__pop')].filter(fresh)) seen.pops.push(Math.min(...ships.map(([x]) => Math.abs(x! - num(el, '--x')))));
+      const pops = [...document.querySelectorAll('.ss__pop')].filter(fresh);
+      for (const el of pops) seen.pops.push(Math.min(...ships.map(([x]) => Math.abs(x! - num(el, '--x')))));
+      // A star or a gem that pops in a frame where no score went up.
+      const now = [...document.querySelectorAll('.ss__score')].map((el) => Number(el.textContent));
+      if (pops.some((el) => !el.classList.contains('ss__pop--rock')) && !now.some((score, i) => score > scores[i]!)) seen.unscored++;
+      scores = now;
       requestAnimationFrame(frame);
     };
     requestAnimationFrame(frame);
@@ -232,10 +238,12 @@ test('Star Scoop: on slow phones the TV shows only catches that score, where the
     await tv.waitForTimeout(300);
   }
 
-  const seen = await tv.evaluate(() => (window as unknown as { seen: { frames: Array<[number, number[][]]>; drops: number[]; pops: number[] } }).seen);
+  const seen = await tv.evaluate(() => (window as unknown as { seen: { frames: Array<[number, number[][]]>; drops: number[]; pops: number[]; unscored: number } }).seen);
   // Catches were shown, each within reach of a ship as drawn: 50 px of wing and 28 of the widest drop.
   expect(seen.pops.length).toBeGreaterThan(3);
   expect(Math.max(...seen.pops)).toBeLessThan(80);
+  // The score goes up in the very frame the star or gem pops.
+  expect(seen.unscored).toBe(0);
   // Every drop came in over the top of the screen: none that the TV took for caught came back in mid air.
   expect(Math.max(...seen.drops)).toBeLessThan(0);
   // Let go of, Ann's ship never backs up.
