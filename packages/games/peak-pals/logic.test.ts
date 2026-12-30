@@ -290,6 +290,7 @@ describe('Peak Pals', () => {
       solve[0]!(g, p);
       p.wait(3_000);
       g.leave(0);
+      g.advance(0);
     });
     expect(game.scores).toEqual({ p2: LEVEL_POINTS + game.tv().pals.p2!.coins * COIN_POINTS });
   });
@@ -309,6 +310,7 @@ describe('Peak Pals', () => {
       p.wait(300);
       expect(p.pal(1).pose).toBe('inside');
       g.leave(0);
+      g.advance(0);
     });
     expect(game.scores).toEqual({ p2: 2 * LEVEL_POINTS + game.tv().pals.p2!.coins * COIN_POINTS });
   });
