@@ -46,8 +46,8 @@ export const BOUNDS = { x0: 1.6, x1: 10, y0: 1.5, y1: 7.1 };
 /** Half the hull, for bumping into things. */
 const HULL = { x: 1.25, y: 0.5 };
 /** The cannon's pivot, from the ship's middle. */
-export const PIVOT = { x: 0.1, y: -0.62 };
-export const BARREL = 0.85;
+export const PIVOT = { x: 1.3, y: -0.1 };
+export const BARREL = 0.52;
 const FOE_Y = { min: 0.7, max: 7.5 };
 
 export type Station = 'lift' | 'strafe' | 'aim' | 'fire' | 'steer' | 'gun';
