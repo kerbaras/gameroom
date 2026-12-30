@@ -52,6 +52,14 @@ test('each player stands by the board as the avatar they built, through to the r
     await expect(actors.nth(d)).toHaveAttribute('data-action', 'ready');
     await expect(actors.nth(first)).toHaveAttribute('data-action', 'idle');
 
+    // A big phone on its side keeps room for the pens and undo beside the sheet.
+    if (turn === 0) {
+      const upright = phones[d]!.viewportSize()!;
+      await phones[d]!.setViewportSize({ width: 932, height: 430 });
+      expect((await phones[d]!.getByRole('button', { name: 'Undo' }).boundingBox())!.width).toBeGreaterThan(120);
+      await phones[d]!.setViewportSize(upright);
+    }
+
     // What the finger draws shows up on the TV, and undo takes it off again.
     const box = (await phones[d]!.getByTestId('controller-paper').boundingBox())!;
     await phones[d]!.mouse.move(box.x + 40, box.y + 40);
