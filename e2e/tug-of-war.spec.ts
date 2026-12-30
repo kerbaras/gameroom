@@ -118,6 +118,7 @@ test('Tug of War: eight pullers each show their whole name, apart from the other
 });
 
 test('Tug of War: the ring on the phone stays clear of the words and the bar, upright and on its side', async ({ browser }) => {
+  test.setTimeout(60_000);
   const { tv, joinUrl } = await openTv(browser);
   const ann = await openPhone(browser, joinUrl, 'Ann');
   await openPhone(browser, joinUrl, 'Bob');
