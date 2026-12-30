@@ -6,7 +6,7 @@ const PLAY_MS = 45_000;
 /** Lets the TV show the last catch before the results. */
 const OUTRO_MS = 2_000;
 const STEP_MS = 10;
-const VIEW_MS = 50;
+export const VIEW_MS = 50;
 /** How long a phone counts as crashed, to buzz once per rock. */
 const CRASH_MS = 250;
 const FIRST_GAP_MS = 1_000;
@@ -38,11 +38,13 @@ const SHIP: ReadonlyArray<readonly [half: number, top: number, bottom: number]> 
 /** A ship's middle within this of another's flies a row higher, so no pilot hides behind another. */
 const NEAR = 40;
 export const ROW_PX = 30;
+/** The highest a ship flies above the line: a taller stack is packed closer, so it stays under the scores and the clock. */
+export const TOP_PX = 140;
 /** How fast a ship changes rows, a second. */
 const CLIMB = 300;
 /**
- * A steer may be dated this far back: the ship is put where it would be had the phone's touch arrived at once, so a
- * slow link moves nobody past where their thumb stopped.
+ * A steer may be dated this far back: the ship makes for where it would be had the phone's touch arrived at once, so a
+ * slow link costs nobody the distance their thumb asked for.
  */
 export const GRACE_MS = 350;
 const GRACE_STEPS = GRACE_MS / STEP_MS;
@@ -59,11 +61,20 @@ const SIZE: Record<Kind, readonly [number, number]> = { star: [18, 18], gold: [2
 /** One falling thing: its lane, what it is, and when its middle reaches the line (ms after `startsAt`). */
 export type Drop = [lane: number, kind: number, at: number];
 
+/** What a touch did: `at` ms into the round, to which kind, and what it did to the score. */
+interface Hit {
+  at: number;
+  kind: Kind;
+  points: number;
+}
+
 export interface Ship {
-  /** The middle of the ship. */
+  /** The middle of the ship: where it is drawn, and what touches the drops. It never jumps. */
   x: number;
-  /** Where it was after each of the last steps, oldest first, and how high: what a steer dated back starts again from. */
-  trail: Array<[x: number, lift: number]>;
+  /** Where the thumb has steered it to. The ship makes for it, faster than it is steered while it is behind. */
+  aim: number;
+  /** `aim` after each of the last steps, oldest first: what a steer dated back starts again from. */
+  trail: number[];
   /** What the phone last asked for: left (-1), right (1) or neither. */
   dir: number;
   /** Round ms when the server heard it. */
@@ -72,14 +83,8 @@ export interface Ship {
   row: number;
   lift: number;
   score: number;
-  /** What this ship touched in the last second, oldest first: which drop, `at` ms into the round, and what it did to the score. */
-  takes: Take[];
-}
-interface Take {
-  i: number;
-  at: number;
-  kind: Kind;
-  points: number;
+  /** The last thing it touched. */
+  last: Hit | null;
 }
 
 /** The whole round's drops, and what became of those a ship touched. */
@@ -87,7 +92,7 @@ interface Sky {
   drops: Drop[];
   /** Drops before this index have reached the ground. */
   passed: number;
-  /** When each drop a ship touched was touched, by its index: it is gone from then on. */
+  /** When each drop a ship touched was touched, by its index: it is gone from then on. Kept while the TV shows the touch. */
   caught: Record<number, number>;
 }
 
@@ -143,16 +148,16 @@ const going = ({ dir, heard }: Ship, t: number) => (t - heard > STALE_MS ? 0 : d
 /** Where a ship that was at `x` is after steering `dir` for `ms`. */
 export const steered = (x: number, dir: number, ms: number) => within(x + (dir * SPEED * ms) / 1000);
 
-/** How much faster than a ship flies its picture closes on where the ship is, after a steer that arrived late moved it. */
+/** How much faster than it is steered a ship flies while it is behind where the thumb has steered it to. */
 const CATCH_UP = 1.6;
 /** The most time one frame of the TV is drawn as: after a frame that came late the picture makes the distance up over the next ones. */
 const FRAME_MS = 50;
-/** The furthest a picture may trail its ship, more than any late steer moves one: a TV too slow to keep up draws the rest at once. */
+/** The furthest a picture may trail its ship: a TV too slow to keep up draws the rest at once. */
 const BEHIND = 200;
 
 /**
  * Where the TV draws a ship `ms` after it drew it at `from`, when the ship is at `to`: closing on it no faster than
- * `CATCH_UP` times a ship's speed, so neither a late steer nor a late frame shows as a jump.
+ * a ship ever flies, so a late frame does not show as a jump.
  */
 export function drawnX(from: number, to: number, ms: number): number {
   const gap = Math.abs(to - from);
@@ -168,70 +173,54 @@ function stack(ships: Ship[]): void {
     ship.row = 0;
     while (rows.includes(ship.row)) ship.row++;
     placed.push(ship);
-    const climb = (CLIMB * STEP_MS) / 1000;
-    ship.lift += clamp(ship.row * ROW_PX - ship.lift, -climb, climb);
   }
+  const rows = Math.max(...ships.map((ship) => ship.row));
+  const pitch = Math.min(ROW_PX, TOP_PX / rows);
+  const climb = (CLIMB * STEP_MS) / 1000;
+  for (const ship of ships) ship.lift += clamp(ship.row * pitch - ship.lift, -climb, climb);
 }
 
-/** How long a ship remembers what it touched: longer than the TV shows it for. */
-const TAKES_MS = 1_000;
+/** How long a touched drop is remembered, after the touch and after it would have landed: longer than the TV shows either for. */
+const TOUCHED_MS = 1_000;
 
-/** Gives drop `i` to each of `ships` at `at`: it is gone, and they have its points. */
-function take(map: Sky, ships: Ship[], i: number, at: number): void {
-  const kind = KINDS[map.drops[i]![1]]!;
-  map.caught[i] = at;
-  for (const ship of ships) {
-    const score = Math.max(0, ship.score + POINTS[kind]);
-    ship.takes.push({ i, at, kind, points: score - ship.score });
-    ship.score = score;
-  }
-}
-
-/** The drops in the air at `at` that nobody has touched, by index. */
-function* falling(map: Sky, at: number): Generator<[number, Drop]> {
-  for (let i = map.passed, drop; (drop = map.drops[i]) && drop[2] - FALL_MS <= at; i++) if (!(i in map.caught)) yield [i, drop];
-}
-
-/** Moves the ships from `t` to `t + STEP_MS`, then gives every drop a ship now touches to the ships touching it. */
+/** Flies each ship from `t` to `t + STEP_MS`, then gives every drop a ship now touches to the ships touching it. */
 function step(map: Sky, ships: Ship[], t: number): void {
   if (t >= PLAY_MS) return;
   const now = t + STEP_MS;
   for (const ship of ships) {
-    ship.x = steered(ship.x, going(ship, t), STEP_MS);
-    while (ship.takes[0] && ship.takes[0].at < now - TAKES_MS) ship.takes.shift();
+    ship.aim = steered(ship.aim, going(ship, t), STEP_MS);
+    ship.trail.push(ship.aim);
+    if (ship.trail.length > GRACE_STEPS + 1) ship.trail.shift();
+    const most = (CATCH_UP * SPEED * STEP_MS) / 1000;
+    ship.x += clamp(ship.aim - ship.x, -most, most);
   }
   stack(ships);
-  for (const ship of ships) {
-    ship.trail.push([ship.x, ship.lift]);
-    if (ship.trail.length > GRACE_STEPS + 1) ship.trail.shift();
-  }
-  while (map.drops[map.passed] && map.drops[map.passed]![2] + GROUND_MS <= now) delete map.caught[map.passed++];
-  for (const [i, drop] of falling(map, now)) {
+  while (map.drops[map.passed] && map.drops[map.passed]![2] + GROUND_MS <= now) map.passed++;
+  for (const i in map.caught) if (Math.max(map.caught[i]!, map.drops[i]![2] + GROUND_MS) <= now - TOUCHED_MS) delete map.caught[i];
+  for (let i = map.passed, drop; (drop = map.drops[i]) && drop[2] - FALL_MS <= now; i++) {
+    if (i in map.caught) continue;
     const hit = ships.filter((ship) => touches(ship.x, ship.lift, drop, now));
-    if (hit.length) take(map, hit, i, now);
+    if (!hit.length) continue;
+    const kind = KINDS[drop[1]]!;
+    map.caught[i] = now;
+    for (const ship of hit) {
+      const score = Math.max(0, ship.score + POINTS[kind]);
+      ship.last = { at: now, kind, points: score - ship.score };
+      ship.score = score;
+    }
   }
 }
 
 /**
- * Flies a ship's last `late` steps again, steering `to`: the touch was made that long before it got here. What the ship
- * touched on the way it did not go is taken back, and what it touches on the way it did go is its own. It flies them at the
- * height it had then: the rows are not sorted out again.
+ * Steers a ship `to`, from `late` steps ago: the touch was made that long before it got here. Only where the ship is
+ * making for changes. The ship itself is where the TV has shown it, and what it touched there stays touched.
  */
-function refly(map: Sky, ships: Ship[], ship: Ship, to: number, late: number, now: number): void {
-  const from = now - late * STEP_MS;
-  for (const { i, points } of ship.takes.filter((taken) => taken.at > from)) {
-    ship.score -= points;
-    if (!ships.some((other) => other !== ship && other.takes.some((taken) => taken.i === i))) delete map.caught[i];
-  }
-  ship.takes = ship.takes.filter((taken) => taken.at <= from);
-  for (let k = ship.trail.length - late; k < ship.trail.length; k++) {
-    const at = now - (ship.trail.length - 1 - k) * STEP_MS;
-    const [, lift] = ship.trail[k]!;
-    const x = steered(ship.trail[k - 1]![0], to, STEP_MS);
-    ship.trail[k] = [x, lift];
-    for (const [i, drop] of falling(map, at)) if (touches(x, lift, drop, at)) take(map, [ship], i, at);
-  }
-  ship.x = ship.trail.at(-1)![0];
+function steer(ship: Ship, to: number, late: number): void {
+  for (let k = ship.trail.length - late; k < ship.trail.length; k++) ship.trail[k] = steered(ship.trail[k - 1]!, to, STEP_MS);
+  if (late > 0) ship.aim = ship.trail.at(-1)!;
+  // A ship let go of coasts on to where the thumb lifted, or stops if it is already past there: it never backs up.
+  if (to === 0 && (ship.aim - ship.x) * ship.dir <= 0) ship.aim = ship.x;
+  if (ship.trail.length) ship.trail[ship.trail.length - 1] = ship.aim;
 }
 
 const round = (v: number) => Math.round(v * 10) / 10;
@@ -245,13 +234,15 @@ export const starScoop = game({
   .world({
     map: (rng): Sky => ({ drops: sky(rng), passed: 0, caught: {} }),
     // Ships start spread out so everyone can find theirs.
-    spawn: (i, count): Ship => ({ x: within(((i + 0.5) * FIELD) / count), trail: [], dir: 0, heard: 0, row: 0, lift: 0, score: 0, takes: [] }),
+    spawn: (i, count): Ship => {
+      const x = within(((i + 0.5) * FIELD) / count);
+      return { x, aim: x, trail: [], dir: 0, heard: 0, row: 0, lift: 0, score: 0, last: null };
+    },
     physics: { stepMs: STEP_MS, viewMs: VIEW_MS, step: ({ map, bodies }, t) => step(map, Object.values(bodies), t) },
   })
   .round({ readyMs: READY_MS, playMs: PLAY_MS, outroMs: OUTRO_MS, score: (ship) => ship.score })
-  .control('steer', walk('x', 'Hold a side to steer'), (ship, to, { map, bodies }, { t, madeAt }) => {
-    const late = Math.min(Math.round(Math.max(0, t - madeAt) / STEP_MS), ship.trail.length - 1);
-    if (late > 0) refly(map, Object.values(bodies), ship, to, late, Math.floor(t / STEP_MS) * STEP_MS);
+  .control('steer', walk('x', 'Hold a side to steer'), (ship, to, _world, { t, madeAt }) => {
+    steer(ship, to, Math.min(Math.round(Math.max(0, t - madeAt) / STEP_MS), ship.trail.length - 1));
     ship.dir = to;
     ship.heard = Math.max(0, t);
   })
@@ -259,17 +250,16 @@ export const starScoop = game({
     tv: ({ map, bodies }, { startsAt, finishAt, t }) => ({
       startsAt,
       playUntil: finishAt,
-      /** Round ms the ships are shown at; the TV flies them on from here until the next view. */
+      /** Round ms the ships are shown at. */
       t,
       drops: map.drops,
       caught: map.caught,
       ships: Object.fromEntries(
-        Object.entries(bodies).map(([id, ship]) => [id, { x: round(ship.x), dir: going(ship, t), lift: round(ship.lift), score: ship.score, last: ship.takes.at(-1) ?? null }]),
+        Object.entries(bodies).map(([id, ship]) => [id, { x: round(ship.x), lift: round(ship.lift), score: ship.score, last: ship.last }]),
       ),
     }),
     // The score and the clock are the TV's to show.
-    phone({ takes }, _world, { t }) {
-      const last = takes.at(-1);
+    phone({ last }, _world, { t }) {
       const crashed = last?.kind === 'rock' && t - last.at < CRASH_MS;
       return { note: crashed ? 'Crash!' : undefined, buzz: crashed };
     },

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { playGame, type Played } from '@tapup/engine/testing';
 import type { ControlInput, PhoneView } from '@tapup/engine';
-import { FALL_MS, FALL_PX, FIELD, GRACE_MS, LANES, ROW_PX, SPEED, STALE_MS, drawnX, dropX, starScoop, touches, type Drop } from './logic';
+import { FALL_MS, FALL_PX, FIELD, GRACE_MS, GROUND_PX, LANES, ROW_PX, SPEED, STALE_MS, TOP_PX, drawnX, dropX, starScoop, touches, type Drop } from './logic';
 
 type Game = Played<ControlInput, ReturnType<typeof starScoop.tvView>, PhoneView>;
 
@@ -93,7 +93,6 @@ describe('star scoop', () => {
       g.advance(STALE_MS + 500);
       const x = ship(g, 0).x;
       expect(x).toBeLessThan(FIELD - HULL);
-      expect(ship(g, 0).dir).toBe(0);
       g.advance(300);
       expect(ship(g, 0).x).toBe(x);
     });
@@ -211,17 +210,18 @@ describe('star scoop', () => {
     expect(touches(310, 0, drop, 1_000 - TOUCH_MS + 10)).toBe(false);
   });
 
-  it('puts a ship where the thumb stopped when the release arrives late', () => {
+  it('stops a ship where it is, never backing it up, when the release arrives late', () => {
     playGame(starScoop, 1, (g) => {
       g.advance(READY_MS);
       const from = ship(g, 0).x;
       steer(g, 0, 1);
       g.advance(400);
-      // The thumb lifted after 200 ms; the internet took another 200 to say so.
+      // The thumb lifted after 200 ms; the internet took another 200 to say so. The TV has shown the ship fly on.
       steer(g, 0, 0, g.now() - 200);
-      expect(ship(g, 0).x).toBeCloseTo(from + SPEED * 0.2, 0);
-      g.advance(200);
-      expect(ship(g, 0).x).toBeCloseTo(from + SPEED * 0.2, 0);
+      for (let ms = 0; ms <= 300; ms += 10) {
+        expect(ship(g, 0).x).toBeCloseTo(from + SPEED * 0.4, 0);
+        g.advance(10);
+      }
     });
   });
 
@@ -257,7 +257,7 @@ describe('star scoop', () => {
     expect(touches(350, 0, rock, down(20))).toBe(false);
   });
 
-  it('takes back a rock the ship only met because its release arrived late', () => {
+  it('keeps what a ship touched touched, though its release arrives late', () => {
     playGame(starScoop, 1, (g) => {
       g.advance(READY_MS);
       const rock = next(g, ROCK, 2_500);
@@ -265,55 +265,107 @@ describe('star scoop', () => {
       const side = dropX(rock.drop) > FIELD / 2 ? -1 : 1;
       fly(g, 0, dropX(rock.drop) + side * 140);
       g.advance(rock.at - 300 - g.now());
-      const had = score(g, 0);
-      const from = ship(g, 0).x;
       steer(g, 0, -side as -1 | 1);
       g.advance(260);
-      // The thumb lifted after 60 ms; the ship flew on into the rock before the server heard.
-      expect(g.tv().caught[rock.i]).toBeDefined();
-      expect(ship(g, 0).last).toMatchObject({ i: rock.i });
+      // The thumb lifted after 60 ms, but the ship flew on into the rock before the server heard, and the TV showed it.
+      const touched = g.tv().caught[rock.i];
+      const had = score(g, 0);
+      expect(touched).toBeDefined();
       steer(g, 0, 0, g.now() - 200);
-      expect(ship(g, 0).x).toBeCloseTo(from - side * SPEED * 0.06, 0);
-      expect(g.tv().caught[rock.i]).toBeUndefined();
+      const x = ship(g, 0).x;
+      g.advance(200);
+      expect(g.tv().caught[rock.i]).toBe(touched);
       expect(score(g, 0)).toBe(had);
-      expect(ship(g, 0).last?.i).not.toBe(rock.i);
-      // The rock falls on and is not met again.
-      g.advance(1_000);
-      expect(score(g, 0)).toBe(had);
+      expect(ship(g, 0).x).toBe(x);
     });
   });
 
-  it('gives a star the ship reached in time though its press arrived late', () => {
+  it('keeps a touched drop gone until after it would have landed and its effect has played', () => {
+    playGame(starScoop, 2, (g) => {
+      g.advance(READY_MS);
+      const star = next(g, STAR, 3_000);
+      // Two ships over each other: the upper one touches the star earliest, well over a second before it would land.
+      fly(g, 0, dropX(star.drop));
+      fly(g, 1, dropX(star.drop));
+      g.advance(star.at - TOUCH_MS - g.now());
+      const touched = g.tv().caught[star.i];
+      expect(touched).toBeDefined();
+      const gone = star.at + (GROUND_PX * FALL_MS) / FALL_PX + 700;
+      while (g.now() < gone) {
+        g.advance(50);
+        expect(g.tv().caught[star.i]).toBe(touched);
+      }
+      // Then it is forgotten, so the view stays small.
+      g.advance(2_000);
+      expect(g.tv().caught[star.i]).toBeUndefined();
+    });
+  });
+
+  it('flies a ship whose press arrived late to where the thumb has steered it, without a jump', () => {
+    playGame(starScoop, 1, (g) => {
+      g.advance(READY_MS + 1_000);
+      const from = ship(g, 0).x;
+      steer(g, 0, -1, g.now() - 150);
+      // It is where the TV has shown it, and makes the 72 px up at 1.6 times the speed it is steered at.
+      expect(ship(g, 0).x).toBe(from);
+      let was = from;
+      for (let ms = 0; ms < 400; ms += 50) {
+        g.advance(50);
+        expect(was - ship(g, 0).x).toBeLessThanOrEqual((1.6 * SPEED) / 20 + 0.01);
+        was = ship(g, 0).x;
+      }
+      expect(was).toBeCloseTo(from - SPEED * 0.55, 0);
+    });
+  });
+
+  it('gives a star only to a ship that gets to it, however far back its press is dated', () => {
     playGame(starScoop, 1, (g) => {
       g.advance(READY_MS);
       const star = next(g, STAR, 2_500);
       const side = dropX(star.drop) > FIELD / 2 ? -1 : 1;
       fly(g, 0, dropX(star.drop) + side * 110);
-      // The star is level with the hull, 48 px of flight away: the thumb went down 150 ms ago, so the ship was there 50 ms ago.
+      // The star is level with the hull, 48 px of flight away, and 50 ms from passing under it.
       g.advance(star.at - 50 - g.now());
-      expect(g.tv().caught[star.i]).toBeUndefined();
       const had = score(g, 0);
       steer(g, 0, -side as -1 | 1, g.now() - 150);
-      expect(g.tv().caught[star.i]).toBeLessThan(g.now() - g.tv().startsAt - 20);
+      // The press does not put the ship on the star: nothing is touched that the TV did not show touched.
+      expect(g.tv().caught[star.i]).toBeUndefined();
+      expect(score(g, 0)).toBe(had);
+      // It flies there, and the star, still level with the hull, is touched when the ship reaches it.
+      g.advance(100);
+      expect(g.tv().caught[star.i]).toBeGreaterThan(star.at - g.tv().startsAt - 50);
       expect(score(g, 0)).toBe(had + 1);
-    });
-  });
-
-  it('starts a ship from when the thumb landed when the press arrives late', () => {
-    playGame(starScoop, 1, (g) => {
-      g.advance(READY_MS + 1_000);
-      const from = ship(g, 0).x;
-      steer(g, 0, -1, g.now() - 150);
-      expect(ship(g, 0).x).toBeCloseTo(from - SPEED * 0.15, 0);
     });
   });
 
   it('does not let a phone date a steer further back than the grace window', () => {
     playGame(starScoop, 1, (g) => {
-      g.advance(READY_MS + 1_000);
+      g.advance(READY_MS);
+      steer(g, 0, 1);
+      g.advance(1_400);
+      steer(g, 0, 0);
+      g.advance(5_100);
       const from = ship(g, 0).x;
       steer(g, 0, -1, g.now() - 5_000);
-      expect(ship(g, 0).x).toBeCloseTo(from - (SPEED * GRACE_MS) / 1000, 0);
+      // Once it has made the distance up it is no further on than the window allows.
+      g.advance(600);
+      expect(ship(g, 0).x).toBeCloseTo(from - (SPEED * (GRACE_MS + 600)) / 1000, 0);
+    });
+  });
+
+  it('packs eight ships at one wall into rows that stay under the scores and the clock', () => {
+    playGame(starScoop, 8, (g) => {
+      g.advance(READY_MS);
+      for (const wall of [-1, 1] as const) {
+        for (let i = 0; i < 8; i++) steer(g, i, wall);
+        g.advance(1_400);
+        for (let i = 0; i < 8; i++) steer(g, i, wall);
+        g.advance(1_400);
+        const lifts = g.players.map((_, i) => ship(g, i).lift).sort((a, b) => a - b);
+        expect(lifts[0]).toBe(0);
+        expect(lifts[7]).toBeLessThanOrEqual(TOP_PX);
+        lifts.forEach((lift, i) => i && expect(lift - lifts[i - 1]!).toBeGreaterThanOrEqual(TOP_PX / 7 - 0.5));
+      }
     });
   });
 

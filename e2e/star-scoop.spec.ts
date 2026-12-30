@@ -71,9 +71,10 @@ test('Star Scoop: holding a side flies the ship smoothly, and touching a star sc
   expect(steps.length).toBeGreaterThanOrEqual(5);
   expect(Math.min(...steps)).toBeGreaterThan(0);
   // Lifted, it stays where it stopped.
+  await tv.waitForTimeout(300);
   const stopped = await xOf(annShip);
   await tv.waitForTimeout(300);
-  expect(Math.abs((await xOf(annShip)) - stopped)).toBeLessThan(30);
+  expect(Math.abs((await xOf(annShip)) - stopped)).toBeLessThan(1);
 
   // The keyboard steers too, for as long as an arrow is down.
   await ann.getByTestId('gesture').focus();
@@ -139,4 +140,115 @@ test('a steer counts from when the thumb landed, not from when a busy phone got 
     return [touch(0), touch(400)];
   });
   expect(onTime! - late!).toBeGreaterThan(300);
+});
+
+/** From now on everything this phone sends takes 100 to 200 ms longer to leave, unevenly but in order. */
+const slow = (phone: Page) =>
+  phone.evaluate(() => {
+    const send = WebSocket.prototype.send;
+    let last = 0;
+    WebSocket.prototype.send = function (data) {
+      last = Math.max(last + 1, Date.now() + 100 + Math.random() * 100);
+      setTimeout(() => this.readyState === WebSocket.OPEN && send.call(this, data), last - Date.now());
+    };
+  });
+
+test('Star Scoop: on slow phones the TV shows only catches that score, where the ship is, and eight ships stack under the scores', async ({ browser }) => {
+  test.setTimeout(120_000);
+  const { tv, joinUrl } = await openTv(browser);
+  const names = ['Ann', 'Bob', 'Cleo', 'Dev', 'Eve', 'Finn', 'Gus', 'Hal'];
+  const phones: Page[] = [];
+  for (const name of names) {
+    phones.push(await openPhone(browser, joinUrl, name, undefined, true));
+    await expect(tv.getByTestId('seat')).toHaveCount(phones.length);
+  }
+  await chooseGame(phones[0]!, 'Star Scoop');
+  await gesture(phones[0]!.getByTestId('gesture'));
+  await expect(tv.locator('.ss__ship')).toHaveCount(8);
+  await Promise.all(phones.map(slow));
+
+  // Every frame the TV draws: where each ship is, and each drop and each effect as it first appears.
+  await tv.evaluate(() => {
+    const known = new WeakSet<Element>();
+    const seen = { frames: [] as Array<[number, number[][]]>, drops: [] as number[], pops: [] as number[] };
+    Object.assign(window, { seen });
+    const num = (el: Element, name: string) => Number((el as HTMLElement).style.getPropertyValue(name));
+    const fresh = (el: Element) => !known.has(el) && !!known.add(el);
+    const frame = () => {
+      const ships = [...document.querySelectorAll('.ss__ship')].map((el) => [num(el, '--x'), num(el, '--lift')]);
+      seen.frames.push([performance.now(), ships]);
+      // How far down the screen a drop is when it is first drawn, and how far aside of the nearest ship an effect is.
+      for (const el of [...document.querySelectorAll('.ss__drop')].filter(fresh)) seen.drops.push(el.getBoundingClientRect().top);
+      for (const el of [...document.querySelectorAll('.ss__pop')].filter(fresh)) seen.pops.push(Math.min(...ships.map(([x]) => Math.abs(x! - num(el, '--x')))));
+      requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+  });
+  await expect(tv.locator('.ss__count')).toBeHidden({ timeout: 10_000 });
+  const tvNow = () => tv.evaluate(() => performance.now());
+
+  // Ann flies right and left in half-second holds, while the others each chase a falling drop.
+  const holds: Array<{ side: 'left' | 'right'; up: number; until: number }> = [];
+  const steering = async () => {
+    for (const side of ['right', 'left', 'right', 'left', 'right', 'left'] as const) {
+      await hold(phones[0]!, side);
+      await tv.waitForTimeout(500);
+      const up = await tvNow();
+      await lift(phones[0]!);
+      await tv.waitForTimeout(700);
+      holds.push({ side, up, until: await tvNow() });
+    }
+  };
+  const chasing = async () => {
+    const held: Array<'left' | 'right' | null> = names.map(() => null);
+    for (const until = Date.now() + 7_000; Date.now() < until; ) {
+      const drops = await tv.locator('.ss__drop').evaluateAll((els) => els.map((el) => Number((el as HTMLElement).style.getPropertyValue('--x'))));
+      for (let i = 1; i < phones.length; i++) {
+        const drop = drops[i % Math.max(1, Math.min(drops.length, 2))];
+        if (drop === undefined) continue;
+        const x = await xOf(tv.locator('.ss__ship').nth(i));
+        const want = Math.abs(drop - x) < 25 ? null : drop < x ? 'left' : 'right';
+        if (want === held[i]) continue;
+        if (held[i]) await lift(phones[i]!);
+        if (want) await hold(phones[i]!, want);
+        held[i] = want;
+      }
+    }
+    for (let i = 1; i < phones.length; i++) if (held[i]) await lift(phones[i]!);
+  };
+  await Promise.all([steering(), chasing()]);
+
+  // All eight held against each wall in turn: the stack stays clear of every score and of the clock.
+  for (const side of ['left', 'right'] as const) {
+    await Promise.all(phones.map((phone) => hold(phone, side)));
+    await tv.waitForTimeout(2_500);
+    const covered = await tv.evaluate(() => {
+      const boxes = (css: string) => [...document.querySelectorAll(css)].map((el) => el.getBoundingClientRect());
+      const pilots = boxes('.ss__ship .ss__pilot');
+      return boxes('.ss__scores li, .ss__clock').filter((hud) => pilots.some((p) => hud.left < p.right && p.left < hud.right && hud.top < p.bottom && p.top < hud.bottom)).length;
+    });
+    expect(covered, `scores or clock covered at the ${side} wall`).toBe(0);
+    await Promise.all(phones.map((phone) => lift(phone)));
+    await tv.waitForTimeout(300);
+  }
+
+  const seen = await tv.evaluate(() => (window as unknown as { seen: { frames: Array<[number, number[][]]>; drops: number[]; pops: number[] } }).seen);
+  // Catches were shown, each within reach of a ship as drawn: 50 px of wing and 28 of the widest drop.
+  expect(seen.pops.length).toBeGreaterThan(3);
+  expect(Math.max(...seen.pops)).toBeLessThan(80);
+  // Every drop came in over the top of the screen: none that the TV took for caught came back in mid air.
+  expect(Math.max(...seen.drops)).toBeLessThan(0);
+  // Let go of, Ann's ship never backs up.
+  for (const { side, up, until } of holds) {
+    const xs = seen.frames.filter(([t]) => t >= up && t <= until).map(([, ships]) => ships[0]![0]!);
+    const furthest = side === 'right' ? Math.max(...xs) : Math.min(...xs);
+    expect(Math.abs(furthest - xs.at(-1)!)).toBeLessThan(2);
+  }
+  // No ship changes rows by a step: it rises and sinks at under 600 px a second between any two frames, however far
+  // apart a busy machine draws them, where a view's worth at once is 15 to 33 px in a frame.
+  const rises = seen.frames.slice(1).flatMap(([t, ships], k) => {
+    const [before, were] = seen.frames[k]!;
+    return ships.map(([, up], i) => (Math.abs(up! - were[i]![1]!) * 1000) / Math.max(t - before, 1000 / 60));
+  });
+  expect(Math.max(...rises)).toBeLessThan(600);
 });
