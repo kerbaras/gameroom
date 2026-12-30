@@ -1,6 +1,7 @@
 import { expect, test, type Browser, type Locator, type Page } from '@playwright/test';
 import { QUESTIONS } from '../packages/games/bluff-it/questions';
-import { ROUNDS } from '../packages/games/bluff-it/logic';
+import { LIE_MAX, ROUNDS } from '../packages/games/bluff-it/logic';
+import { NAME_MAX } from '../packages/shared/protocol';
 import { PHONE, buttonCount, chooseGame, expectSeats, gesture, openTv } from './harness';
 
 type Look = { animal: number; color: number; outfit: number; accessory: number };
@@ -156,11 +157,8 @@ test('Bluff It: eight players, five on the same lie and five on the truth, keep 
   }
 });
 
-test('Bluff It: eight different lies, one of them long, keep every credit line readable from the couch', async ({
-  browser,
-}, testInfo) => {
-  test.setTimeout(180_000);
-  const names = ['Ann', 'Bob', 'Cy', 'Dee', 'Eve', 'Gus', 'Hal', 'Zed'];
+/** Eight phones play the first round to its reveal: `liar` sends `lie`, the `fooled` vote for it and the rest find the truth. */
+async function revealWithLie(browser: Browser, names: string[], liar: string, lie: string, fooled: string[]) {
   const { tv, joinUrl } = await openTv(browser);
   const phones: Page[] = [];
   for (const [i, name] of names.entries()) {
@@ -173,21 +171,31 @@ test('Bluff It: eight different lies, one of them long, keep every credit line r
   const asked = await tv.getByTestId('bi-question').innerText();
   const truth = QUESTIONS.find((q) => q.q.toUpperCase() === asked.toUpperCase())!.a;
 
-  // Cy's lie wraps to three lines on its card; Ann and Bob fall for it, the rest find the truth.
-  const long = 'W'.repeat(30);
   for (const [i, phone] of phones.entries()) {
-    await phone.getByLabel('Fill the blank with a lie').fill(names[i] === 'Cy' ? long : `${names[i]} fib`);
+    await phone.getByLabel('Fill the blank with a lie').fill(names[i] === liar ? lie : `fib ${i}`);
     await phone.getByRole('button', { name: 'Send my lie' }).tap();
   }
-  for (const [i, phone] of phones.entries()) await vote(phone, i < 2 ? long : truth);
+  for (const [i, phone] of phones.entries()) await vote(phone, fooled.includes(names[i]!) ? lie : truth);
 
   const cards = tv.getByTestId('bi-option');
   await expect(cards).toHaveCount(9);
   // The truth is uncovered last.
-  await expect(tv.locator('.bi-option--truth').getByTestId('bi-voter')).toHaveCount(6, { timeout: 30_000 });
-  await expect(cards.filter({ hasText: long }).getByTestId('bi-voter')).toHaveCount(2);
-  await expect(tv.getByTestId('bi-seat').nth(2)).toHaveAttribute('data-mood', 'win');
+  await expect(tv.locator('.bi-option--truth').getByTestId('bi-voter')).toHaveCount(names.length - fooled.length, {
+    timeout: 30_000,
+  });
+  await expect(cards.filter({ hasText: lie }).getByTestId('bi-voter')).toHaveCount(fooled.length);
+  await expect(tv.getByTestId('bi-seat').nth(names.indexOf(liar))).toHaveAttribute('data-mood', 'win');
   await tv.waitForTimeout(1_000);
+  return { tv, cards };
+}
+
+test('Bluff It: eight different lies, one of them long, keep every credit line readable from the couch', async ({
+  browser,
+}, testInfo) => {
+  test.setTimeout(180_000);
+  const names = ['Ann', 'Bob', 'Cy', 'Dee', 'Eve', 'Gus', 'Hal', 'Zed'];
+  // Cy's lie wraps to three lines on its card; Ann and Bob fall for it.
+  const { tv, cards } = await revealWithLie(browser, names, 'Cy', 'W'.repeat(30), ['Ann', 'Bob']);
   await tv.screenshot({ path: testInfo.outputPath('reveal-long-lie.png') });
 
   // The credit line ("Cy's lie") and the voter chips, in pixels of text height on a 1280 pixel wide TV.
@@ -197,5 +205,16 @@ test('Bluff It: eight different lies, one of them long, keep every credit line r
     ),
   );
   expect(Math.min(...credits)).toBeGreaterThanOrEqual(CREDIT_MIN_PX);
+  for (const over of await spill(cards)) expect(over).toBeLessThanOrEqual(0);
+});
+
+test('Bluff It: seven voters with the longest names on the longest lie still fit their card', async ({
+  browser,
+}, testInfo) => {
+  test.setTimeout(180_000);
+  const names = ['A', 'B', 'D', 'E', 'G', 'H', 'Z'].map((end) => 'W'.repeat(NAME_MAX - 1) + end);
+  // More credits than the card holds at a readable size: they shrink too, after the answer has.
+  const { tv, cards } = await revealWithLie(browser, ['Cy', ...names], 'Cy', 'W'.repeat(LIE_MAX), names);
+  await tv.screenshot({ path: testInfo.outputPath('reveal-crowded-lie.png') });
   for (const over of await spill(cards)) expect(over).toBeLessThanOrEqual(0);
 });

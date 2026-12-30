@@ -64,9 +64,16 @@ function OptionCard({ className, crowd, children }: { className: string; crowd: 
       const room = card.clientHeight - parseFloat(paddingTop) - parseFloat(paddingBottom);
       let scale = 1;
       card.style.setProperty('--bi-fit', '1');
+      card.style.removeProperty('--credit-floor');
       while (contents.offsetHeight > room && scale > CARD_MIN_SCALE) {
         scale *= CARD_STEP;
         card.style.setProperty('--bi-fit', String(scale));
+      }
+      // The credits hold at their floor (see bluff-it.css) while the answer shrinks; a crowd of voters gives it up last.
+      let floor = parseFloat(getComputedStyle(card).getPropertyValue('--credit-floor'));
+      while (contents.offsetHeight > room && floor > scale) {
+        floor *= CARD_STEP;
+        card.style.setProperty('--credit-floor', String(floor));
       }
     };
     // Refit when the card itself changes size: the TV resized, or another row of cards arrived.
