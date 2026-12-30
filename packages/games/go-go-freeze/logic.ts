@@ -161,6 +161,8 @@ export const goGoFreeze = game({
     playMs: MAX_RACE_MS,
     outroMs: PHOTO_MS,
     score(r, { map, bodies }) {
+      // A race that ends with every runner on the start line has no winner, whether they never ran or were sent back.
+      if (Object.values(bodies).every((o) => o.pos <= 0)) return 0;
       const place = placings(Object.fromEntries(Object.entries(bodies).map(([id, o]) => [id, o.pos])), map.finished);
       return Object.keys(bodies).length + 1 - place[Object.keys(bodies).find((id) => bodies[id] === r)!]!;
     },
@@ -181,14 +183,21 @@ export const goGoFreeze = game({
       else stand(r, pos);
       return;
     }
-    if (r.since !== null || r.out) return;
+    if (r.since !== null) return;
+    if (r.out) {
+      // Caught runners get the same head start as the rest; a thumb down any earlier has to lift, and is told so.
+      if (madeAt >= lit.next - EARLY_MS) r.since = lit.next;
+      else r.spent = true;
+      return;
+    }
     // A press is judged by the light at the time it was made, which may not be the light it arrives under.
     // A thumb that is down before the race runs on the first green; on red a press may be only just early.
     if (lit.light !== 'red') r.since = Math.max(madeAt, lit.light === 'green' ? lit.from : 0);
     else if (t < 0 || madeAt >= lit.next - EARLY_MS) r.since = lit.next;
     else if (madeAt <= lit.from) r.since = madeAt;
-    // A thumb that lands as the light turns is not punished.
     else if (madeAt > lit.from + GRACE_MS) bust(r, lit, true);
+    // A thumb that lands as the light turns is not punished, and runs on the next green if it stays down.
+    else r.since = lit.next;
     finish(race, lit, t);
   })
   .build({

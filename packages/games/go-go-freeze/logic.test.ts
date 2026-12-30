@@ -375,4 +375,58 @@ describe('Go Go Freeze', () => {
   it('ranks finishers by arrival and the rest by distance', () => {
     expect(placings({ a: 100, b: 100, c: 40, d: 40, e: 0 }, ['b', 'a'])).toEqual({ b: 1, a: 2, c: 3, d: 3, e: 5 });
   });
+  it('runs a thumb that landed just after red and stayed down on the next green', () => {
+    playGame(goGoFreeze, 2, (g: Race) => {
+      g.advance(READY + VIEW);
+      until(g, 'red');
+      press(g, 0);
+      until(g, 'green');
+      g.advance(1_000);
+      expect(runner(g, 0)).toMatchObject({ busts: 0, out: false });
+      expect(runner(g, 0).since).not.toBeNull();
+      lift(g, 0);
+      expect(runner(g, 0).pos).toBeGreaterThan(SPEED * 0.9);
+    });
+  });
+
+  it('starts a caught runner who presses a moment before green on green, like anyone else', () => {
+    playGame(goGoFreeze, 2, (g: Race) => {
+      g.advance(READY + VIEW);
+      until(g, 'red');
+      g.advance(GRACE_MS + 100);
+      press(g, 0);
+      lift(g, 0, g.now() + 1);
+      expect(runner(g, 0)).toMatchObject({ out: true, busts: 1 });
+      const green = g.tv().nextAt;
+      g.advance(green - 90 - g.now());
+      press(g, 0);
+      g.advance(1_000);
+      expect(runner(g, 0)).toMatchObject({ out: false, since: green, busts: 1 });
+    });
+  });
+
+  it('tells a caught runner who presses again on red to lift, as that thumb will not run on green', () => {
+    playGame(goGoFreeze, 2, (g: Race) => {
+      g.advance(READY + VIEW);
+      until(g, 'red');
+      g.advance(GRACE_MS + 100);
+      press(g, 0);
+      lift(g, 0, g.now() + 1);
+      g.advance(VIEW);
+      expect(g.pad(0).note).toBe('Wait for green');
+      press(g, 0);
+      g.advance(VIEW);
+      expect(g.pad(0).note).toBe('Lift your thumb');
+      until(g, 'green');
+      g.advance(500);
+      expect(runner(g, 0)).toMatchObject({ pos: 0, since: null, busts: 1 });
+      expect(g.pad(0).note).toBe('Lift your thumb');
+    });
+  });
+
+  it('gives no points, so names no winner, when everyone ends on the start line', () => {
+    const game = playGame(goGoFreeze, 2, (g: Race) => g.advance(READY + 100_000 + 2_500));
+    expect(game.scores).toEqual({ p1: 0, p2: 0 });
+  });
+
 });

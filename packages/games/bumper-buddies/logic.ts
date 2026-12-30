@@ -28,12 +28,6 @@ const BOUNCE = 1.25;
 const BUMP_MIN = 0.35;
 /** Whoever bumped a buddy this recently gets the credit when it falls. */
 const CREDIT_MS = 4_000;
-/**
- * A press or a release may be dated this far back, so one made in time on the phone still points
- * where the arrow pointed then when the internet delivers it late.
- */
-export const GRACE_MS = 350;
-
 /** The floor holds, then shrinks to a stool, then to nothing: every round ends. */
 const HOLD_MS = 9_000;
 const SHRINK_MS = 24_000;
@@ -87,6 +81,8 @@ interface Float {
   aims: number[];
   /** Who was last standing; several when the last ones fell together. Empty until the round is decided. */
   winners: string[];
+  /** The last ones fell together. It stays a tie when one of them then leaves. */
+  tie: boolean;
   decidedAt: number | null;
   /** How many buddies left the room during play; they still count as outlasted. */
   gone: number;
@@ -102,9 +98,11 @@ function launch(b: Buddy, at: number): void {
   const speed = MIN_SPEED + (MAX_SPEED - MIN_SPEED) * powerOf(at - b.charge);
   const aim = aimAt(b, 0, at);
   b.charge = null;
+  // A launch on top of a slide never ends faster than the quicker of the two, so tapping cannot outrun a full charge.
+  const most = Math.max(speed, Math.hypot(b.vx, b.vy));
   b.vx += Math.cos(aim) * speed;
   b.vy += Math.sin(aim) * speed;
-  const fast = Math.hypot(b.vx, b.vy) / (MAX_SPEED * 1.2);
+  const fast = Math.hypot(b.vx, b.vy) / most;
   if (fast > 1) {
     b.vx /= fast;
     b.vy /= fast;
@@ -160,6 +158,7 @@ function settle(arena: Arena, now: number, fell: string[]): void {
   const left = standing(arena);
   if (left.length > 1) return;
   map.winners = left.length ? left.map(([id]) => id) : fell;
+  map.tie = map.winners.length > 1;
   map.decidedAt = now;
   for (const [, b] of left) {
     b.score += Object.keys(bodies).length + map.gone - 1;
@@ -205,6 +204,7 @@ export const bumperBuddies = game({
       turn: rng() * 2 * Math.PI,
       aims: Array.from({ length: 8 }, () => rng() * 2 * Math.PI),
       winners: [],
+      tie: false,
       decidedAt: null,
       gone: 0,
       kos: [],
@@ -227,24 +227,29 @@ export const bumperBuddies = game({
       };
     },
     leave(arena, playerId, { t }) {
+      const { map } = arena;
       delete arena.bodies[playerId];
-      if (t < 0 || arena.map.decidedAt !== null) return;
-      arena.map.gone++;
-      settle(arena, t, []);
+      // Nobody on the TV is named after a player who is no longer in the room.
+      map.winners = map.winners.filter((id) => id !== playerId);
+      map.kos = map.kos.filter((ko) => ko.who !== playerId).map((ko) => (ko.by === playerId ? { ...ko, by: null } : ko));
+      if (map.decidedAt !== null) return;
+      map.gone++;
+      // During the countdown the round is decided on its first step.
+      if (t >= 0) settle(arena, t, []);
     },
     physics: { stepMs: STEP_MS, viewMs: TICK_MS, step },
   })
   .round({ count: ROUNDS, readyMs: READY_MS, playMs: CAP_MS, outroMs: OVER_MS, score: (b) => b.score, over: ({ map }) => map.decidedAt !== null })
   .control('charge', hold('Hold to charge', 'Let go to ram', { fullMs: CHARGE_MS, mostMs: HOLD_MAX_MS }), (b, held, { map }, { t, madeAt }) => {
     if (b.out !== null || map.decidedAt !== null) return;
-    const at = Math.max(madeAt, t - GRACE_MS);
+    // Dated when the phone made it, so a late one still points where the arrow pointed then.
     if (held) {
       // A finger already down at "Bump!" starts charging right then.
-      b.charge ??= Math.max(at, 0);
-    } else if (t < 0) {
+      b.charge ??= Math.max(madeAt, 0);
+    } else if (madeAt < 0) {
       b.charge = null;
     } else {
-      launch(b, Math.max(at, b.charge ?? at));
+      launch(b, Math.max(madeAt, b.charge ?? madeAt));
     }
   })
   .build({
@@ -264,12 +269,15 @@ export const bumperBuddies = game({
         ),
         scores,
         winners: map.winners,
+        tie: map.tie,
         kos: map.kos.map((ko) => ({ ...ko, at: startsAt + ko.at })),
         bumps: map.bumps.map(([at, x, y, speed]): Bump => [startsAt + at, round3(x), round3(y), round3(speed)]),
       };
     },
     phone(b, { map, bodies }) {
+      const won = map.winners.some((id) => bodies[id] === b);
+      if (won && map.tie) return { big: 'Tie!', done: true, buzz: true };
       if (b.out !== null) return { big: 'Splash!', note: 'You are out', done: true, buzz: true };
-      return map.winners.some((id) => bodies[id] === b) ? { big: 'You won!' } : {};
+      return won ? { big: 'You won!' } : {};
     },
   });
