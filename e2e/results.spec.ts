@@ -13,7 +13,7 @@ async function countUp(browser: Browser, names: string[], taps = 0) {
   const remote = host.getByTestId('gesture');
   await chooseGame(host, 'Count Up');
   await gesture(remote);
-  await expect(host.getByText('Tap anywhere, fast!')).toBeVisible({ timeout: 10_000 });
+  await expect(host.getByRole('button', { name: 'Tap anywhere, fast' })).toBeEnabled({ timeout: 10_000 });
   for (const phone of phones.slice(0, taps)) await gesture(phone.getByTestId('gesture'));
   await expect(tv.getByTestId('results')).toBeVisible({ timeout: 25_000 });
   return { tv, phones };
