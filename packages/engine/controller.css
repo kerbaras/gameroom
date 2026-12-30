@@ -30,6 +30,8 @@
 .controller__cue { width: min(11rem, 100%); min-width: 0; }
 .controller__cue:not(:only-child) { width: 7rem; }
 .controller__cue:has(+ .controller__cue), .controller__cue + .controller__cue { width: min(7rem, calc(50% - 0.5rem)); }
+.controller__cues:has(> .controller__cue:nth-child(3)) { gap: 0; }
+.controller__cues:has(> .controller__cue:nth-child(3)) .controller__cue { width: min(7rem, 30%); }
 .controller__control--on { background: var(--sun); box-shadow: none; transform: translateY(0.3rem); }
 /* Red until the signal and green from it: nobody should have to read to see it. */
 .controller--wait .controller__control { background: #ff8c9b; }
@@ -59,6 +61,12 @@
   }
   /* Half a phone is too narrow for an upright stick beside the cue. */
   .controller__control:not(:only-child) .controller__cues:has(.controller__stick--y) { flex-direction: column; }
+}
+/* On a short phone an upright stick would reach under the status: it goes below, and does without the cue. */
+@media (min-height: 30.01rem) and (max-height: 46rem) {
+  .controller__control:not(:only-child):has(.controller__stick--y) { padding-top: 10rem; }
+  .controller__control:not(:only-child) .controller__cue:has(+ .controller__stick--y) { display: none; }
+  .controller__control:not(:only-child) .controller__stick--y { height: min(20rem, calc(100vh - 20rem)); }
 }
 /* Dice to keep an eye on take more room than a control can spare, so they get their own, above the controls. */
 .controller--hand:not(.controller--idle) { flex-direction: column; gap: 1rem; }

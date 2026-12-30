@@ -3,6 +3,7 @@ import { effectCanvas, itemCanvas } from '@tapup/engine/client/sprites';
 import { CELL, X, Y, character, clips, duration, frameAt, type Action, type Avatar } from '@tapup/engine/avatar';
 import { effectClips, itemClip, type Effect } from '@tapup/engine/sprites';
 import type { Player } from '@tapup/shared/protocol';
+import { MIDDLE, tips } from './gate';
 import { STEP_MS, stepFlyer, type Flyer, type Mark } from './logic';
 import { TILE, birds, fixtures, sheet, tile, type Bird, type Fixture, type Material, type Rect } from './sprites';
 
@@ -20,8 +21,6 @@ const STAGE_ROWS = 360;
 const SCREEN_MS = 5_200;
 /** How far from the left edge the last flyer flies, as a share of the width. */
 const FLYER_X = 0.1;
-/** Half a flyer's height, in course heights: gates are drawn this much wider than they score. */
-const FLYER_HALF = 0.035;
 /** Past this many players the score chips stack the name over the score, and stand taller. */
 export const CHIP_ROW = 5;
 /** The highest a name may be, as a share of the screen: just under the scores, one row of them or the taller chips. */
@@ -31,8 +30,6 @@ const TALL_SCORES = 0.165;
 const FLOOR = 23;
 /** From the bottom of the screen to the rings a flyer leaves on the water: their widest clears the progress bar. */
 const WATER = 16;
-/** Where a flyer's middle sits in the avatar cell. */
-const MIDDLE = [X, 42] as const;
 const STAR = itemClip('sunStar');
 const WINGS = itemClip('wings');
 const TUMBLE_MS = 600;
@@ -223,8 +220,7 @@ export function createScene(canvas: HTMLCanvasElement) {
         if (x < -120 || x > w + 160) continue;
         const { ground: material, plants, bird } = legAt(mark.at);
         if (mark.half > 0) {
-          const low = toY(mark.y - mark.half - FLYER_HALF);
-          const high = toY(mark.y + mark.half + FLYER_HALF);
+          const { upper: high, lower: low } = tips(mark, toY);
           // A narrow tip on a broad foot, so the rock is widest where nobody should be.
           const foot = low + TILE * 2;
           block(material, x, high - TILE * 2, -TILE, 2, false, i);

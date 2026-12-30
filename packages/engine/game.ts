@@ -32,7 +32,9 @@ export interface WorldDef<Level, Body> {
   /** A player left for good. Without it their body is taken out of the world. */
   leave?(world: World<Level, Body>, playerId: string, ctx: EngineCtx): void;
   /** A player's phone lost its connection. Holds are let go anyway; this is for what goes on without one. */
-  away?(body: Body): void;
+  away?(body: Body, world: World<Level, Body>, ctx: EngineCtx): void;
+  /** Their phone is back. */
+  back?(body: Body, world: World<Level, Body>): void;
   /** For a world that moves by itself; without it only the players' controls change anything. */
   physics?: {
     stepMs: number;
@@ -107,6 +109,10 @@ export interface PhoneView extends PhoneText {
   more: boolean;
   /** For a game with a table: which phase this is, what there is to `pick` from, and what the player picked. */
   turn?: number;
+  /** When this phone made the last input this view has in it. */
+  heard?: number;
+  /** What the game's `ahead` works from. */
+  ahead?: unknown;
   options?: PickOption[];
   chosen?: string;
   die?: number;
@@ -380,11 +386,14 @@ class Builder<Level, Body> {
       onConnection(s, ctx, playerId, connected) {
         // A page that loads again reads the clock afresh, so a time its last one put in the future must not mute it.
         for (const held of Object.values(s.holds[playerId] ?? {})) held.at = Math.min(held.at, ctx.now());
-        if (connected) return;
+        const body = s.world.bodies[playerId];
+        if (connected) {
+          if (body) worldDef.back?.(body, s.world);
+          return;
+        }
         advance(s, ctx);
         letGo(s, ctx, playerId);
-        const body = s.world.bodies[playerId];
-        if (body) worldDef.away?.(body);
+        if (body) worldDef.away?.(body, s.world, engineCtx(s, ctx));
       },
 
       onLeave(s, ctx, playerId) {
@@ -395,6 +404,7 @@ class Builder<Level, Body> {
         finishIfOver(s, ctx);
       },
 
+      scores: scoresOf,
       tvView: (s) => views.tv(s.world, clockOf(s), scoresOf(s)),
       padView(s, playerId) {
         const { holds, made, startsAt, finishAt } = s;

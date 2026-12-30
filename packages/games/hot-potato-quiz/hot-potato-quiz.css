@@ -10,9 +10,9 @@
   position: fixed; inset: 0; overflow: hidden; background: #3a1d7a; color: #fff;
   font-family: var(--font-display); image-rendering: pixelated;
 }
-.hpq, .hpq-pad { --hpq-spud: #d99a4e; --hpq-spud-light: #f6c980; --hpq-spud-shade: #9a5a34; }
-.hpq[data-heat='1'], .hpq-pad { --hpq-spud: #f08a3c; --hpq-spud-light: #ffc56b; --hpq-spud-shade: #a8452f; }
-.hpq[data-heat='2'], .hpq[data-phase='swell'], .hpq-pad--hot { --hpq-spud: #ff5468; --hpq-spud-light: #ffc0a8; --hpq-spud-shade: #b3203f; }
+.hpq { --hpq-spud: #d99a4e; --hpq-spud-light: #f6c980; --hpq-spud-shade: #9a5a34; }
+.hpq[data-heat='1'] { --hpq-spud: #f08a3c; --hpq-spud-light: #ffc56b; --hpq-spud-shade: #a8452f; }
+.hpq[data-heat='2'], .hpq[data-phase='swell'] { --hpq-spud: #ff5468; --hpq-spud-light: #ffc0a8; --hpq-spud-shade: #b3203f; }
 .hpq__sky { position: absolute; inset: 0; background: url('./art/dusk.webp') center 78% / cover no-repeat; }
 .hpq__glow { position: absolute; inset: 0; background: #ff2d55; opacity: 0; transition: opacity 0.5s; mix-blend-mode: soft-light; }
 .hpq[data-heat='1'] .hpq__glow { opacity: 0.35; }
@@ -121,42 +121,6 @@
 @keyframes hpq-throb { 50% { opacity: 0.55; } }
 @keyframes hpq-pop { from { transform: scale(0.3); } }
 
-/* ---- Phone: the console controller, one touch surface ---- */
-.hpq-pad {
-  flex: 1; width: 100%; min-height: 0; border-radius: var(--radius); border: 0.5rem solid transparent; color: var(--text); background: var(--surface);
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.9rem; padding: 1rem 1.25rem; text-align: center;
-}
-.hpq-pad[data-state='hold'] { background: var(--accent); color: var(--accent-fg); }
-.hpq-pad[data-state='answer'] { border-color: var(--accent); }
-.hpq-pad[data-state='good'] { border-color: var(--ok); }
-.hpq-pad[data-state='bad'] { border-color: var(--danger); }
-.hpq-pad--hot { animation: hpq-pad-shake 0.12s steps(2) infinite; }
-.hpq-pad__potato { width: 8rem; image-rendering: pixelated; }
-.hpq-pad__coin { width: 7rem; }
-.hpq-pad__cue { width: 6rem; }
-.hpq-pad__big { font-family: var(--font-display); font-size: 3.4rem; line-height: 1.05; overflow-wrap: anywhere; }
-.hpq-pad__hint { font-size: 1.4rem; font-weight: 800; min-height: 2.6em; }
-.hpq-pad__said { width: 100%; margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.5rem; }
-.hpq-pad__said li {
-  display: grid; place-items: center; min-height: 3.2rem; padding: 0.3rem; font-size: 1.05rem; line-height: 1.1; font-weight: 900; overflow-wrap: anywhere;
-  border: 3px solid currentColor; border-radius: 0.8rem; opacity: 0.45;
-}
-.hpq-pad__said [data-on='true'] { opacity: 1; }
-.hpq-pad__said [data-now='true'] { background: var(--accent-fg); color: var(--accent); border-color: var(--accent-fg); }
-/* The three ways lie where the thumb goes. */
-.hpq-pad__ways { width: 100%; display: grid; grid-template: 'u u' auto 'l r' auto / 1fr 1fr; gap: 0.75rem; }
-.hpq-pad__ways > span {
-  display: flex; align-items: center; justify-content: center; gap: 0.6rem; padding: 0.9rem 0.5rem; font-family: var(--font-display); font-size: 1.8rem; line-height: 1;
-  border: 3px solid currentColor; border-radius: var(--radius); opacity: 0.35;
-}
-.hpq-pad__ways i { font-style: normal; }
-.hpq-pad__ways [data-dir='up'] { grid-area: u; justify-self: center; width: 50%; }
-.hpq-pad__ways [data-dir='left'] { grid-area: l; }
-.hpq-pad__ways [data-dir='right'] { grid-area: r; }
-.hpq-pad__ways [data-on='true'] { opacity: 1; }
-.hpq-pad__ways [data-pick='true'] { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
-@keyframes hpq-pad-shake { 0% { transform: translateX(-2px); } 100% { transform: translateX(2px); } }
-
 @media (prefers-reduced-motion: reduce) {
-  .hpq .hpq__glow, .hpq .hpq__potato > svg:last-child, .hpq .hpq__blast span, .hpq-pad--hot { animation: none !important; }
+  .hpq .hpq__glow, .hpq .hpq__potato > svg:last-child, .hpq .hpq__blast span { animation: none !important; }
 }

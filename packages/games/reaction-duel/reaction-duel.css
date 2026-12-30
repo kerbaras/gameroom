@@ -12,13 +12,15 @@
   --rd-ink: #201439; --rd-sun: #ffcb27; --rd-mint: #57f5ce; --rd-lane: #de6b45; --rd-lane-2: #c55843; --rd-line: #fff9e4;
   /* The sky keeps this much of a 16:9 screen (56.25 units tall); the lanes share the rest. */
   --rd-sky: calc(19 * var(--u));
+  /* The plates beside the sign keep the room of the widest, so the sign stays put as they change. */
+  --rd-side: calc(24 * var(--u));
   flex: 1; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr) auto; overflow: hidden;
   background: var(--rd-ink); color: #fff; font-family: var(--font-display); font-weight: 400;
 }
 
 /* The sky above the track: the sun sets behind the mountains, and a hedge grows along the track's top edge. */
 .rd__stand {
-  min-height: 0; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: calc(2 * var(--u));
+  min-height: 0; display: grid; grid-template-columns: var(--rd-side) minmax(0, 1fr) var(--rd-side); align-items: center; gap: calc(2 * var(--u));
   padding: calc(1 * var(--u)) calc(2.4 * var(--u)) calc(4.5 * var(--u)); position: relative; isolation: isolate;
   image-rendering: pixelated;
   background:
@@ -43,20 +45,22 @@
 .rd__next { justify-self: end; background: var(--rd-sun); color: var(--rd-ink); font-variant-numeric: tabular-nums; }
 .rd__next:empty { visibility: hidden; }
 
-.rd__sign { display: flex; align-items: center; justify-content: center; gap: calc(1 * var(--u)); min-width: 0; }
+/* As tall as its lamps whatever the call's size, so the plates beside it do not move with the light. */
+.rd__sign { display: flex; align-items: center; justify-content: center; gap: calc(1 * var(--u)); min-width: 0; height: calc(7 * var(--u)); }
 /* The kit's stoplight on each side of the call: red, then green. On the reveal the cup takes their place. */
 .rd__lamp { flex: none; width: calc(9 * var(--u)); margin: calc(-1 * var(--u)) calc(-1.5 * var(--u)); filter: drop-shadow(0 calc(0.4 * var(--u)) 0 var(--rd-ink)); }
 .rd__sign[data-state='go'] .rd__lamp { animation: rd-flash 0.25s steps(3) both; }
-/* One line whatever the names: a second line would push the lanes off the screen. */
+/* One line whatever the names: a second line would push the lanes off the screen. A long one is set smaller (--rd-fit). */
 .rd__call {
-  max-width: 100%; min-width: 0; padding: 0.05em 0.25em 0.12em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-  font-size: calc(5 * var(--u)); line-height: 1.05; text-align: center; letter-spacing: 0.02em;
+  max-width: 100%; min-width: 0; padding: 0.05em 0.25em 0.12em; white-space: nowrap; overflow: hidden;
+  --rd-type: 5; font-size: calc(var(--rd-type) * var(--rd-fit, 1) * var(--u)); line-height: 1.05; text-align: center; letter-spacing: 0.02em;
   -webkit-text-stroke: calc(0.9 * var(--u)) var(--rd-ink); paint-order: stroke fill;
   filter: drop-shadow(0 calc(0.5 * var(--u)) 0 var(--rd-ink));
 }
-.rd__sign[data-state='wait'] .rd__call { font-size: calc(3.6 * var(--u)); }
-.rd__call[data-long] { font-size: calc(3.6 * var(--u)); }
-.rd__sign[data-state='go'] .rd__call { font-size: calc(7.5 * var(--u)); color: var(--rd-mint); }
+/* Until the reveal the plate on the right is away, and the sign has the spare room of both slots. */
+.rd__sign:not([data-state='reveal']) { margin-inline: calc(-4 * var(--u)); }
+.rd__sign[data-state='wait'] .rd__call { --rd-type: 3.6; }
+.rd__sign[data-state='go'] .rd__call { --rd-type: 7.5; color: var(--rd-mint); }
 .rd__sign[data-state='reveal'] .rd__call { color: var(--rd-sun); }
 
 /* Six or more lanes need the height: the sign shrinks to one row. */
@@ -64,10 +68,10 @@
 .rd[data-crowded] .rd__stand { padding-bottom: calc(3 * var(--u)); }
 .rd[data-crowded] .rd__stand::before, .rd[data-crowded] .rd__stand::after { display: none; }
 .rd[data-crowded] .rd__lamp { width: calc(6 * var(--u)); margin-block: calc(-1.5 * var(--u)); }
-.rd[data-crowded] .rd__call { font-size: calc(3.8 * var(--u)); }
-.rd[data-crowded] .rd__sign[data-state='wait'] .rd__call { font-size: calc(3 * var(--u)); }
-.rd[data-crowded] .rd__call[data-long] { font-size: calc(2.8 * var(--u)); }
-.rd[data-crowded] .rd__sign[data-state='go'] .rd__call { font-size: calc(5.4 * var(--u)); }
+.rd[data-crowded] .rd__sign { height: calc(3 * var(--u)); }
+.rd[data-crowded] .rd__call { --rd-type: 3.8; }
+.rd[data-crowded] .rd__sign[data-state='wait'] .rd__call { --rd-type: 3; }
+.rd[data-crowded] .rd__sign[data-state='go'] .rd__call { --rd-type: 5.4; }
 
 /* The track: the kit's clay lanes between two kerbs, a lane for each player. It turns to grass on green. */
 .rd__track {
@@ -85,7 +89,7 @@
   height: min(calc(11 * var(--u)), (56.25 * var(--u) - var(--rd-sky) - 2.4 * var(--u)) / var(--rd-lanes));
   display: grid; grid-template-columns: calc(19 * var(--u)) 1fr calc(12.5 * var(--u)) calc(4.5 * var(--u)) calc(6 * var(--u));
   align-items: center; gap: calc(1 * var(--u)); padding: 0 calc(1.6 * var(--u));
-  font-size: calc(2.6 * var(--u)); position: relative;
+  --rd-type: 2.6; font-size: calc(var(--rd-type) * var(--u)); position: relative;
 }
 .rd__track li:nth-child(even) { background: var(--rd-lane-2); }
 .rd__track li + li::before {
@@ -95,7 +99,9 @@
 .rd__name {
   justify-self: start; max-width: 100%; padding: 0.12em 0.6em 0.16em; border: calc(0.35 * var(--u)) solid var(--rd-ink);
   border-radius: calc(1 * var(--u)); box-shadow: 0 calc(0.45 * var(--u)) 0 var(--rd-ink);
-  background: var(--player); color: var(--rd-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  background: var(--player); color: var(--rd-ink); white-space: nowrap; overflow: hidden;
+  /* A long name is set smaller (--rd-fit); the plate keeps its frame. */
+  font-size: calc(var(--rd-type) * var(--rd-fit, 1) * var(--u));
 }
 /* The start line on the left and the checkered finish line on the right. */
 .rd__lane {
@@ -108,8 +114,9 @@
 .rd__runner {
   position: absolute; bottom: 10%; width: var(--rd-size); z-index: 1;
   left: calc(var(--drive) * (100% - var(--rd-size) - 2.4 * var(--u)) + 0.4 * var(--u));
-  transition: left 0.9s linear;
 }
+/* They run to their marks on the reveal, and stand on the start line again the moment the next round begins. */
+.rd[data-state='reveal'] .rd__runner { transition: left 0.9s linear; }
 /* The shadow under the feet. */
 .rd__runner::before {
   content: ''; position: absolute; left: 22%; right: 22%; bottom: -3%; height: 9%; background: rgb(32 20 57 / 0.4);

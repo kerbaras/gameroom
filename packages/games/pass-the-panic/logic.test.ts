@@ -1,32 +1,34 @@
 import { describe, expect, it } from 'vitest';
+import type { ControlInput, PhoneView } from '@tapup/engine';
 import { playGame, type Played } from '@tapup/engine/testing';
-import { CATCH_MS, FLIGHT_MS, HOLD_MS, LAG_MS, WRAP_MS, fuseFor, neighbour, passThePanic } from './logic';
+import { BOOM_MS, CATCH_MS, FLIGHT_MS, HOLD_MS, LAG_MS, WRAP_MS, fuseFor, neighbour, passThePanic, type Dir } from './logic';
 
-type Game = Parameters<Parameters<typeof playGame<unknown, Input, Tv, Pad>>[2]>[0];
-type Input = { act: 'left' | 'right' | 'shield'; at: number };
-type Tv = ReturnType<typeof passThePanic.tvView>;
-type Pad = ReturnType<typeof passThePanic.padView>;
+type Game = Played<ControlInput, ReturnType<typeof passThePanic.tvView>, PhoneView>;
 
-const READY = 4_000;
-const play = (players: number, script: (g: Played<Input, Tv, Pad>) => void, seed = 1) =>
-  playGame(passThePanic, players, script as (g: Game) => void, { seed }) as unknown as Played<Input, Tv, Pad>;
-const seatOf = (g: Played<Input, Tv, Pad>, id: string | null | undefined) => g.players.findIndex((p) => p.id === id);
-const holder = (g: Played<Input, Tv, Pad>) => seatOf(g, g.tv().holder);
-const act = (g: Played<Input, Tv, Pad>, player: number, what: Input['act']) => g.input(player, { act: what, at: g.now() });
+/** How often the engine moves the world on by itself. */
+const TICK = 50;
+/** To just after the first bomb goes live. */
+const READY = 4_000 + TICK;
+const play = (players: number, script: (g: Game) => void, seed = 1) => playGame(passThePanic, players, script, { seed });
+const seatOf = (g: Game, id: string | null | undefined) => g.players.findIndex((p) => p.id === id);
+const holder = (g: Game) => seatOf(g, g.tv().holder);
+const act = (g: Game, player: number, what: Dir | 'shield', at = g.now()) =>
+  g.input(player, what === 'shield' ? { control: 'shield', value: true, at } : { control: 'pass', value: what, at });
+const shield = (g: Game, player: number) => g.tv().shields[g.players[player]!.id];
 /** Lets the round run until the bomb goes off, nobody touching it. */
-function untilBoom(g: Played<Input, Tv, Pad>) {
+function untilBoom(g: Game) {
   for (let i = 0; i < 400 && g.tv().phase !== 'boom'; i++) g.advance(100);
   expect(g.tv().phase).toBe('boom');
 }
 
 describe('neighbour', () => {
   it('skips players who are out and goes around the ends', () => {
-    const seats = ['a', 'b', 'c', 'd'];
-    expect(neighbour(seats, [], 'b', 'right')).toEqual({ id: 'c', wraps: false });
-    expect(neighbour(seats, ['c'], 'b', 'right')).toEqual({ id: 'd', wraps: false });
-    expect(neighbour(seats, [], 'a', 'left')).toEqual({ id: 'd', wraps: true });
-    expect(neighbour(seats, ['d', 'a'], 'c', 'right')).toEqual({ id: 'b', wraps: true });
-    expect(neighbour(['a'], [], 'a', 'left')).toBeNull();
+    const row = (seats: string, out = '') => Object.fromEntries([...seats].map((id) => [id, { out: out.includes(id) }]));
+    expect(neighbour(row('abcd'), 'b', 'right')).toEqual({ id: 'c', wraps: false });
+    expect(neighbour(row('abcd', 'c'), 'b', 'right')).toEqual({ id: 'd', wraps: false });
+    expect(neighbour(row('abcd'), 'a', 'left')).toEqual({ id: 'd', wraps: true });
+    expect(neighbour(row('abcd', 'da'), 'c', 'right')).toEqual({ id: 'b', wraps: true });
+    expect(neighbour(row('a'), 'a', 'left')).toBeNull();
   });
 });
 
@@ -65,12 +67,12 @@ describe('Pass the Panic', () => {
       act(g, first, 'right');
       expect(holder(g)).toBe(first); // not started yet
       g.advance(READY + HOLD_MS);
-      expect(g.pad(first).role).toBe('holder');
+      expect(g.pad(first).big).toBe('Pass it!');
       act(g, first, 'right');
       const to = (first + 1) % 4;
       expect(g.tv().flight).toMatchObject({ from: g.players[first]!.id, to: g.players[to]!.id });
-      expect(g.pad(to).role).toBe('incoming');
-      g.advance(first === 3 ? WRAP_MS : FLIGHT_MS);
+      expect(g.pad(to).big).toBe('Incoming!');
+      g.advance((first === 3 ? WRAP_MS : FLIGHT_MS) + TICK);
       expect(holder(g)).toBe(to);
       act(g, (to + 1) % 4, 'left'); // not theirs to pass
       expect(holder(g)).toBe(to);
@@ -82,7 +84,7 @@ describe('Pass the Panic', () => {
       g.advance(READY);
       const first = holder(g);
       act(g, first, 'left');
-      expect(g.pad(first).queued).toBe('left');
+      expect(g.pad(first).big).toBe('Passing…');
       act(g, first, 'right'); // the latest swipe wins
       expect(g.tv().flight).toBeNull();
       g.advance(HOLD_MS);
@@ -111,17 +113,18 @@ describe('Pass the Panic', () => {
       const a = holder(g);
       const b = (a + 1) % 3;
       act(g, b, 'shield'); // nothing is coming: the shield is not spent
-      expect(g.pad(b).shield).toBe(true);
+      expect(shield(g, b)).toBe(true);
       act(g, a, 'right');
       act(g, b, 'shield');
-      expect(g.pad(b)).toMatchObject({ shield: false, shieldUp: true });
-      g.advance(a === 2 ? WRAP_MS : FLIGHT_MS);
+      expect(g.pad(b).big).toBe('Shield up!');
+      expect(shield(g, b)).toBe(false);
+      g.advance((a === 2 ? WRAP_MS : FLIGHT_MS) + TICK);
       expect(g.tv().flight).toMatchObject({ from: g.players[b]!.id, to: g.players[a]!.id, bounced: true });
       g.advance(FLIGHT_MS + HOLD_MS);
       expect(holder(g)).toBe(a);
       act(g, a, 'right');
       act(g, b, 'shield'); // already used
-      g.advance(WRAP_MS);
+      g.advance(WRAP_MS + TICK);
       expect(holder(g)).toBe(b);
     });
   });
@@ -135,9 +138,9 @@ describe('Pass the Panic', () => {
       g.advance((a === 2 ? WRAP_MS : FLIGHT_MS) + CATCH_MS - 50);
       act(g, b, 'shield');
       expect(g.tv().flight).toMatchObject({ to: g.players[a]!.id, bounced: true });
-      g.advance(FLIGHT_MS);
+      g.advance(FLIGHT_MS + TICK);
       expect(holder(g)).toBe(a);
-      expect(g.pad(b).shield).toBe(false);
+      expect(shield(g, b)).toBe(false);
     });
     play(3, (g) => {
       g.advance(READY + HOLD_MS);
@@ -147,7 +150,7 @@ describe('Pass the Panic', () => {
       g.advance((a === 2 ? WRAP_MS : FLIGHT_MS) + CATCH_MS + 50);
       act(g, b, 'shield'); // too late: it is a catch now
       expect(holder(g)).toBe(b);
-      expect(g.pad(b).shield).toBe(true);
+      expect(shield(g, b)).toBe(true);
     });
   });
 
@@ -159,9 +162,8 @@ describe('Pass the Panic', () => {
       const victim = holder(g);
       untilBoom(g);
       expect(g.tv().boom).toBe(g.players[victim]!.id);
-      expect(g.pad(victim)).toMatchObject({ role: 'out', boom: 'me' });
-      expect(g.fx.at(-1)).toMatchObject({ to: 'all', name: 'boom' });
-      g.advance(3_200);
+      expect(g.pad(victim)).toMatchObject({ big: 'Boom!', seat: 'out', buzz: true });
+      g.advance(BOOM_MS + TICK);
       // Round two: the victim sits out, everyone else has a fresh shield.
       expect(g.tv()).toMatchObject({ phase: 'ready', round: 2 });
       expect(holder(g)).not.toBe(victim);
@@ -176,10 +178,10 @@ describe('Pass the Panic', () => {
       for (let i = 0; i < 400 && !g.tv().swell; i++) g.advance(50);
       expect(g.tv()).toMatchObject({ swell: true, phase: 'play' });
       g.advance(LAG_MS - 100);
-      g.input(a, { act: 'right', at: g.now() - (LAG_MS - 50) });
+      act(g, a, 'right', g.now() - (LAG_MS - 50));
       const to = g.tv().flight!.to;
       expect(to).toBe(g.players[(a + 1) % 3]!.id);
-      g.advance(WRAP_MS);
+      g.advance(WRAP_MS + TICK);
       expect(g.tv()).toMatchObject({ phase: 'boom', boom: to });
     });
   });
@@ -191,7 +193,7 @@ describe('Pass the Panic', () => {
       for (let i = 0; i < 400 && !g.tv().swell; i++) g.advance(50);
       act(g, a, 'right');
       expect(g.tv().flight).toBeNull();
-      g.advance(LAG_MS);
+      g.advance(LAG_MS + TICK);
       expect(g.tv().boom).toBe(g.players[a]!.id);
     });
   });
@@ -214,10 +216,10 @@ describe('Pass the Panic', () => {
       g.advance(air);
       expect(holder(g)).toBe(b);
       act(g, b, 'right');
-      expect(g.pad(b).queued).toBe('right');
+      expect(g.pad(b).big).toBe('Passing…');
       g.advance(HOLD_MS);
       expect(g.tv()).toMatchObject({ swell: true, flight: null });
-      g.advance(LAG_MS);
+      g.advance(LAG_MS + TICK);
       expect(g.tv()).toMatchObject({ phase: 'boom', boom: g.players[b]!.id });
     });
   });
@@ -228,13 +230,13 @@ describe('Pass the Panic', () => {
       const a = holder(g);
       const b = (a + 1) % 3;
       for (let i = 0; i < 400 && !g.tv().swell; i++) g.advance(50);
-      g.input(a, { act: 'right', at: g.now() - 50 });
+      act(g, a, 'right', g.now() - 50);
       const air = g.tv().flight!.landAt - g.now();
       g.advance(air + 100);
       expect(g.tv().phase).toBe('play'); // waiting for a tap still on its way
-      g.input(b, { act: 'shield', at: g.now() - 150 });
+      act(g, b, 'shield', g.now() - 150);
       expect(g.tv().flight).toMatchObject({ to: g.players[a]!.id, bounced: true });
-      g.advance(FLIGHT_MS + LAG_MS);
+      g.advance(FLIGHT_MS + LAG_MS + TICK);
       expect(g.tv().boom).toBe(g.players[a]!.id);
     });
     play(3, (g) => {
@@ -242,10 +244,10 @@ describe('Pass the Panic', () => {
       const a = holder(g);
       const b = (a + 1) % 3;
       for (let i = 0; i < 400 && !g.tv().swell; i++) g.advance(50);
-      g.input(a, { act: 'right', at: g.now() - 50 });
+      act(g, a, 'right', g.now() - 50);
       g.advance(g.tv().flight!.landAt - g.now() + 100);
       act(g, b, 'shield'); // tapped after it landed: too late
-      g.advance(LAG_MS);
+      g.advance(LAG_MS + TICK);
       expect(g.tv().boom).toBe(g.players[b]!.id);
     });
   });
@@ -254,14 +256,14 @@ describe('Pass the Panic', () => {
     const g = play(4, (g) => {
       untilBoom(g);
       const first = g.tv().boom!;
-      g.advance(3_200);
+      g.advance(BOOM_MS + TICK);
       g.leave(seatOf(g, first));
       untilBoom(g);
       const second = g.tv().boom!;
-      g.advance(3_200);
+      g.advance(BOOM_MS + TICK);
       untilBoom(g);
       const third = g.tv().boom!;
-      g.advance(3_200 + 4_000);
+      g.advance(2 * BOOM_MS);
       expect(g.scores).toMatchObject({ [second]: 1, [third]: 2, [g.tv().winner!]: 3 });
     });
     expect(g.scores).not.toBeNull();
@@ -274,14 +276,14 @@ describe('Pass the Panic', () => {
         expect(g.tv().round).toBe(round);
         untilBoom(g);
         order.push(g.tv().boom!);
-        g.advance(3_200);
+        g.advance(BOOM_MS + TICK);
       }
       expect(g.tv().phase).toBe('done');
       const winner = g.tv().winner!;
       expect(order).not.toContain(winner);
-      expect(g.pad(seatOf(g, winner)).won).toBe(true);
+      expect(g.pad(seatOf(g, winner)).outcome).toBe('You survived!');
       expect(g.scores).toBeNull();
-      g.advance(4_000);
+      g.advance(BOOM_MS + TICK);
       expect(g.scores).toEqual({ [order[0]!]: 0, [order[1]!]: 1, [order[2]!]: 2, [winner]: 3 });
     });
     expect(g.scores).not.toBeNull();
@@ -297,7 +299,7 @@ describe('Pass the Panic', () => {
       expect(g.tv().seats).toHaveLength(2);
       g.leave(next);
       expect(g.tv().phase).toBe('done');
-      g.advance(4_000);
+      g.advance(BOOM_MS + TICK);
       expect(Object.keys(g.scores!)).toEqual([g.tv().winner]);
     });
   });

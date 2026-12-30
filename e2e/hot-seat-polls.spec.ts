@@ -151,3 +151,23 @@ test('a full room swipes hard at the card and every vote lands once', async ({ b
   await expect(bob.getByTestId('controller-big')).toHaveText('0');
   await expect(tv.getByTestId('hs-score')).toHaveText(['1 pt', '0 pt', '1 pt', '1 pt', '1 pt', '1 pt', '1 pt', '1 pt']);
 });
+
+test('eight twelve-letter names are read in full on their podiums', async ({ browser }) => {
+  test.setTimeout(60_000);
+  const names = ['WWWWWWWWWWWW', 'Maximiliano!', 'Wolfeschlegl', 'gjpqy_gjpqy_', 'Bartholomew8', 'Christopher7', 'Ñandú Ünïcød', 'Al'];
+  const { tv, joinUrl } = await openTv(browser);
+  const phones: Page[] = [];
+  for (const name of names) {
+    const phone = await openPhone(browser, joinUrl, name);
+    await expect(phone.locator('.me')).toBeVisible();
+    phones.push(phone);
+  }
+  await chooseGame(phones[0]!, 'Hot Seat Polls');
+  await gesture(phones[0]!.getByTestId('gesture'));
+  await expect(tv.getByText('Round 1/6')).toBeVisible({ timeout: 15_000 });
+
+  const cut = await tv.locator('.hs-seat__name').evaluateAll((labels) =>
+    labels.filter((label) => label.scrollWidth > label.clientWidth).map((label) => label.textContent),
+  );
+  expect(cut).toEqual([]);
+});

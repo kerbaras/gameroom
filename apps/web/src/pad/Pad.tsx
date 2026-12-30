@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { gameById } from '../catalog';
 import { NAME_MAX, cleanName, clipName } from '@tapup/shared/protocol';
 import { AvatarSprite } from '@tapup/engine/client/avatar';
@@ -13,57 +13,13 @@ import { Controller } from '@tapup/engine/Controller';
 import type { PhoneView } from '@tapup/engine';
 import { useZoomLock } from '../viewport';
 import { EnterCode } from './EnterCode';
+import { HoldButton } from './HoldButton';
 import { Remote, focusedGame, playersShort } from './Remote';
 import { Wardrobe, storeAvatar, storedAvatar } from './Wardrobe';
 
 const NAME = 'gameroom.name';
 const UNSEEN_NAME = 'That name would not show on the TV. Use letters, numbers or emoji.';
 const tokenKey = (code: string) => `gameroom.pad.${code}`;
-
-const END_HOLD_MS = 800;
-
-/**
- * The host's way out of a game. It ends the round for the whole room, so a thumb that strays onto it
- * while its owner watches the TV must not set it off: it takes a hold, and sits away from the play surface.
- */
-function EndGame({ onEnd }: { onEnd: () => void }) {
-  const [holding, setHolding] = useState(false);
-  const timer = useRef(0);
-  const stop = () => {
-    clearTimeout(timer.current);
-    setHolding(false);
-  };
-  useEffect(() => stop, []);
-  return (
-    <button
-      className={`end${holding ? ' end--holding' : ''}`}
-      style={{ '--hold': `${END_HOLD_MS}ms` } as CSSProperties}
-      data-testid="end-game"
-      aria-label="End game"
-      onPointerDown={() => {
-        stop();
-        setHolding(true);
-        timer.current = window.setTimeout(() => {
-          navigator.vibrate?.(30);
-          onEnd();
-        }, END_HOLD_MS);
-      }}
-      // A touch stays this button's wherever the thumb slides, so leaving it is read from where the thumb is.
-      onPointerMove={(e) => {
-        const box = e.currentTarget.getBoundingClientRect();
-        if (e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom) stop();
-      }}
-      onPointerUp={stop}
-      onPointerLeave={stop}
-      onPointerCancel={stop}
-      onContextMenu={(e) => e.preventDefault()}
-      // A keyboard or screen reader activates it with a click that no pointer made.
-      onClick={(e) => e.detail === 0 && onEnd()}
-    >
-      Hold to end
-    </button>
-  );
-}
 
 export function Pad({ code }: { code: string }) {
   const [name, setName] = useState(() => storage.get(NAME) ?? '');
@@ -108,7 +64,10 @@ export function Pad({ code }: { code: string }) {
 
   // An engine game's phone is drawn from its controls, which the catalog already has: only the other games, and those with
   // a picture of their own to draw, are fetched.
-  const needsUi = (id: string | null | undefined) => (id && (!gameById(id)?.controls || gameById(id)?.scene) ? id : null);
+  const needsUi = (id: string | null | undefined) => {
+    const { controls, scene, ahead } = gameById(id ?? '') ?? {};
+    return id && (!controls || scene || ahead) ? id : null;
+  };
   const ui = useGameUi(room?.phase === 'playing' ? needsUi(room.gameId) : null);
   usePreloadedGameUi(needsUi(room?.focus));
   const launched = room?.phase === 'playing' ? room.gameId : null;
@@ -254,13 +213,17 @@ export function Pad({ code }: { code: string }) {
     const send = (d: unknown) => link?.send({ t: 'input', d });
     return (
       <main className="pad pad--game" style={style}>
-        {isHost && <EndGame onEnd={() => menu({ action: 'end' })} />}
+        {isHost && (
+          <HoldButton className="end" data-testid="end-game" aria-label="End game" onHeld={() => menu({ action: 'end' })}>
+            Hold to end
+          </HoldButton>
+        )}
         {(Game || controls) && view !== null ? (
           <div className="pad__game" data-game={room!.gameId}>
             {Game ? (
               <Game view={view} me={me} send={send} now={serverNow} />
             ) : (
-              <Controller controls={controls!} view={view as PhoneView} send={send} now={serverNow} Scene={ui?.Scene} />
+              <Controller controls={controls!} view={view as PhoneView} send={send} now={serverNow} Scene={ui?.Scene} ahead={ui?.ahead} />
             )}
           </div>
         ) : (
@@ -299,17 +262,17 @@ export function Pad({ code }: { code: string }) {
         )}
         {isHost ? (
           <div className="actions">
-            <button
+            <HoldButton
               className="action"
               data-testid="action"
               disabled={offline || short > 0}
-              onClick={() => menu({ action: 'start', gameId: focusedGame(room!).id })}
+              onHeld={() => menu({ action: 'start', gameId: focusedGame(room!).id })}
             >
               {short > 0 ? `Needs ${short} more player${short === 1 ? '' : 's'}` : 'Play again'}
-            </button>
-            <button className="action action--quiet" data-testid="action" onClick={() => menu({ action: 'lobby' })}>
+            </HoldButton>
+            <HoldButton className="action action--quiet" data-testid="action" onHeld={() => menu({ action: 'lobby' })}>
               Home
-            </button>
+            </HoldButton>
           </div>
         ) : (
           <p className="in__sub">The host picks what is next.</p>

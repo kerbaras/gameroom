@@ -71,6 +71,8 @@ export const RoomState = z.object({
   focus: z.string().nullable(),
   /** Scores by player id of the game that just ended; set in the `results` phase. */
   results: z.record(z.string(), z.number()).nullable(),
+  /** The players in `results` whose seat is gone, as they were when they left, so the results can still name them. */
+  leavers: z.array(Player),
   maxPlayers: z.number(),
 });
 export type RoomState = z.infer<typeof RoomState>;
@@ -102,7 +104,7 @@ export const ServerMsg = z.discriminatedUnion('t', [
   z.object({ t: z.literal('room'), d: RoomState }),
   /** The running game's full view for this recipient. */
   z.object({ t: z.literal('view'), d: z.object({ v: z.unknown(), rev: z.number() }) }),
-  z.object({ t: z.literal('fx'), d: z.object({ name: z.string(), d: z.unknown() }) }),
+  z.object({ t: z.literal('fx'), d: z.object({ name: z.string(), d: z.unknown().optional() }) }),
   z.object({ t: z.literal('pong'), d: z.object({ c: z.number(), s: z.number() }) }),
   z.object({ t: z.literal('error'), d: z.object({ code: ErrorCode }) }),
 ]);

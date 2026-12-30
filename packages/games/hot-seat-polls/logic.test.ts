@@ -158,17 +158,39 @@ describe('Hot Seat Polls', () => {
     });
   });
 
-  it('keeps the hot seat and the points when the seated player leaves mid-reveal, and ends the game when one player is left', () => {
-    const game = playGame(hotSeatPolls, 3, (g) => {
-      vote(g, [2, 2, 2]);
+  it('keeps a player who leaves mid-reveal on the stage with their votes and points until the next round', () => {
+    playGame(hotSeatPolls, 4, (g) => {
+      vote(g, [2, 2, 2, 0]);
       g.leave(2);
-      expect(g.tv()).toMatchObject({ phase: 'reveal', seat: [{ id: 'p3', name: 'P3' }], tally: { p1: 0, p2: 0 }, scores: { p1: 1, p2: 1 } });
+      expect(g.tv()).toMatchObject({
+        phase: 'reveal',
+        stage: [{ id: 'p1' }, { id: 'p2' }, { id: 'p3', name: 'P3' }, { id: 'p4' }],
+        seat: [{ id: 'p3' }],
+        tally: { p1: 1, p2: 0, p3: 3, p4: 0 },
+        scores: { p1: 1, p2: 1, p3: 1, p4: 0 },
+      });
       expect(g.pad(0)).toMatchObject({ big: '+1', use: [] });
-      expect(g.tv().tally).not.toHaveProperty('p3');
       g.advance(REVEAL_MS);
-      expect(g.tv()).toMatchObject({ phase: 'vote', round: 2 });
+      const tv = g.tv();
+      expect(tv).toMatchObject({ phase: 'vote', round: 2, seat: [], scores: { p1: 1, p2: 1, p4: 0 } });
+      expect(tv.stage.map((p) => p.id)).toEqual(['p1', 'p2', 'p4']);
+      expect(tv.scores).not.toHaveProperty('p3');
+      expect(g.pad(0).options!.map((option) => option.label)).toEqual(['P2', 'P4', 'Me']);
+    });
+  });
+
+  it('ends the game when a player leaving puts the room under three players', () => {
+    const midVote = playGame(hotSeatPolls, 3, (g) => {
+      vote(g, [2, 2, 2]);
+      g.advance(REVEAL_MS);
+      g.leave(2);
+    });
+    expect(midVote.scores).toEqual({ p1: 1, p2: 1 });
+
+    const midReveal = playGame(hotSeatPolls, 3, (g) => {
+      vote(g, [2, 2, 2]);
       g.leave(1);
     });
-    expect(game.scores).toEqual({ p1: 1 });
+    expect(midReveal.scores).toEqual({ p1: 1, p3: 1 });
   });
 });
