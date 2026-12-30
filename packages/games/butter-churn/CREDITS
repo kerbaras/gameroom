@@ -1,11 +1,12 @@
 Butter Churn art
+================
 
-art/farm.svg      Original art drawn for this game: the sky, sun, barn, fence and cow behind the table.
-art.tsx           Original art drawn for this game: the jar and the crown, drawn in code so the jar can fill.
-Players           The console's avatars (packages/engine/avatar), drawn by the framework; none of this game's own.
-lilita-one.woff2  Lilita One by Juan Montoreano, SIL Open Font License 1.1.
+Everything in art/ is cut from the Sunset Club sprite kit, TapUp's own art (assets/kit), and is in its own pixels:
 
-No third-party pack art is used.
+  farm.png    The kit's morning scenery (seed 7), a pasture of meadow tiles from Terrain/top*.png, the ground from
+              Terrain/side*.png, and the oak, rail, box, bush and flower of Terrain/props.png.
+  life.png    Life/pet chick (idle) and tabby (look), and Life/bird bluebird (flap).
+  churn.png   Life/obstacle/barrel, opened and filled in 17 steps. The cream and butter are drawn for this game in the
+              kit's palette, because the kit has no butter.
 
-To swap the backdrop: put the file in art/ and point --bc-farm at the top of butter-churn.css at it, and list
-its source and licence here.
+The players, trophy, effects and phone cues are drawn by the shared avatar and sprite code, not from files here.

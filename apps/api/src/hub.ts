@@ -1,7 +1,7 @@
-import { ClientMsg, LAUNCH_MS, RoomCode, type Avatar, type ErrorCode, type ServerMsg } from '../../../packages/shared/protocol';
-import { gameById } from '../../../packages/games';
-import type { GameDef, Player } from '../../../packages/engine/game-sdk';
-import { GameRuntime } from '../../../packages/engine/runtime';
+import { ClientMsg, LAUNCH_MS, RoomCode, type Avatar, type ErrorCode, type ServerMsg } from '@tapup/shared/protocol';
+import { gameById } from '@tapup/games';
+import type { GameDef, Player } from '@tapup/engine/game-sdk';
+import { GameRuntime } from '@tapup/engine/runtime';
 import { RoomStore, type Room } from './rooms';
 
 /** One client connection, whatever transport carries it. */
@@ -68,7 +68,7 @@ export class Hub {
         return this.menu(conn, msg.d);
       case 'input': {
         const binding = this.bindings.get(conn);
-        if (binding?.role === 'pad') this.games.get(binding.code)?.input(binding.seatId, msg.d);
+        if (binding?.role === 'pad') this.games.get(binding.code)?.input(binding.seatId, msg.d, msg.n);
         return;
       }
     }
@@ -303,9 +303,10 @@ export class Hub {
     return room;
   }
 
-  /** Closes a connection that a newer one replaced, without marking its seat as gone. */
+  /** Closes a connection that a newer one replaced, without marking its seat as gone, and tells it why so it stays away. */
   private drop(conn: Conn): void {
     this.bindings.delete(conn);
+    conn.send({ t: 'error', d: { code: 'replaced' } });
     conn.close();
   }
 

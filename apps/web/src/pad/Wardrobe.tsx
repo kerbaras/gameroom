@@ -1,6 +1,6 @@
-import { Avatar, animals, colors, extras, outfits } from '../../../../packages/engine/avatar';
-import { AvatarSprite } from '../../../../packages/engine/client/avatar';
-import { GestureSurface } from '../../../../packages/engine/client/gestures';
+import { Avatar, animals, colors, extras, outfits } from '@tapup/engine/avatar';
+import { AvatarSprite } from '@tapup/engine/client/avatar';
+import { GestureSurface } from '@tapup/engine/client/gestures';
 import { storage } from '../storage';
 
 const AVATAR = 'gameroom.avatar';

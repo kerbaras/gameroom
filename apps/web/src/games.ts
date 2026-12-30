@@ -1,30 +1,38 @@
-import type { GameUi } from '../../../packages/engine/game-sdk';
-import { bluffItUi } from '../../../packages/games/bluff-it/ui';
-import { bumperBuddiesUi } from '../../../packages/games/bumper-buddies/ui';
-import { boardwalkBowlUi } from '../../../packages/games/boardwalk-bowl/ui';
-import { burrowBlastUi } from '../../../packages/games/burrow-blast/ui';
-import { butterChurnUi } from '../../../packages/games/butter-churn/ui';
-import { countUpUi } from '../../../packages/games/count-up/ui';
-import { daydreamUi } from '../../../packages/games/daydream/ui';
-import { fizzShakeUi } from '../../../packages/games/fizz-shake/ui';
-import { goGoFreezeUi } from '../../../packages/games/go-go-freeze/ui';
-import { jetskiDashUi } from '../../../packages/games/jetski-dash/ui';
-import { licenseToCrashUi } from '../../../packages/games/license-to-crash/ui';
-import { liarsDiceUi } from '../../../packages/games/liars-dice/ui';
-import { hotSeatPollsUi } from '../../../packages/games/hot-seat-polls/ui';
-import { passThePanicUi } from '../../../packages/games/pass-the-panic/ui';
-import { peakPalsUi } from '../../../packages/games/peak-pals/ui';
-import { memoryMatchUi } from '../../../packages/games/memory-match/ui';
-import { puffPopUi } from '../../../packages/games/puff-pop/ui';
-import { reactionDuelUi } from '../../../packages/games/reaction-duel/ui';
-import { sketchAndGuessUi } from '../../../packages/games/sketch-and-guess/ui';
-import { starCrewUi } from '../../../packages/games/star-crew/ui';
-import { starScoopUi } from '../../../packages/games/star-scoop/ui';
-import { tapDerbyUi } from '../../../packages/games/tap-derby/ui';
-import { thinIceUi } from '../../../packages/games/thin-ice/ui';
-import { toyboxTussleUi } from '../../../packages/games/toybox-tussle/ui';
-import { updraftUi } from '../../../packages/games/updraft/ui';
-import { wordBombUi } from '../../../packages/games/word-bomb/ui';
+import type { GameUi } from '@tapup/engine/game-sdk';
+import { bluffItUi } from '@tapup/games/bluff-it/ui';
+import { bumperBuddiesUi } from '@tapup/games/bumper-buddies/ui';
+import { boardwalkBowlUi } from '@tapup/games/boardwalk-bowl/ui';
+import { burrowBlastUi } from '@tapup/games/burrow-blast/ui';
+import { tugOfWarUi } from '@tapup/games/tug-of-war/ui';
+import { butterChurnUi } from '@tapup/games/butter-churn/ui';
+import { conductorUi } from '@tapup/games/conductor/ui';
+import { countUpUi } from '@tapup/games/count-up/ui';
+import { daydreamUi } from '@tapup/games/daydream/ui';
+import { fizzShakeUi } from '@tapup/games/fizz-shake/ui';
+import { goGoFreezeUi } from '@tapup/games/go-go-freeze/ui';
+import { heistUi } from '@tapup/games/heist/ui';
+import { jetskiDashUi } from '@tapup/games/jetski-dash/ui';
+import { paperPlanesUi } from '@tapup/games/paper-planes/ui';
+import { licenseToCrashUi } from '@tapup/games/license-to-crash/ui';
+import { liarsDiceUi } from '@tapup/games/liars-dice/ui';
+import { hotPotatoQuizUi } from '@tapup/games/hot-potato-quiz/ui';
+import { spyAmongUsUi } from '@tapup/games/spy-among-us/ui';
+import { hotSeatPollsUi } from '@tapup/games/hot-seat-polls/ui';
+import { passThePanicUi } from '@tapup/games/pass-the-panic/ui';
+import { peakPalsUi } from '@tapup/games/peak-pals/ui';
+import { memoryMatchUi } from '@tapup/games/memory-match/ui';
+import { puffPopUi } from '@tapup/games/puff-pop/ui';
+import { reactionDuelUi } from '@tapup/games/reaction-duel/ui';
+import { sketchAndGuessUi } from '@tapup/games/sketch-and-guess/ui';
+import { sardinesUi } from '@tapup/games/sardines/ui';
+import { starCrewUi } from '@tapup/games/star-crew/ui';
+import { auctionHouseUi } from '@tapup/games/auction-house/ui';
+import { starScoopUi } from '@tapup/games/star-scoop/ui';
+import { tapDerbyUi } from '@tapup/games/tap-derby/ui';
+import { thinIceUi } from '@tapup/games/thin-ice/ui';
+import { toyboxTussleUi } from '@tapup/games/toybox-tussle/ui';
+import { updraftUi } from '@tapup/games/updraft/ui';
+import { wordBombUi } from '@tapup/games/word-bomb/ui';
 
 /** The screens of every game, by game id. A new game adds one line here and one in `packages/games/index.ts`. */
 export const GAME_UI: Record<string, GameUi> = {
@@ -32,6 +40,7 @@ export const GAME_UI: Record<string, GameUi> = {
   'sketch-and-guess': sketchAndGuessUi as GameUi,
   'tap-derby': tapDerbyUi as GameUi,
   'butter-churn': butterChurnUi as GameUi,
+  'tug-of-war': tugOfWarUi as GameUi,
   'puff-pop': puffPopUi as GameUi,
   'fizz-shake': fizzShakeUi as GameUi,
   'go-go-freeze': goGoFreezeUi as GameUi,
@@ -51,7 +60,14 @@ export const GAME_UI: Record<string, GameUi> = {
   'license-to-crash': licenseToCrashUi as GameUi,
   'bumper-buddies': bumperBuddiesUi as GameUi,
   'jetski-dash': jetskiDashUi as GameUi,
+  'paper-planes': paperPlanesUi as GameUi,
   'boardwalk-bowl': boardwalkBowlUi as GameUi,
   'thin-ice': thinIceUi as GameUi,
   'star-crew': starCrewUi as GameUi,
+  'hot-potato-quiz': hotPotatoQuizUi as GameUi,
+  conductor: conductorUi as GameUi,
+  'auction-house': auctionHouseUi as GameUi,
+  'spy-among-us': spyAmongUsUi as GameUi,
+  sardines: sardinesUi as GameUi,
+  heist: heistUi as GameUi,
 };

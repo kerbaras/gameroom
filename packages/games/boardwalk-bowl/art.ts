@@ -1,86 +1,12 @@
 import { HEAD_PIN_X, LANE_END, PIN_SPOTS, type Body } from './physics';
 
 /**
- * Every pixel of the alley, drawn here for this game: the sprites are small maps of palette letters
- * and the lane is painted plank by plank. Canvases are a few hundred pixels wide and shown with
- * `image-rendering: pixelated`.
+ * The lane and the sky, painted here for this game, plank by plank and band by band. Canvases are a few hundred
+ * pixels wide and shown with `image-rendering: pixelated`. The pins, the balls and everything that pops off them are
+ * the console's sprites, laid over the lane by `ui.tsx`; `laneMap` says where.
  */
 
 const INK = '#1b0d3c';
-const PALETTE: Record<string, string> = {
-  o: INK,
-  w: '#fff8ec',
-  s: '#d9cfe8',
-  r: '#ff4f6d',
-  h: '#ffffff',
-  d: 'rgb(27 13 60 / 0.55)',
-};
-
-type Sprite = readonly string[];
-
-const PIN: Sprite = [
-  '..ooo..',
-  '.owwso.',
-  '.owwso.',
-  '.orrro.',
-  '..owo..',
-  '.orrro.',
-  '.owwso.',
-  'owwwwso',
-  'owwwwso',
-  'owwwwso',
-  'owwwsso',
-  '.owsso.',
-  '..ooo..',
-];
-
-const PIN_DOWN: Sprite = [
-  '.oo..ooooo...',
-  'owwooowwwwoo.',
-  'owwrwrwwwwwwo',
-  'owwrwrwwwwsso',
-  'ossoooswssoo.',
-  '.oo..ooooo...',
-];
-
-/** `c` is the bowler's colour, `k` a darker shade of it. */
-const BALL: Sprite = [
-  '..ooooo..',
-  '.occccco.',
-  'occhcccko',
-  'ochccccko',
-  'occccccko',
-  'occccccko',
-  'ockccckko',
-  '.okkkkko.',
-  '..ooooo..',
-];
-/** Where the finger holes show as the ball turns over. */
-const HOLES: ReadonlyArray<ReadonlyArray<[number, number]>> = [
-  [[5, 2], [6, 4], [4, 4]],
-  [[4, 4], [5, 6], [3, 6]],
-  [],
-  [[3, 1], [5, 1]],
-];
-
-function stamp(g: CanvasRenderingContext2D, sprite: Sprite, left: number, top: number, colors = PALETTE): void {
-  for (let y = 0; y < sprite.length; y++) {
-    const row = sprite[y]!;
-    for (let x = 0; x < row.length; x++) {
-      const color = colors[row[x]!];
-      if (!color) continue;
-      g.fillStyle = color;
-      g.fillRect(left + x, top + y, 1, 1);
-    }
-  }
-}
-
-/** A darker shade of a `#rrggbb` colour. */
-export function shade(hex: string, by = 0.68): string {
-  const n = parseInt(hex.slice(1), 16);
-  const part = (shift: number) => Math.round(((n >> shift) & 255) * by);
-  return `rgb(${part(16)} ${part(8)} ${part(0)})`;
-}
 
 // ---------- The lane ----------
 
@@ -170,72 +96,22 @@ export function paintLane(g: CanvasRenderingContext2D, width: number): void {
   g.fillRect(width - 8, 2, 1, LANE_H - 4);
 }
 
-export interface LaneScene {
-  /** The bowler's colour, for the ball. */
-  color: string;
-  /** Standing or sliding pins, and the ball, in lane positions. */
-  pins: Body[];
-  ball: Body | null;
-  /** How far the ball has rolled, in lane widths, to turn it over. */
-  rolled: number;
-  /** The sweep bar's position along the lane, or null when it is up. */
-  sweep: number | null;
-  /** A ball waiting on the approach for the bowler's next throw. */
-  waiting: boolean;
-}
-
-/** Draws what stands and moves on a lane, over `paintLane`'s picture. */
-export function paintScene(g: CanvasRenderingContext2D, width: number, scene: LaneScene): void {
-  const at = laneMap(width);
-  const ballColors = { ...PALETTE, c: scene.color, k: shade(scene.color) };
-  const drawBall = (cx: number, cy: number, turn: number) => {
-    g.fillStyle = PALETTE.d!;
-    g.fillRect(cx - 3, cy + 4, 7, 2);
-    stamp(g, BALL, cx - 4, cy - 5, ballColors);
-    g.fillStyle = INK;
-    for (const [x, y] of HOLES[turn % HOLES.length]!) g.fillRect(cx - 4 + x, cy - 5 + y, 1, 1);
-  };
-
-  const things: Array<{ depth: number; draw: () => void }> = [];
-  for (const pin of scene.pins) {
-    if (pin.gone) continue;
-    const x = Math.round(at.x(pin.x));
-    const y = Math.round(at.y(pin.y));
-    things.push({
-      depth: pin.y,
-      draw: pin.fallen
-        ? () => stamp(g, PIN_DOWN, x - 6, y - 4)
-        : () => {
-            g.fillStyle = PALETTE.d!;
-            g.fillRect(x - 3, y, 7, 2);
-            stamp(g, PIN, x - 3, y - 11);
-          },
-    });
-  }
-  if (scene.ball && !scene.ball.gone) {
-    const { x, y } = scene.ball;
-    things.push({ depth: y, draw: () => drawBall(Math.round(at.x(x)), Math.round(at.y(y)) - 2, Math.floor(scene.rolled * 5)) });
-  }
-  // Nearer the bottom of the screen is nearer the viewer, so it is drawn last.
-  things.sort((a, b) => a.depth - b.depth).forEach((thing) => thing.draw());
-
-  if (scene.waiting) drawBall(APPROACH - 6, LANE_H - 9, 0);
-  if (scene.sweep !== null) {
-    const x = Math.round(at.x(scene.sweep));
-    g.fillStyle = INK;
-    g.fillRect(x - 1, LANE_TOP - 4, 5, ACROSS + 8);
-    g.fillStyle = '#57f5ce';
-    g.fillRect(x, LANE_TOP - 3, 3, ACROSS + 6);
-    g.fillStyle = '#c9fff1';
-    g.fillRect(x, LANE_TOP - 3, 1, ACROSS + 6);
-  }
+/** The sweep bar across the lane at `x`, in lane widths, over `paintLane`'s picture. */
+export function paintSweep(g: CanvasRenderingContext2D, width: number, x: number): void {
+  const left = Math.round(laneMap(width).x(x));
+  g.fillStyle = INK;
+  g.fillRect(left - 1, LANE_TOP - 4, 5, ACROSS + 8);
+  g.fillStyle = '#57f5ce';
+  g.fillRect(left, LANE_TOP - 3, 3, ACROSS + 6);
+  g.fillStyle = '#c9fff1';
+  g.fillRect(left, LANE_TOP - 3, 1, ACROSS + 6);
 }
 
 // ---------- The sky over the boardwalk ----------
 
 export const SKY_H = 64;
 
-/** A striped sunset over the sea, with a string of lights: the backdrop above the lanes. */
+/** A striped sunset over the sea, with a string of lights: the backdrop above the lanes. The palms and lamps in front of it are the kit's. */
 export function paintSky(g: CanvasRenderingContext2D, width: number): void {
   const bands = ['#3b2a8f', '#5a35a8', '#8a3fb0', '#c2479f', '#f0597f', '#ff8a5c', '#ffb84d'];
   const horizon = 44;
@@ -276,22 +152,6 @@ export function paintSky(g: CanvasRenderingContext2D, width: number): void {
     g.fillStyle = i % 2 ? '#ff8a5c' : '#ffdf4d';
     g.fillRect(Math.round(cx - half), y, Math.round(half * 2), 1);
   }
-
-  // Palms at both ends.
-  const palm = (base: number, lean: number) => {
-    g.fillStyle = INK;
-    for (let i = 0; i < 30; i++) g.fillRect(Math.round(base + (lean * i * i) / 90), SKY_H - 1 - i, 2, 1);
-    const top = { x: Math.round(base + lean * 10), y: SKY_H - 31 };
-    for (const [dx, dy] of [[-1, 0.5], [1, 0.5], [-1, -0.2], [1, -0.2], [-0.4, -0.8], [0.4, -0.8]] as const) {
-      for (let i = 0; i < 12; i++) {
-        g.fillRect(Math.round(top.x + dx * i), Math.round(top.y + dy * i + (i * i) / 14), 2, 2);
-      }
-    }
-  };
-  palm(14, 1);
-  palm(31, -0.6);
-  palm(width - 16, -1);
-  palm(width - 34, 0.6);
 
   // A string of lights, sagging between posts.
   const lights = ['#ffdf4d', '#57f5ce', '#ff4f6d', '#fff8ec'];

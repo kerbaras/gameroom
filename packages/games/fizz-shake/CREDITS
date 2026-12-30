@@ -1,9 +1,16 @@
 Fizz Shake art
 
-art/boardwalk.svg  Original art drawn for this game: the dusk sky, sun, sea, palms and string lights behind the bar.
-art.tsx            Original art drawn for this game: the soda bottle, the pop, the bottle cap and the crown, drawn in
-                   code so the bottle can fizz up and pop.
-Players            The console's avatars (packages/engine/avatar), drawn by the framework; none of this game's own.
-Type               The console's display font (Lilita One, in apps/web/src/assets); none of this game's own.
+Everything on screen is TapUp's own Sunset Club sprite kit (assets/kit, built by `npm run assets`) or drawn here in
+its pixels and colours. No third-party pack art is used.
 
-No third-party pack art is used.
+art/dusk.png      The kit's sunset scene (`scenery('sunset', 1)` in assets/kit/worlds/scene.js): sky, sun, peaks, water.
+art/timber.png    The kit's timber terrain, side view (dist/kit/Terrain/side*.png): the top edge and fill, four variants.
+art/fixtures.png  The kit's palm, lamp, lantern, bush and flower (dist/kit/Terrain/props.png), eight frames each.
+art/gull.png      The kit's gull, its flap clip (dist/kit/Life/bird/gull.png).
+ui.tsx            From the kit's shared code (packages/engine/client/sprites): the soda prop in each player's hand and
+                  by the score, the trophy over the leader, the foam, pop and burst effects, and the phone's shake and
+                  swipe cues.
+art.tsx           Drawn for this game in the kit's pixel grid and palette: the bottle on the bar, so it can fizz up,
+                  and the cap that flies off.
+Players           The console's avatars (packages/engine/avatar), drawn by the framework; none of this game's own.
+Type              The console's display font (Lilita One, in apps/web/src/assets); none of this game's own.
