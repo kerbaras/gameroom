@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import type { GameUi } from '../../engine/game-sdk';
+import type { GameUi, Player } from '../../engine/game-sdk';
 import { AvatarSprite } from '../../engine/client/avatar';
 import { useTicker } from '../../engine/client/clock';
 import { GestureSurface } from '../../engine/client/gestures';
+import { CueSprite, EffectSprite, PropSprite } from '../../engine/client/sprites';
 import { FALL_MS, LANES, POINTS, type Drop, type Kind } from './logic';
-import { DROP_SPRITES, SPRITES } from './sprites';
+import { SKY, creature, fixture, shipFrame, useGround, useShip, type Fixture } from './sprites';
 import './star-scoop.css';
 
 interface Hit {
@@ -39,16 +40,34 @@ const secondsLeft = (until: number, now: number) => Math.max(0, Math.ceil((until
 const signed = (points: number) => (points > 0 ? `+${points}` : `−${-points}`);
 const vars = (v: Record<string, string | number>) => v as CSSProperties;
 
-/** The scoop a pilot rides in, on the avatar's pixel grid and painted in the player's colour. */
-const Scoop = () => (
-  <svg className="ss__scoop" viewBox="0 0 40 16" shapeRendering="crispEdges" aria-hidden>
-    <path className="ss__scoop-ink" d="M1 0h38v1h1v4h-1v3h-1v2h-1v2h-2v2h-2v1h-3v1H10v-1H7v-1H5v-2H3v-2H2V8H1V5H0V1h1z" />
-    <path className="ss__scoop-body" d="M2 5h36v2H2zM3 7h34v2H3zM4 9h32v2H4zM6 11h28v2H6zM8 13h24v1H8zM11 14h18v1H11z" />
-    <path className="ss__scoop-shade" d="M4 10h32v1H4zM6 11h28v2H6zM8 13h24v1H8zM11 14h18v1H11zM1 3h38v1H1z" />
-    <path className="ss__scoop-rim" d="M1 1h38v2H1z" />
-    <path className="ss__scoop-shine" d="M4 6h7v1H4zM4 7h2v1H4z" />
-  </svg>
-);
+/** What stands on the moon under the ships, by how far across the screen it is (0 to 100). */
+const SCENERY: Array<[at: number, what: 'crystal' | Fixture]> = [
+  [5, 'crystal'],
+  [19, 'rock'],
+  [34, 'lantern'],
+  [57, 'oreVein'],
+  [73, 'crystal'],
+  [91, 'rock'],
+];
+
+/** A star, a gem or a boulder, as it falls and as the legend shows it. */
+function DropArt({ kind, ms }: { kind: Kind; ms: number }) {
+  if (kind === 'rock') return <span className="ss__art ss__art--rock" style={creature('boulder', ms)} />;
+  return <PropSprite className={`ss__art ss__art--${kind}`} name={kind === 'star' ? 'sunStar' : 'gem'} play />;
+}
+
+/** The kit's starfighter in the pilot's colour: the wings behind the pilot, the hull in front. */
+function Ship({ player, action, frame, bob }: { player: Player; action: 'stun' | 'dance' | 'wave' | 'idle'; frame: number; bob: number }) {
+  const art = useShip(player.avatar.color);
+  const layer = (url: string | undefined) => (url ? { backgroundImage: `url("${url}")`, backgroundPositionX: `${(frame / 7) * 100}%` } : undefined);
+  return (
+    <span className="ss__hull" style={vars({ '--bob': bob })}>
+      <span className="ss__layer" style={layer(art?.rear)} />
+      <AvatarSprite className="ss__pilot" avatar={player.avatar} action={action} play label={player.name} />
+      <span className="ss__layer" style={layer(art?.front)} />
+    </span>
+  );
+}
 
 export const starScoopUi: GameUi<Input, TvView, PadView> = {
   Tv({ view, players, now }) {
@@ -56,6 +75,10 @@ export const starScoopUi: GameUi<Input, TvView, PadView> = {
     const t = now();
     const waiting = t < view.startsAt;
     const over = t >= view.playUntil;
+    const ground = useGround();
+    // The ships bob on the kit's own frames; with reduced motion they hold still.
+    const still = useRef(window.matchMedia('(prefers-reduced-motion: reduce)').matches).current;
+    const { frame, bob } = shipFrame(still ? 0 : t);
     const pilots = players.filter((p) => p.id in view.ships);
     const shipsIn = (lane: number) => pilots.filter((p) => view.ships[p.id]!.lane === lane);
 
@@ -70,10 +93,7 @@ export const starScoopUi: GameUi<Input, TvView, PadView> = {
     });
 
     return (
-      <div className="ss" style={vars({ '--lanes': LANES, '--sky': `url("${SPRITES.sky}")` })}>
-        <div className="ss__sky" />
-        <div className="ss__sky ss__sky--near" />
-        <img className="ss__planet" src={SPRITES.planet} alt="" />
+      <div className="ss" style={vars({ '--lanes': LANES, '--sky': `url("${SKY}")` })}>
 
         <header className="ss__hud">
           <ul className="ss__scores">
@@ -90,11 +110,9 @@ export const starScoopUi: GameUi<Input, TvView, PadView> = {
 
         <div className="ss__field">
           {falling.map((d) => (
-            <img
+            <span
               key={d.i}
               className={`ss__drop ss__drop--${d.kind}${d.caught ? ' ss__drop--caught' : ''}`}
-              src={DROP_SPRITES[d.kind]}
-              alt=""
               style={vars({ '--lane': d.lane, '--delay': `${Math.round(d.at - FALL_MS - t)}ms`, '--fall': `${FALL_MS}ms` })}
               // The delay is fixed when the drop appears; later renders must not restart the fall.
               ref={(el) => {
@@ -103,7 +121,9 @@ export const starScoopUi: GameUi<Input, TvView, PadView> = {
                   el.style.animationDelay = `${Math.round(d.at - FALL_MS - now())}ms`;
                 }
               }}
-            />
+            >
+              <DropArt kind={d.kind} ms={still ? 0 : t} />
+            </span>
           ))}
 
           {pilots.map((p) => {
@@ -127,19 +147,22 @@ export const starScoopUi: GameUi<Input, TvView, PadView> = {
                     {signed(POINTS[hit.kind])}
                   </span>
                 )}
-                <span className="ss__hull">
-                  <AvatarSprite
-                    className="ss__pilot"
-                    avatar={p.avatar}
-                    action={hit ? (hit.kind === 'rock' ? 'stun' : 'dance') : waiting ? 'wave' : 'idle'}
-                    play
-                    label={p.name}
-                  />
-                  <Scoop />
-                </span>
+                <Ship player={p} action={hit ? (hit.kind === 'rock' ? 'stun' : 'dance') : waiting ? 'wave' : 'idle'} frame={frame} bob={bob} />
+                {hit && <EffectSprite key={hit.at} className="ss__fx" name={hit.kind === 'rock' ? 'impact' : hit.kind === 'gold' ? 'burst' : 'spark'} />}
+                {hit?.kind === 'rock' && <EffectSprite className="ss__fx ss__fx--stun" name="stun" />}
               </div>
             );
           })}
+        </div>
+
+        <div className="ss__ground" style={ground && vars({ '--top': `url("${ground.top}")`, '--under': `url("${ground.under}")` })}>
+          {SCENERY.map(([at, what]) => (
+            <span
+              key={at}
+              className={`ss__scenery ss__scenery--${what === 'crystal' ? 'life' : 'fixture'}`}
+              style={{ left: `${at}%`, ...(what === 'crystal' ? creature(what, still ? 0 : t) : fixture(what, still ? 0 : t)) }}
+            />
+          ))}
         </div>
 
         {waiting && (
@@ -148,7 +171,10 @@ export const starScoopUi: GameUi<Input, TvView, PadView> = {
             <ul className="ss__legend">
               {KINDS.map((kind) => (
                 <li key={kind}>
-                  <img src={DROP_SPRITES[kind]} alt="" /> {signed(POINTS[kind])}
+                  <span className="ss__drop-box">
+                    <DropArt kind={kind} ms={0} />
+                  </span>
+                  {signed(POINTS[kind])}
                 </li>
               ))}
             </ul>
@@ -234,10 +260,14 @@ export const starScoopUi: GameUi<Input, TvView, PadView> = {
         >
           <span className="ss-pad__half" aria-hidden>
             ‹
+            <CueSprite className="ss-pad__cue" name="tap" />
           </span>
           <span className="ss-pad__middle">
-            <span className="ss-pad__score" data-testid="ss-score">
-              {view.score}
+            <span className="ss-pad__tally">
+              <PropSprite className="ss-pad__star" name="sunStar" play={!waiting && !over} />
+              <span className="ss-pad__score" data-testid="ss-score">
+                {view.score}
+              </span>
             </span>
             <span className="ss-pad__hint">{hint}</span>
             <span className="ss-pad__lanes" data-testid="ss-lane" data-lane={lane}>
@@ -248,6 +278,7 @@ export const starScoopUi: GameUi<Input, TvView, PadView> = {
           </span>
           <span className="ss-pad__half" aria-hidden>
             ›
+            <CueSprite className="ss-pad__cue" name="tap" />
           </span>
         </GestureSurface>
       </div>
