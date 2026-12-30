@@ -1,37 +1,39 @@
-/* TV: a fairground stage. Scenery from Kenney's Shooting Gallery (see CREDITS); the contestants are the players' avatars. */
+/* TV: a quiz show on a lakeside pier at sunset. Backdrop, pier and fixtures are cut from the Sunset Club sprite kit (see CREDITS); the contestants are the players' avatars. */
 .hs {
-  --hs-ink: #4a2610; --hs-wood: #a8662f; --hs-paper: #fff4d6; --hs-hot: #ff3d2e; --hs-gold: #ffd23f;
+  --surface: #33236d; --border: #6f55c9;
   /* The scene's unit: 1vw on a 16:9 TV, smaller on a wider one so the scene keeps its shape. */
   --u: min(1vw, 1.78vh);
+  /* One pixel of the kit's art: a 32 pixel tile is 10 units. */
+  --px: calc(0.3125 * var(--u));
   --line: calc(0.45 * var(--u));
-  --seat: min(calc(15 * var(--u)), calc(84 * var(--u) / var(--seats)));
+  --gap: calc(0.6 * var(--u));
+  --seat: min(calc(15 * var(--u)), calc((88 * var(--u) - (var(--seats) - 1) * var(--gap)) / var(--seats)));
   position: fixed; inset: 0; overflow: hidden;
   display: grid; grid-template-rows: auto minmax(0, 1fr) auto; justify-items: center;
-  color: var(--hs-ink); font-weight: 900;
-  background: #3fa7e4 url('./assets/stall-bg-blue.png') 0 0 / calc(22 * var(--u)) repeat;
+  color: var(--ink); font-weight: 900;
+  background: #5b3a8c url('./assets/backdrop.png') 50% 62% / cover no-repeat; image-rendering: pixelated;
 }
 
 .hs__scenery { position: absolute; inset: 0; pointer-events: none; }
-.hs__scenery i { position: absolute; background-repeat: no-repeat; background-position: center; background-size: contain; }
-.hs__tree { bottom: calc(9 * var(--u)); width: calc(14 * var(--u)); height: calc(26 * var(--u)); background-position: bottom; }
-.hs__tree--oak { left: 9%; background-image: url('./assets/stall-tree-oak.png'); }
-.hs__tree--pine { right: 9%; background-image: url('./assets/stall-tree-pine.png'); }
-.hs__scenery .hs__hills {
-  left: 0; right: 0; bottom: calc(7 * var(--u)); height: calc(12 * var(--u));
-  background: url('./assets/stall-grass2.png') 0 0 / calc(7.4 * var(--u)) auto repeat-x;
+.hs__scenery i { position: absolute; background-repeat: no-repeat; }
+.hs__scenery .hs__pier {
+  left: 0; right: 0; bottom: 0; height: calc(10 * var(--u));
+  background: url('./assets/pier.png') 50% 0 / calc(128 * var(--px)) auto repeat-x;
 }
-.hs__scenery .hs__floor {
-  left: 0; right: 0; bottom: 0; height: calc(9 * var(--u)); border-top: var(--line) solid var(--hs-ink);
-  background: url('./assets/stall-bg-wood.png') 0 0 / calc(18 * var(--u)) repeat;
+/* A fixture is a row of eight frames, 80 by 96 kit pixels each, standing on a point 16 pixels above the cell's foot. */
+.hs__lamp, .hs__buoy {
+  --w: calc(80 * var(--px)); width: var(--w); height: calc(96 * var(--px));
+  background-image: url('./assets/fixtures.png'); background-size: calc(8 * var(--w)) auto; background-position-y: calc(var(--row) * -96 * var(--px));
+  animation: hs-frames 1.04s steps(8) infinite;
 }
-.hs__drape { top: 0; bottom: calc(6 * var(--u)); width: calc(13 * var(--u)); background-image: url('./assets/stall-curtain.png'); }
-.hs__scenery .hs__drape { background-size: 100% 100%; }
-.hs__drape--left { left: calc(-5 * var(--u)); }
-.hs__drape--right { right: calc(-5 * var(--u)); transform: scaleX(-1); }
-.hs__scenery .hs__valance {
-  left: 0; right: 0; top: 0; height: calc(6.5 * var(--u));
-  background: url('./assets/stall-curtain-straight.png') 0 0 / auto 100% repeat-x;
-}
+.hs__lamp { --row: 0; bottom: calc(4.6 * var(--u)); }
+/* The buoys are far out on the lake, at the backdrop's pixel size. */
+.hs__buoy { --row: 1; --px: calc(0.15625 * var(--u)); }
+.hs__lamp--left { left: calc(-8 * var(--u)); }
+.hs__lamp--right { right: calc(-8 * var(--u)); transform: scaleX(-1); }
+.hs__buoy--left { left: 13%; bottom: calc(17 * var(--u)); }
+.hs__buoy--right { right: 15%; bottom: calc(20 * var(--u)); animation-delay: -0.5s; }
+@keyframes hs-frames { to { background-position-x: calc(-8 * var(--w)); } }
 
 .hs__head {
   position: relative; width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: start;
@@ -39,78 +41,87 @@
 }
 .hs__round, .hs__clock {
   display: flex; align-items: center; gap: calc(1 * var(--u)); padding: calc(0.5 * var(--u)) calc(1.4 * var(--u));
-  background: var(--hs-paper); border: var(--line) solid var(--hs-ink); border-radius: calc(1.4 * var(--u));
+  background: var(--surface); color: #fff; border: var(--line) solid var(--ink); border-radius: calc(0.8 * var(--u));
   font-size: calc(2.3 * var(--u)); text-transform: uppercase; letter-spacing: 0.04em; white-space: nowrap;
-  box-shadow: 0 calc(0.5 * var(--u)) 0 var(--hs-ink);
+  box-shadow: 0 calc(0.5 * var(--u)) 0 var(--ink);
 }
 .hs__round { justify-self: start; }
 .hs__clock { justify-self: end; }
+.hs__bell { width: calc(3.6 * var(--u)); margin: calc(-0.6 * var(--u)) calc(-0.6 * var(--u)) calc(-0.6 * var(--u)) calc(-0.4 * var(--u)); }
 .hs__clock b {
-  min-width: calc(4.2 * var(--u)); padding: calc(0.2 * var(--u)) calc(0.6 * var(--u)); border-radius: calc(1 * var(--u));
-  background: var(--hs-hot); color: #fff; text-align: center; font-size: calc(2.8 * var(--u)); font-variant-numeric: tabular-nums;
+  min-width: calc(4.2 * var(--u)); padding: calc(0.2 * var(--u)) calc(0.6 * var(--u)); border-radius: calc(0.6 * var(--u));
+  background: var(--sun); color: var(--ink); text-align: center; font-size: calc(2.8 * var(--u)); font-variant-numeric: tabular-nums;
 }
 .hs__title {
-  font-size: calc(4.6 * var(--u)); line-height: 1.25; text-transform: uppercase; letter-spacing: 0.03em; white-space: nowrap;
-  color: var(--hs-gold); -webkit-text-stroke: calc(0.9 * var(--u)) var(--hs-ink); paint-order: stroke fill;
-  text-shadow: 0 calc(0.6 * var(--u)) 0 var(--hs-ink); transform: rotate(-2deg);
+  font-family: var(--font-display); font-weight: 400; font-size: calc(5 * var(--u)); line-height: 1.2; text-transform: uppercase; letter-spacing: 0.03em; white-space: nowrap;
+  color: var(--sun); -webkit-text-stroke: calc(0.9 * var(--u)) var(--ink); paint-order: stroke fill;
+  text-shadow: 0 calc(0.6 * var(--u)) 0 var(--ink);
 }
 
 .hs__board {
   position: relative; align-self: center; width: min(calc(68 * var(--u)), 100%); min-height: 0;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(0.5 * var(--u));
   padding: calc(1.4 * var(--u)) calc(3 * var(--u)); text-align: center;
-  background: var(--hs-paper); border: var(--line) solid var(--hs-ink); border-radius: calc(2 * var(--u));
-  box-shadow: 0 calc(0.8 * var(--u)) 0 var(--hs-ink);
+  background: var(--night); color: #fff; border: var(--line) solid var(--ink); border-radius: calc(1 * var(--u));
+  box-shadow: inset 0 0 0 calc(0.35 * var(--u)) var(--border), 0 calc(0.8 * var(--u)) 0 var(--ink);
 }
-.hs__lead { font-size: calc(2.2 * var(--u)); text-transform: uppercase; letter-spacing: 0.08em; color: var(--hs-hot); }
+.hs__lead { font-size: calc(2.2 * var(--u)); text-transform: uppercase; letter-spacing: 0.08em; color: var(--sun); }
 .hs__prompt { font-size: calc(3.6 * var(--u)); line-height: 1.1; text-wrap: balance; }
-.hs[data-phase="reveal"] .hs__prompt { font-size: calc(2.4 * var(--u)); }
+.hs[data-phase="reveal"] .hs__prompt { font-size: calc(2.4 * var(--u)); color: var(--lilac); }
 .hs[data-phase="reveal"] .hs__lead { display: none; }
 /* The how-to is the smallest line on the board, and the board tightens around it, so a two-line question still clears the clock and the bubbles. */
-.hs__how { font-size: calc(1.9 * var(--u)); line-height: 1.2; letter-spacing: 0.04em; color: var(--hs-wood); }
+.hs__how { font-size: calc(1.9 * var(--u)); line-height: 1.2; letter-spacing: 0.04em; color: var(--lilac); }
 .hs[data-phase="vote"] .hs__board { gap: calc(0.3 * var(--u)); padding-block: calc(0.9 * var(--u)); }
 .hs[data-phase="vote"] .hs__lead { font-size: calc(2 * var(--u)); line-height: 1.2; }
 .hs[data-phase="vote"] .hs__prompt { font-size: calc(3.4 * var(--u)); }
 .hs__verdict { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: center; gap: 0 calc(1.2 * var(--u)); animation: hs-pop 0.35s ease-out; }
-.hs__verdict span { font-size: calc(2.2 * var(--u)); text-transform: uppercase; letter-spacing: 0.08em; }
+.hs__verdict span { font-size: calc(2.2 * var(--u)); text-transform: uppercase; letter-spacing: 0.08em; color: var(--lilac); }
 .hs__verdict b { font-size: calc(3.4 * var(--u)); line-height: 1.1; }
-.hs__verdict--hot span { color: var(--hs-hot); }
+.hs__verdict--hot span { color: var(--sun); }
 
 .hs__stage {
   position: relative; list-style: none; margin: 0; padding: 0 0 calc(2.2 * var(--u));
-  display: flex; justify-content: center; align-items: flex-end; gap: calc(1 * var(--u));
+  display: flex; justify-content: center; align-items: flex-end; gap: var(--gap);
 }
 .hs-seat { position: relative; width: var(--seat); display: flex; flex-direction: column; align-items: center; }
 .hs-seat__bubble, .hs-seat__votes {
   position: relative; z-index: 1; min-width: calc(4.6 * var(--u)); height: calc(4.6 * var(--u)); padding: 0 calc(0.8 * var(--u));
-  display: grid; place-items: center; border: var(--line) solid var(--hs-ink); border-radius: calc(2.3 * var(--u));
-  background: var(--hs-paper); font-size: calc(2.6 * var(--u)); line-height: 1; font-variant-numeric: tabular-nums;
+  display: grid; place-items: center; border: var(--line) solid var(--ink); border-radius: calc(0.9 * var(--u));
+  background: #fff; font-size: calc(2.6 * var(--u)); line-height: 1; font-variant-numeric: tabular-nums;
 }
-.hs-seat__bubble--in { background: #5fd35a; color: #fff; animation: hs-pop 0.25s ease-out; }
+.hs-seat__bubble--in { background: var(--mint); animation: hs-pop 0.25s ease-out; }
 .hs-seat__votes { background: var(--player); animation: hs-pop 0.35s ease-out; }
-/* An avatar's ears, hat and raised arms reach above its box, so the gap under the bubble is theirs. */
+/* An avatar's ears, hat and raised arms reach above its box, so the gap under the bubble is theirs; its feet are a little above the foot of its box, so the box sinks into the podium by that much. */
 .hs-seat__figure {
-  position: relative; width: 86%; margin-top: calc(var(--seat) * 0.26);
-  filter: drop-shadow(0 calc(0.4 * var(--u)) 0 rgb(74 38 16 / 0.35));
+  position: relative; width: 86%; margin-top: calc(var(--seat) * 0.26); margin-bottom: calc(var(--seat) * -0.1);
 }
+/* Effects are laid out by the avatar's own square, so their pixels are the avatar's size. */
+.hs-seat__fx { position: absolute; z-index: 2; left: 7%; right: 7%; bottom: calc(5.4 * var(--u)); aspect-ratio: 1; pointer-events: none; }
+.hs-seat__fx .sprite { position: absolute; inset: 0; width: 100%; }
+.hs-seat__fx--doze { transform: translate(28%, -42%); }
 .hs-seat__podium {
-  align-self: stretch; display: flex; flex-direction: column; align-items: center; padding: calc(0.4 * var(--u)) calc(0.6 * var(--u)) calc(0.6 * var(--u));
-  background: var(--player); border: var(--line) solid var(--hs-ink); border-radius: calc(1.2 * var(--u));
-  box-shadow: 0 calc(0.6 * var(--u)) 0 var(--hs-ink); color: #1c1005;
+  position: relative; z-index: 1; align-self: stretch; display: flex; flex-direction: column; align-items: center; padding: calc(0.4 * var(--u)) calc(0.4 * var(--u)) calc(0.6 * var(--u));
+  background: var(--player); border: var(--line) solid var(--ink); border-radius: calc(0.8 * var(--u));
+  box-shadow: 0 calc(0.6 * var(--u)) 0 var(--ink); color: var(--ink);
 }
-.hs-seat__name { max-width: 100%; font-size: calc(2.3 * var(--u)); line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.hs-seat__score { font-size: calc(2.2 * var(--u)); line-height: 1.2; font-variant-numeric: tabular-nums; }
+.hs-seat__name { max-width: 100%; font-size: min(calc(2.3 * var(--u)), calc(var(--seat) * 0.17)); line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hs-seat__score { font-size: min(calc(2.2 * var(--u)), calc(var(--seat) * 0.17)); line-height: 1.2; font-variant-numeric: tabular-nums; }
+.hs-seat__trophy { position: absolute; right: calc(-1.4 * var(--u)); top: calc(-3 * var(--u)); width: calc(4.8 * var(--u)); }
 .hs-seat--hot { z-index: 1; }
+/* The spotlight fades out at both ends, so it has no edge over the seats beside it. */
 .hs-seat--hot::before {
-  content: ''; position: absolute; z-index: -1; left: -12%; right: -12%; bottom: calc(5.5 * var(--u)); height: 125%; pointer-events: none;
-  background: linear-gradient(rgb(255 240 150 / 0), rgb(255 240 150 / 0.75)); clip-path: polygon(40% 0, 60% 0, 100% 100%, 0 100%);
+  content: ''; position: absolute; z-index: -1; left: -12%; right: -12%; bottom: calc(6 * var(--u)); height: 105%; pointer-events: none;
+  background: rgb(255 223 77 / 0.6); clip-path: polygon(40% 0, 60% 0, 100% 100%, 0 100%);
+  mask-image: linear-gradient(transparent, #000 45%, #000 70%, transparent);
   animation: hs-pop 0.35s ease-out;
 }
 .hs-seat--hot .hs-seat__figure { transform-origin: bottom; transform: scale(1.12); }
-.hs-seat--hot .hs-seat__votes { background: var(--hs-hot); color: #fff; transform: scale(1.25); }
-.hs-seat--hot .hs-seat__podium { background: var(--hs-gold); }
+.hs-seat--hot .hs-seat__votes { background: var(--sun); transform: scale(1.25); }
+/* The hot seat keeps its player's colour and gains a sun rim. */
+.hs-seat--hot .hs-seat__podium { box-shadow: 0 0 0 calc(0.5 * var(--u)) var(--sun), 0 calc(1.1 * var(--u)) 0 var(--ink); }
 
 @keyframes hs-pop { from { transform: scale(0.94); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .hs__lamp, .hs__buoy { animation: none; } }
 
 /* Phone: one card to swipe and nothing to read. The question, the clock and the how-to are on the TV. */
 .hs-pad { flex: 1; min-height: 0; display: flex; flex-direction: column; }
@@ -124,6 +135,7 @@
   font-style: normal; font-size: 2rem; font-weight: 900; line-height: 1; animation: hs-nudge 1.4s ease-in-out infinite;
 }
 .hs-card__mark::before { content: '↑'; }
+.hs-card__cue { height: min(4rem, 10vh); }
 .hs-card[data-state="locked"] { background: var(--accent); color: var(--accent-fg); animation: hs-cast 0.3s ease-out; }
 .hs-card[data-state="locked"] .hs-card__mark { background: var(--accent-fg); color: var(--accent); animation: hs-pop 0.3s ease-out; }
 .hs-card[data-state="locked"] .hs-card__mark::before { content: '✓'; }
@@ -135,9 +147,11 @@
 .hs-card__dots i.on { opacity: 1; transform: scale(1.5); }
 .hs-card[data-state="locked"] .hs-card__dots { visibility: hidden; }
 .hs-pad__result {
-  display: grid; place-items: center; font-size: 9rem; font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums;
+  position: relative; overflow: hidden; display: grid; place-items: center; font-size: 9rem; font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums;
   color: var(--text-muted); animation: hs-pop 0.35s ease-out;
 }
+.hs-pad__fx { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; }
+.hs-pad__fx .sprite { width: min(80vw, 60vh); }
 .hs-pad__result--yes { background: var(--accent); color: var(--accent-fg); }
 
 @keyframes hs-nudge { 50% { transform: translateY(-0.5rem); } }
@@ -147,6 +161,7 @@
 @media (max-height: 420px) {
   .hs-card { gap: 0.3rem; padding: 0.4rem; }
   .hs-card__mark { width: 2rem; height: 2rem; font-size: 1.5rem; }
+  .hs-card__cue { height: 2.4rem; }
   .hs-card__avatar { height: 22vh; margin-top: 6vh; }
   .hs-card__name { font-size: 2rem; }
   .hs-pad__result { font-size: 6rem; }
