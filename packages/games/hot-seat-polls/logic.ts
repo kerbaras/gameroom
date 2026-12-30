@@ -10,6 +10,7 @@ export const VOTE_MS = 30_000;
 export const REVEAL_MS = 8_000;
 /** A hot seat takes at least this many votes: when nobody agrees there is no seat and no points. */
 export const MIN_SEAT_VOTES = 2;
+const MIN_PLAYERS = 3;
 
 interface Candidate {
   id: string;
@@ -19,8 +20,10 @@ interface Candidate {
 }
 
 interface Table {
-  /** The players still in the game, in seat order. */
+  /** The players on the stage, in seat order: those still in the game, and until the reveal is over those in `left`. */
   players: Candidate[];
+  /** Ids of the players who left during this reveal. They stay on the stage, with their votes and points, until it is over. */
+  left: string[];
   /** Indexes into PROMPTS, one per round. */
   deck: number[];
   /** From 1. */
@@ -45,7 +48,7 @@ export const hotSeatPolls = game({
   id: 'hot-seat-polls',
   name: 'Hot Seat Polls',
   blurb: 'Who in the room is most likely to…? Vote in secret, score when the room agrees with you.',
-  players: [3, 8],
+  players: [MIN_PLAYERS, 8],
 })
   .table({
     deal(players: Player[], rng): Table {
@@ -56,6 +59,7 @@ export const hotSeatPolls = game({
       }
       return {
         players: players.map(({ id, name, color, avatar }) => ({ id, name, color, avatar })),
+        left: [],
         deck: deck.slice(0, ROUNDS),
         round: 0,
         votes: {},
@@ -64,10 +68,15 @@ export const hotSeatPolls = game({
       };
     },
     score: ({ scores }, playerId) => scores[playerId]!,
+    // The game is a poll: with two players left there is no room to agree or disagree with.
+    fewest: MIN_PLAYERS,
     leave(table, playerId, phase) {
+      if (phase === 'reveal') {
+        table.left.push(playerId);
+        return;
+      }
       table.players = table.players.filter((p) => p.id !== playerId);
       delete table.scores[playerId];
-      if (phase === 'reveal') return;
       // Votes for the player who left are handed back, so those voters can pick again.
       delete table.votes[playerId];
       for (const [voter, choice] of Object.entries(table.votes)) if (choice === playerId) delete table.votes[voter];
@@ -79,6 +88,9 @@ export const hotSeatPolls = game({
       controls: ['vote'],
       acts: ({ votes }, players) => players.filter((id) => !(id in votes)),
       start(table) {
+        table.players = table.players.filter((p) => !table.left.includes(p.id));
+        for (const id of table.left) delete table.scores[id];
+        table.left = [];
         table.round += 1;
         table.votes = {};
         table.seat = [];
@@ -104,6 +116,8 @@ export const hotSeatPolls = game({
       prompt: PROMPTS[table.deck[table.round - 1]!]!,
       phase,
       deadline,
+      /** Who stands on the stage, in seat order. */
+      stage: table.players,
       /** Who has voted, never for whom. */
       voted: table.players.filter((p) => p.id in table.votes).map((p) => p.id),
       /** Votes received by player id; null until the reveal. */

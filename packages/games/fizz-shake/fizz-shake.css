@@ -95,18 +95,27 @@
  * The pop is centred on the bottle's mouth: the kit's foam and pop, and the cap flying off. Each plays once. It is
  * wider than a seat, so it goes off behind every player and bottle on the bar and never covers a neighbour.
  */
-.fz__pop { position: absolute; left: 50%; bottom: 88%; z-index: 0; width: 0; height: 0; pointer-events: none; }
+.fz__pop {
+  /* From the bottle's mouth up to the logo, the clock and the headline, which a pop stays under on a short or wide TV. */
+  --room: calc(83vh - 15vw - var(--seat) * 0.45);
+  position: absolute; left: 50%; bottom: 88%; z-index: 0; width: 0; height: 0; pointer-events: none;
+}
 .fz__foam, .fz__burst { position: absolute; left: 0; top: 0; width: calc(var(--seat) * 0.9); transform: translate(-50%, -50%); }
-.fz__foam { width: calc(var(--seat) * 1.2); transform: translate(-50%, -62%); }
+.fz__foam { width: min(var(--seat) * 1.2, var(--room) * 1.6); transform: translate(-50%, -62%); }
 .fz__cap {
+  /* How high the cap flies. */
+  --rise: max(4vh, min(var(--seat) * 1.7, var(--room) - var(--seat) * 0.19));
   position: absolute; left: 0; top: 0; width: calc(var(--seat) * 0.19); margin: calc(var(--seat) * -0.04) 0 0 calc(var(--seat) * -0.095);
-  animation: fz-cap 0.9s cubic-bezier(0.2, 0.7, 0.4, 1) both;
+  animation: fz-cap 0.8s cubic-bezier(0.2, 0.7, 0.4, 1) both;
 }
 
 .fz__name {
-  box-sizing: border-box; max-width: 100%; margin-top: 2.6vh; padding: 0.2vh min(1.1vw, var(--seat) * 0.05);
-  /* Shrinks with a full bar so an ordinary name still fits its seat. */
-  font-size: min(2.4vw, var(--seat) * 0.2); line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  /* As wide as the player's share of the bar, which is more than the seat when few play. */
+  --plate: calc(92vw / var(--seats) - 0.8vw);
+  box-sizing: border-box; flex: none; max-width: var(--plate); margin-top: 2.6vh; padding: 0.2vh min(1.1vw, var(--seat) * 0.05);
+  /* Shrinks with a full bar and with a long name, down to what still reads from the couch, before it is cut. */
+  --type: min(2.4vw, var(--seat) * 0.2);
+  font-size: max(1.2vw, min(var(--type), (var(--plate) - 2vw) * 1.5 / var(--chars))); line-height: calc(var(--type) * 1.35); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   color: var(--fz-ink); background: var(--player); border: 0.4vw solid var(--fz-ink); border-radius: 99vw;
   box-shadow: 0 0.4vw 0 var(--fz-ink);
 }
@@ -117,14 +126,15 @@
 @keyframes fz-fresh { from { transform: translateY(-30%) scale(0.6); opacity: 0; } }
 @keyframes fz-cap {
   0% { transform: translateY(0) rotate(0); opacity: 1; }
-  60% { transform: translate(120%, -900%) rotate(270deg); opacity: 1; }
-  100% { transform: translate(200%, -600%) rotate(540deg); opacity: 0; }
+  60% { transform: translate(120%, calc(var(--rise) * -1)) rotate(270deg); opacity: 1; }
+  100% { transform: translate(200%, calc(var(--rise) * -0.67)) rotate(540deg); opacity: 0; }
 }
 @keyframes fz-sway { to { background-position-x: calc(-1280 * var(--fz-px)); } }
 @keyframes fz-flap { to { background-position-x: calc(-432 * var(--fz-px)); } }
 @keyframes fz-glide { from { transform: translateX(-12vw); } to { transform: translateX(112vw); } }
 @media (prefers-reduced-motion: reduce) {
-  .fz__fixture, .fz__gull { animation: none; }
+  .fz__fixture, .fz__gull, .fz__glass, .fz[data-state='shaking'] .fz__headline, .fz__seat .fz__bottle-art, .fz__seat .fz__bubble { animation: none; }
+  .fz__cap { display: none; }
   .fz__gull { left: 24vw; }
 }
 

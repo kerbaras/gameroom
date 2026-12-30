@@ -62,6 +62,10 @@ interface Pal extends Body {
   on: string | null;
   /** Through the door. */
   inside: boolean;
+  /** Their phone dropped, and they have not played since: nobody waits for them. */
+  away: boolean;
+  /** When the thumb went down on the walk that is on, by the phone's clock. */
+  since: number;
   /** Where water puts this player back. */
   safe: [number, number];
   coins: number;
@@ -140,6 +144,51 @@ function sweep(r: Rect, by: number, axis: 'x' | 'y', obstacles: Rect[]): { by: n
   return { by, hit };
 }
 
+const waterRect = (x: number, y: number): Rect => ({ l: x, t: y + 0.5, r: x + 1, b: y + 1, id: null });
+const plateRect = (x: number, y: number): Rect => ({ l: x + 0.1, t: y + 0.5, r: x + 0.9, b: y + 1, id: null });
+
+/** Everyone outside the door, and the crate. */
+const bodyRects = ({ map, bodies }: State): Rect[] => [
+  ...Object.entries(bodies).flatMap(([id, p]) => (p.inside ? [] : [palRect(p, id)])),
+  ...(map.crate ? [crateRect(map.crate)] : []),
+];
+
+/** Index into the level's plates of each one with somebody or the crate on it. */
+const pressedPlates = (s: State): number[] => {
+  const rects = bodyRects(s);
+  return PARSED[s.map.level]!.plates.flatMap(([x, y], i) => (rects.some((r) => overlaps(r, plateRect(x, y))) ? [i] : []));
+};
+
+/** How far to either side a player is moved to find room. */
+const REACH = 6;
+const NUDGE = 0.1;
+
+/**
+ * The nearest place to (`x`, `y`) where player `id` has both feet on the level and is inside nothing: not a friend,
+ * the crate or a closed gate. The level runs left to right, so of two places as near, the one further back wins.
+ */
+function roomNear(s: State, id: string, x: number, y: number): number {
+  const map = PARSED[s.map.level]!;
+  const others = bodyRects(s).filter((r) => r.id !== id);
+  const floor = (at: number) => !!map.solid[Math.round(y)]?.[Math.floor(at)];
+  // A side is searched as far as the ground runs on unbroken: not over a pit, and not past a wall or a closed gate.
+  const open = { [-1]: true, [0]: true, [1]: true };
+  for (let n = 0; n <= REACH / NUDGE; n++) {
+    for (const side of n ? ([-1, 1] as const) : ([0] as const)) {
+      if (!open[side]) continue;
+      const at = x + side * n * NUDGE;
+      const r = palRect({ x: at, y, vy: 0 }, id);
+      const walled = tilesNear(map, s.map.gateOpen, r).some((o) => overlaps(r, o));
+      if (!floor(r.l + EPS) || !floor(r.r - EPS) || walled) {
+        if (n) open[side] = false;
+        continue;
+      }
+      if (!others.some((o) => overlaps(r, o))) return at;
+    }
+  }
+  return x;
+}
+
 /** Everything about a level that starts over with it. */
 function fresh(level: number) {
   const { coins, crate } = PARSED[level]!;
@@ -158,7 +207,7 @@ function fresh(level: number) {
 function arrive(level: number, index: number, t: number) {
   const { spawn } = PARSED[level]!;
   const at: [number, number] = [spawn[0] + 0.5 + index * 0.9, spawn[1] + 1];
-  return { x: at[0], y: at[1], vy: 0, facing: 1 as const, ground: true, on: null, inside: false, safe: at, run: 0, trail: [], jumpAt: -Infinity, groundAt: t };
+  return { x: at[0], y: at[1], vy: 0, facing: 1 as const, ground: true, on: null, inside: false, safe: at, run: 0, trail: [], since: 0, jumpAt: -Infinity, groundAt: t };
 }
 
 /** Which way the crate is being pushed, and by how many. A push counts through a line of players. */
@@ -195,9 +244,10 @@ function move(s: State, now: number): void {
 
   // A gate stays open while a plate is held down, and never closes on someone standing in it.
   const everything = bodies();
-  const pressed = map.plates.some(([x, y]) => everything.some((r) => overlaps(r, { l: x + 0.1, t: y + 0.5, r: x + 0.9, b: y + 1, id: null })));
   const inGate = map.gates.some(([x, y]) => everything.some((r) => overlaps(r, cellRect(x, y))));
-  climb.gateOpen = pressed || (climb.gateOpen && inGate);
+  climb.gateOpen = pressedPlates(s).length > 0 || (climb.gateOpen && inGate);
+  // The key goes back to where it lay when the phone of whoever carries it drops.
+  if (climb.holder && s.bodies[climb.holder]!.away) climb.holder = null;
 
   /** How far each body moved sideways this step, for whoever stands on it. */
   const moved: Record<string, number> = {};
@@ -217,7 +267,7 @@ function move(s: State, now: number): void {
     const fall = sweep(r, crate.vy * DT, 'y', [...tilesNear(map, climb.gateOpen, r), ...others]);
     crate.y += fall.by;
     if (fall.hit) crate.vy = 0;
-    if (map.water.some(([x, y]) => overlaps(crateRect(crate), { l: x, t: y + 0.5, r: x + 1, b: y + 1, id: null }))) {
+    if (map.water.some(([x, y]) => overlaps(crateRect(crate), waterRect(x, y)))) {
       // Back where it started, dropped in from above.
       Object.assign(crate, { x: map.crate![0] + 0.5, y: -1, vy: 0 });
     }
@@ -229,7 +279,6 @@ function move(s: State, now: number): void {
       const r = palRect(p, id);
       return [...tilesNear(map, climb.gateOpen, r), ...bodies().filter((o) => o.id !== id)];
     };
-    if (p.dir) p.facing = p.dir;
     const carry = p.on ? (moved[p.on] ?? 0) : 0;
     const dx = sweep(palRect(p, id), p.dir * WALK * DT + carry, 'x', solids()).by;
     p.x += dx;
@@ -259,8 +308,9 @@ function move(s: State, now: number): void {
     }
 
     const me = palRect(p, id);
-    if (map.water.some(([x, y]) => overlaps(me, { l: x, t: y + 0.5, r: x + 1, b: y + 1, id: null }))) {
-      Object.assign(p, { x: p.safe[0], y: p.safe[1], vy: 0, run: 0, trail: [] });
+    if (map.water.some(([x, y]) => overlaps(me, waterRect(x, y)))) {
+      // Back on the ground they left, or beside whoever has taken that spot since.
+      Object.assign(p, { x: roomNear(s, id, p.safe[0], p.safe[1]), y: p.safe[1], vy: 0, run: 0, trail: [] });
       continue;
     }
     climb.coins = climb.coins.filter((i) => {
@@ -269,13 +319,14 @@ function move(s: State, now: number): void {
       p.coins++;
       return false;
     });
-    if (!climb.holder && !climb.doorOpen && overlaps(me, cellRect(map.key[0], map.key[1]))) climb.holder = id;
+    if (!climb.holder && !climb.doorOpen && !p.away && overlaps(me, cellRect(map.key[0], map.key[1]))) climb.holder = id;
     const atDoor = overlaps(me, { l: map.door[0] + 0.25, t: map.door[1], r: map.door[0] + 0.75, b: map.door[1] + 1, id: null });
     if (atDoor && climb.holder === id) {
       climb.holder = null;
       climb.doorOpen = true;
     }
-    if (atDoor && climb.doorOpen && p.ground) p.inside = true;
+    // The door is walked through: from a friend's head or the crate it is only reached.
+    if (atDoor && climb.doorOpen && p.ground && !p.on) p.inside = true;
   }
 }
 
@@ -293,7 +344,32 @@ function unwalk(s: State, id: string, now: number, lag: number): void {
   if (Math.abs(back) <= EPS) return;
   // Walking on is what took them through the door, so they are back outside it.
   p.inside = false;
-  shift(s, id, -back);
+  shift(s, id, onLevel(s, p, -back));
+}
+
+/** As much of a slide of `by` as leaves a player who stands on the level still standing on it: nobody is slid off an edge. */
+function onLevel(s: State, p: Pal, by: number): number {
+  if (!p.ground || p.on) return by;
+  const row = PARSED[s.map.level]!.solid[Math.round(p.y)];
+  const held = (x: number) => !!row?.[Math.floor(x - PLAYER_W / 2 + EPS)] || !!row?.[Math.floor(x + PLAYER_W / 2 - EPS)];
+  let went = 0;
+  while (Math.abs(by - went) > EPS) {
+    const next = went + Math.sign(by) * Math.min(NUDGE / 2, Math.abs(by - went));
+    if (!held(p.x + next)) break;
+    went = next;
+  }
+  return went;
+}
+
+/**
+ * A walk goes as far as the thumb was down for, up to `TAP`, however its messages arrived: a press and its release
+ * that land together leave no step between them to walk in.
+ */
+function tapOn(s: State, id: string, until: number): void {
+  const p = s.bodies[id]!;
+  if (s.map.phase !== 'play' || !p.dir || p.inside) return;
+  const short = Math.min(TAP, ((until - p.since) / 1000) * WALK) - Math.abs(p.run);
+  if (short > EPS) shift(s, id, p.dir * short);
 }
 
 /** Slides a player sideways as far as there is room, along with anyone standing on them. */
@@ -310,7 +386,7 @@ function shift(s: State, id: string, by: number): void {
 
 /** Moves on once everyone still playing is through the door. */
 function checkCleared({ map, bodies }: State, t: number): void {
-  const pals = Object.values(bodies);
+  const pals = Object.values(bodies).filter((p) => !p.away);
   if (map.phase !== 'play' || !pals.length || !pals.every((p) => p.inside)) return;
   map.phase = 'clear';
   map.cleared++;
@@ -343,7 +419,7 @@ export const peakPals = game({
 })
   .world({
     map: (): Climb => ({ ...fresh(0), until: 0, summit: false, cleared: 0 }),
-    spawn: (index): Pal => ({ ...arrive(0, index, 0), dir: 0, coins: 0 }),
+    spawn: (index): Pal => ({ ...arrive(0, index, 0), dir: 0, coins: 0, away: false }),
     leave(s, playerId, { t }) {
       const { map, bodies } = s;
       delete bodies[playerId];
@@ -352,6 +428,9 @@ export const peakPals = game({
       checkCleared(s, t);
       // Every level takes two, so one player left on their own is the end of the climb.
       if (Object.keys(bodies).length < 2) map.phase = 'over';
+    },
+    away(p) {
+      p.away = true;
     },
     physics: { stepMs: STEP_MS, viewMs: TICK_MS, step },
   })
@@ -364,31 +443,43 @@ export const peakPals = game({
   })
   .control('walk', walk('x', 'Hold a side to walk'), (p, by, s, { t, madeAt }) => {
     const dir = Math.sign(by) as Pal['dir'];
+    // A phone that is back says where its thumb is, and that is nowhere: only a push is playing again.
+    if (dir) p.away = false;
     if (dir === p.dir) return;
-    unwalk(s, Object.keys(s.bodies).find((id) => s.bodies[id] === p)!, t, t - madeAt);
-    Object.assign(p, { dir, run: 0, trail: [] });
+    const id = Object.keys(s.bodies).find((o) => s.bodies[o] === p)!;
+    unwalk(s, id, t, t - madeAt);
+    tapOn(s, id, madeAt);
+    Object.assign(p, { dir, run: 0, trail: [], since: madeAt });
+    if (dir) p.facing = dir;
   })
-  .control('jump', tap('Jump'), (p, _, { map }, { t }) => {
+  .control('jump', tap('Jump'), (p, _, s, { t }) => {
+    const { map } = s;
+    p.away = false;
     if (!p.inside) p.jumpAt = t;
     else if (map.phase === 'play') {
-      // A jump hops back out of the door, for when a friend still needs a hand.
+      // A jump hops back out of the door, for when a friend still needs a hand: beside whoever stands in the doorway.
       const [x, y] = PARSED[map.level]!.door;
-      Object.assign(p, { inside: false, x: x + 0.5, y: y + 1, vy: -JUMP, run: 0, trail: [], ground: false, on: null, groundAt: -Infinity });
+      const id = Object.keys(s.bodies).find((o) => s.bodies[o] === p)!;
+      Object.assign(p, { inside: false, x: roomNear(s, id, x + 0.5, y + 1), y: y + 1, vy: -JUMP, run: 0, trail: [], ground: false, on: null, groundAt: -Infinity });
     }
   })
   .build({
-    tv: ({ map, bodies }, { startsAt, finishAt }) => ({
-      ...map,
-      until: startsAt + map.until,
-      endsAt: finishAt,
-      crate: map.crate ? ([round(map.crate.x), round(map.crate.y)] as [number, number]) : null,
-      pals: Object.fromEntries(
-        Object.entries(bodies).map(([id, p]) => [
-          id,
-          { x: round(p.x), y: round(p.y), facing: p.facing, pose: p.inside ? 'inside' : !p.ground ? 'jump' : p.dir ? 'walk' : 'idle', coins: p.coins } as const,
-        ]),
-      ),
-    }),
+    tv: (s, { startsAt, finishAt }) => {
+      const { map, bodies } = s;
+      return {
+        ...map,
+        pressed: pressedPlates(s),
+        until: startsAt + map.until,
+        endsAt: finishAt,
+        crate: map.crate ? ([round(map.crate.x), round(map.crate.y)] as [number, number]) : null,
+        pals: Object.fromEntries(
+          Object.entries(bodies).map(([id, p]) => [
+            id,
+            { x: round(p.x), y: round(p.y), facing: p.facing, pose: p.inside ? 'inside' : !p.ground ? 'jump' : p.dir ? 'walk' : 'idle', coins: p.coins, away: p.away } as const,
+          ]),
+        ),
+      };
+    },
     // What happened is told by the TV and felt in the hand: walking, there is no time to read.
     phone: (p, { map, bodies }) => ({ buzz: map.phase === 'clear' || p.inside || (map.holder !== null && bodies[map.holder] === p) }),
   });

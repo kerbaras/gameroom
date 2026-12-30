@@ -25,12 +25,14 @@ export function pixelPaths(pixels: Uint32Array, left: number, top: number): Arra
  * The frame of `clip` showing now: it advances on the clip's own timing while `play` is set and starts over when
  * `clip` changes, so pass a clip that keeps its identity between renders. `onFrame` is called as each frame is
  * entered, the first included, and `onEnd` when a clip that does not loop has shown its last frame for its full time.
+ * `start` is the frame it plays from, for clips side by side that should not move as one.
  */
 export function useClipFrame(
   clip: { loop: boolean; frames: { ms: number }[] },
   play: boolean,
   onFrame?: (frame: number) => void,
   onEnd?: () => void,
+  start = 0,
 ): number {
   const [frame, setFrame] = useState(0);
   const heard = useRef({ onFrame, onEnd });
@@ -47,7 +49,7 @@ export function useClipFrame(
       return;
     }
     const { frames, loop } = clip;
-    let at = 0;
+    let at = start;
     let timer: number;
     const next = () => {
       at += 1;
@@ -59,10 +61,11 @@ export function useClipFrame(
       heard.current.onFrame?.(at);
       timer = window.setTimeout(next, frames[at]!.ms);
     };
-    heard.current.onFrame?.(0);
-    timer = window.setTimeout(next, frames[0]!.ms);
+    setFrame(at);
+    heard.current.onFrame?.(at);
+    timer = window.setTimeout(next, frames[at]!.ms);
     return () => window.clearTimeout(timer);
-  }, [clip, play]);
+  }, [clip, play, start]);
   return frame;
 }
 
