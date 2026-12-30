@@ -75,7 +75,7 @@ export interface Lit {
   grid: string[];
   home: Spot;
   phase: Phase;
-  spot: Spot;
+  spot: Walker;
   /** The hider and everyone squeezed in with them. */
   inside: Look[];
   lights: Array<Look & { at: Walker }>;
@@ -253,7 +253,7 @@ export const sardines = game({
       const inside = [spot, ...map.found.map((id) => bodies[id])].flatMap((b) => (b ? [b.look] : []));
       const scene: Lit | undefined =
         spot && (role !== 'seeker' || phase === 'reveal')
-          ? { grid: map.grid, home: map.home, phase, spot: { x: spot.x, y: spot.y }, inside, lights: searching(world).map((id) => ({ ...bodies[id]!.look, at: shown(bodies[id]!, clock) })) }
+          ? { grid: map.grid, home: map.home, phase, spot: shown(spot, clock), inside, lights: searching(world).map((id) => ({ ...bodies[id]!.look, at: shown(bodies[id]!, clock) })) }
           : undefined;
       const countdown = String(Math.ceil((HIDE_MS - clock.t) / 1000));
       const [big, note] =

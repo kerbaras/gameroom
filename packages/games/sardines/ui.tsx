@@ -1,22 +1,17 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useRef, type CSSProperties } from 'react';
 import { AvatarSprite } from '@tapup/engine/client/avatar';
 import { useTicker } from '@tapup/engine/client/clock';
-import { GestureSurface, type SwipeDir } from '@tapup/engine/client/gestures';
 import type { GameUi, Player } from '@tapup/engine/game-sdk';
-import { HIDDEN_POINTS, ROWS, type Dir, type Go, type sardines, type Spot, type Walker } from './logic';
+import { ROWS, TURN, type Lit, type sardines, type Spot, type Walker } from './logic';
 import { createScene, type Actor, type Frame } from './scene';
 import './sardines.css';
 
 type TvView = ReturnType<typeof sardines.tvView>;
-type PadView = ReturnType<typeof sardines.padView>;
-type Input = { go: Go };
 
-const ARROWS: Record<SwipeDir, string> = { up: '▲', left: '◀', right: '▶', down: '▼' };
 const secondsLeft = (until: number, now: number) => Math.max(0, Math.ceil((until - now) / 1000));
 const standing = ({ x, y }: Spot): Walker => ({ x, y, fromX: x, fromY: y, movedAt: 0, dir: null, want: null });
 
-/** The phone is tall and the vault is wide, so the phone shows it mirrored along its diagonal. */
-const TURN: Record<Dir, Dir> = { up: 'left', left: 'up', down: 'right', right: 'down' };
+/** The phone shows the vault mirrored along its diagonal: see `TURN`. */
 const turnSpot = <T extends Spot>(spot: T): T => ({ ...spot, x: spot.y, y: spot.x });
 const turnWalker = (w: Walker): Walker => ({ ...w, x: w.y, y: w.x, fromX: w.fromY, fromY: w.fromX, dir: w.dir && TURN[w.dir] });
 const turnGrid = (grid: string[]): string[] => [...(grid[0] ?? '')].map((_, x) => grid.map((row) => row[x]).join(''));
@@ -44,7 +39,7 @@ const huddle = (spot: Spot, ids: string[], players: Player[], action: Actor['act
     return p ? [{ at: standing(spot), avatar: p.avatar, color: p.color, action }] : [];
   });
 
-export const sardinesUi: GameUi<Input, TvView, PadView> = {
+export const sardinesUi: GameUi<never, TvView> = {
   Tv({ view, players, now }) {
     useTicker();
     const t = now();
@@ -124,83 +119,18 @@ export const sardinesUi: GameUi<Input, TvView, PadView> = {
     );
   },
 
-  Pad({ view, me, send, now }) {
-    useTicker();
-    // The way the last swipe went, lit at once: the view only catches up after a round trip.
-    const [swiped, setSwiped] = useState<{ dir: SwipeDir; at: number } | null>(null);
-    const t = now();
-    const { role, phase, map } = view;
-    const walking = phase === 'hide' ? role === 'hider' : phase === 'seek' && role === 'seeker';
-
-    useEffect(() => {
-      if (role === 'squeezed') navigator.vibrate?.([40, 40, 120]);
-    }, [role]);
-    const crowd = map?.found.length ?? 0;
-    useEffect(() => {
-      if (role === 'hider' && crowd) navigator.vibrate?.(60);
-    }, [role, crowd]);
-
-    const act = (go: Go, shown?: SwipeDir) => {
-      if (!walking) return;
-      send({ go });
-      navigator.vibrate?.(10);
-      setSwiped(shown ? { dir: shown, at: now() } : null);
-    };
-
-    const state = phase === 'reveal' ? 'reveal' : role === 'seeker' ? (phase === 'hide' ? 'waiting' : 'seeking') : role === 'hider' ? (phase === 'hide' ? 'hiding' : 'hidden') : 'squeezed';
-    const [big, hint] = {
-      reveal: [view.gained ? `+${view.gained}` : role === 'hider' ? 'Found!' : 'So close!', `You have ${view.score}`],
-      waiting: [`${secondsLeft(view.endsAt, t)}`, 'Someone is hiding. Then swipe to walk, tap to stop.'],
-      seeking: ['Swipe', 'to walk · tap to stop'],
-      hiding: [`${secondsLeft(view.endsAt, t)}`, 'Swipe to run. Pick a spot before the lights come on!'],
-      hidden: ['Shh!', view.left ? `${view.left} still searching · +${HIDDEN_POINTS} each if they never find you` : ''],
-      squeezed: ['Shh!', `You squeezed in. ${view.left} still searching.`],
-    }[state] as [string, string];
-
-    const frame: Frame | null = map && {
-      grid: turnGrid(map.grid),
-      home: turnSpot(map.home),
+  Scene({ scene, now }: { scene: Lit; now: () => number }) {
+    const action = { hide: undefined, seek: 'crouch', reveal: 'cheer' } as const;
+    const frame: Frame = {
+      grid: turnGrid(scene.grid),
+      home: turnSpot(scene.home),
       dark: false,
       glow: [],
       actors: [
-        ...Object.entries(map.lights).map(([id, at]) => ({ at: turnWalker(at), ...map.looks[id]!, light: phase === 'seek' })),
-        ...[view.hider, ...map.found].map((id) => ({
-          at: turnWalker(map.spot),
-          ...map.looks[id]!,
-          ...(phase === 'hide' ? {} : { action: phase === 'reveal' ? ('cheer' as const) : ('crouch' as const) }),
-        })),
+        ...scene.lights.map(({ at, avatar, color }) => ({ at: turnWalker(at), avatar, color, light: scene.phase === 'seek' })),
+        ...scene.inside.map((look) => ({ at: turnWalker(scene.spot), ...look, action: action[scene.phase] })),
       ],
     };
-    const lit = swiped && t - swiped.at < 400 ? swiped.dir : view.want ?? view.dir;
-
-    return (
-      <GestureSurface
-        className={`sd-pad sd-pad--${state}`}
-        data-state={state}
-        aria-label={walking ? 'Swipe to walk, tap to stop' : hint}
-        disabled={!walking}
-        // The hider steers on the turned map, so their swipes turn with it.
-        onSwipe={(dir) => act(role === 'hider' ? TURN[dir] : dir, dir)}
-        onTap={() => act('stop')}
-      >
-        {frame ? (
-          <Vault frame={frame} now={now} className="sd-pad__vault" />
-        ) : (
-          <span className="sd-pad__me" aria-hidden="true">
-            {walking &&
-              (Object.keys(ARROWS) as SwipeDir[]).map((dir) => (
-                <span key={dir} className={`sd-pad__arrow sd-pad__arrow--${dir}${lit === dir ? ' sd-pad__arrow--lit' : ''}`}>
-                  {ARROWS[dir]}
-                </span>
-              ))}
-            <AvatarSprite avatar={me.avatar} label="" action={walking && view.dir ? 'walkFront' : 'look'} play />
-          </span>
-        )}
-        <span className="sd-pad__big" data-testid="sd-pad-big">
-          {big}
-        </span>
-        <span className="sd-pad__hint">{hint}</span>
-      </GestureSurface>
-    );
+    return <Vault frame={frame} now={now} className="sd-pad__vault" />;
   },
 };
