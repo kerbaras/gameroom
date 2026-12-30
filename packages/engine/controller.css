@@ -62,6 +62,12 @@
   /* Half a phone is too narrow for an upright stick beside the cue. */
   .controller__control:not(:only-child) .controller__cues:has(.controller__stick--y) { flex-direction: column; }
 }
+/* On a short phone an upright stick would reach under the status: it goes below, and does without the cue. */
+@media (min-height: 30.01rem) and (max-height: 46rem) {
+  .controller__control:not(:only-child):has(.controller__stick--y) { padding-top: 10rem; }
+  .controller__control:not(:only-child) .controller__cue:has(+ .controller__stick--y) { display: none; }
+  .controller__control:not(:only-child) .controller__stick--y { height: min(20rem, calc(100vh - 20rem)); }
+}
 /* Dice to keep an eye on take more room than a control can spare, so they get their own, above the controls. */
 .controller--hand:not(.controller--idle) { flex-direction: column; gap: 1rem; }
 .controller--hand:not(.controller--idle) .controller__status { position: static; }
