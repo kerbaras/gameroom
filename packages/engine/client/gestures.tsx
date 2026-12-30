@@ -70,6 +70,8 @@ export interface GestureSurfaceProps {
   onTap?: () => void;
   /** The finger moved far enough in one direction; fires once per touch. A diagonal stroke is no swipe. */
   onSwipe?: (dir: SwipeDir) => void;
+  /** The arrow key that made a swipe came back up. */
+  onArrowUp?: (dir: SwipeDir, at: number) => void;
   /** The finger travelled a swipe's length in any direction, diagonal included; fires once per touch. */
   onStroke?: () => void;
   /** The finger stayed down without moving. */
@@ -202,7 +204,10 @@ export function GestureSurface(props: GestureSurfaceProps) {
         e.preventDefault();
       }}
       onKeyUp={(e) => {
-        if (!props.disabled && (e.key === 'Enter' || e.key === ' ')) props.onRelease?.(madeAt(e));
+        if (props.disabled) return;
+        const dir = KEY_DIRS[e.key];
+        if (dir) props.onArrowUp?.(dir, madeAt(e));
+        else if (e.key === 'Enter' || e.key === ' ') props.onRelease?.(madeAt(e));
       }}
     >
       {props.children}

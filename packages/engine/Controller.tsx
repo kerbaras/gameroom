@@ -213,6 +213,7 @@ function Surface({ control, stuck, made, fill, into, waiting, startsIn, disabled
       // A phone only asks for the microphone, and only lets sound start, as a finger lifts.
       onTap={kind === 'blow' ? start : touch?.send}
       onSwipe={(dir) => (kind === 'swipe' ? send(dir) : steering.key(dir))}
+      onArrowUp={steering.keyUp}
       onStroke={() => kind === 'shake' && make(1)}
     >
       {kind === 'shake' && !waiting && <Total shows={control.shows} total={total} />}
@@ -279,6 +280,10 @@ function useSteer(axis: SteerAxis | null, off: boolean, send: (steer: number, ma
     finger.current = steer;
     say(true, at);
   };
+  const wayOf = (dir: SwipeDir) => {
+    const keys: Partial<Record<SwipeDir, number>> = axis === 'y' ? { up: 1, down: -1 } : { left: -1, right: 1 };
+    return keys[dir] ?? null;
+  };
   const steer = off ? 0 : shown;
   const way = steer === 0 ? 'centre' : axis === 'y' ? (steer > 0 ? 'up' : 'down') : steer > 0 ? 'right' : 'left';
   return {
@@ -289,11 +294,16 @@ function useSteer(axis: SteerAxis | null, off: boolean, send: (steer: number, ma
       held.current = !!thumb;
       point(thumb && (axis === 'y' ? (thumb.y < 0.5 ? 1 : -1) : thumb.x < 0.5 ? -1 : 1), at);
     },
-    /** Arrow keys have no release: they steer until one across the axis centres it. A thumb that slides while it holds is no key. */
+    /**
+     * An arrow key walks for as long as it is down. A lean has no release to copy, so there it steers until one across
+     * the axis centres it. A thumb that slides while it holds is no key.
+     */
     key(dir: SwipeDir) {
-      if (held.current) return;
-      const keys = axis === 'y' ? { up: 1, down: -1 } : { left: -1, right: 1 };
-      point((keys as Partial<Record<SwipeDir, number>>)[dir] ?? null);
+      if (!held.current) point(wayOf(dir));
+    },
+    keyUp(dir: SwipeDir, at: number) {
+      const way = wayOf(dir);
+      if (thumbOnly && !held.current && way !== null && way === finger.current) point(null, at);
     },
   };
 }

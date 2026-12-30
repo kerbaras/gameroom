@@ -104,10 +104,10 @@ test('Peak Pals: one player stands on the other to reach the key, and both go th
   const ground = (await where(tv, 0)).y;
   await shot('1-start');
 
-  // An arrow key walks until one across it stops the walk.
+  // An arrow key walks for as long as it is down.
   const bobStart = (await where(tv, 1)).x;
   await walkOn(bob).focus();
-  await bob.keyboard.press('ArrowRight');
+  await bob.keyboard.down('ArrowRight');
   await expect.poll(async () => (await where(tv, 1)).x).toBeGreaterThan(bobStart + 0.5);
   // Space and the up arrow jump from there, and the walk goes on.
   const bobPal = tv.getByTestId('pp-pal').nth(1);
@@ -117,7 +117,7 @@ test('Peak Pals: one player stands on the other to reach the key, and both go th
     await expect(bobPal).toHaveAttribute('data-pose', 'jump');
     await expect(walkOn(bob)).toHaveAttribute('data-state', 'right');
   }
-  await bob.keyboard.press('ArrowDown');
+  await bob.keyboard.up('ArrowRight');
   await expect(walkOn(bob)).toHaveAttribute('data-state', 'centre');
   await expect(bobPal).not.toHaveAttribute('data-pose', 'jump');
 
