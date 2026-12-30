@@ -35,15 +35,19 @@ async function ridersAcross(tv: Page, names: string[]) {
     names,
   );
   return tv.getByTestId('jd-bay').evaluate((canvas: HTMLCanvasElement, tags: string[]) => {
-    const from = Math.round(canvas.height * 0.4);
+    const from = Math.round(canvas.height * 0.35);
     const { data, width } = canvas.getContext('2d')!.getImageData(0, from, canvas.width, canvas.height - from);
-    // Each rider's name is written over them in their player's colour, which nothing in the painted bay shares.
+    // A rider's name is the first thing down the bay in their player's colour. Their jetski, below it, has that colour too,
+    // but the rider beside them can hide part of it.
+    const nameHeight = canvas.height * 0.032;
     return tags.map((tag) => {
       const [r, g, b] = [1, 3, 5].map((i) => parseInt(tag.slice(i, i + 2), 16));
       let sum = 0;
       let count = 0;
-      for (let i = 0; i < data.length; i += 4) {
+      let top = Infinity;
+      for (let i = 0; i < data.length && i / 4 / width < top + nameHeight; i += 4) {
         if (data[i] === r && data[i + 1] === g && data[i + 2] === b) {
+          top = Math.min(top, Math.floor(i / 4 / width));
           sum += (i / 4) % width;
           count++;
         }
