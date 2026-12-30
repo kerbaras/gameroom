@@ -115,7 +115,7 @@
 /* An effect over a player's head. */
 .wb__over { position: absolute; left: 0; bottom: 45%; width: 100%; }
 .wb__over .sprite, .wb__fx .sprite, .wb__smoke .sprite, .wb__spark .sprite, .wb-pad__art .sprite { width: 100%; }
-span.wb__over:has([data-sprite='alert']) { left: 15%; bottom: 38%; width: 70%; }
+.wb__over:has([data-sprite='alert']) { left: 15%; bottom: 38%; width: 70%; }
 .wb__name {
   max-width: 100%; box-sizing: border-box; overflow: hidden; text-overflow: ellipsis; padding: 0.5vh 1vw 0.9vh;
   background: var(--wb-paper); border: 0.45vh solid var(--wb-ink); border-radius: 1.2vh; box-shadow: inset 0 -0.7vh 0 var(--player), 0 0.5vh 0 var(--wb-ink);
