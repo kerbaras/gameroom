@@ -100,7 +100,7 @@
 .spy[data-phase='clues'] .spy__seat:not([data-speaking]) { filter: brightness(0.72); }
 .spy__seat[data-speaking] { transform: translateY(calc(-1 * var(--u))) scale(1.18); z-index: 1; }
 .spy__bubble {
-  width: calc(0.42 * var(--seat)); height: calc(0.3 * var(--seat)); margin-bottom: calc(0.08 * var(--seat));
+  width: calc(0.42 * var(--seat)); height: calc(0.3 * var(--seat)); margin-bottom: calc(0.06 * var(--seat));
   background: #fff; border: var(--line) solid var(--spy-ink); border-radius: 45%; position: relative;
   animation: spy-bob 0.5s ease-in-out infinite alternate;
 }

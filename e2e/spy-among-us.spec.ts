@@ -119,9 +119,9 @@ test('the TV shows every call in full when the names are as long as they come', 
     await expect(call).toHaveText(text);
     const cut = await call.evaluate((el) => el.scrollWidth > el.clientWidth);
     expect(cut, `"${await call.innerText()}" is cut`).toBe(false);
-    // A seat takes a moment to grow to its full size.
+    // The board and the votes drop in, and a seat grows. What bobs or loops never ends.
     await tv.locator('.spy').evaluate((el) =>
-      Promise.all(el.getAnimations({ subtree: true }).filter((a) => a instanceof CSSTransition).map((a) => a.finished)),
+      Promise.all(el.getAnimations({ subtree: true }).filter((a) => a.effect!.getComputedTiming().endTime !== Infinity).map((a) => a.finished)),
     );
     const board = (await tv.locator('.spy__board').boundingBox())!;
     const title = (await call.boundingBox())!;
