@@ -68,6 +68,9 @@ test('Puff Pop: blowing into the microphone pops balloons, and a phone that refu
   await expect(cy.getByTestId('controller-level')).toHaveCount(0);
 
   await expect(ann.getByText('Blow into your phone!')).toBeVisible({ timeout: 10_000 });
+  // A screen reader names the button after the way each phone can play.
+  await expect(ann.getByTestId('gesture')).toHaveAccessibleName('Blow into your phone!');
+  await expect(cy.getByTestId('gesture')).toHaveAccessibleName('Tap fast to pump it up!');
   await expect(cy.getByText('Tap fast to pump it up!')).toBeVisible();
   // The host's End game is the only button on any phone.
   expect(await buttonCount(ann)).toBeLessThanOrEqual(1);
