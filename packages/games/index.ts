@@ -23,6 +23,7 @@ import { memoryMatch } from './memory-match/logic';
 import { puffPop } from './puff-pop/logic';
 import { reactionDuel } from './reaction-duel/logic';
 import { sketchAndGuess } from './sketch-and-guess/logic';
+import { sardines } from './sardines/logic';
 import { starCrew } from './star-crew/logic';
 import { auctionHouse } from './auction-house/logic';
 import { starScoop } from './star-scoop/logic';
@@ -66,6 +67,7 @@ export const GAMES: readonly GameDef[] = [
   conductor as GameDef,
   auctionHouse as GameDef,
   spyAmongUs as GameDef,
+  sardines as GameDef,
 ];
 
 export const gameById = (id: string): GameDef | undefined => GAMES.find((g) => g.id === id);

@@ -1,0 +1,13 @@
+Sardines art
+
+art/floor.png, art/wall.png, art/lamp.png, art/bat.png
+  Cut from the GameRoom Sprite Kit supplied for this project: the dungeon floor
+  tiles (Worlds/Terrain/top*.png, all four variants), the dungeon wall face
+  (Worlds/Terrain/face.png), the lamp (Worlds/Terrain/props.png) and the bat's
+  flap clip (Worlds/Life/monster/bat.png). The vault's layout follows the kit's
+  own "vault" world: six rooms joined by corridors.
+
+The hider and the seekers are the players' own avatars, drawn by the console.
+
+thumbnail.webp
+  This game's own TV screen.
