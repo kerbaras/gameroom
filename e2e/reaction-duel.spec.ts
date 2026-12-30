@@ -55,9 +55,11 @@ test('each player runs the track as the avatar they built, through to the result
     for (const pad of tapping) {
       const words = pad.getByTestId('controller-big');
       await expect(words).toContainText(' ms');
-      const { left, right } = await words.evaluate((el) => el.getBoundingClientRect());
-      expect(left).toBeGreaterThanOrEqual(0);
-      expect(right).toBeLessThanOrEqual(PHONE.viewport!.width);
+      for (const part of [words, pad.locator('.controller__status')]) {
+        const { left, right } = await part.evaluate((el) => el.getBoundingClientRect());
+        expect(left).toBeGreaterThanOrEqual(0);
+        expect(right).toBeLessThanOrEqual(PHONE.viewport.width);
+      }
     }
     // The phones time their own taps, so who ran and who was fastest is not this test's to decide: only that everyone's run ends.
     await expect(tv.locator('[data-testid="rd-runner"]:is([data-action="win"], [data-action="idle"], [data-action="sleep"])')).toHaveCount(

@@ -69,7 +69,7 @@
   background: #fff8de; border: var(--block); border-radius: calc(1.4 * var(--radius)); box-shadow: var(--drop); text-align: center;
 }
 /* As big as fits: more letters than five have to be smaller. */
-.controller--idle .controller__big { font-size: min(6rem, calc((100vw - 6rem) / (0.6 * var(--chars)))); padding: 1rem 2rem; }
+.controller--idle .controller__big { font-size: min(6rem, calc((100vw - 9rem) / (0.6 * var(--chars)))); padding: 1rem 2rem; }
 .controller--idle .controller__big:has(.die) { font-size: 4.5rem; }
 .controller--idle .controller__note { font-size: 1.8rem; }
 /* A secret has the whole phone while it shows, so a long word stays in one piece. */
