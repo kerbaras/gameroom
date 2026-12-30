@@ -42,7 +42,7 @@ test('a rubbing thumb counts every stroke, and a shake counts at any sensor rate
   await expectSeats(tv, ['Ann', 'Bob', 'Cy']);
   await chooseGame(ann, 'Fizz Shake');
   await gesture(ann.getByTestId('gesture'));
-  await expect(ann.getByText('Shake!', { exact: true })).toBeVisible({ timeout: 8_000 });
+  await expect(ann.getByTestId('gesture')).not.toHaveAttribute('aria-disabled', 'true', { timeout: 8_000 });
 
   // One touch, twelve strokes up and down without lifting: the press and each stroke are one fizz.
   const strokes = Array.from({ length: 12 }, (_, i): Step => ({ type: 'move', dy: i % 2 ? 0 : -80, wait: 30 }));
@@ -95,7 +95,7 @@ test('a reloaded phone that must be touched before it feels motion asks with the
   });
   await chooseGame(ann, 'Fizz Shake');
   await gesture(ann.getByTestId('gesture'));
-  await expect(ann.getByText('Shake!', { exact: true })).toBeVisible({ timeout: 8_000 });
+  await expect(ann.getByTestId('gesture')).not.toHaveAttribute('aria-disabled', 'true', { timeout: 8_000 });
   await ann.reload();
   const pad = ann.getByTestId('gesture');
   await expect(pad).toBeVisible();
