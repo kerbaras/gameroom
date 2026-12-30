@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { swipeDir, watchTilt } from './gestures';
+import { SHAKE_MIN, strokesOf, swipeDir, watchShake, watchTilt } from './gestures';
 
 describe('swipeDir', () => {
   it('reads a stroke along one axis once it is long enough', () => {
@@ -96,5 +96,86 @@ describe('watchTilt', () => {
     stop();
     read(40, 35);
     expect(seen).toHaveLength(1);
+  });
+});
+
+describe('strokesOf', () => {
+  /** How many strokes a finger that lands on the first of `path` and visits the rest makes. */
+  const count = (path: [number, number][]) => {
+    const stroke = strokesOf(...path[0]!);
+    return path.slice(1).filter(([x, y]) => stroke(x, y)).length;
+  };
+  /** A finger rubbing up and down `px`, `strokes` times, reported every 10 px. */
+  const rub = (strokes: number, px: number) => {
+    const path: [number, number][] = [[100, 300]];
+    for (let i = 0; i < strokes; i++) {
+      for (let at = 10; at <= px; at += 10) path.push([100, 300 - (i % 2 ? px - at : at)]);
+    }
+    return path;
+  };
+
+  it('counts one stroke for a finger that moves a swipe\'s length one way, diagonal included', () => {
+    expect(count([[0, 0], [20, 0]])).toBe(0);
+    expect(count([[0, 0], [20, 0], [40, 0], [90, 0], [200, 0]])).toBe(1);
+    expect(count([[0, 0], [22, 22]])).toBe(1);
+  });
+
+  it('counts every stroke of a finger that rubs back and forth without lifting', () => {
+    expect(count(rub(12, 80))).toBe(12);
+    expect(count(rub(5, 40))).toBe(5);
+    // A thumb that lands in the middle of its rub never gets a swipe's length from where it landed.
+    expect(count([[0, 0], [20, 0], [-20, 0], [20, 0], [-20, 0]])).toBe(3);
+    expect(count([[0, 0], [10, 0], [20, 0], [10, 0], [0, 0], [-10, 0], [-20, 0], [-10, 0], [0, 0], [10, 0], [20, 0]])).toBe(2);
+  });
+
+  it('counts no stroke for a finger that trembles on its way', () => {
+    expect(count([[0, 0], [50, 0], [44, 3], [52, 0], [47, 0], [90, 0]])).toBe(1);
+    expect(count([[0, 0], [10, 0], [0, 0], [10, 0], [0, 0]])).toBe(0);
+  });
+});
+
+describe('watchShake', () => {
+  /** The jolts felt in two seconds of a phone swinging `swing` m/s² each way `perSecond` times a second, read `hz` times a second. */
+  const jolts = (hz: number, perSecond: number, swing = 15) => {
+    const sensors = new EventTarget();
+    const felt: number[] = [];
+    const stop = watchShake((force) => felt.push(force), sensors as unknown as Window);
+    for (let at = 0; at <= 2000; at += 1000 / hz) {
+      const event = Object.assign(new Event('devicemotion'), { accelerationIncludingGravity: { x: swing * Math.sin((2 * Math.PI * perSecond * at) / 1000), y: 0, z: 9.8 } });
+      Object.defineProperty(event, 'timeStamp', { value: at });
+      sensors.dispatchEvent(event);
+    }
+    stop();
+    return felt;
+  };
+
+  /** What Fizz Shake makes of the jolts: one to three fizz each, by how hard. */
+  const fizz = (felt: number[]) => felt.reduce((sum, force) => sum + Math.max(1, Math.min(3, Math.floor(force / SHAKE_MIN))), 0);
+
+  it('feels the same shake whatever the sensor\'s rate', () => {
+    for (const perSecond of [2.5, 4, 6]) {
+      const counts = [30, 60, 100].map((hz) => fizz(jolts(hz, perSecond)));
+      expect(Math.min(...counts)).toBeGreaterThanOrEqual(25);
+      expect(Math.max(...counts) / Math.min(...counts)).toBeLessThan(1.2);
+      // Ten readings a second miss the hardest moments of a swing, never the swing.
+      expect(fizz(jolts(10, perSecond))).toBeGreaterThanOrEqual(Math.max(...counts) / 2.5);
+    }
+  });
+
+  it('feels a shake as hard as it is, at any rate', () => {
+    for (const hz of [30, 60, 100]) {
+      expect(Math.max(...jolts(hz, 4))).toBeGreaterThan(27);
+      expect(Math.max(...jolts(hz, 4))).toBeLessThanOrEqual(30);
+    }
+  });
+
+  it('feels nothing in a phone that is still, carried or only tipped over slowly', () => {
+    expect(jolts(60, 4, 0)).toEqual([]);
+    expect(jolts(60, 4, 3)).toEqual([]);
+    expect(jolts(60, 0.2, 9.8)).toEqual([]);
+  });
+
+  it('counts ten jolts a second at most', () => {
+    for (const hz of [10, 60, 100]) expect(jolts(hz, 8, 40).length).toBeLessThanOrEqual(21);
   });
 });

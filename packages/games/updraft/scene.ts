@@ -22,7 +22,7 @@ const SCREEN_MS = 5_200;
 /** How far from the left edge the last flyer flies, as a share of the width. */
 const FLYER_X = 0.1;
 /** Past this many players the score chips stack the name over the score, and stand taller. */
-export const CHIP_ROW = 5;
+export const CHIP_ROW = 4;
 /** The highest a name may be, as a share of the screen: just under the scores, one row of them or the taller chips. */
 const SCORES = 0.115;
 const TALL_SCORES = 0.165;
@@ -302,7 +302,7 @@ export function createScene(canvas: HTMLCanvasElement) {
           bursts.push({ name: 'dust', x: x - 14, y: y + 16, at: now });
         }
         cast.push({ player, x, y, action, ms: now - was.since, tumble: tumbling ? sinceBump : -1 });
-        names.push({ id, text: player.name.length > 10 ? `${player.name.slice(0, 9)}…` : player.name, x, y, colour: player.color });
+        names.push({ id, text: player.name, x, y, colour: player.color });
       }
       for (const id of shown.keys()) if (!seen.has(id)) shown.delete(id);
 

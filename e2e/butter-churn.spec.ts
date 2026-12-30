@@ -46,6 +46,7 @@ test('Butter Churn: the hardest shaker makes the most butter, and a phone withou
 
   // A screen reader names the button after the way each phone can play.
   await expect(ann.getByTestId('gesture')).not.toHaveAttribute('aria-disabled', 'true', { timeout: 8_000 });
+  await expect(bob.getByTestId('gesture')).not.toHaveAttribute('aria-disabled', 'true', { timeout: 8_000 });
   await expect(ann.getByTestId('gesture')).toHaveAccessibleName('Shake!');
   await expect(cy.getByTestId('gesture')).toHaveAccessibleName('Swipe fast!');
   // The host's End game is the only button on any phone.

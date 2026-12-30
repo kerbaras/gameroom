@@ -96,8 +96,8 @@
 /* However many tie, they stand side by side inside the panel. */
 .mm__winners .mm__player { width: min(calc(8 * var(--u)), calc(25.8 * var(--u) / var(--winners) + 1.2 * var(--u))); margin: 0 calc(-0.6 * var(--u)); }
 .mm__status { flex: 1; min-width: 0; font-size: calc(2.3 * var(--u)); font-weight: 800; line-height: 1.2; text-align: center; text-wrap: balance; }
-/* The longest name a player can have still shows whole beside the avatar. */
-.mm__status b { display: block; color: var(--player); font-weight: 900; font-size: min(calc(3 * var(--u)), calc(26 * var(--u) / var(--letters))); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* `--fit` shrinks the letters of a name too wide to show whole between the avatar and the clock; its line keeps its height. */
+.mm__status b { display: block; margin-right: calc(3.4 * var(--u)); color: var(--player); font-weight: 900; font-size: calc(3 * var(--u) * var(--fit, 1)); line-height: calc(3.6 * var(--u)); overflow: hidden; white-space: nowrap; }
 .mm__clock {
   position: absolute; top: calc(-2.6 * var(--u)); right: calc(-1.4 * var(--u));
   width: calc(6 * var(--u)); height: calc(6 * var(--u)); display: grid; place-items: center;
@@ -126,7 +126,8 @@
 .mm__score > * { position: relative; }
 /* Feet on the pill's lower edge, head above it. */
 .mm__avatar { align-self: flex-end; width: var(--pitch); margin-bottom: calc(0.2 * var(--u)); }
-.mm__name { flex: 1; min-width: 0; padding: calc(0.3 * var(--u)) 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* `--fit` shrinks the letters of a name too wide for its row. */
+.mm__name { flex: 1; min-width: 0; padding: calc(0.3 * var(--u)) 0; overflow: hidden; white-space: nowrap; font-size: calc(1em * var(--fit, 1)); }
 .mm__score b {
   flex: none; min-width: calc(3.6 * var(--u)); text-align: center; border-radius: 99vw; line-height: 1.15;
   background: var(--player); color: var(--mm-ink); font-weight: 900; font-variant-numeric: tabular-nums;
