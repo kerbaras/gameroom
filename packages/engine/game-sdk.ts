@@ -1,7 +1,7 @@
 import type { Controls } from './controls';
 import type { FC } from 'react';
 import type { z } from 'zod';
-import type { Player } from '../shared/protocol';
+import type { Player } from './player';
 
 export type { Player };
 

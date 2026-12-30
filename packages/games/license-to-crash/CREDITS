@@ -1,9 +1,21 @@
 License to Crash art
 
-The crews are the players' own avatars, drawn by the console.
-Everything else on the TV and the phones (the island, the circuit, the cars,
-the trucks, the crates, the steering wheel and the pedals) is drawn in code by
-ui.tsx and license-to-crash.css. No third-party art is used.
+art/roads.png                                   Terrain/roads (asphalt for the circuit, clay for the shortcuts)
+art/terrain-top.png, -1, -2, -3                 Terrain/top (meadow and lagoon tiles, four variants)
+art/terrain-props.png                           Terrain/props (finish, checkpoint, ramp, box, sign, lamp, oak,
+                                                spruce, bush, flower, rock, reed)
+art/rallyCar-rear.png, art/rallyCar-front.png   Garage/rallyCar (rear and front layers): a crew of two
+art/kart-rear.png, art/kart-front.png           Garage/kart (rear and front layers): a driver alone
+art/kart-crew.png                               Garage/kart (with the kit's own driver): the slow traffic
+art/corgi.png, art/tabby.png, art/chick.png     Life/pet: the crowd by the line
+art/koi.png                                     Life/fish: the lagoon
+  Sheets of TapUp's own Sunset Club sprite kit, built by `npm run assets` from assets/kit and copied here
+  unchanged from dist/kit, under the path on the right. Original to this repository and covered by its licence.
+  kit.ts holds the part of the kit's notes beside those sheets that the game reads.
 
 thumbnail.webp
-  A screenshot of the game itself.
+  A screenshot of the game running.
+
+The crews are the players' own avatars; the dust, bursts, splashes, confetti, the start lights and the hold cues
+on the phone are the console's effects, props and cues (client/sprites). The seat badges, the steering wheel and
+the pedals on the phone are drawn in code. No third-party art is used.

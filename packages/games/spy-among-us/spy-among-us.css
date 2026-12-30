@@ -51,7 +51,8 @@
 }
 
 .spy__board {
-  position: relative; align-self: start; margin-top: calc(1 * var(--u)); width: min(calc(80 * var(--u)), 94%);
+  /* As wide as its longest line: a call with the longest name a player can have needs more than the usual width. */
+  position: relative; align-self: start; margin-top: calc(1 * var(--u)); width: fit-content; min-width: min(calc(80 * var(--u)), 94%); max-width: 94%;
   display: flex; flex-direction: column; align-items: center; gap: calc(0.6 * var(--u));
   padding: calc(1.1 * var(--u)) calc(3 * var(--u)) calc(1.3 * var(--u)); text-align: center;
   background: var(--spy-paper); border: var(--line) solid var(--spy-ink); border-radius: calc(2.2 * var(--u));

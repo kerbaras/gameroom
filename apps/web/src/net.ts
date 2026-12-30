@@ -1,4 +1,4 @@
-import { ServerMsg, type ClientMsg } from '../../../packages/shared/protocol';
+import { ServerMsg, type ClientMsg } from '@tapup/shared/protocol';
 import { remoteServer, serverUrl } from './site';
 
 export type Status = 'connecting' | 'open';

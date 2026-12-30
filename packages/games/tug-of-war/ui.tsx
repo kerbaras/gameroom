@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import type { GameUi, Player } from '../../engine/game-sdk';
 import type { Action } from '../../engine/avatar';
 import { AvatarSprite } from '../../engine/client/avatar';
@@ -74,7 +74,38 @@ function useDrum(): (accent: boolean) => void {
   };
 }
 
-function Puller({ player, team, front, view, beat }: { player: Player; team: Team; front: boolean; view: TvView; beat: number }) {
+/** A puller's name, never cut: one too wide for its tag is set smaller until it fits. */
+function NameTag({ name }: { name: string }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const fit = () => {
+      // Glyph widths round to whole pixels, so text does not shrink exactly with its size: measure again.
+      let scale = 1;
+      for (let pass = 0; pass < 3; pass++) {
+        el.style.setProperty('--fit', String(scale));
+        if (el.scrollWidth <= el.clientWidth) break;
+        scale *= el.clientWidth / el.scrollWidth;
+      }
+    };
+    // The tag's room follows its seat, which is sized by the TV; the name's width follows its font.
+    const watcher = new ResizeObserver(fit);
+    watcher.observe(el.parentElement!);
+    document.fonts.addEventListener('loadingdone', fit);
+    return () => {
+      watcher.disconnect();
+      document.fonts.removeEventListener('loadingdone', fit);
+    };
+  }, [name]);
+  return (
+    <span className="tug__name" data-testid="tug-name" ref={ref}>
+      {name}
+    </span>
+  );
+}
+
+function Puller({ player, team, seat, view, beat }: { player: Player; team: Team; seat: number; view: TvView; beat: number }) {
   const last = view.last[player.id];
   const fresh = view.phase === 'pull' && last !== undefined && beat - last.beat <= 1;
   const won = view.roundWinner === team;
@@ -90,11 +121,11 @@ function Puller({ player, team, front, view, beat }: { player: Player; team: Tea
         : fresh && last.pull === 'slip'
           ? 'stun'
           : 'guard';
-  const dunked = view.phase === 'won' && view.roundWinner !== null && !won && front;
+  const dunked = view.phase === 'won' && view.roundWinner !== null && !won && seat === 0;
   return (
     <li
       className="tug__puller"
-      style={{ '--player': player.color } as CSSProperties}
+      style={{ '--player': player.color, '--seat': seat } as CSSProperties}
       data-testid="tug-puller"
       data-team={team}
       data-pull={fresh ? last.pull : undefined}
@@ -111,7 +142,7 @@ function Puller({ player, team, front, view, beat }: { player: Player; team: Tea
         </span>
       )}
       {dunked && <i className="tug__fx tug__fx--splash" />}
-      <span className="tug__name">{player.name}</span>
+      <NameTag name={player.name} />
     </li>
   );
 }
@@ -177,7 +208,7 @@ export const tugOfWarUi: GameUi<Input, TvView, PadView> = {
             {sides.map((side, team) => (
               <ul className="tug__side" data-team={team} key={team}>
                 {side.map((p, i) => (
-                  <Puller player={p} team={team as Team} front={i === 0} view={view} beat={beat} key={p.id} />
+                  <Puller player={p} team={team as Team} seat={i} view={view} beat={beat} key={p.id} />
                 ))}
               </ul>
             ))}

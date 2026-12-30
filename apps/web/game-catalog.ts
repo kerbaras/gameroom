@@ -1,6 +1,6 @@
 import type { Plugin } from 'vite';
-import type { GameCard } from '../../packages/engine/game-sdk';
-import { GAMES } from '../../packages/games';
+import type { GameCard } from '@tapup/engine/game-sdk';
+import { GAMES } from '@tapup/games';
 
 const ID = 'virtual:game-catalog';
 

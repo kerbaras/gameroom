@@ -1,8 +1,8 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import { GAMES } from '../catalog';
-import type { Player, RoomState } from '../../../../packages/shared/protocol';
-import { AvatarSprite } from '../../../../packages/engine/client/avatar';
+import type { Player, RoomState } from '@tapup/shared/protocol';
+import { AvatarSprite } from '@tapup/engine/client/avatar';
 import { storage } from '../storage';
 import { joinPath } from '../site';
 import { Home } from './Home';
