@@ -117,6 +117,17 @@ describe('a game with a table', () => {
     expect(scores).toEqual({ p2: 1 });
   });
 
+  it('ranks a player who left with the score they had', () => {
+    const { scores, left } = playGame(words(), 3, (g) => {
+      g.input(0, word('hi', 1));
+      g.leave(0);
+      g.input(2, word('hi', 2));
+      g.leave(1);
+    });
+    expect(scores).toEqual({ p3: 1 });
+    expect(left).toEqual({ p1: 1, p2: 0 });
+  });
+
   it('refuses a phase with a control nobody declared, or more than two', () => {
     const table = { deal: () => ({}), score: () => 0 };
     const build = (controls: string[]) =>

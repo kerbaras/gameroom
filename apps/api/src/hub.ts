@@ -2,7 +2,7 @@ import { ClientMsg, LAUNCH_MS, LOAD_CAP_MS, RoomCode, type Avatar, type ErrorCod
 import { gameById } from '@tapup/games';
 import type { GameDef, Player } from '@tapup/engine/game-sdk';
 import { GameRuntime } from '@tapup/engine/runtime';
-import { RoomStore, type Room } from './rooms';
+import { RoomStore, type Room, type Seat } from './rooms';
 
 /** One client connection, whatever transport carries it. */
 export interface Conn {
@@ -117,6 +117,7 @@ export class Hub {
     room.gameId = def.id;
     room.focus = def.id;
     room.results = null;
+    room.leavers = [];
     this.broadcast(room);
     // The game begins once the TV has named it, so the console's card hides none of it.
     const launch: Launch = {
@@ -175,10 +176,10 @@ export class Hub {
           const targets = to === 'tv' ? [links.tv] : to === 'all' ? [links.tv, ...links.pads.values()] : [links.pads.get(to)];
           for (const target of targets) target?.send({ t: 'fx', d: { name, d: fx } });
         },
-        ended: (scores) => {
+        ended: (scores, left) => {
           this.games.delete(code);
           room.phase = 'results';
-          room.results = scores;
+          room.results = { ...left, ...scores };
           this.log(`${def.id} ended in room ${code}`);
           this.broadcast(room);
         },
@@ -200,7 +201,15 @@ export class Hub {
     room.phase = 'lobby';
     room.gameId = null;
     room.results = null;
+    room.leavers = [];
     this.broadcast(room);
+  }
+
+  /** A seat is gone: its player stays in the results of the game they were in, and the running game goes on without them. */
+  private seatLost(room: Room, seat: Seat): void {
+    const game = this.games.get(room.code);
+    if (game?.has(seat.id) || (room.results && seat.id in room.results)) room.leavers.push({ ...seat, connected: false });
+    if (room.seats.length) game?.leave(seat.id);
   }
 
   private linksFor(code: string): Links {
@@ -313,8 +322,8 @@ export class Hub {
     const room = this.unbind(conn);
     if (!room) return;
     if (binding?.role === 'pad') {
-      this.store.leave(room, binding.seatId);
-      if (room.seats.length) this.games.get(room.code)?.leave(binding.seatId);
+      const seat = this.store.leave(room, binding.seatId);
+      if (seat) this.seatLost(room, seat);
     }
     this.seatsChanged(room);
     this.beginIfLoaded(room.code);
@@ -361,7 +370,7 @@ export class Hub {
 
   sweep(): void {
     const { changed, closed, left } = this.store.sweep();
-    for (const { room, seatId } of left) if (room.seats.length) this.games.get(room.code)?.leave(seatId);
+    for (const { room, seat } of left) this.seatLost(room, seat);
     for (const room of changed) this.seatsChanged(room);
     for (const room of closed) {
       this.stopGame(room.code);

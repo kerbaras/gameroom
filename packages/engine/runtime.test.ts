@@ -81,3 +81,37 @@ test('a player whose seat is gone is not connected', () => {
     expect(g.tv()).toEqual({ turn: 'p3', seen: ['p1 away'] });
   });
 });
+
+/** Every tap is a point; a player who leaves is forgotten, the way most games do it. */
+const taps = defineGame({
+  id: 'taps',
+  name: 'Taps',
+  blurb: '',
+  minPlayers: 2,
+  maxPlayers: 8,
+  input: z.object({}),
+  init: (_ctx, players) => ({ points: Object.fromEntries(players.map((p) => [p.id, 0])) }),
+  onInput: (s, _ctx, playerId) => void s.points[playerId]!++,
+  onTimer: (s, ctx) => ctx.end(s.points),
+  onLeave: (s, ctx, playerId) => {
+    delete s.points[playerId];
+    ctx.setTimer('end', 1_000);
+  },
+  scores: (s) => s.points,
+  tvView: (s) => s.points,
+  padView: () => null,
+});
+
+test('the score a player had when they left is kept for the results', () => {
+  const { scores, left } = playGame(taps, 3, (g) => {
+    g.input(0, {});
+    g.input(0, {});
+    g.input(1, {});
+    g.leave(0);
+    expect(g.tv()).toEqual({ p2: 1, p3: 0 });
+    g.input(0, {});
+    g.advance(1_000);
+  });
+  expect(scores).toEqual({ p2: 1, p3: 0 });
+  expect(left).toEqual({ p1: 2 });
+});
