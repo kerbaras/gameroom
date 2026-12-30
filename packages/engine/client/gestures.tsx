@@ -92,6 +92,7 @@ export function GestureSurface(props: GestureSurfaceProps) {
   latest.current = props;
   const touch = useRef<{ id: number; x: number; y: number; at: number; moved: boolean; stroked: boolean; done: boolean; hold: number } | null>(null);
   const fingers = useRef(new Map<number, Press>());
+  const keys = useRef(new Set<string>());
   const [held, setHeld] = useState(false);
 
   const endHold = () => {
@@ -117,6 +118,13 @@ export function GestureSurface(props: GestureSurfaceProps) {
     if (!fingers.current.size) return;
     fingers.current.clear();
     latest.current.onRelease?.(performance.now());
+  };
+  const keyUp = (key: string, at: number) => {
+    keys.current.delete(key);
+    if (props.disabled) return;
+    const dir = KEY_DIRS[key];
+    if (dir) props.onArrowUp?.(dir, at);
+    else if (key === 'Enter' || key === ' ') props.onRelease?.(at);
   };
   useEffect(() => release, []);
   useEffect(() => {
@@ -201,14 +209,12 @@ export function GestureSurface(props: GestureSurfaceProps) {
           props.onPress?.({ at: madeAt(e), x: 0.5, y: 0.5 });
           props.onTap?.();
         } else return;
+        keys.current.add(e.key);
         e.preventDefault();
       }}
-      onKeyUp={(e) => {
-        if (props.disabled) return;
-        const dir = KEY_DIRS[e.key];
-        if (dir) props.onArrowUp?.(dir, madeAt(e));
-        else if (e.key === 'Enter' || e.key === ' ') props.onRelease?.(madeAt(e));
-      }}
+      onKeyUp={(e) => keyUp(e.key, madeAt(e))}
+      // Once the focus has moved on, the key comes up somewhere else.
+      onBlur={(e) => keys.current.forEach((key) => keyUp(key, madeAt(e)))}
     >
       {props.children}
     </div>
