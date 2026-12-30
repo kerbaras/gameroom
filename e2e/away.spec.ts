@@ -3,7 +3,7 @@ import net from 'node:net';
 import { expect } from '@playwright/test';
 import { PHONE, chooseGame, expectSeats, gesture, openPhone, test } from './harness';
 
-/** These tests need seats and rooms that expire in seconds, so each starts its own server. */
+/** These tests need seats and rooms that expire in seconds, so each starts its own server, stopped when the test ends. */
 const servers: ChildProcess[] = [];
 async function startServer(port: number, env: Record<string, string>): Promise<string> {
   // The suite also runs against the Cloudflare Worker (playwright.worker.config.ts), where the same settings are Worker variables.
@@ -22,12 +22,26 @@ async function startServer(port: number, env: Record<string, string>): Promise<s
         });
   servers.push(server);
   const base = `http://localhost:${port}`;
-  await expect.poll(() => fetch(`${base}/healthz`).then((r) => r.ok, () => false), { timeout: 30_000 }).toBe(true);
+  // A server that could not start has exited: an answer on its port would be some other server's.
+  await expect
+    .poll(() => server.exitCode === null && fetch(`${base}/healthz`).then((r) => r.ok, () => false), { timeout: 30_000 })
+    .toBe(true);
   return base;
 }
-test.afterAll(() =>
-  servers.forEach((server) => (server.spawnargs.includes('dev') && server.pid ? process.kill(-server.pid) : server.kill())),
-);
+test.afterEach(() => {
+  for (const server of servers.splice(0)) {
+    if (!server.spawnargs.includes('dev') || !server.pid) {
+      server.kill();
+      continue;
+    }
+    try {
+      process.kill(-server.pid);
+    } catch (error) {
+      // A wrangler that exited by itself is gone already, and its group with it.
+      if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error;
+    }
+  }
+});
 
 /** A TCP relay in front of the server whose link can be cut, the way a phone loses its network. */
 async function startRelay(port: number, target: number) {
