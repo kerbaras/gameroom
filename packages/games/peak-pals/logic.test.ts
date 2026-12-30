@@ -428,6 +428,216 @@ describe('Peak Pals', () => {
     });
   });
 
+  /** Level two, with both players over the pit and standing short of the gate. */
+  const pastPit = (g: Game, p: ReturnType<typeof pilot>) => {
+    solve[0]!(g, p);
+    p.wait(3_000);
+    for (const i of [1, 0]) {
+      p.walkTo(i, 8.4);
+      p.hop(i, 1, 600);
+    }
+  };
+  /** Steps until `done`, and fails rather than hanging when it never is. */
+  const until = (p: ReturnType<typeof pilot>, done: () => boolean, each?: () => void) => {
+    for (let n = 0; !done(); n++) {
+      expect(n).toBeLessThan(400);
+      p.wait(TICK_MS);
+      each?.();
+    }
+  };
+  const apart = (g: Game) => {
+    const [a, b] = Object.values(g.tv().pals);
+    return Math.abs(a!.x - b!.x) >= 0.7 - 0.011 || Math.abs(a!.y - b!.y) >= 0.9 - 0.011;
+  };
+
+  it('faces the way the thumb went at once, before the first step that way', () => {
+    two((g, p) => {
+      p.walkTo(1, 5);
+      p.hold(1, -1);
+      expect(p.pal(1).facing).toBe(-1);
+    });
+  });
+
+  it('moves on a tap whose press and release arrive together', () => {
+    two((g, p) => {
+      g.advance(500);
+      const from = p.pal(1).x;
+      g.input(1, { control: 'walk', value: 1, at: g.now() - 80 });
+      g.input(1, { control: 'walk', value: 0, at: g.now() });
+      g.advance(300);
+      expect(p.pal(1).x - from).toBeCloseTo(0.48, 1);
+    });
+  });
+
+  it('does not take a player standing on a friend through the door over their head', () => {
+    two((g, p) => {
+      p.walkTo(1, 8.5);
+      p.climbOn(0, 1);
+      p.hop(0, 1, 300, 250);
+      p.walkTo(0, 11.5);
+      // Bob waits in the doorway; Ann, with the key, rides in on his head.
+      p.walkTo(1, 21.5);
+      p.walkTo(0, 20.7);
+      p.jump(0);
+      p.wait(100);
+      p.hold(0, 1);
+      p.wait(150);
+      p.hold(0, 0);
+      p.wait(900);
+      expect(g.tv().doorOpen).toBe(true);
+      expect(p.pal(1).pose).toBe('inside');
+      // She drops to the floor once he is through, and follows him from there.
+      expect(g.tv().phase).toBe('clear');
+    });
+    two((g, p) => {
+      p.walkTo(1, 8.5);
+      p.climbOn(0, 1);
+      p.hop(0, 1, 300, 250);
+      p.walkTo(0, 11.5);
+      p.walkTo(0, 21.5);
+      expect(p.pal(0).pose).toBe('inside');
+      // The door is open; Ann hops back out and Bob carries her in from short of it.
+      p.walkTo(1, 16);
+      p.jump(0);
+      p.hold(0, -1);
+      p.wait(650);
+      p.hold(0, 0);
+      p.wait(300);
+      p.climbOn(0, 1);
+      p.hold(1, 1);
+      until(p, () => p.pal(1).pose === 'inside', () => expect(p.pal(0).pose === 'inside' && p.pal(0).y < 10.5).toBe(false));
+    });
+  });
+
+  it('puts a player back from the water beside a friend who has taken their spot, not inside them', () => {
+    two((g, p) => {
+      solve[0]!(g, p);
+      p.wait(3_000);
+      // Bob jumps for the pit from its edge and Ann walks up to where he stood.
+      p.walkTo(1, 8.6);
+      p.walkTo(0, 7.8);
+      p.jump(1);
+      p.hold(1, 1);
+      p.wait(200);
+      p.hold(1, 0);
+      p.hold(0, 1);
+      p.wait(TICK_MS);
+      until(p, () => p.pal(1).y > 11.5 || p.pal(1).pose !== 'jump', () => p.pal(0).x >= 8.55 && p.hold(0, 0));
+      p.hold(0, 0);
+      p.wait(TICK_MS * 2);
+      expect(p.pal(1).y).toBe(11);
+      expect(apart(g)).toBe(true);
+      expect(p.pal(1).x).toBeLessThan(9);
+    });
+  });
+
+  it('does not put a player back from the water inside a gate that has closed', () => {
+    two((g, p) => {
+      pastPit(g, p);
+      // Ann holds the plate while Bob stops in the gateway, then she steps off it towards him.
+      p.walkTo(1, 13.4);
+      p.walkTo(0, 11.5);
+      p.walkTo(1, 14.5);
+      p.walkTo(0, 12.6);
+      expect(g.tv().gateOpen).toBe(true);
+      // From the gateway Bob jumps all the way back into the pit, clear over Ann and the plate.
+      p.jump(1);
+      p.hold(1, -1);
+      p.wait(TICK_MS);
+      until(p, () => p.pal(1).y > 11.5 || p.pal(1).pose !== 'jump');
+      p.hold(1, 0);
+      p.wait(TICK_MS * 4);
+      expect(g.tv().gateOpen).toBe(false);
+      expect(p.pal(1).y).toBe(11);
+      expect(p.pal(1).x < 14 - 0.34 || p.pal(1).x > 15 + 0.34).toBe(true);
+      expect(apart(g)).toBe(true);
+    });
+  });
+
+  it('hops out of the door beside a friend standing in the doorway, not inside them', () => {
+    playGame(peakPals, ['Ann', 'Bob', 'Cy'], (raw) => {
+      const g = raw as Game;
+      const p = pilot(g);
+      p.walkTo(2, 8.5);
+      p.climbOn(1, 2);
+      p.hop(1, 1, 300, 250);
+      p.walkTo(1, 11.5);
+      p.walkTo(1, 21.5);
+      p.walkTo(2, 21.5);
+      expect([p.pal(1).pose, p.pal(2).pose]).toEqual(['inside', 'inside']);
+      // Both come back out for Ann in the same moment.
+      p.jump(1);
+      p.jump(2);
+      p.wait(TICK_MS);
+      const [bob, cy] = [p.pal(1), p.pal(2)];
+      expect(Math.abs(bob.x - cy.x)).toBeGreaterThanOrEqual(0.69);
+    });
+  });
+
+  it('does not slide a player who stopped late back off the edge they jumped to, into the water', () => {
+    two((g, p) => {
+      solve[0]!(g, p);
+      p.wait(3_000);
+      p.walkTo(1, 8.4);
+      // Bob clears the pit and lets go as he lands; the message is 300 ms late.
+      p.jump(1);
+      p.hold(1, 1);
+      until(p, () => p.pal(1).pose === 'jump');
+      until(p, () => p.pal(1).pose !== 'jump');
+      expect(p.pal(1).x).toBeGreaterThan(11);
+      p.hold(1, 0, 300);
+      p.wait(1_000);
+      // He keeps a foot on the edge he landed on.
+      expect(p.pal(1).x).toBeGreaterThan(10.65);
+      expect(p.pal(1).y).toBe(11);
+    });
+  });
+
+  it('tells the TV which plates are held down, one by one', () => {
+    two((g, p) => {
+      pastPit(g, p);
+      // They landed on the first plate. The gate is open, and the plate beyond it is not down.
+      expect(g.tv().gateOpen).toBe(true);
+      expect(g.tv().pressed).toEqual([0]);
+      p.walkTo(1, 13.4);
+      expect(g.tv().pressed).toEqual([]);
+    });
+  });
+
+  it('gives the key back and stops waiting for a player whose phone is away, until they play again', () => {
+    two((g, p) => {
+      p.walkTo(1, 8.5);
+      p.climbOn(0, 1);
+      p.hop(0, 1, 300, 250);
+      p.walkTo(0, 11.5);
+      expect(g.tv().holder).toBe('p1');
+      g.connection(0, false);
+      p.wait(TICK_MS);
+      expect(g.tv().holder).toBeNull();
+      expect(p.pal(0).away).toBe(true);
+      g.connection(0, true);
+      p.hold(0, 1);
+      p.wait(TICK_MS);
+      expect(p.pal(0).away).toBe(false);
+    });
+    playGame(peakPals, ['Ann', 'Bob', 'Cy'], (raw) => {
+      const g = raw as Game;
+      const p = pilot(g);
+      p.walkTo(2, 8.5);
+      p.climbOn(1, 2);
+      p.hop(1, 1, 300, 250);
+      p.walkTo(1, 11.5);
+      g.connection(0, false);
+      p.walkTo(1, 21.5);
+      p.walkTo(2, 21.5);
+      // Ann's phone is away: the two who are playing move on, and she is at the next start when she is back.
+      expect(g.tv().phase).toBe('clear');
+      p.wait(3_000);
+      expect(g.tv().level).toBe(1);
+      expect(Object.keys(g.tv().pals)).toHaveLength(3);
+    });
+  });
+
   it('ends when the time is up, with what the team has so far', () => {
     const game = two((g, p) => {
       solve[0]!(g, p);
