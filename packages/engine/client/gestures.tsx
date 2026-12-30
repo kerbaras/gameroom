@@ -49,19 +49,22 @@ export function swipeDir(dx: number, dy: number): SwipeDir | null {
  */
 export function strokesOf(x: number, y: number): (x: number, y: number) => boolean {
   let from = { x, y };
-  // The furthest the stroke being made has got from where it began, once it is long enough to count.
-  let far: { x: number; y: number; reach: number } | null = null;
+  // The furthest the stroke being made has got from where it began.
+  let far = { x, y, reach: 0 };
+  let counted = false;
   return (x, y) => {
     const reach = Math.hypot(x - from.x, y - from.y);
-    if (far && reach < far.reach) {
+    if (reach > far.reach) {
+      far = { x, y, reach };
+      if (counted || reach < SWIPE_MIN_PX) return false;
+    } else {
+      // Coming back: a new stroke once it is a swipe's length from the turn, wherever the touch began.
       if (Math.hypot(x - far.x, y - far.y) < SWIPE_MIN_PX) return false;
       from = far;
       far = { x, y, reach: Math.hypot(x - from.x, y - from.y) };
-      return true;
     }
-    const counts = !far && reach >= SWIPE_MIN_PX;
-    if (far || counts) far = { x, y, reach };
-    return counts;
+    counted = true;
+    return true;
   };
 }
 

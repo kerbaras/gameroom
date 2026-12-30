@@ -123,6 +123,9 @@ describe('strokesOf', () => {
   it('counts every stroke of a finger that rubs back and forth without lifting', () => {
     expect(count(rub(12, 80))).toBe(12);
     expect(count(rub(5, 40))).toBe(5);
+    // A thumb that lands in the middle of its rub never gets a swipe's length from where it landed.
+    expect(count([[0, 0], [20, 0], [-20, 0], [20, 0], [-20, 0]])).toBe(3);
+    expect(count([[0, 0], [10, 0], [20, 0], [10, 0], [0, 0], [-10, 0], [-20, 0], [-10, 0], [0, 0], [10, 0], [20, 0]])).toBe(2);
   });
 
   it('counts no stroke for a finger that trembles on its way', () => {
