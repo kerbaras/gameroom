@@ -44,6 +44,14 @@ export function turnDial(bid: Bid, dir: SwipeDir, over: Bid | null, total: numbe
   return face === undefined ? bid : { qty, face };
 }
 
+/** What a phone needs to turn its dial before the server has answered. */
+export interface DialAhead {
+  dial: Bid;
+  over: Bid | null;
+  total: number;
+}
+export const dialText = ({ qty, face }: Bid) => ({ big: `${qty} ×`, die: face });
+
 /** How many of these dice count toward a bid on `face`: the face itself and the wild ones. */
 export const countFace = (dice: readonly number[], face: number): number =>
   dice.filter((d) => d === face || d === WILD).length;
@@ -231,6 +239,8 @@ export const liarsDice = game({
       }
       if (!dial) return { hand, big: `${bid!.qty} ×`, die: bid!.face, note: 'No higher bid is left', buzz: true };
       const last = bid ? `Beat ${names[bid.by]}'s ${bid.qty} × ${bid.face}` : 'You open. Ones are wild';
-      return { hand, big: `${dial.qty} ×`, die: dial.face, note: last, buzz: true };
+      const ahead: DialAhead = { dial, over: bid, total: totalDice(table) };
+      return { hand, ...dialText(dial), note: last, buzz: true, ahead };
     },
+    ahead: true,
   });
