@@ -442,12 +442,12 @@ describe('Hub', () => {
     });
     hub.handle(ann!.conn, { t: 'menu', d: { action: 'start', gameId: 'tap-derby' } });
     vi.advanceTimersByTime(LAUNCH_MS + 10_000);
-    const taps = () => (ann!.last('view')!.d.v as { taps: number }).taps;
+    const taps = () => (ann!.last('view')!.d.v as { made: { gallop: number } }).made.gallop;
 
-    hub.handle(ann!.conn, { t: 'input', d: { taps: 3 }, n: 1 });
-    hub.handle(ann!.conn, { t: 'input', d: { taps: 3 }, n: 1 });
+    hub.handle(ann!.conn, { t: 'input', d: { control: 'gallop', value: 3, at: 0 }, n: 1 });
+    hub.handle(ann!.conn, { t: 'input', d: { control: 'gallop', value: 3, at: 0 }, n: 1 });
     expect(taps()).toBe(3);
-    hub.handle(ann!.conn, { t: 'input', d: { taps: 3 }, n: 2 });
+    hub.handle(ann!.conn, { t: 'input', d: { control: 'gallop', value: 3, at: 0 }, n: 2 });
     expect(taps()).toBe(6);
     vi.useRealTimers();
   });

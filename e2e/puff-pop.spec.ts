@@ -1,5 +1,5 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
-import { PHONE, buttonCount, chooseGame, expectSeats, gesture, openTv } from './harness';
+import { PHONE, buttonCount, chooseGame, expectApart, expectSeats, gesture, openTv } from './harness';
 
 type Mic = 'allowed' | 'refused';
 
@@ -62,9 +62,10 @@ test('Puff Pop: blowing into the microphone pops balloons, and a phone that refu
     await expect(phone.getByText('Tap to turn on your microphone')).toBeVisible();
     await gesture(phone.getByTestId('gesture'));
   }
-  await expect(ann.getByTestId('pf-mic')).toHaveAttribute('data-mic', 'on');
-  await expect(bob.getByTestId('pf-mic')).toHaveAttribute('data-mic', 'on');
-  await expect(cy.getByTestId('pf-mic')).toHaveAttribute('data-mic', 'denied');
+  // A phone that hears shows how loud it is.
+  for (const phone of [ann, bob]) await expect(phone.getByTestId('controller-level')).toBeVisible();
+  await expect(cy.getByText('Tap to turn on your microphone')).toBeHidden();
+  await expect(cy.getByTestId('controller-level')).toHaveCount(0);
 
   await expect(ann.getByText('Blow into your phone!')).toBeVisible({ timeout: 10_000 });
   await expect(cy.getByText('Tap fast to pump it up!')).toBeVisible();
@@ -84,7 +85,7 @@ test('Puff Pop: blowing into the microphone pops balloons, and a phone that refu
   expect((await popped(tv, 1)) + (await full(tv, 1))).toBeGreaterThan(0);
   await expect(tv.getByTestId('pf-seat').nth(0)).toHaveAttribute('data-leads', 'true');
   // Her phone counts the same pops as the TV.
-  await expect.poll(async () => Number(await ann.getByTestId('pf-popped').innerText())).toBe(await popped(tv, 0));
+  await expect.poll(async () => Number(await ann.getByTestId('controller-big').innerText())).toBe(await popped(tv, 0));
 
   // Cy pumps with taps: five units of air each, the first balloon holds ninety.
   const pad = cy.getByTestId('gesture');
@@ -93,11 +94,14 @@ test('Puff Pop: blowing into the microphone pops balloons, and a phone that refu
   expect(await popped(tv, 2)).toBe(0);
   await gesture(pad);
   await expect.poll(() => popped(tv, 2)).toBe(1);
-  await expect(cy.getByTestId('pf-popped')).toHaveText('1');
-  // The burst is the sprite kit's pop effect, on the TV and on the phone, and the phone acts out its gesture.
+  await expect(cy.getByTestId('controller-big')).toHaveText('1');
+  // The burst is the sprite kit's pop effect, and the phone acts out its gesture.
   await expect(tv.getByTestId('pf-seat').nth(2).locator('[data-sprite="pop"]')).toBeVisible();
-  await expect(cy.locator('[data-sprite="pop"]')).toBeVisible();
   await expect(cy.locator('[data-sprite="tap"]')).toBeVisible();
+  // On its side, the phone keeps the count clear of the bar and still fits what it says.
+  await cy.setViewportSize({ width: 740, height: 340 });
+  await expectApart(cy.getByTestId('controller-big'), cy.getByTestId('controller-fill'));
+  await expect(cy.getByText('Tap fast to pump it up!')).toBeInViewport({ ratio: 1 });
   await expect(ann.locator('[data-sprite="blow"]')).toBeVisible();
 
   await expect(tv.getByTestId('results')).toBeVisible({ timeout: 40_000 });

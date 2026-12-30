@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { playGame } from './testing';
 import { Controller } from './Controller';
-import { game, hold, mash, MAX_BATCH, shake, swipe, tap, type PhoneView } from '.';
+import { blow, game, hold, mash, MAX_BATCH, shake, swipe, tap, type PhoneView } from '.';
 
 /** Runners on a random track: holding runs, a tap jumps. */
 const runners = () =>
@@ -140,8 +140,8 @@ describe('a game of effort', () => {
 });
 
 describe('the phone', () => {
-  const draw = (controls: object, now: number) => {
-    const view: PhoneView = { startsAt: 1_000, finishAt: 5_000, held: [], made: { c: 50 }, big: '7' };
+  const draw = (controls: object, now: number, more: Partial<PhoneView> = {}) => {
+    const view: PhoneView = { startsAt: 1_000, finishAt: 5_000, held: [], made: { c: 50 }, big: '7', ...more };
     return renderToStaticMarkup(createElement(Controller, { controls: controls as never, view, send: () => {}, now: () => now }));
   };
   const labels = (html: string) => [...html.matchAll(/aria-label="([^"]+)"/g)].map((m) => m[1]);
@@ -166,5 +166,20 @@ describe('the phone', () => {
     expect(draw(c({ full: 40 }), 2_000)).toContain('data-filled="1" data-percent="25"');
     expect(draw({ c: mash('Tap fast') }, 0)).toContain('aria-disabled="true"');
     expect(draw({ c: mash('Tap fast') }, 2_000)).not.toContain('>Tap fast<');
+  });
+
+  it('asks for the microphone during the countdown, and says to tap until it can hear', () => {
+    const c = { c: blow('Blow', { tap: 'Tap to pump', full: 60, perTap: 5, perSecond: 80 }) };
+    expect(draw(c, 0)).not.toContain('aria-disabled');
+    expect(draw(c, 2_000)).toContain('>Tap to pump<');
+    expect(draw(c, 5_000)).not.toContain('>Tap to pump<');
+  });
+
+  it('switches off for a player who is done before the others, and shows how full the game says the bar is', () => {
+    const c = { c: tap('Jump') };
+    expect(draw(c, 2_000, { fill: 0.25 })).toContain('width:25%');
+    const done = draw(c, 2_000, { big: '1st', note: 'Home!', done: true });
+    expect(done).toContain('aria-disabled="true"');
+    expect(done).toContain('>Home!</p>');
   });
 });

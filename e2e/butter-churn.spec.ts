@@ -1,5 +1,5 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
-import { buttonCount, chooseGame, expectSeats, gesture, openPhone, openTv } from './harness';
+import { expect, test, type Page } from '@playwright/test';
+import { buttonCount, chooseGame, expectApart, expectSeats, gesture, openPhone, openTv } from './harness';
 
 /** Jolts the phone `times` times; `swing` is how far each reading is from the last, in m/s². */
 const shake = (phone: Page, times: number, swing: number) =>
@@ -17,12 +17,6 @@ const shake = (phone: Page, times: number, swing: number) =>
 
 const grams = (tv: Page, seat: number) =>
   tv.getByTestId('bc-seat').nth(seat).getAttribute('data-grams').then(Number);
-
-async function expectApart(one: Locator, other: Locator) {
-  const [a, b] = await Promise.all([one, other].map(async (part) => (await part.boundingBox())!));
-  const apart = a!.x + a!.width <= b!.x || b!.x + b!.width <= a!.x || a!.y + a!.height <= b!.y || b!.y + b!.height <= a!.y;
-  expect(apart, JSON.stringify({ a, b })).toBe(true);
-}
 
 test('Butter Churn: the hardest shaker makes the most butter, and a phone without motion churns by swiping', async ({
   browser,

@@ -1,5 +1,4 @@
-import { z } from 'zod';
-import { defineGame } from '@tapup/engine/game-sdk';
+import { game, mash, type EngineCtx } from '@tapup/engine';
 
 const READY_MS = 3_000;
 /** Taps from the gate to the finish line. */
@@ -10,88 +9,68 @@ const STRAGGLER_MS = 8_000;
 const MAX_RACE_MS = 45_000;
 /** Lets the TV show the last horse crossing the line before the results. */
 const PHOTO_MS = 2_000;
-/** Phones send taps in small batches so a slow link costs nothing. */
-const MAX_BATCH = 12;
-/** Faster than any thumb; taps beyond this rate are not counted. */
-const MAX_TAPS_PER_S = 20;
+const ORDINALS = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th'];
 
-interface State {
-  startsAt: number;
-  endsAt: number;
-  taps: Record<string, number>;
-  /** Player ids in the order they crossed the line. */
-  finished: string[];
+export interface Horse {
+  taps: number;
+  /** 1-based finishing place, 0 while still running. */
+  place: number;
+}
+type Field = Record<string, Horse>;
+
+const homeOf = (horses: Field) => Object.values(horses).filter(({ place }) => place > 0);
+
+function closeIfAllHome(horses: Field, ctx: EngineCtx): void {
+  const home = homeOf(horses).length;
+  if (home > 0 && home === Object.keys(horses).length) ctx.finishIn(PHOTO_MS);
 }
 
-function closeIfAllHome(s: State, ctx: { setTimer(name: string, ms: number): number }): void {
-  if (s.finished.length > 0 && s.finished.length === Object.keys(s.taps).length) {
-    s.endsAt = ctx.setTimer('end', PHOTO_MS);
-  }
+/** A finisher's place, or for the rest their place by distance behind them; equal distances share a place. */
+export function placeOf(horse: Horse, horses: Field): number {
+  if (horse.place) return horse.place;
+  const rest = Object.values(horses).filter(({ place }) => !place);
+  return homeOf(horses).length + 1 + rest.filter(({ taps }) => taps > horse.taps).length;
 }
 
-/** Finishers by crossing order, then the rest by distance; equal distances share a place. */
-export function placings(taps: Record<string, number>, finished: string[]): Record<string, number> {
-  const place: Record<string, number> = {};
-  finished.forEach((id, i) => (place[id] = i + 1));
-  const rest = Object.keys(taps).filter((id) => !(id in place));
-  for (const id of rest) {
-    place[id] = finished.length + 1 + rest.filter((other) => taps[other]! > taps[id]!).length;
-  }
-  return place;
-}
-
-export const tapDerby = defineGame({
+export const tapDerby = game({
   id: 'tap-derby',
   name: 'Tap Derby',
   blurb: 'Mash to gallop. First horse across the line wins.',
-  minPlayers: 2,
-  maxPlayers: 8,
-  input: z.object({ taps: z.number().int().min(1).max(MAX_BATCH) }),
-
-  init(ctx, players): State {
-    const startsAt = ctx.now() + READY_MS;
-    return {
+  players: [2, 8],
+})
+  .world({
+    spawn: (): Horse => ({ taps: 0, place: 0 }),
+    leave({ bodies }, id, ctx) {
+      // A horse that is home keeps its place on the podium.
+      if (!bodies[id] || bodies[id].place) return;
+      delete bodies[id];
+      closeIfAllHome(bodies, ctx);
+    },
+  })
+  .round({
+    readyMs: READY_MS,
+    playMs: MAX_RACE_MS,
+    outroMs: 0,
+    score: (horse, { bodies }) => Object.keys(bodies).length + 1 - placeOf(horse, bodies),
+  })
+  .control('gallop', mash('Tap to gallop', { perSecond: 20, orShake: true }), (horse, taps, { bodies }, ctx) => {
+    if (horse.place) return;
+    horse.taps = Math.min(GOAL, horse.taps + taps);
+    if (horse.taps < GOAL) return;
+    horse.place = homeOf(bodies).length + 1;
+    if (horse.place === 1) ctx.finishIn(STRAGGLER_MS);
+    closeIfAllHome(bodies, ctx);
+  })
+  .build({
+    tv: ({ bodies }, { startsAt, finishAt }) => ({
       startsAt,
-      endsAt: ctx.setTimer('end', READY_MS + MAX_RACE_MS),
-      taps: Object.fromEntries(players.map((p) => [p.id, 0])),
-      finished: [],
-    };
-  },
-
-  onInput(s, ctx, playerId, input) {
-    const elapsed = ctx.now() - s.startsAt;
-    const had = s.taps[playerId];
-    if (elapsed < 0 || had === undefined || had >= GOAL) return;
-    const humanLimit = Math.floor((elapsed / 1000) * MAX_TAPS_PER_S) + MAX_BATCH;
-    const now = Math.min(GOAL, humanLimit, had + input.taps);
-    if (now <= had) return;
-    s.taps[playerId] = now;
-    if (now < GOAL) return;
-    s.finished.push(playerId);
-    if (s.finished.length === 1) s.endsAt = ctx.setTimer('end', STRAGGLER_MS);
-    closeIfAllHome(s, ctx);
-  },
-
-  onTimer(s, ctx, name) {
-    if (name !== 'end') return;
-    const place = placings(s.taps, s.finished);
-    const racers = Object.keys(s.taps).length;
-    ctx.end(Object.fromEntries(Object.entries(place).map(([id, p]) => [id, racers + 1 - p])));
-  },
-
-  onLeave(s, ctx, playerId) {
-    if (s.finished.includes(playerId)) return;
-    delete s.taps[playerId];
-    closeIfAllHome(s, ctx);
-  },
-
-  tvView: (s) => ({ startsAt: s.startsAt, endsAt: s.endsAt, goal: GOAL, taps: s.taps, finished: s.finished }),
-  padView: (s, playerId) => ({
-    startsAt: s.startsAt,
-    endsAt: s.endsAt,
-    goal: GOAL,
-    taps: s.taps[playerId] ?? 0,
-    place: s.finished.indexOf(playerId) + 1,
-    leader: Math.max(0, ...Object.values(s.taps)),
-  }),
-});
+      endsAt: finishAt,
+      goal: GOAL,
+      taps: Object.fromEntries(Object.entries(bodies).map(([id, { taps }]) => [id, taps])),
+      finished: Object.entries(bodies)
+        .filter(([, { place }]) => place > 0)
+        .sort(([, a], [, b]) => a.place - b.place)
+        .map(([id]) => id),
+    }),
+    phone: ({ place }) => (place ? { big: ORDINALS[place - 1], note: 'You made it home!', done: true } : {}),
+  });

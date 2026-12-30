@@ -74,3 +74,10 @@ export async function endGame(host: Page): Promise<void> {
   await end.dispatchEvent('pointerdown', { pointerId: 9, pointerType: 'touch', bubbles: true });
   await expect(end).toHaveCount(0);
 }
+
+/** Neither covers any of the other. */
+export async function expectApart(one: Locator, other: Locator) {
+  const [a, b] = await Promise.all([one, other].map(async (part) => (await part.boundingBox())!));
+  const apart = a!.x + a!.width <= b!.x || b!.x + b!.width <= a!.x || a!.y + a!.height <= b!.y || b!.y + b!.height <= a!.y;
+  expect(apart, JSON.stringify({ a, b })).toBe(true);
+}

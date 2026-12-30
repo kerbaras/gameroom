@@ -11,11 +11,19 @@ export interface World<Level, Body> {
   bodies: Record<string, Body>;
 }
 
+/** What the engine lets a game do on top of `Ctx`. */
+export interface EngineCtx extends Ctx {
+  /** Ends play `ms` from now instead of when it was going to end. */
+  finishIn(ms: number): void;
+}
+
 export interface WorldDef<Level, Body> {
   /** Makes the round's map, for a game that has one. Draw every random number from `rng`, so a seed always gives the same map. */
   map?(rng: () => number): Level;
   /** Puts player `index` of `count` into the world. */
   spawn(index: number, count: number): Body;
+  /** A player left for good. Without it their body is taken out of the world. */
+  leave?(world: World<Level, Body>, playerId: string, ctx: EngineCtx): void;
   /** For a world that moves by itself; without it only the players' controls change anything. */
   physics?: {
     stepMs: number;
@@ -24,13 +32,13 @@ export interface WorldDef<Level, Body> {
   };
 }
 
-export interface RoundDef<Body> {
+export interface RoundDef<Level, Body> {
   /** The countdown before anything moves. */
   readyMs: number;
   playMs: number;
   /** The world keeps moving this long after play ends, before the results. */
   outroMs: number;
-  score(body: Body): number;
+  score(body: Body, world: World<Level, Body>): number;
 }
 
 /** What the phone shows besides its controls. */
@@ -39,6 +47,10 @@ export interface PhoneText {
   big?: string;
   /** A short line under it. */
   note?: string;
+  /** How full the bar under the controls' cue is, 0 to 1. */
+  fill?: number;
+  /** This player is done before the others: their controls switch off. */
+  done?: boolean;
 }
 
 export interface Clock {
@@ -56,7 +68,7 @@ export interface PhoneView extends PhoneText {
   finishAt: number;
   /** Holds the server believes are down. */
   held: string[];
-  /** How much of each mash and shake the server has counted. */
+  /** How much of each mash, shake and blow the server has counted. */
   made: Record<string, number>;
 }
 
@@ -64,15 +76,15 @@ interface State<Level, Body> extends Clock {
   world: World<Level, Body>;
   /** By player, then control: whether a hold is down, and when its phone last changed it. */
   holds: Record<string, Record<string, { down: boolean; at: number }>>;
-  /** By player, then control: how much of a mash or a shake has counted. */
+  /** By player, then control: how much of a mash, a shake or a blow has counted. */
   made: Record<string, Record<string, number>>;
 }
 
-type Handler<Level, Body> = (body: Body, value: never, world: World<Level, Body>, ctx: Ctx) => void;
+type Handler<Level, Body> = (body: Body, value: never, world: World<Level, Body>, ctx: EngineCtx) => void;
 
 interface Spec<Level, Body> {
   world: WorldDef<Level, Body>;
-  round: RoundDef<Body>;
+  round: RoundDef<Level, Body>;
   controls: Record<string, Control>;
   handlers: Record<string, Handler<Level, Body>>;
 }
@@ -98,7 +110,7 @@ export interface GameInfo {
  */
 export const game = (info: GameInfo) => ({
   world: <Level, Body>(world: WorldDef<Level, Body>) => ({
-    round: (round: RoundDef<Body>) => new Builder<Level, Body>(info, { world, round, controls: {}, handlers: {} }),
+    round: (round: RoundDef<Level, Body>) => new Builder<Level, Body>(info, { world, round, controls: {}, handlers: {} }),
   }),
 });
 
@@ -112,7 +124,7 @@ class Builder<Level, Body> {
   control<C extends Control>(
     name: string,
     control: C,
-    on: (body: Body, value: ControlValues[C['kind']], world: World<Level, Body>, ctx: Ctx) => void,
+    on: (body: Body, value: ControlValues[C['kind']], world: World<Level, Body>, ctx: EngineCtx) => void,
   ): Builder<Level, Body> {
     const { controls, handlers } = this.spec;
     if (name in controls) throw new Error(`${this.info.id}: two controls are named "${name}"`);
@@ -135,6 +147,13 @@ class Builder<Level, Body> {
     const { physics } = worldDef;
     if (!Object.keys(controls).length) throw new Error(`${id}: a game needs a control`);
 
+    const engineCtx = (s: State<Level, Body>, ctx: Ctx): EngineCtx => ({
+      ...ctx,
+      finishIn(ms) {
+        s.finishAt = ctx.now() + ms;
+        s.endsAt = ctx.setTimer('end', ms + round.outroMs);
+      },
+    });
     const advance = (s: State<Level, Body>, now: number) => {
       if (!physics) return;
       const { stepMs, step } = physics;
@@ -143,7 +162,7 @@ class Builder<Level, Body> {
     };
     const apply = (s: State<Level, Body>, ctx: Ctx, playerId: string, control: string, value: unknown) => {
       const body = s.world.bodies[playerId];
-      if (body) handlers[control]!(body, value as never, s.world, ctx);
+      if (body) handlers[control]!(body, value as never, s.world, engineCtx(s, ctx));
     };
     /** How much of a batch counts: none before the start, and never more than a person could have made by now. */
     const counted = (s: State<Level, Body>, ctx: Ctx, playerId: string, name: string, batch: number) => {
@@ -151,8 +170,8 @@ class Builder<Level, Body> {
       // A batch that arrives after the finish was made before it: the controls are off by then.
       const elapsed = Math.min(ctx.now(), s.finishAt) - s.startsAt;
       if (elapsed < 0) return 0;
-      if (control.kind !== 'shake') return batch;
-      const most = Math.floor((elapsed / 1000) * control.perSecond) + MAX_BATCH.shake;
+      if (!('perSecond' in control) || control.perSecond === undefined) return batch;
+      const most = Math.floor((elapsed / 1000) * control.perSecond) + MAX_BATCH[control.kind];
       return Math.max(0, Math.min(batch, most - (s.made[playerId]![name] ?? 0)));
     };
 
@@ -202,7 +221,7 @@ class Builder<Level, Body> {
       onTimer(s, ctx, timer) {
         advance(s, ctx.now());
         if (timer === 'view') ctx.setTimer('view', VIEW_MS);
-        else ctx.end(Object.fromEntries(Object.entries(s.world.bodies).map(([p, body]) => [p, round.score(body)])));
+        else ctx.end(Object.fromEntries(Object.entries(s.world.bodies).map(([p, body]) => [p, round.score(body, s.world)])));
       },
 
       onConnection(s, ctx, playerId, connected) {
@@ -216,8 +235,9 @@ class Builder<Level, Body> {
         }
       },
 
-      onLeave(s, _ctx, playerId) {
-        delete s.world.bodies[playerId];
+      onLeave(s, ctx, playerId) {
+        if (worldDef.leave) worldDef.leave(s.world, playerId, engineCtx(s, ctx));
+        else delete s.world.bodies[playerId];
         delete s.holds[playerId];
         delete s.made[playerId];
       },
