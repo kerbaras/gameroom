@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import type { GameUi, Player } from '@tapup/engine/game-sdk';
 import { AvatarSprite } from '@tapup/engine/client/avatar';
 import { EffectSprite, PropSprite } from '@tapup/engine/client/sprites';
-import { FALL_MS, FALL_PX, FIELD, GROUND_PX, POINTS, SPEED, dropX, dropY, steered, touches, type Drop, type Kind } from './logic';
+import { FALL_MS, FALL_PX, FIELD, GROUND_PX, POINTS, ROW_PX, SPEED, dropX, dropY, steered, touches, type Drop, type Kind } from './logic';
 import { playCatch } from './sound';
 import { SKY, creature, fixture, shipFrame, useGround, useShip, type Fixture } from './sprites';
 import './star-scoop.css';
@@ -189,7 +189,8 @@ export const starScoopUi: GameUi<never, TvView> = {
               <div
                 key={p.id}
                 className={`ss__ship${hit ? ` ss__ship--${hit.kind === 'rock' ? 'crash' : 'catch'}` : ''}`}
-                style={vars({ '--player': p.color, '--x': shipX[p.id]!, '--lift': ship.lift })}
+                // The lower of two ships is in front, so its pilot shows against the hull of the one above.
+                style={vars({ '--player': p.color, '--x': shipX[p.id]!, '--lift': ship.lift, '--row': Math.round(ship.lift / ROW_PX) })}
               >
                 {!!hit?.points && (
                   <span key={hit.at} className="ss__points">

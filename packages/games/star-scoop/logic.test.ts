@@ -177,7 +177,7 @@ describe('star scoop', () => {
       g.advance(READY_MS);
       const rock = next(g, ROCK, 2_000);
       fly(g, 0, dropX(rock.drop));
-      const hitAt = g.tv().startsAt + rock.drop[2] - ((58 + 28) * FALL_MS) / FALL_PX;
+      const hitAt = g.tv().startsAt + rock.drop[2] - ((58 + 22) * FALL_MS) / FALL_PX;
       g.advance(hitAt + 60 - g.now());
       expect(g.pad(0)).toMatchObject({ note: 'Crash!', buzz: true });
       g.advance(400);
@@ -241,6 +241,17 @@ describe('star scoop', () => {
     // 64 px aside: the star's 18 reach 4 px into the wing, level with the hull.
     expect(touches(350 - 64, 0, drop, 900)).toBe(true);
     expect(touches(350 - 70, 0, drop, 900)).toBe(false);
+  });
+
+  it('lets a ship fly over a rock whose round edge is clear of the hull', () => {
+    const rock: Drop = [3, ROCK, 1_000];
+    const down = (px: number) => 1_000 + (px * FALL_MS) / FALL_PX;
+    // 10 px under the line its box still reaches 7 px into the hull, as far out as 78 px aside.
+    expect(touches(350, 0, rock, down(10))).toBe(true);
+    expect(touches(350 + 76, 0, rock, down(10))).toBe(true);
+    expect(touches(350 + 80, 0, rock, down(10))).toBe(false);
+    // 20 px under it the box is clear of the hull, though the picture's round top is not yet off the screen.
+    expect(touches(350, 0, rock, down(20))).toBe(false);
   });
 
   it('starts a ship from when the thumb landed when the press arrives late', () => {

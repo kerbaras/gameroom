@@ -51,8 +51,8 @@ export type Kind = 'star' | 'gold' | 'rock';
 export const POINTS: Record<Kind, number> = { star: 1, gold: 3, rock: -2 };
 const KINDS: Kind[] = ['star', 'gold', 'rock'];
 
-/** Half the width and half the height of each kind as the TV draws it. */
-const SIZE: Record<Kind, readonly [number, number]> = { star: [18, 18], gold: [20, 17], rock: [34, 28] };
+/** Half the width and half the height of each kind's box. The rock is round, so its box is the one inside it: its corners are rock too. */
+const SIZE: Record<Kind, readonly [number, number]> = { star: [18, 18], gold: [20, 17], rock: [28, 22] };
 
 /** One falling thing: its lane, what it is, and when its middle reaches the line (ms after `startsAt`). */
 export type Drop = [lane: number, kind: number, at: number];
