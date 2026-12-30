@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { GameUi } from '@tapup/engine/game-sdk';
+import type { Link, Status } from './net';
 
 /**
  * How to fetch the screens of every game, by game id. Each game is its own file, downloaded when a room first needs it.
@@ -124,4 +125,11 @@ export function usePreloadedGameUi(id: string | null | undefined): void {
     const resting = setTimeout(() => void fetchOnce(id), REST_MS);
     return () => clearTimeout(resting);
   }, [id]);
+}
+
+/** Tells the server this screen has the game being launched, on every connection: the game waits for the screens that have not said so. */
+export function useLoadedReport(link: Link | null, status: Status, gameId: string | null | undefined, loaded: boolean): void {
+  useEffect(() => {
+    if (link && status === 'open' && gameId && loaded) link.send({ t: 'loaded', d: { gameId } });
+  }, [link, status, gameId, loaded]);
 }
