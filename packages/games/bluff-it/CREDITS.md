@@ -1,8 +1,11 @@
 # Bluff It credits
 
-| Files | Source | Licence |
-|---|---|---|
-| `art/wall.png`, `art/curtain.png`, `art/valance.png`, `art/grass.png` (stall set: `bg_blue`, `curtain`, `curtain_straight`, `grass2`) | Shooting Gallery by Kenney (kenney.nl), from the same bundle | Creative Commons Zero (CC0 1.0), https://creativecommons.org/publicdomain/zero/1.0/ |
-| `anton.woff2` | Anton by Vernon Adams, via the `@fontsource/anton` npm package | SIL Open Font License 1.1 |
+Everything in `art/` is cut from the Sunset Club sprite kit the project owner supplied (`assets/kit`, built with `npm run assets`):
 
-The contestants are the players' own avatars, drawn by the console. Everything else on the TV screen (cards, podiums, speech bubbles, stamps) is drawn in CSS for this game.
+| File | From the kit |
+|---|---|
+| `art/dusk.png` | The sunset backdrop: `scenery('sunset')` in `worlds/scene.js` |
+| `art/boards.png` | `Terrain/side` timber tiles laid as a boardwalk: a row of top edges over two rows of fill, in the four variants |
+| `art/fixtures.png` | `Terrain/props` fixtures, eight frames a row: lamp, lantern, bush, flower |
+
+The contestants are the players' own avatars; the reactions above them (star, alert, heart, sleep, confetti), the bell, the trophy and the phone's swipe cue are drawn by the shared sprite framework (`packages/engine/client/sprites`). The cards and name plates are drawn in CSS, in the console's display font.
