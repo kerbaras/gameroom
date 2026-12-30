@@ -3,14 +3,12 @@ import type { GameUi } from '@tapup/engine/game-sdk';
 import { AvatarSprite } from '@tapup/engine/client/avatar';
 import { useTicker } from '@tapup/engine/client/clock';
 import { CueSprite } from '@tapup/engine/client/sprites';
-import { createScene, type SceneView } from './scene';
+import { CHIP_ROW, createScene, type SceneView } from './scene';
 import './updraft.css';
 
 interface TvView extends SceneView {
   endsAt: number;
 }
-/** Up to this many players, the chips have room for the name beside the score; past it the name goes over the score. */
-const CHIP_NAMES = 5;
 const secondsLeft = (until: number, now: number) => Math.max(0, Math.ceil((until - now) / 1000));
 
 export const updraftUi: GameUi<never, TvView> = {
@@ -38,7 +36,7 @@ export const updraftUi: GameUi<never, TvView> = {
     return (
       <div className="ud">
         <canvas ref={canvas} className="ud__sky" data-testid="ud-sky" />
-        <ol className={board.length > CHIP_NAMES ? 'ud__board ud__board--full' : 'ud__board'}>
+        <ol className={board.length > CHIP_ROW ? 'ud__board ud__board--full' : 'ud__board'}>
           {board.map((p) => (
             <li key={p.id} className="ud__flyer" data-testid="ud-flyer" style={{ '--player': p.color } as CSSProperties}>
               <AvatarSprite className="ud__face" avatar={p.avatar} label="" />
