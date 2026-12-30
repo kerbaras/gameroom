@@ -61,26 +61,32 @@ const STEPS = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1], diagona
 
 /**
  * Drags one finger across a gesture surface, or with no direction touches and lifts it. The whole touch
- * runs inside the page, pausing a frame between events for the page to react, so how long the finger stays
- * down does not depend on how busy the machine running the test is: a touch held too long is no tap.
+ * runs inside the page, so how long the finger stays down does not depend on how busy the machine running
+ * the test is: a touch held too long is no tap. After the finger goes down the page gets one turn to react,
+ * not a frame, since a busy machine can take longer over a frame than a tap may last. A drag is painted
+ * before the finger lifts, for surfaces that follow the finger; by then it is already a drag, however long that takes.
  * With `when`, the finger goes down the moment the surface matches that selector, for a touch the game
  * only accepts within a short window: start it before the action that opens the window.
  */
 export async function gesture(surface: Locator, dir?: keyof typeof STEPS, when?: string) {
   const [dx, dy] = dir ? STEPS[dir] : [0, 0];
   await surface.evaluate(async (el, { dx, dy, when }) => {
+    const turn = () => new Promise((resolve) => setTimeout(resolve));
     const frame = () => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve)));
-    while (when && !el.matches(when)) await frame();
+    while (when && !el.matches(when)) await turn();
     const box = el.getBoundingClientRect();
     const from = { clientX: box.x + box.width / 2, clientY: box.y + box.height / 2 };
     const to = { clientX: from.clientX + dx, clientY: from.clientY + dy };
-    const touch = async (type: string, at: typeof from) => {
+    const touch = (type: string, at: typeof from) =>
       el.dispatchEvent(new PointerEvent(type, { pointerId: 1, pointerType: 'touch', isPrimary: true, bubbles: true, ...at }));
+    touch('pointerdown', from);
+    await turn();
+    if (dx || dy) {
+      touch('pointermove', to);
       await frame();
-    };
-    await touch('pointerdown', from);
-    if (dx || dy) await touch('pointermove', to);
-    await touch('pointerup', to);
+    }
+    touch('pointerup', to);
+    await frame();
   }, { dx: dx * 80, dy: dy * 80, when });
 }
 
