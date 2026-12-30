@@ -3,7 +3,7 @@ import { effectCanvas } from '../../engine/client/sprites';
 import { clips, frameAt, type Action, type Avatar } from '../../engine/avatar';
 import { effectClips, type Effect } from '../../engine/sprites';
 import type { Player } from '../../shared/protocol';
-import { buildCourse, KINDS, MAX_BEHIND_MS, RIGHT_BANK, SPIN_MS, STEP_MS, stepRace, type Mark, type Rider } from './logic';
+import { buildCourse, KINDS, LANE_PX, MAX_BEHIND_MS, RIGHT_BANK, SPIN_MS, STEP_MS, stepRace, type Mark, type Rider } from './logic';
 import { fixtures, jetski, life, sheet, tile, TILE, TILE_SHEETS, type Fixture, type Material, type View } from './sprites';
 
 export interface SceneView {
@@ -18,10 +18,10 @@ export interface SceneView {
 
 /** The scene is drawn in the kit's own pixels and scaled up whole, so a screen this tall shows them 1:1. */
 const ROWS_PX = 360;
-/** The channel the race is steered in is this many tiles wide; the banks take whatever is left of the screen. */
-const CHANNEL = 14 * TILE;
-/** The part of the channel riders use: a tile short of each bank, so a hull at the limit stays on the water. */
-const LANE = CHANNEL - 2 * TILE;
+/** The part of the channel riders use, which is what the hit boxes are measured against. */
+const LANE = LANE_PX;
+/** The channel the race is steered in: the lane and a tile each side, so a hull at the limit stays on the water. The banks take whatever is left of the screen. */
+const CHANNEL = LANE + 2 * TILE;
 /** Sprite pixels scrolled per ms of course. */
 const PX_PER_MS = 0.085;
 /** Where the leader rides, as a share of the screen height: the rest of the pack trails below. */

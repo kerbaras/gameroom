@@ -35,17 +35,20 @@ const CAP_MS = RUN_MS * 2;
 /** What the results count: 108 km/h. */
 export const METRES_PER_MS = 0.03;
 
-/** Each row has this many places an obstacle can sit. */
-export const SLOTS = 9;
-export const slotX = (slot: number) => 0.1 + slot * 0.1;
+/** The lane riders steer across, in the sprite pixels the TV draws it in: what turns the art's widths into bay widths. */
+export const LANE_PX = 384;
+/** Half a jetski's width: the kit's hull is 61 px across at the deck and 46 at the keel. */
+export const HULL = 27 / LANE_PX;
+
+/** Each row has this many places an obstacle can sit: far enough apart that one left empty lets a hull through. */
+export const SLOTS = 6;
+export const slotX = (slot: number) => 0.08 + slot * 0.168;
 const JITTER = 0.012;
 
 const MAX_SPEED = 0.55; // bay widths per s, at full tilt
 const ACCEL = 3.2; // widths per s²
 const LEFT_BANK = 0.045;
 export const RIGHT_BANK = 0.955;
-/** Half a jetski's width. */
-export const HULL = 0.02;
 /** How long a hit jetski spins before it rides on. */
 export const SPIN_MS = 400;
 /** The pack tows a straggler along: nobody drops further behind the leader than this, so everyone stays on the TV and in the race. */
@@ -55,7 +58,8 @@ export const STALE_MS = 1_500;
 
 /** What floats in the way, by the name of its sprite in the kit. */
 export const KINDS = ['boulder', 'buoy', 'stump', 'barrel', 'puffer', 'reefShark'] as const;
-const RADIUS = [0.036, 0.026, 0.036, 0.03, 0.03, 0.038] as const;
+/** Half the width of each as the kit draws it, in sprite pixels (the buoy is its float, not the ripple round it). */
+const RADIUS = [19, 11, 18, 15, 20, 20].map((px) => px / LANE_PX);
 
 /** Something to steer around: reached `at` ms down the course, `x` across, `r` wide each side. */
 export interface Mark {
@@ -116,7 +120,7 @@ export function buildCourse(seed: number): Mark[] {
   const rng = seeded(seed);
   const course: Mark[] = [];
   for (let row = 0; row < ROWS; row++) {
-    const want = 2 + Math.floor((row / ROWS) * 3) + (rng() < 0.4 ? 1 : 0);
+    const want = 1 + Math.floor((row / ROWS) * 2) + (rng() < 0.4 ? 1 : 0);
     const taken = new Array<boolean>(SLOTS).fill(false);
     for (let placed = 0, tries = 0; placed < want && tries < 40; tries++) {
       const slot = Math.floor(rng() * SLOTS);

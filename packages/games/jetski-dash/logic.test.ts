@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { playGame } from '../../engine/testing';
-import { buildCourse, HULL, MAX_BEHIND_MS, jetskiDash, METRES_PER_MS, ROWS, RUN_MS, SLOTS, slotX, SPIN_MS, STALE_MS, type Mark, type Rider } from './logic';
+import { buildCourse, HULL, KINDS, LANE_PX, MAX_BEHIND_MS, jetskiDash, METRES_PER_MS, ROWS, RUN_MS, SLOTS, slotX, SPIN_MS, STALE_MS, STEP_MS, stepRace, type Mark, type Rider } from './logic';
 
 interface TvView {
   startsAt: number;
@@ -112,7 +112,7 @@ describe('Jetski Dash', () => {
       (g) => {
         const view = g.tv() as unknown as TvView;
         const first = rowsOf(buildCourse(view.seed))[0]!;
-        const open = Array.from({ length: SLOTS }, (_, slot) => slotX(slot)).find((x) => first.every((m) => Math.abs(m.x - x) > 0.09))!;
+        const open = Array.from({ length: SLOTS }, (_, slot) => slotX(slot)).find((x) => first.every((m) => Math.abs(m.x - x) > 0.15))!;
         // Put one rider on the first obstacle and the other in open water, by hand.
         const aim = (i: number, x: number) => {
           const id = g.players[i]!.id;
@@ -141,14 +141,45 @@ describe('Jetski Dash', () => {
     );
   });
 
+  it('a hull drawn over an obstacle is hit, and one drawn clear of it is not', () => {
+    // Half of what the TV draws of each, in sprite pixels, measured off the sheets in `art/`.
+    const hull = 27;
+    const drawn = { boulder: 19, buoy: 11, stump: 18, barrel: 15, puffer: 20, reefShark: 20 };
+    const course = buildCourse(1);
+    for (const [kind, half] of Object.entries(drawn)) {
+      const mark = course.find((m) => KINDS[m.kind] === kind)!;
+      // Passed on the side away from the bank.
+      const pass = (gapPx: number) => {
+        const rider: Rider = { x: mark.x + (Math.sign(0.5 - mark.x) * (half + hull + gapPx)) / LANE_PX, v: 0, steer: 0, steerAt: -1, heard: 0, d: mark.at - STEP_MS, next: 0, spinUntil: -1, hits: 0 };
+        stepRace([rider], [mark], mark.at);
+        return rider.hits;
+      };
+      // A third of the hull over the obstacle, then a few pixels of water between them.
+      expect(pass(-hull * 0.66), kind).toBe(1);
+      expect(pass(-3), kind).toBe(1);
+      expect(pass(3), kind).toBe(0);
+    }
+  });
+
+  it('every row has a gap of open water that a hull fits through with room to spare', () => {
+    for (const seed of [1, 2, 3, 99, 12345]) {
+      for (const row of rowsOf(buildCourse(seed))) {
+        // Where a rider's middle can pass: between the banks, clear of every obstacle by half a hull.
+        const edges = [0.045, ...[...row].sort((a, b) => a.x - b.x).flatMap((m) => [m.x - m.r - HULL, m.x + m.r + HULL]), 0.955];
+        const widest = Math.max(...edges.flatMap((from, i) => (i % 2 === 0 ? [edges[i + 1]! - from] : [])));
+        expect(widest * LANE_PX).toBeGreaterThan(20);
+      }
+    }
+  });
+
   it('every row leaves open water one slot away, and rows get busier', () => {
     for (const seed of [1, 2, 3, 99, 12345]) {
       const rows = rowsOf(buildCourse(seed));
       expect(rows).toHaveLength(ROWS);
       for (const row of rows) {
-        const taken = Array.from({ length: SLOTS }, (_, slot) => row.some((m) => Math.abs(m.x - slotX(slot)) < 0.05));
+        const taken = Array.from({ length: SLOTS }, (_, slot) => row.some((m) => Math.abs(m.x - slotX(slot)) < 0.08));
         for (let slot = 0; slot + 2 < SLOTS; slot++) expect(taken[slot] && taken[slot + 1] && taken[slot + 2]).toBe(false);
-        expect(row.length).toBeLessThanOrEqual(6);
+        expect(row.length).toBeLessThanOrEqual(3);
       }
       const count = (from: number, to: number) => rows.slice(from, to).reduce((n, row) => n + row.length, 0);
       expect(count(ROWS - 15, ROWS)).toBeGreaterThan(count(0, 15));
