@@ -15,6 +15,7 @@ import { paperPlanesUi } from '../../../packages/games/paper-planes/ui';
 import { licenseToCrashUi } from '../../../packages/games/license-to-crash/ui';
 import { liarsDiceUi } from '../../../packages/games/liars-dice/ui';
 import { hotPotatoQuizUi } from '../../../packages/games/hot-potato-quiz/ui';
+import { spyAmongUsUi } from '../../../packages/games/spy-among-us/ui';
 import { hotSeatPollsUi } from '../../../packages/games/hot-seat-polls/ui';
 import { passThePanicUi } from '../../../packages/games/pass-the-panic/ui';
 import { peakPalsUi } from '../../../packages/games/peak-pals/ui';
@@ -64,4 +65,5 @@ export const GAME_UI: Record<string, GameUi> = {
   'hot-potato-quiz': hotPotatoQuizUi as GameUi,
   conductor: conductorUi as GameUi,
   'auction-house': auctionHouseUi as GameUi,
+  'spy-among-us': spyAmongUsUi as GameUi,
 };
