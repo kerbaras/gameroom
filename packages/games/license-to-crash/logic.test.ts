@@ -48,6 +48,16 @@ describe('License to Crash', () => {
     });
   });
 
+  it('a lone driver starts at the front, so their rolling car does not shunt a parked one', () => {
+    playGame(licenseToCrash, 3, (g) => {
+      const parked = car(g, 0).x;
+      expect(car(g, 1).x).toBeGreaterThan(parked);
+      g.advance(8_000);
+      expect(car(g, 0).x).toBe(parked);
+      expect(car(g, 1).x).not.toBe(parked);
+    });
+  });
+
   it('only the seat a player holds works, and nothing moves before the lights', () => {
     playGame(licenseToCrash, 2, (g) => {
       g.input(1, { pedal: 1, at: g.now() });
