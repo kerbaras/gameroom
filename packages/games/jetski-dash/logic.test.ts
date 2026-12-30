@@ -167,12 +167,13 @@ describe('Jetski Dash', () => {
         let [hit, clear] = riders();
         expect(hit!.hits).toBe(1);
         expect(clear!.hits).toBe(0);
-        expect(g.pad(on)).toMatchObject({ big: '2nd', buzz: true, note: 'Splash! Hang on…' });
-        expect(g.pad(off)).toMatchObject({ big: '1st', buzz: false, note: undefined });
+        // The phone is a wordless controller: a hit is felt as a buzz, and the place and the splash are on the TV.
+        expect(g.pad(on)).toEqual({ buzz: true });
+        expect(g.pad(off)).toEqual({ buzz: false });
         g.advance(SPIN_MS);
         [hit, clear] = riders();
         expect(clear!.d - hit!.d).toBe(SPIN_MS);
-        expect(g.pad(on)).toMatchObject({ buzz: false, note: undefined });
+        expect(g.pad(on)).toEqual({ buzz: false });
       },
       { seed: 3 },
     );
@@ -335,8 +336,6 @@ describe('Jetski Dash', () => {
         // Long enough for the rider behind to reach the line too.
         g.advance(2_000);
         expect((g.tv() as unknown as TvView).final).toEqual(final);
-        expect(g.pad(0).big).toBe('1st');
-        expect(g.pad(1).big).toBe('2nd');
       },
       { seed: 7 },
     );
