@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { buttonCount, chooseGame, endGame, expectSeats, gesture, openPhone, openTv, type Transport } from './harness';
+import { buttonCount, buttons, chooseGame, endGame, expectSeats, gesture, openPhone, openTv, type Transport } from './harness';
 
 const finger = { pointerId: 1, pointerType: 'touch', isPrimary: true, bubbles: true };
 const touchDown = (pad: Locator) => pad.dispatchEvent('pointerdown', finger);
@@ -36,7 +36,7 @@ for (const transport of ['ws', 'sse'] as const) {
     // Each player flies as the character they joined with: the score chips show the avatars the lobby seated.
     expect(looks).toHaveLength(2);
     for (const look of looks) await expect(tv.locator(`[data-testid="ud-flyer"] .avatar[data-avatar="${look}"]`)).toHaveCount(1);
-    expect(await buttonCount(ann)).toBe(1); // End game
+    await expect(buttons(ann)).toHaveCount(1); // End game
     expect(await buttonCount(bob)).toBe(0);
 
     const pad = bob.getByTestId('gesture');

@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { buttonCount, chooseGame, endGame, expectSeats, gesture, openPhone, openTv, type Transport } from './harness';
+import { buttonCount, buttons, chooseGame, endGame, expectSeats, gesture, openPhone, openTv, type Transport } from './harness';
 
 const finger = { pointerId: 1, pointerType: 'touch', isPrimary: true, bubbles: true };
 /** Puts a finger on the pad `across` of the way from its left edge. */
@@ -65,7 +65,7 @@ for (const transport of ['ws', 'sse'] as const) {
     // Each player rides as the character they joined with.
     expect(looks).toHaveLength(2);
     for (const look of looks) await expect(tv.locator(`[data-testid="jd-rider"] .avatar[data-avatar="${look}"]`)).toHaveCount(1);
-    expect(await buttonCount(ann)).toBe(1); // End game
+    await expect(buttons(ann)).toHaveCount(1); // End game
     expect(await buttonCount(bob)).toBe(0);
 
     const annPad = ann.getByTestId('gesture');
