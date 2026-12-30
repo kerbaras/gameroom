@@ -8,8 +8,8 @@ const READY_MS = 3_500;
 const FRAME_MS = 35_000;
 /** The last frame can take three balls. */
 const LAST_FRAME_MS = 45_000;
-/** The bowler's run-up, before the ball leaves the hand. Matches the `bowl` clip's release. */
-export const RELEASE_MS = 220;
+/** The bowler's run-up, before the ball leaves the hand: the "release" event of the avatars' `bowl` clip. */
+export const RELEASE_MS = 139;
 /** The sweep clears the fallen pins before the next ball. */
 export const SWEEP_MS = 1_100;
 /** A look at the lanes between frames, and at the final scores before the results. */
