@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ControlInput, PhoneView, SwipeDir } from '@tapup/engine';
 import { playGame, type Played } from '@tapup/engine/testing';
-import { DONE_MS, MISS_MS, TURN_MS, memoryMatch, pairsFor, step } from './logic';
+import { DONE_MS, LATE_MS, MISS_MS, TURN_MS, memoryMatch, pairsFor, step } from './logic';
 
 type TvView = ReturnType<typeof memoryMatch.tvView>;
 type Game = Played<ControlInput, TvView, PhoneView>;
@@ -341,5 +341,85 @@ describe('Memory Match', () => {
         }
       }
     });
+  });
+  it('tells every screen about a miss with a payload the wire accepts', () => {
+    const faces = solve(7, 2);
+    playGame(
+      memoryMatch,
+      2,
+      (g) => {
+        const p = turn(g);
+        const [a, b] = pick(g, faces, false);
+        flip(g, p, a);
+        flip(g, p, b);
+        // An effect with no payload is dropped by every screen as an invalid message.
+        expect(g.fx.at(-1)).toEqual({ to: 'all', name: 'miss', d: { playerId: g.players[p]!.id } });
+      },
+      { seed: 7 },
+    );
+  });
+
+  it('shows the room that a player ran out of time before the turn moves on', () => {
+    playGame(memoryMatch, 3, (g) => {
+      const p = turn(g);
+      const next = g.players[(p + 1) % 3]!.id;
+      flip(g, p, 0);
+      g.advance(TURN_MS);
+      // Their name stays up with the card they flipped, and nobody can play.
+      expect(g.tv()).toMatchObject({ phase: 'late', turn: g.players[p]!.id, cursor: null });
+      expect(g.tv().cards[0]!.face).not.toBeNull();
+      expect(g.pad(p)).toMatchObject({ done: true, use: [], note: 'Out of time' });
+      tapCard(g, (p + 1) % 3);
+      g.advance(LATE_MS - 1);
+      expect(g.tv().phase).toBe('late');
+      g.advance(1);
+      expect(g.tv()).toMatchObject({ phase: 'pick', turn: next });
+      expect(g.tv().deadline).toBe(g.now() + TURN_MS);
+    });
+  });
+
+  it('passes the turn once when a player leaves while their time-out is showing', () => {
+    playGame(memoryMatch, 3, (g) => {
+      const p = turn(g);
+      const next = g.players[(p + 1) % 3]!.id;
+      g.advance(TURN_MS);
+      g.leave(p);
+      expect(g.tv().phase).toBe('late');
+      g.advance(LATE_MS);
+      expect(g.tv()).toMatchObject({ phase: 'pick', turn: next });
+    });
+  });
+
+  it('does not start every game with the first player to join', () => {
+    const first = (seed: number) => {
+      let id: string | null = null;
+      playGame(memoryMatch, 4, (g) => void (id = g.tv().turn), { seed });
+      return id;
+    };
+    expect(new Set(Array.from({ length: 20 }, (_, seed) => first(seed))).size).toBe(4);
+  });
+
+  it('starts a turn pointing at a card that can still be flipped', () => {
+    const faces = solve(7, 2);
+    playGame(
+      memoryMatch,
+      2,
+      (g) => {
+        const p = turn(g);
+        // The pair under the other player's untouched cursor is taken before their first turn.
+        const twin = faces.findIndex((face, i) => i > 0 && face === faces[0]);
+        flip(g, p, 0);
+        flip(g, p, twin);
+        const [a, b] = pick(g, faces, false);
+        flip(g, p, a);
+        flip(g, p, b);
+        g.advance(MISS_MS);
+        expect(g.tv().turn).toBe(g.players[1 - p]!.id);
+        expect(g.tv().cards[g.tv().cursor!]!.owner).toBeNull();
+        tapCard(g, 1 - p);
+        expect(g.tv().cards.filter((card) => card.face !== null && card.owner === null)).toHaveLength(1);
+      },
+      { seed: 7 },
+    );
   });
 });
