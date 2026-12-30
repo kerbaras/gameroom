@@ -22,11 +22,13 @@
   list-style: none; display: flex; flex-direction: column; gap: var(--gap); padding: 1.2vh 1.5vw 4.4vh;
   background: url('./assets/verge.png') left bottom / auto 4.4vh repeat-x; image-rendering: pixelated;
 }
-.td__lane { display: grid; grid-template-columns: 16vw 1fr 6.5vw; align-items: center; gap: 1.2vw; height: var(--lane); font-size: min(2.4vw, var(--lane) * 0.56); font-weight: 800; }
+.td__lane { display: grid; grid-template: 100% / 19vw 1fr 6.5vw; align-items: center; gap: 1.2vw; height: var(--lane); font-size: min(2.4vw, var(--lane) * 0.56); font-weight: 800; }
 .td__name {
   background: var(--player); color: #14162a; border: 0.3vw solid var(--td-ink); border-radius: 99vw;
-  box-sizing: border-box; max-height: 100%; line-height: 1.3; padding: 0 1.2vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  box-sizing: border-box; max-height: 100%; line-height: 1.3; padding: 0 1vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
+/* The pill keeps its height; only the letters of a name too long for it are smaller (see `Name`). */
+.td__name > span { font-size: calc(1em * var(--fit, 1)); vertical-align: middle; }
 .td__track {
   /* A rider stays in their own lane: the tallest ears reach 8/44 of the box above it at a run and 15/44 in the
      winner's hop, which ends in the gap between two lanes. */
@@ -56,6 +58,11 @@
 .td__mount { position: absolute; inset: 0; filter: drop-shadow(0 0.4vh 0 rgb(52 32 80 / 0.35)); }
 .td__steed, .td__avatar { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .td__horse--running .td__steed { animation: td-canter 0.32s steps(2) infinite; }
+/* The winner hops 7 of the box's 44 pixels high, and takes the horse along. */
+.td__steed { transition: transform 0.1s steps(2); }
+.td__horse--aloft .td__steed { transform: translateY(-16%); }
+/* A rider whose phone is gone waits in grey until it is back. */
+.td__lane--away .td__mount { filter: grayscale(1) opacity(0.55); }
 .td__flag { justify-self: center; height: min(100%, 6.5vw); filter: drop-shadow(0 0.4vh 0 rgb(52 32 80 / 0.35)); }
 .td__place {
   text-align: center; font-variant-numeric: tabular-nums; background: #ffd83d; color: #14162a;
@@ -63,4 +70,7 @@
 }
 @keyframes td-canter { 50% { transform: translateY(-4.5%) rotate(-4deg); } }
 @keyframes td-pop { from { transform: scale(0.3); } to { transform: scale(1); } }
-
+/* The avatar holds still for someone who asked for less motion, so the horse under it does too. */
+@media (prefers-reduced-motion: reduce) {
+  .td__horse--running .td__steed, .td__place { animation: none; }
+}

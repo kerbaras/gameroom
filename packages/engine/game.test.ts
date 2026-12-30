@@ -118,13 +118,12 @@ describe('the engine', () => {
       expect(played.scores).toEqual({ p1: 1_500, p2: 0 });
     });
 
-    it('draws which way it steers, with no prompt', () => {
+    it('says which half steers until the start on a phone that cannot feel a lean, then draws it alone', () => {
       const view: PhoneView = { startsAt: 1_000, finishAt: 9_000, held: [], made: {}, more: false };
       const phone = (now: number) => renderToStaticMarkup(createElement(Controller, { controls: steered.controls, view, send: () => {}, now: () => now }));
-      for (const now of [0, 2_000]) {
-        expect(phone(now)).not.toContain('<span>Hold a side</span>');
-        expect(phone(now)).toContain('controller__stick--x');
-      }
+      expect(phone(0)).toContain('<span>Hold a side</span>');
+      expect(phone(2_000)).not.toContain('<span>Hold a side</span>');
+      for (const now of [0, 2_000]) expect(phone(now)).toContain('controller__stick--x');
     });
   });
 
@@ -148,6 +147,17 @@ describe('the engine', () => {
       g.input(0, run(true, 2));
       expect(Object.keys(g.tv().bodies)).toEqual(['p2']);
     });
+  });
+
+  it('ranks a player who left with the score they had', () => {
+    const { scores, left } = playGame(twoControls, 2, (g) => {
+      g.input(0, run(true, 1));
+      g.advance(2_000);
+      g.leave(0);
+      g.advance(4_500);
+    });
+    expect(scores).toEqual({ p2: 0 });
+    expect(left).toEqual({ p1: 50 });
   });
 
   it('accepts only what the declared controls can send', () => {

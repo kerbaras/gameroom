@@ -321,5 +321,17 @@ describe('Word Bomb', () => {
       g.advance(DONE_MS);
     });
     expect(game.scores).toEqual({ p1: 1 + WIN_BONUS });
+    expect(game.left).toEqual({ p2: 0, p3: 0 });
+  });
+
+  it('ranks a player who left with the words they had', () => {
+    const game = playGame(wordBomb, 3, (g) => {
+      land(g);
+      g.leave(0);
+      g.leave(1);
+      g.advance(DONE_MS);
+    });
+    expect(game.scores).toEqual({ p3: WIN_BONUS });
+    expect(game.left).toEqual({ p1: 1, p2: 0 });
   });
 });

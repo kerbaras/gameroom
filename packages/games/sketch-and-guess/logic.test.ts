@@ -287,6 +287,15 @@ describe('Sketch and Guess', () => {
       });
     });
 
+    it('ranks a guesser who left with the points they had', () => {
+      const game = playGame(sketchAndGuess, 3, (g) => {
+        guess(g, 1, pick(g));
+        g.leave(1);
+        g.leave(2);
+      });
+      expect(game.left).toEqual({ p2: 100, p3: 0 });
+    });
+
     it('ends the game when one player is left', () => {
       const game = playGame(sketchAndGuess, 2, (g) => {
         const word = pick(g);

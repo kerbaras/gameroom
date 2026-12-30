@@ -292,4 +292,17 @@ describe('Daydream', () => {
     });
     expect(game.scores).toEqual({ p1: 3, p2: 4 });
   });
+
+  it('ranks a player who left with the points they had', () => {
+    const game = playGame(daydream, 3, (g) => {
+      const story = tell(g);
+      playAll(g);
+      vote(g, 1, story);
+      vote(g, 2, decoyFor(g, 2, story));
+      expect(g.tv()).toMatchObject({ phase: 'reveal', scores: { p1: 3, p2: 4, p3: 0 } });
+      g.leave(1);
+    });
+    expect(game.scores).toEqual({ p1: 3, p3: 0 });
+    expect(game.left).toEqual({ p2: 4 });
+  });
 });
