@@ -201,7 +201,7 @@ export const passThePanic = game({
     score: ({ out }, { map }) => (map.boom && !out ? 1 : 0),
     over: ({ map }) => map.over,
   })
-  .control('pass', swipe('Swipe to pass'), (body, dir, world, { t, madeAt }) => {
+  .control('pass', swipe('Swipe to pass', ['left', 'right']), (body, dir, world, { t, madeAt }) => {
     const { map } = world;
     if (!playing(world, t) || !body.has || (dir !== 'left' && dir !== 'right')) return;
     const freeAt = map.heldAt + HOLD_MS;

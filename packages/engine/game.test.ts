@@ -5,6 +5,7 @@ import { playGame } from './testing';
 import { Controller } from './Controller';
 import { blow, game, hold, mash, MAX_BATCH, shake, steer, swipe, tap, walk, type PhoneView } from '.';
 import { LATE_MS } from './game';
+import type { Control } from './controls';
 
 /** Runners on a random track: holding runs, a tap jumps. */
 const runners = () =>
@@ -354,13 +355,17 @@ describe('a game with a round to spare', () => {
 });
 
 describe('a game with a picture for one phone', () => {
-  /** One walker, the next player each round, goes on by themselves until told to stop. Only their phone shows where they are. */
+  /** One walker, the next player each round, goes on by themselves while their phone is there. Only their phone shows where they are. */
   const walkers = game({ id: 'walkers', name: 'Walkers', blurb: '', players: [2, 4] })
-    .world<{ walker: number }, { walks: boolean; going: boolean; x: number; name: string }>({
+    .world<{ walker: number; lostAt?: number }, { walks: boolean; going: boolean; x: number; name: string }>({
       map: (_rng, players, _round, before) => ({ walker: before ? (before.map.walker + 1) % players : 0 }),
       spawn: (index, _count, { walker }, _before, { name }) => ({ walks: index === walker, going: false, x: 0, name }),
-      away(body) {
+      away(body, { map }, { t }) {
         body.going = false;
+        map.lostAt = t;
+      },
+      back(body, { map }) {
+        body.going = map.lostAt !== undefined;
       },
       physics: {
         stepMs: 20,
@@ -389,13 +394,16 @@ describe('a game with a picture for one phone', () => {
     });
   });
 
-  it('stops what goes on without a hold when its phone is lost', () => {
+  it('stops what goes on without a hold when its phone is lost, and goes on when it is back', () => {
     playGame(walkers, 2, (g) => {
       g.input(0, { control: 'go', value: true, at: g.now() });
       g.advance(200);
       g.connection(0, false);
       g.advance(400);
       expect(g.pad(0).scene).toEqual({ x: 10 });
+      g.connection(0, true);
+      g.advance(200);
+      expect(g.pad(0).scene).toEqual({ x: 20 });
     });
   });
 });
@@ -487,6 +495,12 @@ describe('the phone', () => {
     expect(shown({ x: 3 })).toContain('at 3');
     expect(shown({ x: 3 })).toContain('controller--scene');
     expect(shown()).not.toContain('controller--scene');
+  });
+
+  it('draws a cue for each way there is to swipe', () => {
+    const cues = (control: Control) => [...draw({ a: control }, 2_000).matchAll(/data-sprite="(\w+)"/g)].map(([, name]) => name);
+    expect(cues(swipe('Swipe'))).toEqual(['swipeRight']);
+    expect(cues(swipe('Swipe', ['left', 'up', 'right']))).toEqual(['swipeLeft', 'swipeUp', 'swipeRight']);
   });
 
   it('counts a beat in, then closes a ring on the cue with every one', () => {
