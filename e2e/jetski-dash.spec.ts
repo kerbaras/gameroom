@@ -117,3 +117,21 @@ for (const transport of ['ws', 'sse'] as const) {
     await expect(tv.getByTestId('results')).toBeVisible();
   });
 }
+
+test('Jetski Dash: riders in the same water are drawn where they are hit, one over the other', async ({ browser }) => {
+  const { tv, ann, bob } = await startJetskiDash(browser);
+  await expect(tv.getByTestId('jd-banner')).toHaveText('Go!', { timeout: 10_000 });
+  // Both hold right until the bank stops them: the same place across the bay, where the same obstacles hit both.
+  await touchDown(ann.getByTestId('gesture'), 0.8);
+  await touchDown(bob.getByTestId('gesture'), 0.8);
+  await expect
+    .poll(
+      async () => {
+        const [annAt, bobAt] = (await ridersAcross(tv, ['Ann', 'Bob'])) as [number, number];
+        return annAt > 0.7 && bobAt > 0.7 ? Math.abs(annAt - bobAt) : NaN;
+      },
+      { timeout: 10_000 },
+    )
+    .toBeLessThan(0.01);
+  await endGame(ann);
+});
