@@ -43,7 +43,8 @@ export const ClientMsg = z.discriminatedUnion('t', [
     ]),
   }),
   /** Forwarded to the running game, which validates `d` with its own schema. */
-  z.object({ t: z.literal('input'), d: z.unknown() }),
+  /** `n` numbers the input, so one that a phone sends again after a reconnect is counted once. */
+  z.object({ t: z.literal('input'), d: z.unknown(), n: z.number().optional() }),
   z.object({ t: z.literal('ping'), d: z.object({ c: z.number() }) }),
 ]);
 export type ClientMsg = z.infer<typeof ClientMsg>;
