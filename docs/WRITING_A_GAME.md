@@ -62,7 +62,7 @@ A game that is not played in one moving world has a table and phases instead: `g
 - **`pick(label)`** chooses one of the `options` that `phone` returns: swipe sideways to go round them, up to choose. The engine takes no answer it did not offer to that player. Return what they chose as `chosen`, so a phone that reloads still shows it.
 - **Dice:** return `hand` for the dice only that player sees, with `lit` on those to pick out, and `die` to draw a face after `big`. The TV draws the same dice with `Die` from `@tapup/engine/client/die`. Liar's Dice is the reference.
 - **A secret to look at:** `peek` shows the `secret` that `phone` returns while a finger is down, also to a player with nothing to do. Spy Among Us is the reference.
-- **A moment to react to:** return a `signal` from `phone` and every phone turns from red to green by itself at its `at`, so a slow link makes nobody see it late. A control's `ctx.madeAt` is when the phone made the input; `lateMs` on the phase says how old it may be. Reaction Duel is the reference.
+- **A moment to react to:** return a `signal` from `phone` and every phone turns from red to green by itself at its `at`, so a slow link makes nobody see it late. A control's `ctx.madeAt` is when the phone made the input, less any delay of that phone in turning green; `lateMs` on the phase says how old it may be. Reaction Duel is the reference.
 - **Secrets:** `tv(table, clock)` is public and `phone(table, playerId, clock)` goes to one player. Never return the whole table from either.
 - **The engine takes care of** the timers, answers that arrive after their phase or twice, and ending the game when too few players are left.
 
