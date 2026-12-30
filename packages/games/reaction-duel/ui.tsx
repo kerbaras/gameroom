@@ -1,17 +1,13 @@
 import { useEffect, useState } from 'react';
-import type { GameUi, Player } from '../../engine/game-sdk';
-import { AvatarSprite, socketPosition } from '../../engine/client/avatar';
-import { CueSprite, EffectSprite, PropSprite, useEffects } from '../../engine/client/sprites';
-import { useTicker } from '../../engine/client/clock';
-import { WINDOW_MS, type reactionDuel, type Result } from './logic';
-import { GestureSurface, type Press } from '../../engine/client/gestures';
+import type { GameUi, Player } from '@tapup/engine/game-sdk';
+import { AvatarSprite, socketPosition } from '@tapup/engine/client/avatar';
+import { CueSprite, EffectSprite, PropSprite, useEffects } from '@tapup/engine/client/sprites';
+import { useTicker } from '@tapup/engine/client/clock';
+import type { reactionDuel, Result } from './logic';
 import './reaction-duel.css';
 
-type Input = Parameters<typeof reactionDuel.onInput>[3];
 type TvView = ReturnType<typeof reactionDuel.tvView>;
-type PadView = ReturnType<typeof reactionDuel.padView>;
 
-const RESEND_MS = 1_000;
 /** How long the runners take to cover their distance on the reveal; the CSS transition lasts as long. */
 const RUN_MS = 900;
 
@@ -44,7 +40,7 @@ function useArrived(round: number, reveal: boolean): boolean {
 type Run = 'ready' | 'stun' | 'sleep' | 'runRight' | 'win' | 'idle';
 
 /**
- * A player on the track or on their own phone, with the kit's effects on them: an alert when the light turns green,
+ * A player on the track, with the kit's effects on them: an alert when the light turns green,
  * dust under their feet as they run, stars when they jumped the light, Zs when they never tapped, and a cup and confetti
  * for the winner.
  */
@@ -76,13 +72,10 @@ function Runner({ player, action, alert }: { player: Player; action: Run; alert:
   );
 }
 
-/** The pad's state for a screen reader: nothing on the pad is written for the eye. */
-const SAID = { wait: 'Wait for green', go: 'Tap now', done: 'Locked in', early: 'Too soon', slow: 'Too slow' };
-
 const status = (r: Result | undefined | null, over: boolean): string =>
   !r ? (over ? 'Too slow' : '…') : 'ms' in r ? `${r.ms} ms` : 'Too soon!';
 
-export const reactionDuelUi: GameUi<Input, TvView, PadView> = {
+export const reactionDuelUi: GameUi<never, TvView> = {
   Tv({ view, players, now }) {
     useTicker(250);
     const green = useGreenAt(view.round, view.goAt, now) !== null;
@@ -170,61 +163,6 @@ export const reactionDuelUi: GameUi<Input, TvView, PadView> = {
           })}
         </ul>
       </div>
-    );
-  },
-
-  Pad({ view, me, send, now }) {
-    const greenAt = useGreenAt(view.round, view.goAt, now);
-    // The answer for this round until the server shows it back.
-    const [sent, setSent] = useState<Input | null>(null);
-    const mine = sent?.round === view.round ? sent : null;
-    const result: Result | null = view.result ?? (mine && ('ms' in mine ? { ms: mine.ms } : { early: true }));
-
-    const [missed, setMissed] = useState(0);
-    useEffect(() => {
-      if (greenAt === null) return;
-      const id = window.setTimeout(() => setMissed(view.round), Math.max(0, greenAt + WINDOW_MS - performance.now()));
-      return () => clearTimeout(id);
-    }, [greenAt, view.round]);
-
-    // A phone that was offline when it tapped sends its time again until the server has it.
-    const unconfirmed = view.phase === 'wait' && !view.result ? mine : null;
-    useEffect(() => {
-      if (!unconfirmed) return;
-      const id = window.setInterval(() => send(unconfirmed), RESEND_MS);
-      return () => clearInterval(id);
-    }, [unconfirmed, send]);
-
-    const reveal = view.phase === 'reveal';
-    const tooSlow = !result && (reveal || missed === view.round);
-    const open = !reveal && !result && !tooSlow;
-    const state = result ? ('ms' in result ? 'done' : 'early') : tooSlow ? 'slow' : greenAt === null ? 'wait' : 'go';
-
-    const run: Run =
-      state === 'early' ? 'stun' : state === 'slow' ? 'sleep' : state !== 'done' ? 'ready' : !reveal ? 'runRight' : view.place === 1 ? 'win' : 'idle';
-
-    // The pad has no words: the round, the times and the points are on the TV, so nobody looks down.
-    const tap = ({ at }: Press) => {
-      if (!open) return;
-      const input: Input =
-        greenAt === null
-          ? { round: view.round, early: true }
-          : { round: view.round, ms: Math.min(WINDOW_MS, Math.max(0, Math.round(at - greenAt))) };
-      setSent(input);
-      send(input);
-      navigator.vibrate?.(greenAt === null ? [40, 40, 40] : 12);
-    };
-
-    return (
-      <GestureSurface className="rd-pad" data-state={state} data-testid="rd-pad" onPress={tap}>
-        <span className="rd-pad__runner">
-          <Runner player={me} action={run} alert={state === 'go'} />
-        </span>
-        {open && <CueSprite name="tap" className="rd-pad__cue" />}
-        <span className="rd-pad__said" role="status">
-          {SAID[state]}
-        </span>
-      </GestureSurface>
     );
   },
 };

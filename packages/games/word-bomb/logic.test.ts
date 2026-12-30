@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { playGame } from '../../engine/testing';
+import { playGame } from '@tapup/engine/testing';
 import {
   BOOM_MS,
   DONE_MS,

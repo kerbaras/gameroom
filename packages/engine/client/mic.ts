@@ -16,6 +16,8 @@ const FULL_DB = 30;
 /** The room's noise is followed down at once and up slowly, so a long blow does not become the room. */
 const QUIETER_MS = 300;
 const LOUDER_MS = 30_000;
+/** A microphone just turned on reads as silence until it has heard a moment of the room. */
+const SETTLE_MS = 500;
 
 /**
  * How loud the breath band is, in dB. Averaging the dB of each bin, not their power, keeps a voice
@@ -29,8 +31,12 @@ export function bandDb(spectrum: ArrayLike<number>, hzPerBin: number): number {
   return to >= from ? sum / (to - from + 1) : SILENCE_DB;
 }
 
-/** The room's noise after `ms` more of hearing `db`. */
-export function roomDb(room: number, db: number, ms: number): number {
+/**
+ * The room's noise after `ms` more of hearing `db`, `heardMs` after the microphone came on. Until it has
+ * settled the room is whatever is heard, or that first silence would stay as the room and count its hum as a blow.
+ */
+export function roomDb(room: number, db: number, ms: number, heardMs = SETTLE_MS): number {
+  if (heardMs < SETTLE_MS) return db;
   return room + (db - room) * (1 - Math.exp(-ms / (db < room ? QUIETER_MS : LOUDER_MS)));
 }
 
@@ -105,7 +111,8 @@ export function useBlow(onBlow: (strength: number, ms: number) => void, listenin
     if (access !== 'on' || !listening || !heard) return;
     const spectrum = new Float32Array(heard.analyser.frequencyBinCount);
     const hzPerBin = heard.audio.sampleRate / heard.analyser.fftSize;
-    let room: number | null = null;
+    let room = SILENCE_DB;
+    let heardMs = 0;
     let last = performance.now();
     let frame = requestAnimationFrame(function listen(at) {
       frame = requestAnimationFrame(listen);
@@ -113,7 +120,8 @@ export function useBlow(onBlow: (strength: number, ms: number) => void, listenin
       last = at;
       heard.analyser.getFloatFrequencyData(spectrum);
       const db = bandDb(spectrum, hzPerBin);
-      room = room === null ? db : roomDb(room, db, ms);
+      room = roomDb(room, db, ms, heardMs);
+      heardMs += ms;
       cb.current(blowStrength(db, room), ms);
     });
     return () => cancelAnimationFrame(frame);

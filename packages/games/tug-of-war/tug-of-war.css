@@ -160,32 +160,3 @@
   .tug__line { transition: none; }
   .tug__body, .tug__word, .tug__trophy, .tug__prop--lamp { animation: none !important; }
 }
-
-/* Phone: the whole pad is the drum. Console tokens only. */
-.tug-pad {
-  flex: 1; width: 100%; min-height: 60vh; border: 0; border-radius: var(--radius);
-  background: var(--accent); color: var(--accent-fg); font-family: inherit;
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.75rem; padding: 1.5rem;
-  touch-action: none; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
-}
-.tug-pad[aria-disabled] { background: var(--surface); color: var(--text-muted); }
-.tug-pad--perfect, .tug-pad--good { background: var(--signal); color: var(--signal-fg); }
-.tug-pad--slip { animation: tug-pad-slip 0.3s linear; }
-@keyframes tug-pad-slip { 25% { transform: translateX(-0.6rem) rotate(-1.5deg); } 75% { transform: translateX(0.6rem) rotate(1.5deg); } }
-.tug-pad__team { font-size: 1.25rem; font-weight: 600; padding: 0.25rem 0.9rem; border-radius: 99rem; border: 2px solid currentColor; }
-/* The ring closes in from the edge of its own box, so it never crosses the words around it. */
-.tug-pad__drum { position: relative; flex: none; width: 14rem; height: 14rem; display: grid; place-items: center; }
-.tug-pad__ring {
-  position: absolute; inset: 0; border: 0.4rem solid currentColor; border-radius: 50%;
-  transform: scale(calc(1 - var(--into) * 0.3)); opacity: calc(0.2 + var(--into) * 0.8);
-}
-.tug-pad__cue {
-  width: 10rem; height: 10rem; flex: none; image-rendering: pixelated;
-  background: url('./art/tap.png') 0 0 / 800% 100%; animation: tug-pad-cue 0.84s steps(8) infinite;
-}
-.tug-pad[aria-disabled] .tug-pad__cue { animation: none; opacity: 0.5; }
-@keyframes tug-pad-cue { to { background-position-x: -80rem; } }
-.tug-pad__big { font-size: 4rem; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
-.tug-pad__hint { font-size: 1.25rem; font-weight: 550; text-align: center; }
-.tug-pad__track { width: 100%; height: 0.9rem; border-radius: 99rem; background: color-mix(in srgb, currentColor 25%, transparent); overflow: hidden; }
-.tug-pad__fill { display: block; height: 100%; background: currentColor; border-radius: inherit; transition: width 0.15s linear; }

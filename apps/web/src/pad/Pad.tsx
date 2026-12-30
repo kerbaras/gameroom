@@ -105,12 +105,10 @@ export function Pad({ code }: { code: string }) {
   }, [gone, code]);
 
   useZoomLock(room?.phase === 'playing');
-  // A phone that was in the room before the game was started is in it; one that joined during it waits.
-  const sawStart = useRef(false);
-  if (room && room.phase !== 'playing') sawStart.current = true;
 
-  // An engine game's phone is drawn from its controls, which the catalog already has: only other games are fetched.
-  const needsUi = (id: string | null | undefined) => (id && !gameById(id)?.controls ? id : null);
+  // An engine game's phone is drawn from its controls, which the catalog already has: only the other games, and those with
+  // a picture of their own to draw, are fetched.
+  const needsUi = (id: string | null | undefined) => (id && (!gameById(id)?.controls || gameById(id)?.scene) ? id : null);
   const ui = useGameUi(room?.phase === 'playing' ? needsUi(room.gameId) : null);
   usePreloadedGameUi(needsUi(room?.focus));
   const launched = room?.phase === 'playing' ? room.gameId : null;
@@ -251,7 +249,8 @@ export function Pad({ code }: { code: string }) {
 
   if (room!.phase === 'playing') {
     const Game = ui?.Pad;
-    const controls = gameById(room!.gameId ?? '')?.controls;
+    const ready = ui || !needsUi(room!.gameId);
+    const controls = ready ? gameById(room!.gameId ?? '')?.controls : undefined;
     const send = (d: unknown) => link?.send({ t: 'input', d });
     return (
       <main className="pad pad--game" style={style}>
@@ -261,17 +260,17 @@ export function Pad({ code }: { code: string }) {
             {Game ? (
               <Game view={view} me={me} send={send} now={serverNow} />
             ) : (
-              <Controller controls={controls!} view={view as PhoneView} send={send} now={serverNow} />
+              <Controller controls={controls!} view={view as PhoneView} send={send} now={serverNow} Scene={ui?.Scene} />
             )}
           </div>
         ) : (
-          // The TV names the game being started: a phone gives its player nothing to read, so they look up.
-          sawStart.current ? (
+          room!.sittingOut.includes(me.id) ? (
+            <p className="in__sub">A game is running. You are in the next one.</p>
+          ) : (
+            // The TV names the game being started: a phone gives its player nothing to read, so they look up.
             <div className="pad__wait" data-testid="pad-starting">
               <AvatarSprite className="badge" avatar={me.avatar} action="idle" play />
             </div>
-          ) : (
-            <p className="in__sub">A game is running. You are in the next one.</p>
           )
         )}
         {notices}

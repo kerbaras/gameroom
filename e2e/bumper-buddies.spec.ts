@@ -35,10 +35,10 @@ test('Bumper Buddies: holding charges, letting go launches, and the game plays t
     const at = await buddies.nth(i).evaluate((el) => [Number(el.getAttribute('data-x')), Number(el.getAttribute('data-y'))]);
     return at as [number, number];
   };
-  await expect(ann.getByTestId('gesture')).toHaveAttribute('data-state', 'playing', { timeout: 10_000 });
+  await expect(tv.getByTestId('bump')).toHaveAttribute('data-phase', 'play', { timeout: 10_000 });
   const annFrom = await spot(0);
   await ann.getByTestId('gesture').dispatchEvent('pointerdown', pointer);
-  await expect(ann.getByTestId('bump-hint')).toHaveText('Let go!', { timeout: 5_000 });
+  await expect(ann.getByTestId('controller-fill').locator('span')).toHaveAttribute('style', /width: ?100%/, { timeout: 5_000 });
   await ann.getByTestId('gesture').dispatchEvent('pointerup', pointer);
   // Ann shot off.
   await expect.poll(async () => Math.hypot((await spot(0))[0] - annFrom[0], (await spot(0))[1] - annFrom[1])).toBeGreaterThan(0.2);
@@ -47,10 +47,67 @@ test('Bumper Buddies: holding charges, letting go launches, and the game plays t
   for (let round = 1; round <= 3; round++) {
     await expect(tv.getByTestId('bump')).toHaveAttribute('data-round', String(round), { timeout: 20_000 });
     await expect(async () => {
-      if ((await ann.getByTestId('gesture').getAttribute('data-state')) === 'playing') await ram(ann, 300);
+      if ((await ann.getByTestId('gesture').getAttribute('aria-disabled')) === null) await ram(ann, 300);
       await expect(tv.getByTestId('bump')).toHaveAttribute('data-phase', 'over', { timeout: 200 });
     }).toPass({ timeout: 70_000, intervals: [400] });
     await expect(tv.getByTestId('bump-banner')).toContainText(/wins|tie/);
   }
   await expect(tv.getByTestId('results')).toBeVisible({ timeout: 15_000 });
+});
+
+test('a short hold stays short when a busy phone gets to the press and the lift together', async ({ browser }) => {
+  const { tv, joinUrl } = await openTv(browser);
+  const ann = await openPhone(browser, joinUrl, 'Ann', undefined, true);
+  // A reload before the join is out would lose it, and Bob would be the host.
+  await expectSeats(tv, ['Ann']);
+  await ann.addInitScript(() => {
+    const sent: { down: boolean; at: number }[] = ((window as unknown as { sent: unknown[] }).sent = []);
+    const send = WebSocket.prototype.send;
+    WebSocket.prototype.send = function (data) {
+      const input = /"control":"charge","value":(true|false),"at":(\d+)/.exec(String(data));
+      if (input) sent.push({ down: input[1] === 'true', at: Number(input[2]) });
+      return send.call(this, data);
+    };
+  });
+  await ann.reload();
+  await openPhone(browser, joinUrl, 'Bob', undefined, true);
+  await chooseGame(ann, 'Bumper Buddies');
+  await gesture(ann.getByTestId('gesture'));
+  await expect(tv.getByTestId('bump')).toHaveAttribute('data-phase', 'play', { timeout: 10_000 });
+  const heldMs = await ann.getByTestId('gesture').evaluate((surface) => {
+    const event = (type: string) => new PointerEvent(type, { pointerId: 1, pointerType: 'touch', isPrimary: true, bubbles: true });
+    const busy = (ms: number) => {
+      const from = performance.now();
+      while (performance.now() - from < ms);
+    };
+    const down = event('pointerdown');
+    busy(100);
+    const up = event('pointerup');
+    busy(500);
+    surface.dispatchEvent(down);
+    surface.dispatchEvent(up);
+    const [lift, press] = (window as unknown as { sent: { down: boolean; at: number }[] }).sent.slice(-2).reverse();
+    if (!press!.down || lift!.down) throw new Error('expected a press, then a lift');
+    return lift!.at - press!.at;
+  });
+  expect(heldMs).toBeGreaterThan(80);
+  expect(heldMs).toBeLessThan(300);
+});
+
+test('a charge held too long goes by itself, and the phone starts over with the thumb still down', async ({ browser }) => {
+  const { tv, joinUrl } = await openTv(browser);
+  const ann = await openPhone(browser, joinUrl, 'Ann', undefined, true);
+  await openPhone(browser, joinUrl, 'Bob', undefined, true);
+  await expectSeats(tv, ['Ann', 'Bob']);
+  await chooseGame(ann, 'Bumper Buddies');
+  await gesture(ann.getByTestId('gesture'));
+  await expect(tv.getByTestId('bump')).toHaveAttribute('data-phase', 'play', { timeout: 10_000 });
+  const pad = ann.getByTestId('gesture');
+  await pad.dispatchEvent('pointerdown', pointer);
+  await expect(pad).toContainText('Let go to ram');
+  // Read on every frame: the ram may send her off the float, which ends the round.
+  await ann.waitForFunction(() => {
+    const pad = document.querySelector('[data-testid="gesture"]')!;
+    return pad.textContent!.includes('Hold to charge') && pad.querySelector<HTMLElement>('.controller__fill')?.style.width === '0%';
+  }, undefined, { timeout: 5_000 });
 });

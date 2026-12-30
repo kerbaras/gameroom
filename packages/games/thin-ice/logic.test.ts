@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import type { Ctx } from '../../engine/game-sdk';
-import { playGame, type Played } from '../../engine/testing';
-import { BALL_MS, BREAK_MS, CRACKS, HOP_MS, LAG_MS, ROUNDS, rinkFor, spawns, STAND_MS, STOMP_MS, THAW_AFTER_MS, thinIce, type Go } from './logic';
+import type { ControlInput, PhoneView, SwipeDir } from '@tapup/engine';
+import { playGame, type Played } from '@tapup/engine/testing';
+import { BALL_MS, BREAK_MS, CRACKS, HOP_MS, LAG_MS, ROUNDS, rinkFor, spawns, STAND_MS, STOMP_MS, THAW_AFTER_MS, thinIce } from './logic';
 
-type Game = Played<{ go: Go; at: number }, ReturnType<typeof thinIce.tvView>, ReturnType<typeof thinIce.padView>>;
+type Go = SwipeDir | 'tap';
+type Game = Played<ControlInput, ReturnType<typeof thinIce.tvView>, PhoneView>;
 
 const start = (g: Game) => g.advance(g.tv().startsAt - g.now());
-const go = (g: Game, player: number, move: Go, at = g.now()) => g.input(player, { go: move, at });
+const go = (g: Game, player: number, move: Go, at = g.now()) => 
+  g.input(player, move === 'tap' ? { control: 'stomp', value: true, at } : { control: 'hop', value: move, at });
 /** A copy, so a test can compare it with later. */
 const skater = (g: Game, player: number) => structuredClone(g.tv().skaters[g.players[player]!.id]!);
 const tile = (g: Game, x: number, y: number) => g.tv().tiles[y * g.tv().cols + x]!;
@@ -100,22 +102,16 @@ describe('thin ice', () => {
     });
   });
 
-  it('still calls it a tie when an empty tile goes just before and the clock moves between the two falls', () => {
+  it('still calls it a tie when the two go through a moment apart', () => {
     playGame(thinIce, 2, (g) => {
-      let now = g.now();
-      const ctx: Ctx = { now: () => now++, rng: () => 0, setTimer: (_, ms) => now + ms, clearTimer() {}, connected: () => true, fx() {}, end() {} };
-      const s = thinIce.init(ctx, g.players);
-      const [first, second] = Object.values(s.skaters).map((k) => k.y * s.cols + k.x) as [number, number];
-      now = s.startsAt + LAG_MS;
-      s.tiles[0]!.goneAt = s.startsAt;
-      s.tiles[first]!.goneAt = s.startsAt + 20;
-      s.tiles[second]!.goneAt = s.startsAt + 60;
-      thinIce.onTimer!(s, ctx, 'gone:0');
-      expect(Object.values(s.skaters).map((k) => k.fellAt)).toEqual([0, 0]);
-      now = s.startsAt + LAG_MS + 20;
-      thinIce.onTimer!(s, ctx, `gone:${first}`);
-      expect(s.overAt).toBeGreaterThan(0);
-      expect(Object.values(s.skaters).map((k) => k.won)).toEqual([0, 0]);
+      start(g);
+      go(g, 0, 'right');
+      g.advance(30);
+      go(g, 1, 'left');
+      for (let i = 0; i < 700 && !g.tv().overAt; i++) g.advance(10);
+      expect([0, 1].map((player) => skater(g, player).won)).toEqual([0, 0]);
+      expect(skater(g, 0).fellAt).toBe(skater(g, 1).fellAt);
+      expect(skater(g, 0).fellAt).toBeGreaterThan(0);
     });
   });
 
@@ -139,6 +135,7 @@ describe('thin ice', () => {
   it('stomps the four tiles around, then has to wait', () => {
     playGame(thinIce, 2, (g) => {
       start(g);
+      g.advance(10);
       const { x, y } = skater(g, 0);
       go(g, 0, 'tap');
       const around = [tile(g, x - 1, y), tile(g, x + 1, y), tile(g, x, y - 1), tile(g, x, y + 1)];
@@ -191,7 +188,8 @@ describe('thin ice', () => {
       expect(g.tv().overAt).toBe(0);
       go(g, 0, 'tap');
       expect(g.tv().balls).toHaveLength(0);
-      g.advance(Math.max(0, g.pad(0).throwAt - g.now()));
+      while (g.pad(0).fill! < 1) g.advance(50);
+      expect(g.pad(0)).toMatchObject({ big: 'Splash!', note: 'Tap to throw a snowball' });
       go(g, 0, 'tap');
       const [ball] = g.tv().balls;
       expect(ball).toMatchObject({ by: 'p1', landAt: g.now() + BALL_MS });
@@ -204,7 +202,6 @@ describe('thin ice', () => {
   it('melts the rink from the outside in, so a round cannot last', () => {
     playGame(thinIce, 2, (g) => {
       start(g);
-      g.advance(1);
       dance(g, [0], () => g.now() > g.tv().thawAt + 25_000 || g.tv().overAt > 0);
       expect(g.tv().overAt).toBeGreaterThan(0);
       expect(g.tv().overAt - g.tv().startsAt).toBeLessThan(THAW_AFTER_MS + 25_000);
@@ -228,6 +225,7 @@ describe('thin ice', () => {
   it('goes on without a player who leaves, and ends when one is left', () => {
     const game = playGame(thinIce, 3, (g) => {
       start(g);
+      g.advance(10);
       g.leave(0);
       expect(Object.keys(g.tv().skaters)).toHaveLength(2);
       expect(g.tv().overAt).toBe(0);
@@ -242,8 +240,8 @@ describe('thin ice', () => {
     playGame(thinIce, 2, (g) => {
       start(g);
       const before = JSON.stringify(g.tv());
-      g.rawInput(0, { go: 'fly', at: g.now() });
-      g.rawInput(0, { go: 'left', at: null });
+      g.rawInput(0, { control: 'hop', value: 'fly', at: g.now() });
+      g.rawInput(0, { control: 'hop', value: 'left', at: null });
       expect(JSON.stringify(g.tv())).toBe(before);
     });
   });

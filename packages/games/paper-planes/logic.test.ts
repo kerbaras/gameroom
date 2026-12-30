@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { playGame } from '../../engine/testing';
+import type { ControlInput, PhoneView } from '@tapup/engine';
+import { playGame } from '@tapup/engine/testing';
 import { buildCourse, CEILING, MAX_RISE, MAX_SPEED, paperPlanes, RING_R, RINGS, STALE_MS, STALL_SPEED, STEP_MS, STORM_R, stepPlane, type Mark, type Plane } from './logic';
 
 interface TvView {
@@ -9,19 +10,11 @@ interface TvView {
   planes: Record<string, Plane>;
   over: boolean;
 }
-interface PadView {
-  place: number;
-  of: number;
-  stalling: boolean;
-  down: boolean;
-  over: boolean;
-}
-type Input = { steer: number; at: number };
-type Game = Parameters<Parameters<typeof playGame<unknown, Input, TvView, PadView>>[2]>[0];
+type Game = Parameters<Parameters<typeof playGame<unknown, ControlInput, TvView, PhoneView>>[2]>[0];
 
 const READY = 4_000;
 const SEEDS = [1, 2, 3, 4, 5, 6, 7, 8];
-const plane = (over: Partial<Plane> = {}): Plane => ({ x: 0, y: 60, v: 22, pitch: 0, steer: 0, steerAt: -1, heard: 0, next: 0, rings: 0, storms: 0, downAt: -1, ...over });
+const plane = (over: Partial<Plane> = {}): Plane => ({ x: 0, y: 60, v: 22, pitch: 0, steer: 0, heard: 0, next: 0, rings: 0, storms: 0, downAt: -1, ...over });
 
 /** Flies player `i` at the middle of the next ring, deciding every `everyMs` and reaching the server `lagMs` late. */
 function autopilot(g: Game, i: number, everyMs: number, lagMs = 0) {
@@ -38,7 +31,7 @@ function autopilot(g: Game, i: number, everyMs: number, lagMs = 0) {
     }
     while (pending[0] && pending[0].due <= g.now()) {
       const { steer, at } = pending.shift()!;
-      g.input(i, { steer, at });
+      g.input(i, { control: 'nose', value: steer, at });
     }
     g.advance(everyMs);
   };
@@ -169,7 +162,7 @@ describe('paper planes', () => {
   it('holds everyone on the hill until the countdown ends', () => {
     playGame(paperPlanes, 3, (g: Game) => {
       const before = structuredClone(g.tv().planes);
-      g.input(0, { steer: 1, at: 1 });
+      g.input(0, { control: 'nose', value: 1, at: 1 });
       g.advance(READY - 100);
       expect(g.tv().t).toBe(0);
       expect(Object.values(g.tv().planes).map((p) => [p.x, p.y])).toEqual(Object.values(before).map((p) => [p.x, p.y]));
@@ -222,11 +215,11 @@ describe('paper planes', () => {
   it('ignores a tilt that arrives after a newer one', () => {
     playGame(paperPlanes, 1, (g: Game) => {
       g.advance(READY + 200);
-      g.input(0, { steer: 1, at: 2_000 });
-      g.input(0, { steer: -1, at: 1_000 });
-      g.input(0, { steer: -1, at: 2_000 });
+      g.input(0, { control: 'nose', value: 1, at: 2_000 });
+      g.input(0, { control: 'nose', value: -1, at: 1_000 });
+      g.input(0, { control: 'nose', value: -1, at: 2_000 });
       expect(g.tv().planes.p1!.steer).toBe(1);
-      g.input(0, { steer: -0.5, at: 2_001 });
+      g.input(0, { control: 'nose', value: -0.5, at: 2_001 });
       expect(g.tv().planes.p1!.steer).toBe(-0.5);
     });
   });
@@ -234,18 +227,17 @@ describe('paper planes', () => {
   it('rejects a tilt outside the stick', () => {
     playGame(paperPlanes, 1, (g: Game) => {
       g.advance(READY + 200);
-      g.rawInput(0, { steer: 4, at: 5 });
-      g.rawInput(0, { steer: 'up', at: 6 });
-      g.rawInput(0, { steer: 1 });
+      g.rawInput(0, { control: 'nose', value: 4, at: 5 });
+      g.rawInput(0, { control: 'nose', value: 'up', at: 6 });
+      g.rawInput(0, { control: 'nose', value: 1 });
       expect(g.tv().planes.p1!.steer).toBe(0);
-      expect(g.tv().planes.p1!.steerAt).toBe(-1);
     });
   });
 
   it('levels out a plane whose phone has gone quiet', () => {
     playGame(paperPlanes, 1, (g: Game) => {
       g.advance(READY);
-      g.input(0, { steer: -1, at: 1 });
+      g.input(0, { control: 'nose', value: -1, at: 1 });
       g.advance(400);
       expect(g.tv().planes.p1!.pitch).toBeLessThan(-0.9);
       g.advance(STALE_MS + 600);
@@ -259,21 +251,21 @@ describe('paper planes', () => {
       for (let i = 0; i < 80; i++) pilot();
       expect(g.tv().planes.p1!.x).toBeGreaterThan(50);
       // The phone is not sent the distance or the rings: those are read on the TV.
-      expect(g.pad(0)).toEqual({ place: expect.any(Number), of: 2, stalling: false, down: false, over: false });
+      expect(g.pad(0)).toEqual({ startsAt: g.tv().startsAt, finishAt: expect.any(Number), held: expect.any(Array), made: {}, more: false, buzz: false });
       finish(g, pilot);
-      expect(g.pad(0)).toMatchObject({ place: 1, down: true, over: true });
-      expect(g.pad(1)).toMatchObject({ place: 2, down: true, over: true });
+      expect(g.pad(0)).toMatchObject({ big: '1st', note: 'Splashdown!', done: true });
+      expect(g.pad(1)).toMatchObject({ big: '2nd', note: 'Splashdown!', done: true });
     });
   });
 
   it('warns a phone whose plane is stalling', () => {
     playGame(paperPlanes, 1, (g: Game) => {
       g.advance(READY);
-      for (let i = 0; i < 50 && !g.pad(0).stalling; i++) {
-        g.input(0, { steer: 1, at: i + 1 });
+      for (let i = 0; i < 50 && !g.pad(0).buzz; i++) {
+        g.input(0, { control: 'nose', value: 1, at: i + 1 });
         g.advance(100);
       }
-      expect(g.pad(0).stalling).toBe(true);
+      expect(g.pad(0)).toMatchObject({ buzz: true, note: 'Stalling! Nose down' });
     });
   });
 
@@ -293,8 +285,8 @@ describe('paper planes', () => {
       g.advance(READY);
       // p2 dives straight into the lake; p1 is still up when they leave.
       for (let i = 0; i < 80 && g.tv().planes.p2!.downAt < 0; i++) {
-        g.input(1, { steer: -1, at: i + 1 });
-        g.input(0, { steer: 0, at: i + 1 });
+        g.input(1, { control: 'nose', value: -1, at: i + 1 });
+        g.input(0, { control: 'nose', value: 0, at: i + 1 });
         g.advance(100);
       }
       expect(g.tv().planes.p1!.downAt).toBe(-1);

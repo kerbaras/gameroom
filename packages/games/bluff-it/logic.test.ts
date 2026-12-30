@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { playGame } from '../../engine/testing';
+import { playGame } from '@tapup/engine/testing';
 import {
   FOOL_POINTS,
   LIE_MAX,

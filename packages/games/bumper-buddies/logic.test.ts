@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { playGame, type Played } from '../../engine/testing';
-import { BUDDY_R, GRACE_MS, HOLD_MAX_MS, ROUNDS, SPIN_MS, aimAt, bumperBuddies, floorAt } from './logic';
+import type { ControlInput, PhoneView } from '@tapup/engine';
+import { playGame, type Played } from '@tapup/engine/testing';
+import { BUDDY_R, HOLD_MAX_MS, ROUNDS, SPIN_MS, TICK_MS, aimAt, bumperBuddies, floorAt } from './logic';
 
-type Game = Played<{ hold: boolean; at: number }, ReturnType<typeof bumperBuddies.tvView>, ReturnType<typeof bumperBuddies.padView>>;
+type Game = Played<ControlInput, ReturnType<typeof bumperBuddies.tvView>, PhoneView>;
 
 const READY_MS = 3_500;
+const finger = (down: boolean, at: number) => ({ control: 'charge', value: down, at });
 const turn = (a: number) => ((a % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
 /** How far `a` is from `b` around the circle. */
 const apart = (a: number, b: number) => Math.abs(turn(a - b + Math.PI) - Math.PI);
@@ -21,9 +23,9 @@ function aimFor(g: Game, i: number, x: number, y: number): void {
 
 /** Holds for `ms`, then lets go. */
 function ram(g: Game, i: number, ms: number): void {
-  g.input(i, { hold: true, at: g.now() });
+  g.input(i, finger(true, g.now()));
   g.advance(ms);
-  g.input(i, { hold: false, at: g.now() });
+  g.input(i, finger(false, g.now()));
 }
 
 describe('bumper buddies', () => {
@@ -51,8 +53,8 @@ describe('bumper buddies', () => {
         aimFor(g, 0, 0, 0);
         const from = g.tv().buddies.p1!;
         // Time the release, not the press: the arrow keeps turning while charging.
-        g.input(0, { hold: true, at: g.now() - holdMs });
-        g.input(0, { hold: false, at: g.now() });
+        g.input(0, finger(true, g.now() - holdMs));
+        g.input(0, finger(false, g.now()));
         g.advance(400);
         const to = g.tv().buddies.p1!;
         far = Math.hypot(to.x - from.x, to.y - from.y);
@@ -60,7 +62,7 @@ describe('bumper buddies', () => {
       });
       return far;
     };
-    expect(travel(GRACE_MS)).toBeGreaterThan(travel(50) * 1.2);
+    expect(travel(350)).toBeGreaterThan(travel(50) * 1.2);
   });
 
   it('dates a late release back to when the finger lifted', () => {
@@ -69,10 +71,10 @@ describe('bumper buddies', () => {
       aimFor(g, 0, 0, 0);
       const liftedAt = g.now();
       const from = g.tv().buddies.p1!;
-      g.input(0, { hold: true, at: liftedAt - 200 });
+      g.input(0, finger(true, liftedAt - 200));
       // The message arrives 300 ms late; the arrow has turned on by then.
       g.advance(300);
-      g.input(0, { hold: false, at: liftedAt });
+      g.input(0, finger(false, liftedAt));
       g.advance(200);
       const to = g.tv().buddies.p1!;
       expect(apart(Math.atan2(to.y - from.y, to.x - from.x), Math.atan2(-from.y, -from.x))).toBeLessThan(0.2);
@@ -83,7 +85,7 @@ describe('bumper buddies', () => {
     playGame(bumperBuddies, 2, (g) => {
       g.advance(READY_MS);
       const from = g.tv().buddies.p1!;
-      g.input(0, { hold: true, at: g.now() });
+      g.input(0, finger(true, g.now()));
       g.advance(HOLD_MAX_MS + 200);
       const to = g.tv().buddies.p1!;
       expect(to.charge).toBeNull();
@@ -97,8 +99,8 @@ describe('bumper buddies', () => {
       // Two buddies start opposite each other: ram straight through the middle.
       const target = g.tv().buddies.p2!;
       aimFor(g, 0, target.x, target.y);
-      g.input(0, { hold: true, at: g.now() - GRACE_MS });
-      g.input(0, { hold: false, at: g.now() });
+      g.input(0, finger(true, g.now() - 350));
+      g.input(0, finger(false, g.now()));
       g.advance(100);
       for (let n = 0; n < 40 && g.tv().phase === 'play'; n++) {
         const me = g.tv().buddies.p1!;
@@ -106,8 +108,8 @@ describe('bumper buddies', () => {
         if (it.out !== null) break;
         if (Math.hypot(me.x, me.y) < 0.5) {
           aimFor(g, 0, it.x, it.y);
-          g.input(0, { hold: true, at: g.now() - GRACE_MS });
-          g.input(0, { hold: false, at: g.now() });
+          g.input(0, finger(true, g.now() - 350));
+          g.input(0, finger(false, g.now()));
         }
         g.advance(250);
       }
@@ -122,7 +124,7 @@ describe('bumper buddies', () => {
     const game = playGame(bumperBuddies, 3, (g) => {
       for (let round = 1; round <= ROUNDS; round++) {
         expect(g.tv().round).toBe(round);
-        g.advance(READY_MS);
+        g.advance(READY_MS + TICK_MS);
         for (let n = 0; n < 600 && g.tv().phase === 'play'; n++) g.advance(100);
         expect(g.tv().phase).toBe('over');
         expect(g.tv().winners.length).toBeGreaterThan(0);
@@ -154,6 +156,20 @@ describe('bumper buddies', () => {
     for (const score of Object.values(game.scores!)) expect(Number.isFinite(score)).toBe(true);
   });
 
+  it('a finger down before the start charges from the start, and a phone says who is out and who won', () => {
+    playGame(bumperBuddies, 2, (g) => {
+      g.input(0, finger(true, g.now()));
+      g.advance(READY_MS + TICK_MS);
+      expect(g.tv().buddies.p1!.charge).toBe(g.tv().startsAt);
+      for (let n = 0; n < 600 && g.tv().phase === 'play'; n++) g.advance(100);
+      const [winner] = g.tv().winners;
+      g.players.forEach((p, i) => {
+        if (g.tv().buddies[p.id]!.out !== null) expect(g.pad(i)).toMatchObject({ big: 'Splash!', done: true });
+        else if (p.id === winner) expect(g.pad(i)).toMatchObject({ big: 'You won!', more: true });
+      });
+    });
+  });
+
   it('a player leaving does not stall the round', () => {
     const game = playGame(bumperBuddies, 2, (g) => {
       g.advance(READY_MS + 500);
@@ -164,5 +180,99 @@ describe('bumper buddies', () => {
     });
     // Whoever leaves mid-round counts as outlasted.
     expect(game.scores).toEqual({ p1: 1 });
+  });
+
+  it('quick taps do not launch harder than a full charge', () => {
+    const travel = (taps: number, holdMs: number) => {
+      let far = 0;
+      playGame(bumperBuddies, 2, (g) => {
+        g.advance(READY_MS);
+        aimFor(g, 0, 0, 0);
+        const from = g.tv().buddies.p1!;
+        let fastest = 0;
+        for (let n = 0; n < taps; n++) {
+          ram(g, 0, holdMs);
+          const at = g.tv().buddies.p1!;
+          g.advance(TICK_MS);
+          const to = g.tv().buddies.p1!;
+          fastest = Math.max(fastest, Math.hypot(to.x - at.x, to.y - at.y));
+        }
+        far = fastest;
+        void from;
+      });
+      return far;
+    };
+    // The most ground covered in one tick, after six quick taps and after one full charge.
+    expect(travel(6, 50)).toBeLessThan(travel(1, 1_100));
+  });
+
+  it('a finger lifted before "Bump!" cancels the charge, however late the lift arrives', () => {
+    playGame(bumperBuddies, 2, (g) => {
+      g.advance(READY_MS - 500);
+      const from = g.tv().buddies.p1!;
+      g.input(0, finger(true, g.now()));
+      const liftedAt = g.now() + 400;
+      g.advance(600);
+      g.input(0, finger(false, liftedAt));
+      g.advance(400);
+      expect(g.tv().buddies.p1).toMatchObject({ x: from.x, y: from.y, charge: null });
+    });
+  });
+
+  it('a hold keeps its length when its release arrives half a second late', () => {
+    const travel = (lateMs: number) => {
+      let far = 0;
+      playGame(bumperBuddies, 2, (g) => {
+        g.advance(READY_MS);
+        aimFor(g, 0, 0, 0);
+        const liftedAt = g.now();
+        const from = g.tv().buddies.p1!;
+        g.input(0, finger(true, liftedAt - 100));
+        g.advance(lateMs);
+        g.input(0, finger(false, liftedAt));
+        g.advance(300);
+        const to = g.tv().buddies.p1!;
+        far = Math.hypot(to.x - from.x, to.y - from.y);
+        expect(apart(Math.atan2(to.y - from.y, to.x - from.x), Math.atan2(-from.y, -from.x))).toBeLessThan(0.2);
+      });
+      return far;
+    };
+    expect(travel(500)).toBeCloseTo(travel(0), 1);
+  });
+
+  it('phones that fall in together are told they tied', () => {
+    playGame(bumperBuddies, 2, (g) => {
+      g.advance(READY_MS + TICK_MS);
+      for (let n = 0; n < 600 && g.tv().phase === 'play'; n++) g.advance(100);
+      expect(g.tv().winners).toEqual(['p1', 'p2']);
+      for (const i of [0, 1]) expect(g.pad(i)).toMatchObject({ big: 'Tie!', done: true });
+    });
+  });
+
+  it('whoever leaves during the countdown counts as outlasted too', () => {
+    const game = playGame(bumperBuddies, 2, (g) => {
+      g.advance(READY_MS - 1_000);
+      g.leave(1);
+      g.advance(1_000 + TICK_MS);
+      expect(g.tv().winners).toEqual(['p1']);
+      expect(g.tv().scores).toEqual({ p1: 1 });
+    });
+    void game;
+  });
+
+  it('a winner or a faller who leaves is no longer named', () => {
+    playGame(bumperBuddies, 3, (g) => {
+      g.advance(READY_MS + TICK_MS);
+      for (let n = 0; n < 600 && g.tv().phase === 'play'; n++) g.advance(100);
+      expect(g.tv().winners).toHaveLength(3);
+      expect(g.tv().kos).toHaveLength(3);
+      g.leave(0);
+      expect(g.tv().winners).toEqual(['p2', 'p3']);
+      expect(g.tv().kos.map((ko) => ko.who)).toEqual(['p2', 'p3']);
+      // It is still a tie for whoever is left, down to the last of them.
+      g.leave(1);
+      expect(g.tv()).toMatchObject({ winners: ['p3'], tie: true });
+      expect(g.pad(2)).toMatchObject({ big: 'Tie!' });
+    });
   });
 });

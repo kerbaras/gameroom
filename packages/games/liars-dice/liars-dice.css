@@ -1,24 +1,3 @@
-/* A die is sized by its font size: 1em square. It is drawn here as pixel art in the sprite kit's colours: an ivory
-   face inside a dark outline with notched corners, square pips, and a shaded bottom edge. */
-.ld-die {
-  --die-face: #fff6dc; --die-shade: #dcc39c; --die-pip: #2a1838; --die-line: #2a1838; --px: 0.07em;
-  display: inline-grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr); flex: none;
-  forced-color-adjust: none;
-  width: 1em; height: 1em; padding: calc(2.4 * var(--px)) calc(2.4 * var(--px)) calc(3.4 * var(--px)); vertical-align: middle;
-  background:
-    linear-gradient(var(--die-face), var(--die-face)) var(--px) var(--px) / calc(100% - 2 * var(--px)) calc(100% - 4 * var(--px)) no-repeat,
-    linear-gradient(var(--die-shade), var(--die-shade)) var(--px) var(--px) / calc(100% - 2 * var(--px)) calc(100% - 2 * var(--px)) no-repeat,
-    var(--die-line);
-  clip-path: polygon(
-    var(--px) 0, calc(100% - var(--px)) 0, calc(100% - var(--px)) var(--px), 100% var(--px),
-    100% calc(100% - var(--px)), calc(100% - var(--px)) calc(100% - var(--px)), calc(100% - var(--px)) 100%, var(--px) 100%,
-    var(--px) calc(100% - var(--px)), 0 calc(100% - var(--px)), 0 var(--px), var(--px) var(--px)
-  );
-}
-.ld-pip { background: var(--die-pip); transform: scale(0.62); }
-.ld-die--down { --die-face: #e2433d; --die-shade: #a92a26; }
-.ld-die--hit { --die-line: #ffc22e; --die-face: #fff; --px: 0.1em; animation: ld-pop 0.4s cubic-bezier(0.2, 1.6, 0.4, 1) both; }
-
 .ld-bid { display: inline-flex; align-items: center; gap: 0.25em; font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; }
 .ld-bid > span[aria-hidden] { font-size: 0.6em; opacity: 0.7; }
 
@@ -109,7 +88,7 @@
 }
 
 .ld__bell { width: 1.5em; margin: -0.4em -0.2em; }
-.ld .ld-die { filter: drop-shadow(0 0.07em 0 rgb(42 24 56 / 0.5)); }
+.ld .die { filter: drop-shadow(0 0.07em 0 rgb(42 24 56 / 0.5)); }
 
 .ld__rows { list-style: none; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: calc(0.39 * var(--u)); }
 .ld__row {
@@ -132,39 +111,5 @@
 .ld__rule { white-space: nowrap; font-size: calc(2 * var(--u)); color: var(--paper); text-align: center; margin-top: calc(0.34 * var(--u)); text-shadow: 0 calc(0.18 * var(--u)) 0 rgb(42 24 56 / 0.8); }
 
 @keyframes ld-stamp { from { transform: rotate(-5deg) scale(2.4); opacity: 0; } }
-@keyframes ld-pop { from { transform: scale(0.6); } }
 @keyframes ld-strip { to { background-position-x: calc(-1 * var(--frames, 8) * var(--w)); } }
-@media (prefers-reduced-motion: reduce) { .ld__who em, .ld-die--hit, .ld__fixture, .ld__mimic { animation: none; } }
-
-.ld-pad { flex: 1; width: 100%; display: flex; flex-direction: column; justify-content: center; gap: 0.9rem; }
-.ld-pad__status { font-size: 1.35rem; font-weight: 550; text-align: center; color: var(--text-muted); font-variant-numeric: tabular-nums; }
-.ld-pad__status--go { color: var(--text); }
-.ld-pad__cup {
-  display: flex; flex-direction: column; align-items: center; gap: 0.6rem; padding: 0.9rem 0.75rem;
-  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
-}
-.ld-pad__label { font-size: 0.95rem; color: var(--text-muted); }
-.ld-pad__dice { display: flex; justify-content: center; gap: 0.5rem; font-size: 3.3rem; min-height: 1em; }
-.ld-pad__last, .ld-pad__result { font-size: 1.3rem; font-weight: 550; text-align: center; }
-.ld-pad__last .ld-bid, .ld-pad__result .ld-bid { font-size: 1.7rem; margin-left: 0.3rem; }
-.ld-pad__result { display: flex; flex-direction: column; gap: 0.5rem; }
-.ld-pad__result b { color: var(--accent); font-size: 1.8rem; }
-.ld-pad__verdict { font-size: 1.6rem; font-weight: 600; }
-.ld-pad__verdict--me { color: var(--danger); }
-
-.ld-pad__controls { display: flex; flex-direction: column; gap: 0.6rem; }
-.ld-dial {
-  position: relative; min-height: 14.5rem; display: grid; place-items: center; border-radius: var(--radius);
-  background: var(--surface-2); border: 1px solid var(--border); outline: none;
-  touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
-}
-.ld-dial .ld-bid { font-size: 5rem; }
-.ld-dial__hint { position: absolute; width: 2.6rem; }
-.ld-dial__hint[data-off='true'] { opacity: 0.2; filter: grayscale(1); }
-.ld-dial__hint--up { top: 0.7rem; left: 50%; transform: translateX(-50%); }
-.ld-dial__hint--down { bottom: 3.6rem; left: 50%; transform: translateX(-50%); }
-.ld-dial__hint--left { left: 0.8rem; top: 50%; transform: translateY(-50%); }
-.ld-dial__hint--right { right: 0.8rem; top: 50%; transform: translateY(-50%); }
-.ld-dial__help { position: absolute; bottom: 0.5rem; left: 0; right: 0; text-align: center; font-size: 0.9rem; color: var(--text-muted); }
-.ld-dial__help b { display: block; font-size: 1.15rem; color: var(--text); }
-.ld-pad .ld-pad__liar { color: var(--text); background: none; border: 1px solid var(--border); }
+@media (prefers-reduced-motion: reduce) { .ld__who em, .ld__fixture, .ld__mimic { animation: none; } }

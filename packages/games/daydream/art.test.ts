@@ -1,7 +1,7 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { playGame } from '../../engine/testing';
+import { playGame } from '@tapup/engine/testing';
 import { CardArt } from './art';
 import { daydream } from './logic';
 import { daydreamUi } from './ui';

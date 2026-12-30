@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { defineGame, type Ctx } from '../../engine/game-sdk';
+import { defineGame, type Ctx } from '@tapup/engine/game-sdk';
 import { EASY, HARD } from './prompts';
 
 /** The first fuse. Each lap around the table burns `FUSE_STEP_MS` faster, down to `FUSE_MIN_MS`. */

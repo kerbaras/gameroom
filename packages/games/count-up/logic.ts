@@ -1,47 +1,27 @@
-import { z } from 'zod';
-import { defineGame } from '../../engine/game-sdk';
+import { game, mash } from '@tapup/engine';
 
+/** More taps than a hand of fingers makes in a second: a phone that sends more is not counting touches. */
+export const TAPS_A_SECOND = 30;
 const READY_MS = 3_000;
 const PLAY_MS = 15_000;
-/** Phones send taps in small batches so a slow link costs nothing. */
-const MAX_BATCH = 12;
+/** Time for the taps made just before the finish to arrive: a phone sends them in batches, over a link that can be slow. */
+const LAST_TAPS_MS = 1_000;
 
-interface State {
-  startsAt: number;
-  endsAt: number;
-  taps: Record<string, number>;
-}
-
-export const countUp = defineGame({
+export const countUp = game({
   id: 'count-up',
   name: 'Count Up',
   blurb: 'Tap as fast as you can. Most taps wins.',
-  minPlayers: 2,
-  maxPlayers: 8,
-  input: z.object({ taps: z.number().int().min(1).max(MAX_BATCH) }),
-
-  init(ctx, players): State {
-    const startsAt = ctx.now() + READY_MS;
-    return {
+  players: [2, 8],
+})
+  .world({ spawn: () => ({ taps: 0 }) })
+  .round({ readyMs: READY_MS, playMs: PLAY_MS, outroMs: LAST_TAPS_MS, score: ({ taps }) => taps })
+  .control('tap', mash('Tap anywhere, fast', { perSecond: TAPS_A_SECOND }), (runner, taps) => {
+    runner.taps += taps;
+  })
+  .build({
+    tv: ({ bodies }, { startsAt, finishAt }) => ({
       startsAt,
-      endsAt: ctx.setTimer('end', READY_MS + PLAY_MS),
-      taps: Object.fromEntries(players.map((p) => [p.id, 0])),
-    };
-  },
-
-  onInput(s, ctx, playerId, input) {
-    if (ctx.now() < s.startsAt || !(playerId in s.taps)) return;
-    s.taps[playerId]! += input.taps;
-  },
-
-  onTimer(s, ctx, name) {
-    if (name === 'end') ctx.end(s.taps);
-  },
-
-  onLeave(s, _ctx, playerId) {
-    delete s.taps[playerId];
-  },
-
-  tvView: (s) => ({ startsAt: s.startsAt, endsAt: s.endsAt, taps: s.taps }),
-  padView: (s, playerId) => ({ startsAt: s.startsAt, endsAt: s.endsAt, taps: s.taps[playerId] ?? 0 }),
-});
+      endsAt: finishAt,
+      taps: Object.fromEntries(Object.entries(bodies).map(([id, { taps }]) => [id, taps])),
+    }),
+  });

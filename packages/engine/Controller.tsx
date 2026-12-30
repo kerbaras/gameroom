@@ -1,46 +1,160 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type FC } from 'react';
 import { useTicker } from './client/clock';
-import { GestureSurface } from './client/gestures';
+import { GestureSurface, SHAKE_MIN, useMotionAccess, useShake, useTilt, type Press } from './client/gestures';
+import { useBlow } from './client/mic';
+import { Die } from './client/die';
 import { CueSprite } from './client/sprites';
-import type { Control, ControlInput, Controls } from './controls';
-import type { PhoneView } from './game';
+import { PickSurface } from './Pick';
+import { MAX_BATCH, type Control, type ControlInput, type Controls, type ShakeOptions, type SteerAxis, type SwipeDir } from './controls';
+import type { PhoneView, Secret } from './game';
 import './controller.css';
 
-const CUES = { hold: 'hold', tap: 'tap', swipe: 'swipeRight' } as const;
+const CUES = { hold: 'hold', tap: 'tap', mash: 'tap', shake: 'shake', blow: 'blow', steer: 'hold', pick: 'swipeUp', peek: 'hold' } as const;
+const SWIPE_CUES = { left: 'swipeLeft', up: 'swipeUp', right: 'swipeRight', down: 'swipeDown' } as const;
+const SEND_EVERY_MS = 150;
+
+/** A lean smaller than this is a hand that is not quite still. */
+const DEAD_ZONE = 0.12;
+/** Leans are sent no more often than this, and only once they have changed by `STEER_STEP`. */
+const STEER_GAP_MS = 60;
+const STEER_STEP = 0.08;
+/** An unchanged lean is said again this often, so the server knows the phone is still there. */
+const STEER_REPEAT_MS = 500;
+
+/** One to three by how hard the jolt was. */
+const countOf = (force: number) => Math.max(1, Math.min(3, Math.floor(force / SHAKE_MIN)));
+
+/**
+ * How many ms after `at` this screen turned to the signal, undefined before it has. A busy phone turns late, and a page
+ * opened after `at` has only its own wait to answer for.
+ */
+function useSignal(at: number | undefined, now: () => number): number | undefined {
+  const [shown, setShown] = useState<{ at: number; late: number }>();
+  useEffect(() => {
+    if (at === undefined) return;
+    const from = Math.max(at, now());
+    const id = window.setTimeout(() => setShown({ at, late: now() - from }), at - now());
+    return () => clearTimeout(id);
+  }, [at]);
+  return shown && shown.at === at ? shown.late : undefined;
+}
 
 interface Props {
   controls: Controls;
   view: PhoneView;
   send: (input: ControlInput) => void;
   now: () => number;
+  /** The game's drawing of `view.scene`. */
+  Scene?: FC<{ scene: any; now: () => number }>;
 }
 
 /**
  * The phone of a game that declares its controls: one touch area for each, sharing the screen, so a single control is
- * the whole phone. Before the round it counts down, and after it the controls are off.
+ * the whole phone, and so are a swipe and a tap together. Before the round it counts down, and after it the controls are off.
  */
-export function Controller({ controls, view, send, now }: Props) {
-  useTicker();
+export function Controller({ controls, view, send, now, Scene }: Props) {
+  const { beatMs, signal } = view;
+  useTicker(beatMs ? 33 : undefined);
+  const late = useSignal(signal?.at, now);
+  const lastAt = useRef(0);
+  const [shown, show] = useState<string>();
   const t = now();
   const waiting = t < view.startsAt;
-  const over = t >= view.finishAt;
+  const finished = t >= view.finishAt;
+  const missed = !!signal && t > signal.until;
+  const over = finished || !!view.done || missed;
+  const go = late !== undefined && !over;
+  const buzz = !!view.buzz && !over;
+  useEffect(() => {
+    if (buzz) navigator.vibrate?.([40, 60, 40]);
+  }, [buzz]);
+  const beats = beatMs ? (t - view.startsAt) / beatMs : null;
+  const beat = beats === null ? null : Math.floor(beats);
+  useEffect(() => {
+    if (beat !== null && !over) navigator.vibrate?.(12);
+  }, [beat]);
+  const sendAs = (name: string) => (value: ControlInput['value'], madeAt = performance.now()) => {
+    // The server's clock, as this phone knows it, says when each input was made, not when a busy phone got to it; no two share a time.
+    // To a player the signal comes when this screen shows it: an answer is timed from there, and anything sooner is too soon.
+    const made = now() - Math.max(0, performance.now() - madeAt);
+    const at = !signal ? made : go ? made - late : Math.min(made, signal.at - 1);
+    lastAt.current = Math.max(Math.round(at), lastAt.current + 1);
+    send({ control: name, value, at: lastAt.current, turn: view.turn });
+  };
+  const all = Object.entries(controls).filter(([name]) => view.use?.includes(name) ?? true);
+  // A stroke and a touch cannot be mistaken for each other, so they need no area of their own.
+  const touch = all.some(([, { kind }]) => kind === 'swipe') ? all.find((entry): entry is [string, Extract<Control, { kind: 'tap' }>] => entry[1].kind === 'tap') : undefined;
+  const taps = all.filter((entry) => entry !== touch && entry[1].kind === 'tap').map(([name]) => name);
+  // The keys that reach a tap whichever control has focus: two side by side are the left and right arrows, and one beside
+  // a control that steers across is up or space.
+  const keys: Record<string, string> =
+    taps.length === 2 ? { ArrowLeft: taps[0]!, ArrowRight: taps[1]! }
+    : taps.length && all.some(([, control]) => control.kind === 'steer' && control.axis === 'x') ? { ArrowUp: taps[0]!, ' ': taps[0]! }
+    : {};
+  const big = waiting ? Math.ceil((view.startsAt - t) / (beatMs ?? 1000)) : (finished && view.outcome) || view.big;
   return (
-    <div className="controller">
+    <div className={`controller${all.length ? '' : ' controller--idle'}${view.hand ? ' controller--hand' : ''}${Scene && view.scene ? ' controller--scene' : ''}${signal && !over ? (go ? ' controller--go' : ' controller--wait') : ''}`}>
       <div className="controller__status">
-        <p className="controller__big" data-testid="controller-big">
-          {waiting ? Math.ceil((view.startsAt - t) / 1000) : view.big}
-        </p>
-        <p className="controller__note">{over ? 'Finish!' : !waiting && view.note}</p>
+        {view.hand && (
+          <p className="controller__hand" data-testid="controller-hand" aria-label="Your dice">
+            {view.hand.map(({ face, lit }, i) => (
+              <Die key={i} value={face} hit={lit} />
+            ))}
+          </p>
+        )}
+        {big !== undefined && (
+          <p className="controller__big" data-testid="controller-big" style={{ '--chars': String(big).length } as CSSProperties}>
+            {big}
+            {view.die && <Die value={view.die} />}
+          </p>
+        )}
+        <p className="controller__note" role={signal && 'status'}>{finished ? (view.outcomeNote ?? (view.more ? 'Round over' : 'Finish!')) : !waiting && (missed ? signal.missed : go ? signal!.note : view.note)}</p>
       </div>
-      <div className="controller__controls">
-        {Object.entries(controls).map(([name, control]) => (
+      {Scene && !!view.scene && (
+        <div className="controller__scene" data-testid="controller-scene">
+          <Scene scene={view.scene} now={now} />
+        </div>
+      )}
+      <div
+        className="controller__controls"
+        onKeyDownCapture={(e) => {
+          const name = keys[e.key];
+          if (!name || over) return;
+          e.preventDefault();
+          e.stopPropagation();
+          if (!e.repeat) sendAs(name)(true);
+        }}
+        // Letting go of space would otherwise centre the steering.
+        onKeyUpCapture={(e) => {
+          if (e.key in keys) e.stopPropagation();
+        }}
+      >
+        {all.filter((entry) => entry !== touch).map(([name, control]) => control.kind === 'pick' ? (
+          <PickSurface
+            key={name}
+            label={control.label}
+            options={view.options ?? []}
+            chosen={view.chosen}
+            shown={shown}
+            onShow={show}
+            turn={view.turn}
+            disabled={over}
+            send={sendAs(name)}
+          />
+        ) : (
           <Surface
             key={name}
             control={control}
             stuck={view.held.includes(name)}
-            disabled={over}
-            // The phone's own clock orders its inputs, whenever each one arrives.
-            send={(value) => send({ control: name, value, at: Date.now() })}
+            made={view.made[name] ?? 0}
+            fill={view.fill}
+            into={beats === null ? undefined : beats - Math.floor(beats)}
+            waiting={waiting}
+            startsIn={view.startsAt - t}
+            disabled={over && control.kind !== 'peek'}
+            secret={view.secret}
+            send={sendAs(name)}
+            touch={touch && control.kind === 'swipe' ? { label: touch[1].label, careful: touch[1].careful, send: () => sendAs(touch[0])(true) } : undefined}
           />
         ))}
       </div>
@@ -48,42 +162,276 @@ export function Controller({ controls, view, send, now }: Props) {
   );
 }
 
-function Surface({ control, stuck, disabled, send }: {
+function Surface({ control, stuck, made, fill, into, waiting, startsIn, disabled: over, secret, send, touch }: {
   control: Control;
   stuck: boolean;
+  made: number;
+  fill?: number;
+  /** How far into the beat it is, 0 to 1, for a control tapped to one. */
+  into?: number;
+  waiting: boolean;
+  /** Ms until the round starts; negative after that. */
+  startsIn: number;
   disabled: boolean;
-  send: (value: ControlInput['value']) => void;
+  /** What a peek shows. */
+  secret?: Secret;
+  send: (value: ControlInput['value'], madeAt?: number) => void;
+  /** The tap that shares this area with a swipe. */
+  touch?: { label: string; careful?: boolean; send: () => void };
 }) {
+  const { kind } = control;
+  const effort = kind === 'mash' || kind === 'shake' || kind === 'blow';
+  // Effort made before the start would not count, but the microphone is asked for during the countdown.
+  const disabled = over || (effort && waiting && kind !== 'blow');
   const [down, setDown] = useState(false);
+  const [total, add] = useEffort(effort ? MAX_BATCH[kind] : 0, made, send);
+  const full = kind === 'shake' && 'full' in control.shows ? control.shows.full : Infinity;
+  const make = (count: number) => {
+    // A long buzz when the bar fills up, a tick otherwise.
+    navigator.vibrate?.(Math.floor((total + count) / full) > Math.floor(total / full) ? 120 : 8);
+    add(count);
+  };
+  const orShake = kind === 'mash' && !!control.orShake;
+  useShake((force) => make(orShake ? 1 : countOf(force)), (kind === 'shake' || orShake) && !disabled);
+  // Breath comes a fraction at a time; only whole units are sent.
+  const breath = useRef(0);
+  const [strength, setStrength] = useState(0);
+  const { access, start } = useBlow((heard, ms) => {
+    setStrength(heard);
+    if (kind !== 'blow' || waiting) return;
+    breath.current += (heard * control.full * ms) / 1000;
+    const whole = Math.floor(breath.current);
+    breath.current -= whole;
+    if (whole) add(whole);
+  }, kind === 'blow' && !over);
+  const hears = access === 'on';
+  const canShake = useMotionAccess() === 'granted';
   // A phone that reloaded during a hold has no finger on it yet, and the lift it missed will never come.
   useEffect(() => {
-    if (stuck) send(false);
+    if (stuck && kind === 'hold') send(false);
   }, []);
+  const steering = useSteer(kind === 'steer' ? control.axis : null, disabled, send, kind === 'steer' && control.thumbOnly);
   const lastHold = useRef(false);
-  const press = (on: boolean) => {
+  const chargeFrom = useRef(0);
+  const press = (on: boolean, at: number) => {
     setDown(on);
+    if (effort) {
+      if (on && !waiting) make(kind === 'blow' ? control.perTap : 1);
+      return;
+    }
     if (on) navigator.vibrate?.(12);
-    if (control.kind === 'tap' && on) send(true);
+    if ((kind === 'tap' || kind === 'peek') && on) send(true, at);
     // Every finger on the surface presses it; the control changes once.
-    if (control.kind === 'hold' && on !== lastHold.current) {
+    if (kind === 'hold' && on !== lastHold.current) {
       lastHold.current = on;
-      send(on);
+      // A finger that is down before the start charges from the start.
+      if (on) chargeFrom.current = performance.now() + Math.max(0, startsIn);
+      send(on, at);
     }
   };
-  const on = down && !disabled;
+  const charging = kind === 'hold' ? control.charge : undefined;
+  const heldMs = down ? performance.now() - chargeFrom.current : 0;
+  const on = down && !disabled && !(charging && heldMs >= charging.mostMs);
+  const charge = charging && on ? Math.min(1, Math.max(0, heldMs) / charging.fullMs) : 0;
+  useEffect(() => {
+    if (charge === 1) navigator.vibrate?.(60);
+  }, [charge === 1]);
+  const bySwipe = kind === 'shake' && !canShake;
+  const byTap = kind === 'blow' && !hears;
+  /** What to do on this phone, by what it can feel and hear. */
+  const how = byTap ? control.tap : bySwipe ? control.swipe : kind === 'steer' && !steering.leaning ? control.touch : control.label;
+  const text = kind === 'mash' ? null
+    // Eyes are on the TV once a steer moves something: there is nothing to read then.
+    : kind === 'steer' && !waiting ? null
+    : kind === 'blow' && access === 'asking' ? 'Allow the microphone…'
+    : kind === 'blow' && waiting && access === 'off' ? 'Tap to turn on your microphone'
+    : effort && waiting ? 'Get ready…'
+    : on && kind === 'hold' ? control.held
+    : how;
+  const open = kind === 'peek' && down ? secret : undefined;
   return (
     <GestureSurface
       className={`controller__control${on ? ' controller__control--on' : ''}`}
       data-testid="gesture"
-      data-state={on ? 'on' : 'off'}
-      aria-label={control.label}
+      data-state={kind === 'steer' ? steering.way : on ? 'on' : 'off'}
+      aria-label={touch ? `${how}. ${touch.label}` : how}
       disabled={disabled}
-      onPress={() => press(true)}
-      onRelease={() => press(false)}
-      onSwipe={(dir) => control.kind === 'swipe' && send(dir)}
+      onPress={(thumb) => {
+        press(true, thumb.at);
+        steering.hold(thumb, thumb.at);
+      }}
+      // The thumb left behind has been down a while; it steers from when the other lifted.
+      onHandover={(thumb, at) => steering.hold(thumb, at)}
+      onRelease={(at) => {
+        press(false, at);
+        steering.hold(null, at);
+      }}
+      // A phone only asks for the microphone, and only lets sound start, as a finger lifts.
+      onTap={kind === 'blow' ? start : touch?.send}
+      carefulTap={touch?.careful}
+      onSwipe={(dir) => (kind === 'swipe' ? send(dir) : steering.key(dir))}
+      onArrowUp={steering.keyUp}
+      onStroke={() => kind === 'shake' && make(1)}
     >
-      <CueSprite name={CUES[control.kind]} className="controller__cue" />
-      <span>{on && control.kind === 'hold' ? control.held : control.label}</span>
+      {kind === 'shake' && !waiting && <Total shows={control.shows} total={total} />}
+      {fill !== undefined && !waiting && <Bar fill={fill} />}
+      {charging && !over && <Bar fill={charge} />}
+      {open && (
+        <span className="controller__secret" data-testid="controller-secret" role="status">
+          {open.over}
+          <b>{open.word}</b>
+          {open.under}
+        </span>
+      )}
+      {!over && !open && (
+        <span className="controller__cues">
+          {into !== undefined && <i className="controller__ring" data-testid="controller-ring" data-into={into.toFixed(3)} style={{ scale: 1 - into * 0.35 }} />}
+          {kind === 'swipe' ? control.ways.map((way) => <CueSprite key={way} name={SWIPE_CUES[way]} className="controller__cue" />) : <CueSprite name={bySwipe ? 'swipeUp' : byTap ? 'tap' : kind === 'steer' && steering.leaning ? (control.axis === 'y' ? 'tiltY' : 'tilt') : CUES[kind]} className="controller__cue" />}
+          {touch && <CueSprite name="tap" className="controller__cue" />}
+          {orShake && canShake && <CueSprite name="shake" className="controller__cue" />}
+          {kind === 'steer' && <Stick axis={control.axis} steer={steering.steer} way={steering.way} leaning={steering.leaning} />}
+        </span>
+      )}
+      {!over && !open && text && <span>{text}</span>}
+      {!over && touch && <span>{touch.label}</span>}
+      {!over && hears && <Bar fill={strength} thin />}
     </GestureSurface>
   );
+}
+
+/**
+ * Turns leaning the phone, or a finger on one half of the surface, into a steer from -1 to 1. A finger wins over the lean.
+ * With no `axis` it does nothing.
+ */
+function useSteer(axis: SteerAxis | null, off: boolean, send: (steer: number, madeAt?: number) => void, thumbOnly = false) {
+  const canTilt = useMotionAccess() === 'granted' && !thumbOnly;
+  // A phone can allow motion and still never report any: it leans once a reading arrives.
+  const [leaning, setLeaning] = useState(false);
+  const [shown, show] = useState(0);
+  const lean = useRef(0);
+  const finger = useRef<number | null>(null);
+  const held = useRef(false);
+  const sent = useRef({ steer: 0, at: 0 });
+  const latest = useRef({ send, off });
+  latest.current = { send, off };
+  const say = (force = false, at?: number) => {
+    if (!axis || latest.current.off) return;
+    const steer = finger.current ?? lean.current;
+    show(steer);
+    const since = Date.now() - sent.current.at;
+    const turned = Math.abs(steer - sent.current.steer);
+    // Coming back to centre and a finger landing or lifting go out at once; a slow lean is thinned out.
+    const due = force || (turned > 0 && steer === 0) || (turned >= STEER_STEP && since >= STEER_GAP_MS) || since >= STEER_REPEAT_MS;
+    if (!due) return;
+    sent.current = { steer, at: Date.now() };
+    latest.current.send(steer, at);
+  };
+  useTilt((tilt) => {
+    if (!axis) return;
+    setLeaning(true);
+    const by = tilt[axis];
+    lean.current = Math.abs(by) < DEAD_ZONE ? 0 : Math.round(((by - Math.sign(by) * DEAD_ZONE) / (1 - DEAD_ZONE)) * 50) / 50;
+    say();
+  }, !!axis && canTilt);
+  useEffect(() => {
+    if (!axis) return;
+    // Also the first word after a reload: the server may still hold a lean from before it.
+    say(true);
+    const id = setInterval(say, STEER_REPEAT_MS / 2);
+    return () => clearInterval(id);
+  }, [axis]);
+  const point = (steer: number | null, at?: number) => {
+    finger.current = steer;
+    say(true, at);
+  };
+  const wayOf = (dir: SwipeDir) => {
+    const keys: Partial<Record<SwipeDir, number>> = axis === 'y' ? { up: 1, down: -1 } : { left: -1, right: 1 };
+    return keys[dir] ?? null;
+  };
+  const steer = off ? 0 : shown;
+  const way = steer === 0 ? 'centre' : axis === 'y' ? (steer > 0 ? 'up' : 'down') : steer > 0 ? 'right' : 'left';
+  return {
+    leaning,
+    steer,
+    way,
+    hold(thumb: Press | null, at: number) {
+      held.current = !!thumb;
+      point(thumb && (axis === 'y' ? (thumb.y < 0.5 ? 1 : -1) : thumb.x < 0.5 ? -1 : 1), at);
+    },
+    /**
+     * An arrow key walks for as long as it is down. A lean has no release to copy, so there it steers until one across
+     * the axis centres it. A thumb that slides while it holds is no key.
+     */
+    key(dir: SwipeDir) {
+      if (!held.current) point(wayOf(dir));
+    },
+    keyUp(dir: SwipeDir, at: number) {
+      const way = wayOf(dir);
+      if (thumbOnly && !held.current && way !== null && way === finger.current) point(null, at);
+    },
+  };
+}
+
+/** The way the phone is steering: an arrow at each end, and a bubble that follows the lean or the finger. */
+function Stick({ axis, steer, way, leaning }: { axis: SteerAxis; steer: number; way: string; leaning: boolean }) {
+  const [least, most] = axis === 'y' ? ['down', 'up'] : ['left', 'right'];
+  return (
+    <span className={`controller__stick controller__stick--${axis}`} data-testid="controller-stick" data-by={leaning ? 'tilt' : 'touch'} aria-hidden="true">
+      <span className={`controller__end${way === least ? ' controller__end--on' : ''}`}>{axis === 'y' ? '▼' : '◀'}</span>
+      <span className="controller__track">
+        <span className="controller__bubble" style={{ [axis === 'y' ? 'bottom' : 'left']: `${50 + steer * 42}%` }} />
+      </span>
+      <span className={`controller__end${way === most ? ' controller__end--on' : ''}`}>{axis === 'y' ? '▲' : '▶'}</span>
+    </span>
+  );
+}
+
+function Bar({ fill, thin }: { fill: number; thin?: boolean }) {
+  return (
+    <span className={`controller__bar${thin ? ' controller__bar--thin' : ''}`} data-testid={thin ? 'controller-level' : 'controller-fill'}>
+      <span className="controller__fill" style={{ width: `${fill * 100}%` }} />
+    </span>
+  );
+}
+
+function Total({ shows, total }: { shows: ShakeOptions['shows']; total: number }) {
+  if ('unit' in shows) {
+    return (
+      <span className="controller__total" data-testid="controller-total">
+        {total} {shows.unit}
+      </span>
+    );
+  }
+  const filled = Math.floor(total / shows.full);
+  const percent = ((total % shows.full) / shows.full) * 100;
+  return (
+    <span className="controller__bar" data-testid="controller-bar" data-filled={filled} data-percent={Math.round(percent)}>
+      {/* Keyed so it starts over from empty instead of sliding back. */}
+      <span key={filled} className="controller__fill" style={{ width: `${percent}%` }} />
+    </span>
+  );
+}
+
+/** Counts what the phone makes ahead of the server's `made`, and sends what is new in batches of up to `max`. */
+function useEffort(max: number, made: number, send: (batch: number) => void): [total: number, add: (count: number) => void] {
+  const pending = useRef(0);
+  const [total, setTotal] = useState(made);
+  useEffect(() => setTotal((n) => Math.max(n, made)), [made]);
+  // `send` changes with every view; the timer must not restart with it.
+  const latest = useRef(send);
+  latest.current = send;
+  useEffect(() => {
+    const id = setInterval(() => {
+      const batch = Math.min(pending.current, max);
+      if (!batch) return;
+      pending.current -= batch;
+      latest.current(batch);
+    }, SEND_EVERY_MS);
+    return () => clearInterval(id);
+  }, [max]);
+  const add = (count: number) => {
+    pending.current += count;
+    setTotal((n) => n + count);
+  };
+  return [total, add];
 }

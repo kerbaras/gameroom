@@ -1,6 +1,5 @@
-import { z } from 'zod';
-import { placeOf } from '../../shared/results';
-import { defineGame } from '../../engine/game-sdk';
+import { game, steer } from '@tapup/engine';
+import { ordinal } from '@tapup/shared/results';
 
 /**
  * Paper Planes: everyone is thrown off the same hilltop at the same moment and gets one glide.
@@ -15,7 +14,6 @@ import { defineGame } from '../../engine/game-sdk';
 
 export const STEP_MS = 20;
 const READY_MS = 4_000;
-const TICK_MS = 100;
 /** Lets the last splash play on the TV before the results. */
 const PHOTO_MS = 2_500;
 /** A flight nobody has ended by now is called off. */
@@ -66,8 +64,6 @@ export interface Plane {
   pitch: number;
   /** What the phone last asked for, -1 to 1. */
   steer: number;
-  /** When the phone asked, on its own clock; orders the asks. */
-  steerAt: number;
   /** Flight ms when the server heard it. */
   heard: number;
   /** The next mark this plane has not reached. */
@@ -76,17 +72,6 @@ export interface Plane {
   storms: number;
   /** Flight ms at which it touched the lake, or -1 while it flies. */
   downAt: number;
-}
-
-interface State {
-  startsAt: number;
-  /** Flight ms simulated so far; a multiple of STEP_MS. */
-  t: number;
-  seed: number;
-  course: Mark[];
-  planes: Record<string, Plane>;
-  /** Set once every plane is down. */
-  over: boolean;
 }
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
@@ -174,83 +159,48 @@ export function stepPlane(p: Plane, course: readonly Mark[], t: number): void {
 /** A plane's score, to the tenth of a metre. */
 export const metres = (p: Plane) => Math.round(p.x * 10) / 10;
 
-const scores = (s: State) => Object.fromEntries(Object.entries(s.planes).map(([id, p]) => [id, metres(p)]));
+const isDown = (p: Plane) => p.downAt >= 0;
+const allDown = (planes: Record<string, Plane>) => Object.values(planes).every(isDown);
 
-/** Flies everyone up to `now`. True the moment the last plane comes down. */
-function fly(s: State, now: number): boolean {
-  if (s.over) return false;
-  while (s.t + STEP_MS <= now - s.startsAt) {
-    for (const p of Object.values(s.planes)) stepPlane(p, s.course, s.t);
-    s.t += STEP_MS;
-    if (Object.values(s.planes).every((p) => p.downAt >= 0)) return (s.over = true);
-  }
-  return false;
+interface Sky {
+  /** What the TV lays the same course out from. */
+  seed: number;
+  course: Mark[];
 }
 
-export const paperPlanes = defineGame({
+export const paperPlanes = game({
   id: 'paper-planes',
   name: 'Paper Planes',
   blurb: 'Tilt to steer one long glide through the rings. The furthest flight wins.',
-  minPlayers: 1,
-  maxPlayers: 8,
-  input: z.object({ steer: z.number().min(-1).max(1), at: z.number().int().nonnegative() }),
-
-  init(ctx, players): State {
-    const startsAt = ctx.now() + READY_MS;
-    ctx.setTimer('tick', READY_MS + TICK_MS);
-    ctx.setTimer('end', READY_MS + CAP_MS);
-    const seed = Math.floor(ctx.rng() * 0x7fffffff);
-    return {
-      startsAt,
-      t: 0,
-      seed,
-      course: buildCourse(seed),
-      planes: Object.fromEntries(
-        players.map((p): [string, Plane] => [
-          p.id,
-          { x: 0, y: START_HEIGHT, v: START_SPEED, pitch: 0, steer: 0, steerAt: -1, heard: 0, next: 0, rings: 0, storms: 0, downAt: -1 },
-        ]),
-      ),
-      over: false,
-    };
-  },
-
-  onInput(s, ctx, playerId, input) {
-    const p = s.planes[playerId];
-    // The SSE fallback posts each input on its own request, so an older tilt can arrive after a newer one.
-    if (!p || input.at <= p.steerAt) return;
-    if (fly(s, ctx.now())) ctx.setTimer('end', PHOTO_MS);
-    p.steerAt = input.at;
-    p.steer = input.steer;
-    p.heard = Math.max(0, ctx.now() - s.startsAt);
-  },
-
-  onTimer(s, ctx, name) {
-    if (fly(s, ctx.now())) ctx.setTimer('end', PHOTO_MS);
-    if (name === 'tick') ctx.setTimer('tick', TICK_MS);
-    else if (name === 'end') ctx.end(scores(s));
-  },
-
-  onLeave(s, ctx, playerId) {
-    delete s.planes[playerId];
-    // The planes still up may all be down already: the one that left was the last in the air.
-    if (!s.over && Object.values(s.planes).every((p) => p.downAt >= 0)) {
-      s.over = true;
-      ctx.setTimer('end', Object.keys(s.planes).length ? PHOTO_MS : 0);
-    }
-  },
-
-  tvView: (s) => ({ startsAt: s.startsAt, t: s.t, seed: s.seed, planes: s.planes, over: s.over }),
-  padView: (s, playerId) => {
-    const p = s.planes[playerId];
-    const all = scores(s);
+  players: [1, 8],
+})
+  .world({
+    map(rng): Sky {
+      const seed = Math.floor(rng() * 0x7fffffff);
+      return { seed, course: buildCourse(seed) };
+    },
+    spawn: (): Plane => ({ x: 0, y: START_HEIGHT, v: START_SPEED, pitch: 0, steer: 0, heard: 0, next: 0, rings: 0, storms: 0, downAt: -1 }),
+    physics: {
+      stepMs: STEP_MS,
+      step({ map, bodies }, t) {
+        for (const plane of Object.values(bodies)) stepPlane(plane, map.course, t);
+      },
+    },
+  })
+  .round({ readyMs: READY_MS, playMs: CAP_MS, outroMs: PHOTO_MS, score: metres, over: ({ bodies }) => allDown(bodies) })
+  .control('nose', steer('y', 'Tilt back to climb, forward to dive', 'Hold the top to climb, the bottom to dive'), (plane, to, _world, { t }) => {
+    plane.steer = to;
+    plane.heard = Math.max(0, t);
+  })
+  .build({
+    tv: ({ map, bodies }, { startsAt, t }) => ({ startsAt, t, seed: map.seed, planes: bodies, over: allDown(bodies) }),
     // Nothing here ticks: the distance and the rings are the TV's to show.
-    return {
-      place: p ? placeOf(all, playerId) : 1,
-      of: Object.keys(s.planes).length,
-      stalling: p ? p.downAt < 0 && s.t > 0 && p.v < STALL_SPEED : false,
-      down: p ? p.downAt >= 0 : true,
-      over: s.over,
-    };
-  },
-});
+    phone(plane, { bodies }) {
+      if (!isDown(plane)) {
+        const stalling = plane.v < STALL_SPEED;
+        return { note: stalling ? 'Stalling! Nose down' : undefined, buzz: stalling };
+      }
+      const place = 1 + Object.values(bodies).filter((other) => metres(other) > metres(plane)).length;
+      return { big: ordinal(place), note: 'Splashdown!', done: true };
+    },
+  });

@@ -1,16 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { playGame } from '../../engine/testing';
+import type { ControlInput, PhoneView } from '@tapup/engine';
+import { playGame, type Played } from '@tapup/engine/testing';
 import { MIN_SEAT_VOTES, REVEAL_MS, ROUNDS, VOTE_MS, hotSeatPolls } from './logic';
 import { PROMPTS } from './prompts';
 
-type Game = Parameters<Parameters<typeof playGame<unknown, { vote: string }, TvView, PadView>>[2]>[0];
 type TvView = ReturnType<typeof hotSeatPolls.tvView>;
-type PadView = ReturnType<typeof hotSeatPolls.padView>;
+type Game = Played<ControlInput, TvView, PhoneView>;
+
+/** What the phone sends for a vote, in the phase its player sees. */
+const pick = (g: Game, voter: number, value: string) => g.input(voter, { control: 'vote', value, at: g.now(), turn: g.pad(voter).turn });
 
 /** Casts one vote per entry: `picks[voter] = index of the player voted for`, or null to abstain. */
 function vote(g: Game, picks: Array<number | null>): void {
-  picks.forEach((pick, voter) => {
-    if (pick !== null) g.input(voter, { vote: g.players[pick]!.id });
+  picks.forEach((choice, voter) => {
+    if (choice !== null) pick(g, voter, g.players[choice]!.id);
   });
 }
 
@@ -26,8 +29,9 @@ describe('Hot Seat Polls', () => {
       expect(tv).toMatchObject({ round: 1, rounds: ROUNDS, phase: 'vote', voted: [], tally: null, seat: [] });
       expect(PROMPTS).toContain(tv.prompt);
       expect(tv.deadline).toBe(g.now() + VOTE_MS);
-      expect(g.pad(1).choices.map((c) => c.name)).toEqual(['Ann', 'Bob', 'Cy']);
-      expect(g.pad(1)).toMatchObject({ pick: null, waitingFor: 3, score: 0 });
+      // Bob's phone opens on the player after him and ends on himself.
+      expect(g.pad(1).options!.map((option) => option.label)).toEqual(['Cy', 'Ann', 'Me']);
+      expect(g.pad(1).chosen).toBeUndefined();
     });
   });
 
@@ -38,8 +42,8 @@ describe('Hot Seat Polls', () => {
       expect(tv.voted).toEqual(['p1', 'p2']);
       expect(tv.tally).toBeNull();
       expect(JSON.stringify(tv)).not.toContain('"votes"');
-      expect(g.pad(0).pick).toBe('p2');
-      expect(g.pad(2)).toMatchObject({ pick: null, waitingFor: 1, seat: [] });
+      expect(g.pad(0).chosen).toBe('p2');
+      expect(JSON.stringify(g.pad(2))).not.toMatch(/votes|chosen/);
     });
   });
 
@@ -52,8 +56,8 @@ describe('Hot Seat Polls', () => {
       expect(tv.seat.map((p) => p.id)).toEqual(['p2']);
       expect(tv.scores).toEqual({ p1: 1, p2: 1, p3: 1, p4: 0 });
       expect(tv.deadline).toBe(g.now() + REVEAL_MS);
-      expect(g.pad(0)).toMatchObject({ scored: true, score: 1 });
-      expect(g.pad(3)).toMatchObject({ scored: false, score: 0 });
+      expect(g.pad(0)).toMatchObject({ big: '+1', use: [] });
+      expect(g.pad(3)).toMatchObject({ big: '0', note: 'No point' });
       expect(g.fx).toContainEqual({ to: 'all', name: 'reveal', d: { seat: ['p2'] } });
     });
   });
@@ -76,12 +80,12 @@ describe('Hot Seat Polls', () => {
 
   it('locks a vote in: a second vote, a vote for a stranger and a malformed vote change nothing', () => {
     playGame(hotSeatPolls, 3, (g) => {
-      g.input(0, { vote: 'p2' });
-      g.input(0, { vote: 'p3' });
-      g.input(1, { vote: 'nobody' });
-      g.rawInput(1, { vote: 3 });
+      pick(g, 0, 'p2');
+      pick(g, 0, 'p3');
+      pick(g, 1, 'nobody');
+      g.rawInput(1, { control: 'vote', value: 3, at: g.now(), turn: 1 });
       g.rawInput(1, {});
-      expect(g.pad(0).pick).toBe('p2');
+      expect(g.pad(0).chosen).toBe('p2');
       expect(g.tv().voted).toEqual(['p1']);
     });
   });
@@ -93,9 +97,9 @@ describe('Hot Seat Polls', () => {
       expect(g.tv().phase).toBe('vote');
       g.advance(1);
       expect(g.tv()).toMatchObject({ phase: 'reveal', seat: [{ id: 'p3' }], scores: { p1: 1, p2: 1, p3: 0 } });
-      g.input(2, { vote: 'p3' });
+      pick(g, 2, 'p3');
       expect(g.tv().scores.p3).toBe(0);
-      expect(g.pad(2).pick).toBeNull();
+      expect(g.pad(2).chosen).toBeUndefined();
     });
   });
 
@@ -135,11 +139,11 @@ describe('Hot Seat Polls', () => {
       vote(g, [3, 1, null, null]);
       g.leave(3);
       expect(g.tv().voted).toEqual(['p2']);
-      expect(g.pad(0)).toMatchObject({ pick: null, waitingFor: 2 });
-      expect(g.pad(0).choices.map((c) => c.id)).toEqual(['p1', 'p2', 'p3']);
+      expect(g.pad(0)).toMatchObject({ chosen: undefined, done: false });
+      expect(g.pad(0).options!.map((option) => option.id)).toEqual(['p2', 'p3', 'p1']);
       expect(g.tv().scores).toEqual({ p1: 0, p2: 0, p3: 0 });
-      g.input(0, { vote: 'p4' });
-      expect(g.pad(0).pick).toBeNull();
+      pick(g, 0, 'p4');
+      expect(g.pad(0).chosen).toBeUndefined();
       vote(g, [1, null, 1]);
       expect(g.tv()).toMatchObject({ phase: 'reveal', seat: [{ id: 'p2' }] });
     });
@@ -159,7 +163,7 @@ describe('Hot Seat Polls', () => {
       vote(g, [2, 2, 2]);
       g.leave(2);
       expect(g.tv()).toMatchObject({ phase: 'reveal', seat: [{ id: 'p3', name: 'P3' }], tally: { p1: 0, p2: 0 }, scores: { p1: 1, p2: 1 } });
-      expect(g.pad(0)).toMatchObject({ scored: true, score: 1 });
+      expect(g.pad(0)).toMatchObject({ big: '+1', use: [] });
       expect(g.tv().tally).not.toHaveProperty('p3');
       g.advance(REVEAL_MS);
       expect(g.tv()).toMatchObject({ phase: 'vote', round: 2 });

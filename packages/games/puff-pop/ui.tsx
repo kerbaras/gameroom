@@ -1,13 +1,10 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import type { GameUi, Player } from '../../engine/game-sdk';
-import { clips, duration, type Action } from '../../engine/avatar';
-import { AvatarSprite } from '../../engine/client/avatar';
-import { useTicker } from '../../engine/client/clock';
-import { GestureSurface } from '../../engine/client/gestures';
-import { CueSprite, EffectSprite } from '../../engine/client/sprites';
+import type { GameUi, Player } from '@tapup/engine/game-sdk';
+import { clips, duration, type Action } from '@tapup/engine/avatar';
+import { AvatarSprite } from '@tapup/engine/client/avatar';
+import { useTicker } from '@tapup/engine/client/clock';
+import { EffectSprite } from '@tapup/engine/client/sprites';
 import { Balloon } from './art';
-import { MAX_BATCH, puff } from './logic';
-import { useBlow } from './mic';
 import './puff-pop.css';
 
 interface TvView {
@@ -15,21 +12,7 @@ interface TvView {
   endsAt: number;
   balloons: Record<string, { popped: number; full: number }>;
 }
-interface PadView {
-  startsAt: number;
-  endsAt: number;
-  sizes: number[];
-  popped: number;
-  air: number;
-  heard: number;
-}
-type Input = { air: number };
 
-const SEND_EVERY_MS = 150;
-/** Air a second from blowing as hard as the microphone can tell. */
-const BLOW_AIR_PER_S = 60;
-/** Air from one tap of the pump: tapping fast keeps up with a steady blow, not with a hard one. */
-const PUMP_AIR = 5;
 /** How long a player on the TV keeps blowing after their balloon last grew, and how long they jump at a pop. */
 const BLOWING_MS = 450;
 const POP_MS = duration(clips.pop);
@@ -118,7 +101,7 @@ function Seat({
   );
 }
 
-export const puffPopUi: GameUi<Input, TvView, PadView> = {
+export const puffPopUi: GameUi<never, TvView> = {
   Tv({ view, players, now }) {
     useTicker();
     const t = now();
@@ -143,112 +126,6 @@ export const puffPopUi: GameUi<Input, TvView, PadView> = {
           })}
         </ul>
       </div>
-    );
-  },
-
-  Pad({ view, me, send, now }) {
-    useTicker();
-    // All the air this phone has made, sent or not. What the server has not heard yet is blown into
-    // the picture here, so the balloon grows with the breath however slow the link is.
-    const [made, setMade] = useState(view.heard);
-    const madeRef = useRef(view.heard);
-    const sent = useRef(view.heard);
-    // Breath arrives a fraction of a unit at a time; air is sent in whole units.
-    const breath = useRef(0);
-    const [strength, setStrength] = useState(0);
-    // `send` changes identity whenever a view arrives; the timer must not restart with it.
-    const sendRef = useRef(send);
-    sendRef.current = send;
-    useEffect(() => {
-      const id = window.setInterval(() => {
-        const air = Math.min(madeRef.current - sent.current, MAX_BATCH);
-        if (air < 1) return;
-        sent.current += air;
-        sendRef.current({ air });
-      }, SEND_EVERY_MS);
-      return () => clearInterval(id);
-    }, []);
-
-    const t = now();
-    const waiting = t < view.startsAt;
-    const over = t >= view.endsAt;
-    const blowing = !waiting && !over;
-    const add = (air: number) => {
-      madeRef.current += air;
-      setMade(madeRef.current);
-    };
-    const { access, start } = useBlow((heard, ms) => {
-      setStrength(heard);
-      if (!blowing) return;
-      breath.current += (heard * BLOW_AIR_PER_S * ms) / 1000;
-      const air = Math.floor(breath.current);
-      if (!air) return;
-      breath.current -= air;
-      add(air);
-    }, !over);
-
-    const mine = puff(view, Math.max(0, made - view.heard), view.sizes);
-    const size = view.sizes[mine.popped];
-    const poppedAt = useChangedAt(mine.popped);
-    useEffect(() => {
-      if (poppedAt) navigator.vibrate?.(60);
-    }, [poppedAt]);
-
-    const mic = access === 'on';
-    const hint = over
-      ? 'Time! Counting the pops…'
-      : access === 'asking'
-        ? 'Allow the microphone…'
-        : waiting
-          ? mic
-            ? 'Microphone is on. Deep breath…'
-            : access === 'off'
-              ? 'Tap to turn on your microphone'
-              : 'Get ready to tap!'
-          : mic
-            ? 'Blow into your phone!'
-            : 'Tap fast to pump it up!';
-    return (
-      <GestureSurface
-        className="pf-pad"
-        aria-label={mic ? 'Blow into the microphone or tap to pump' : 'Tap to pump'}
-        data-state={waiting ? 'ready' : over ? 'over' : 'blowing'}
-        disabled={over}
-        onPress={() => {
-          if (!blowing) return;
-          add(PUMP_AIR);
-          navigator.vibrate?.(8);
-        }}
-        // A phone only asks for the microphone, and only lets sound start, as a finger lifts.
-        onTap={start}
-      >
-        <span className="pf-pad__big" data-testid="pf-popped">
-          {waiting ? secondsLeft(view.startsAt, t) : mine.popped}
-        </span>
-        <span className="pf-pad__air" data-mic={access} data-testid="pf-mic">
-          <Balloon className="pf-pad__balloon" full={size ? mine.air / size : 0} color={me.avatar.color} />
-          {mine.popped > 0 && (
-            <span key={mine.popped} className="pf-pad__pop">
-              <EffectSprite name="pop" />
-            </span>
-          )}
-        </span>
-        <span className="pf-pad__hint">
-          {blowing && <CueSprite name={mic ? 'blow' : 'tap'} className="pf-pad__cue" />}
-          {hint}
-        </span>
-        {mic && (
-          <span className="pf-pad__meter" aria-hidden>
-            <span className="pf-pad__level" style={{ width: `${strength * 100}%` }} />
-          </span>
-        )}
-        <span className="pf-pad__track">
-          <span
-            className="pf-pad__fill"
-            style={{ width: `${waiting ? 100 : (Math.max(0, view.endsAt - t) / (view.endsAt - view.startsAt)) * 100}%` }}
-          />
-        </span>
-      </GestureSurface>
     );
   },
 };

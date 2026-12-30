@@ -1,6 +1,6 @@
-import { z } from 'zod';
-import { defineGame, type Ctx, type Player } from '../../engine/game-sdk';
-import type { Avatar } from '../../engine/avatar';
+import type { Player } from '@tapup/engine/game-sdk';
+import type { Avatar } from '@tapup/engine/avatar';
+import { game, pick } from '@tapup/engine';
 import { PROMPTS } from './prompts';
 
 export const ROUNDS = 6;
@@ -18,15 +18,13 @@ interface Candidate {
   avatar: Avatar;
 }
 
-interface State {
+interface Table {
   /** The players still in the game, in seat order. */
   players: Candidate[];
   /** Indexes into PROMPTS, one per round. */
   deck: number[];
+  /** From 1. */
   round: number;
-  phase: 'vote' | 'reveal';
-  /** When the current phase times out, in server epoch ms. */
-  deadline: number;
   /** Voter id to the id of the player they picked. Secret until the reveal. */
   votes: Record<string, string>;
   /** Who the room put in the hot seat this round: more than one on a tie, none on a split. Set at the reveal and kept even if they leave before the next round. */
@@ -35,129 +33,97 @@ interface State {
   scores: Record<string, number>;
 }
 
-function tally(s: State): Record<string, number> {
-  const counts = Object.fromEntries(s.players.map((p) => [p.id, 0]));
-  for (const pick of Object.values(s.votes)) if (pick in counts) counts[pick]! += 1;
+function tally({ players, votes }: Table): Record<string, number> {
+  const counts = Object.fromEntries(players.map((p) => [p.id, 0]));
+  for (const choice of Object.values(votes)) if (choice in counts) counts[choice]! += 1;
   return counts;
 }
 
-function startRound(s: State, ctx: Ctx): void {
-  s.phase = 'vote';
-  s.votes = {};
-  s.seat = [];
-  s.deadline = ctx.setTimer('vote', VOTE_MS);
-}
+const isSeated = (table: Table, id: string): boolean => table.seat.some((p) => p.id === id);
 
-function reveal(s: State, ctx: Ctx): void {
-  ctx.clearTimer('vote');
-  const counts = tally(s);
-  const most = Math.max(...Object.values(counts));
-  s.seat = most < MIN_SEAT_VOTES ? [] : s.players.filter((p) => counts[p.id] === most);
-  for (const [voter, pick] of Object.entries(s.votes)) if (isSeated(s, pick)) s.scores[voter]! += 1;
-  s.phase = 'reveal';
-  s.deadline = ctx.setTimer('reveal', REVEAL_MS);
-  ctx.fx('all', 'reveal', { seat: s.seat.map((p) => p.id) });
-}
-
-const isSeated = (s: State, id: string): boolean => s.seat.some((p) => p.id === id);
-
-const allVoted = (s: State): boolean => s.players.every((p) => p.id in s.votes);
-
-function publicView(s: State) {
-  const revealed = s.phase === 'reveal';
-  return {
-    round: s.round + 1,
-    rounds: s.deck.length,
-    prompt: PROMPTS[s.deck[s.round]!]!,
-    phase: s.phase,
-    deadline: s.deadline,
-    /** Who has voted, never for whom. */
-    voted: s.players.filter((p) => p.id in s.votes).map((p) => p.id),
-    /** Votes received by player id; null until the reveal. */
-    tally: revealed ? tally(s) : null,
-    seat: s.seat,
-    scores: s.scores,
-  };
-}
-
-export const hotSeatPolls = defineGame({
+export const hotSeatPolls = game({
   id: 'hot-seat-polls',
   name: 'Hot Seat Polls',
   blurb: 'Who in the room is most likely to…? Vote in secret, score when the room agrees with you.',
-  minPlayers: 3,
-  maxPlayers: 8,
-  input: z.object({ vote: z.string().min(1).max(64) }),
-
-  init(ctx, players: Player[]): State {
-    const deck = PROMPTS.map((_, i) => i);
-    for (let i = deck.length - 1; i > 0; i--) {
-      const j = Math.floor(ctx.rng() * (i + 1));
-      [deck[i], deck[j]] = [deck[j]!, deck[i]!];
-    }
-    const s: State = {
-      players: players.map(({ id, name, color, avatar }) => ({ id, name, color, avatar })),
-      deck: deck.slice(0, ROUNDS),
-      round: 0,
-      phase: 'vote',
-      deadline: 0,
-      votes: {},
-      seat: [],
-      scores: Object.fromEntries(players.map((p) => [p.id, 0])),
-    };
-    startRound(s, ctx);
-    return s;
-  },
-
-  onInput(s, ctx, playerId, input) {
-    if (s.phase !== 'vote' || playerId in s.votes) return;
-    if (!s.players.some((p) => p.id === playerId) || !s.players.some((p) => p.id === input.vote)) return;
-    s.votes[playerId] = input.vote;
-    if (allVoted(s)) reveal(s, ctx);
-  },
-
-  onTimer(s, ctx, name) {
-    if (name === 'vote') reveal(s, ctx);
-    else if (name === 'reveal') {
-      if (s.round + 1 >= s.deck.length) ctx.end(s.scores);
-      else {
-        s.round += 1;
-        startRound(s, ctx);
+  players: [3, 8],
+})
+  .table({
+    deal(players: Player[], rng): Table {
+      const deck = PROMPTS.map((_, i) => i);
+      for (let i = deck.length - 1; i > 0; i--) {
+        const j = Math.floor(rng() * (i + 1));
+        [deck[i], deck[j]] = [deck[j]!, deck[i]!];
       }
-    }
-  },
-
-  onLeave(s, ctx, playerId) {
-    const at = s.players.findIndex((p) => p.id === playerId);
-    if (at < 0) return;
-    s.players.splice(at, 1);
-    delete s.scores[playerId];
-    if (s.players.length < 2) {
-      ctx.end(s.scores);
-      return;
-    }
-    if (s.phase === 'reveal') return;
-    // Votes for the player who left are handed back, so those voters can pick again.
-    delete s.votes[playerId];
-    for (const [voter, pick] of Object.entries(s.votes)) if (pick === playerId) delete s.votes[voter];
-    if (allVoted(s)) reveal(s, ctx);
-  },
-
-  tvView: publicView,
-  padView(s, playerId) {
-    const pick = s.votes[playerId] ?? null;
-    return {
-      round: s.round + 1,
-      rounds: s.deck.length,
-      prompt: PROMPTS[s.deck[s.round]!]!,
-      phase: s.phase,
-      deadline: s.deadline,
-      choices: s.players,
-      /** Who this player voted for this round. */
-      pick,
-      waitingFor: s.players.length - Object.keys(s.votes).length,
-      seat: s.seat,
-      scored: pick !== null && isSeated(s, pick),
-      score: s.scores[playerId] ?? 0,
-    };
-  },
-});
+      return {
+        players: players.map(({ id, name, color, avatar }) => ({ id, name, color, avatar })),
+        deck: deck.slice(0, ROUNDS),
+        round: 0,
+        votes: {},
+        seat: [],
+        scores: Object.fromEntries(players.map((p) => [p.id, 0])),
+      };
+    },
+    score: ({ scores }, playerId) => scores[playerId]!,
+    leave(table, playerId, phase) {
+      table.players = table.players.filter((p) => p.id !== playerId);
+      delete table.scores[playerId];
+      if (phase === 'reveal') return;
+      // Votes for the player who left are handed back, so those voters can pick again.
+      delete table.votes[playerId];
+      for (const [voter, choice] of Object.entries(table.votes)) if (choice === playerId) delete table.votes[voter];
+    },
+  })
+  .phases({
+    vote: {
+      ms: VOTE_MS,
+      controls: ['vote'],
+      acts: ({ votes }, players) => players.filter((id) => !(id in votes)),
+      start(table) {
+        table.round += 1;
+        table.votes = {};
+        table.seat = [];
+      },
+      end(table, ctx) {
+        const counts = tally(table);
+        const most = Math.max(...Object.values(counts));
+        table.seat = most < MIN_SEAT_VOTES ? [] : table.players.filter((p) => counts[p.id] === most);
+        for (const [voter, choice] of Object.entries(table.votes)) if (isSeated(table, choice)) table.scores[voter]! += 1;
+        ctx.fx('all', 'reveal', { seat: table.seat.map((p) => p.id) });
+      },
+      next: () => 'reveal',
+    },
+    reveal: { ms: REVEAL_MS, next: ({ round, deck }) => (round < deck.length ? 'vote' : 'results') },
+  })
+  .control('vote', pick('Swipe up to vote'), ({ votes }, playerId, choice) => {
+    votes[playerId] = choice;
+  })
+  .build({
+    tv: (table, { phase, deadline }) => ({
+      round: table.round,
+      rounds: table.deck.length,
+      prompt: PROMPTS[table.deck[table.round - 1]!]!,
+      phase,
+      deadline,
+      /** Who has voted, never for whom. */
+      voted: table.players.filter((p) => p.id in table.votes).map((p) => p.id),
+      /** Votes received by player id; null until the reveal. */
+      tally: phase === 'reveal' ? tally(table) : null,
+      seat: table.seat,
+      scores: table.scores,
+    }),
+    phone(table, playerId, { phase }) {
+      const chosen = table.votes[playerId];
+      if (phase === 'reveal') {
+        const scored = chosen !== undefined && isSeated(table, chosen);
+        return { big: scored ? '+1' : '0', note: scored ? 'The room agrees' : chosen === undefined ? 'You did not vote' : 'No point' };
+      }
+      // Everyone starts on the player after themselves, so the room does not all start on one name.
+      const me = table.players.findIndex((p) => p.id === playerId);
+      const options = [...table.players.slice(me + 1), ...table.players.slice(0, me + 1)].map(({ id, name, avatar }) => ({
+        id,
+        label: id === playerId ? 'Me' : name,
+        avatar,
+      }));
+      return { options, chosen };
+    },
+  });

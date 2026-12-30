@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { QUESTIONS } from '../packages/games/hot-potato-quiz/questions';
+import { QUESTIONS } from '@tapup/games/hot-potato-quiz/questions';
 import { buttonCount, chooseGame, gesture, openPhone, openTv } from './harness';
 
 const NAMES = ['Ann', 'Bob', 'Cy', 'Dee'];
@@ -32,8 +32,11 @@ test('Hot Potato Quiz: one phone gets the choices, the others swipe what was sho
     // The holder reads each choice off their own phone and taps on; nobody else can see it.
     const said: string[] = [];
     for (let i = 0; i < 3; i++) {
-      await expect(phones[holder]!.locator('.hpq-pad__said [data-on="true"]')).toHaveCount(i + 1);
-      said.push(await phones[holder]!.getByTestId('hpq-big').innerText());
+      await expect(tv.locator('[data-testid="hpq-slot"]').nth(i)).toHaveAttribute('data-state', 'now');
+      const big = phones[holder]!.getByTestId('controller-big');
+      // The TV and the phone hear of a new choice on links of their own.
+      await expect(big).not.toHaveText(said.at(-1) ?? 'Hot potato!');
+      said.push(await big.innerText());
       if (round === 1) {
         for (const page of [tv, ...phones.filter((_, p) => p !== holder)]) await expect(page.getByText(said[i]!, { exact: true })).toHaveCount(0);
       }

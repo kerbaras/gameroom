@@ -1,13 +1,13 @@
-import { z } from 'zod';
-import { defineGame, type Ctx } from '../../engine/game-sdk';
+import { game, hold, type World } from '@tapup/engine';
 
 export const ROUNDS = 3;
 const READY_MS = 3_500;
 /** The winner's lap of honour before the next round. */
 const OVER_MS = 3_000;
+/** How often the TV gets the buddies' new places; it glides between them. */
 export const TICK_MS = 50;
-const SUBSTEPS = 5;
-const DT = TICK_MS / SUBSTEPS / 1000;
+const STEP_MS = 10;
+const DT = STEP_MS / 1000;
 
 /** Lengths are in arenas: the floor starts as a disc of radius 1 around (0, 0). */
 export const BUDDY_R = 0.13;
@@ -28,18 +28,14 @@ const BOUNCE = 1.25;
 const BUMP_MIN = 0.35;
 /** Whoever bumped a buddy this recently gets the credit when it falls. */
 const CREDIT_MS = 4_000;
-/**
- * A press or a release may be dated this far back, so one made in time on the phone still points
- * where the arrow pointed then when the internet delivers it late.
- */
-export const GRACE_MS = 350;
-
 /** The floor holds, then shrinks to a stool, then to nothing: every round ends. */
 const HOLD_MS = 9_000;
 const SHRINK_MS = 24_000;
 const SMALL_R = 0.34;
 const LAST_MS = 9_000;
 const LAST_R = 0.04;
+/** Past the floor's last moment: nobody can still be standing. */
+const CAP_MS = HOLD_MS + SHRINK_MS + LAST_MS + 60_000;
 
 /** The floor's radius `ms` into a round. */
 export function floorAt(ms: number): number {
@@ -55,6 +51,7 @@ export const aimAt = (b: { base: number; spin: number }, startsAt: number, at: n
 /** 0..1: how hard a launch is after holding for `ms`. */
 export const powerOf = (ms: number): number => Math.min(1, Math.max(0, ms / CHARGE_MS));
 
+/** Every time in here is in ms since the round started. */
 interface Buddy {
   x: number;
   y: number;
@@ -62,88 +59,60 @@ interface Buddy {
   vy: number;
   base: number;
   spin: 1 | -1;
-  /** Charging since this server time. */
+  /** Charging since. */
   charge: number | null;
-  /** Fell off at this server time. */
+  /** Fell off at. */
   out: number | null;
   /** The last buddy to bump this one, and when. */
   hitBy: string | null;
   hitAt: number;
+  /** This round's points. */
+  score: number;
 }
 
 /** A collision worth showing: when, where and how hard (closing speed). */
 export type Bump = [at: number, x: number, y: number, speed: number];
 
-interface State {
-  ids: string[];
-  phase: 'ready' | 'play' | 'over';
-  round: number;
-  /** When this round's play starts. */
-  startsAt: number;
-  /** When the phase after `over` begins. */
-  nextAt: number;
-  tickAt: number;
-  buddies: Record<string, Buddy>;
-  scores: Record<string, number>;
-  /** Who was last standing this round; several when the last ones fell together. */
+/** The float, and what has happened on it this round. */
+interface Float {
+  /** Where the ring everyone starts on begins, so seats differ each round. */
+  turn: number;
+  /** Where each seat's arrow starts. */
+  aims: number[];
+  /** Who was last standing; several when the last ones fell together. Empty until the round is decided. */
   winners: string[];
-  /** How many buddies left the room during this round; they still count as outlasted. */
+  /** The last ones fell together. It stays a tie when one of them then leaves. */
+  tie: boolean;
+  decidedAt: number | null;
+  /** How many buddies left the room during play; they still count as outlasted. */
   gone: number;
-  /** Who knocked whom off this round, newest last. */
+  /** Who knocked whom off, newest last. */
   kos: Array<{ at: number; by: string | null; who: string }>;
   bumps: Bump[];
 }
 
-function startRound(s: State, ctx: Ctx): void {
-  const now = ctx.now();
-  s.phase = 'ready';
-  s.round++;
-  s.startsAt = now + READY_MS;
-  s.winners = [];
-  s.gone = 0;
-  s.kos = [];
-  s.bumps = [];
-  // Everyone starts on a ring, in a different seat each round.
-  const turn = ctx.rng() * 2 * Math.PI;
-  s.buddies = Object.fromEntries(
-    s.ids.map((id, i) => {
-      const a = turn + (i / s.ids.length) * 2 * Math.PI;
-      const buddy: Buddy = {
-        x: Math.cos(a) * SPAWN_R,
-        y: Math.sin(a) * SPAWN_R,
-        vx: 0,
-        vy: 0,
-        base: ctx.rng() * 2 * Math.PI,
-        spin: i % 2 ? -1 : 1,
-        charge: null,
-        out: null,
-        hitBy: null,
-        hitAt: 0,
-      };
-      return [id, buddy];
-    }),
-  );
-  ctx.setTimer('go', READY_MS);
-}
+type Arena = World<Float, Buddy>;
 
-function launch(s: State, b: Buddy, at: number): void {
+function launch(b: Buddy, at: number): void {
   if (b.charge === null) return;
   const speed = MIN_SPEED + (MAX_SPEED - MIN_SPEED) * powerOf(at - b.charge);
-  const aim = aimAt(b, s.startsAt, at);
+  const aim = aimAt(b, 0, at);
   b.charge = null;
+  // A launch on top of a slide never ends faster than the quicker of the two, so tapping cannot outrun a full charge.
+  const most = Math.max(speed, Math.hypot(b.vx, b.vy));
   b.vx += Math.cos(aim) * speed;
   b.vy += Math.sin(aim) * speed;
-  const fast = Math.hypot(b.vx, b.vy) / (MAX_SPEED * 1.2);
+  const fast = Math.hypot(b.vx, b.vy) / most;
   if (fast > 1) {
     b.vx /= fast;
     b.vy /= fast;
   }
 }
 
-const standing = (s: State) => s.ids.filter((id) => s.buddies[id]!.out === null);
+const standing = ({ bodies }: Arena) => Object.entries(bodies).filter(([, b]) => b.out === null);
 
-function physics(s: State, now: number): void {
-  const live = standing(s).map((id) => [id, s.buddies[id]!] as const);
+function move(arena: Arena, now: number): void {
+  const live = standing(arena);
   const slow = Math.exp(-DRAG * DT);
   for (const [, b] of live) {
     b.x += b.vx * DT;
@@ -178,154 +147,137 @@ function physics(s: State, now: number): void {
       a.hitBy = bId;
       b.hitBy = aId;
       a.hitAt = b.hitAt = now;
-      s.bumps.push([now, (a.x + b.x) / 2, (a.y + b.y) / 2, closing]);
+      arena.map.bumps.push([now, (a.x + b.x) / 2, (a.y + b.y) / 2, closing]);
     }
   }
 }
 
-/** Ends the round once at most one buddy is left; `fell` are those who went off in this tick. */
-function settle(s: State, ctx: Ctx, fell: string[]): void {
-  const left = standing(s);
+/** Decides the round once at most one buddy is left; `fell` are those who went off in this step. */
+function settle(arena: Arena, now: number, fell: string[]): void {
+  const { map, bodies } = arena;
+  const left = standing(arena);
   if (left.length > 1) return;
-  const now = ctx.now();
-  s.winners = left.length ? left : fell;
-  for (const id of left) s.scores[id]! += s.ids.length + s.gone - 1;
-  for (const b of Object.values(s.buddies)) b.charge = null;
-  s.phase = 'over';
-  ctx.clearTimer('tick');
-  s.nextAt = ctx.setTimer('next', OVER_MS);
-  s.tickAt = now;
+  map.winners = left.length ? left.map(([id]) => id) : fell;
+  map.tie = map.winners.length > 1;
+  map.decidedAt = now;
+  for (const [, b] of left) {
+    b.score += Object.keys(bodies).length + map.gone - 1;
+    b.charge = null;
+  }
 }
 
-function tick(s: State, ctx: Ctx): void {
-  const now = ctx.now();
-  // A stalled server catches up instead of slowing the game down.
-  const ticks = Math.min(4, Math.max(1, Math.round((now - s.tickAt) / TICK_MS)));
-  s.tickAt = now;
-  for (const id of standing(s)) {
-    const b = s.buddies[id]!;
-    if (b.charge !== null && now - b.charge >= HOLD_MAX_MS) launch(s, b, b.charge + HOLD_MAX_MS);
-  }
-  for (let i = 0; i < ticks * SUBSTEPS; i++) physics(s, now);
+function step(arena: Arena, t: number): void {
+  const { map, bodies } = arena;
+  // The float holds still for the winner's lap of honour.
+  if (map.decidedAt !== null) return;
+  const now = t + STEP_MS;
+  for (const [, b] of standing(arena)) if (b.charge !== null && now - b.charge >= HOLD_MAX_MS) launch(b, b.charge + HOLD_MAX_MS);
+  move(arena, now);
 
-  const floor = floorAt(now - s.startsAt);
-  const before = s.ids.length + s.gone - standing(s).length;
-  const fell = standing(s).filter((id) => Math.hypot(s.buddies[id]!.x, s.buddies[id]!.y) > floor);
-  for (const id of fell) {
-    const b = s.buddies[id]!;
+  const floor = floorAt(now);
+  const live = standing(arena);
+  const before = Object.keys(bodies).length + map.gone - live.length;
+  const fell = live.filter(([, b]) => Math.hypot(b.x, b.y) > floor);
+  for (const [id, b] of fell) {
     b.out = now;
     b.charge = null;
     // A point for everyone you outlasted, and one for whoever sent you off.
-    s.scores[id]! += before;
-    const by = b.hitBy && now - b.hitAt <= CREDIT_MS ? b.hitBy : null;
-    if (by !== null && by in s.scores) s.scores[by]! += 1;
-    s.kos.push({ at: now, by, who: id });
+    b.score += before;
+    const by = b.hitBy && b.hitBy in bodies && now - b.hitAt <= CREDIT_MS ? b.hitBy : null;
+    if (by !== null) bodies[by]!.score += 1;
+    map.kos.push({ at: now, by, who: id });
   }
-  s.bumps = s.bumps.filter((bump) => now - bump[0] < 1_000);
-  settle(s, ctx, fell);
-  if (s.phase === 'play') ctx.setTimer('tick', TICK_MS);
+  map.bumps = map.bumps.filter((bump) => now - bump[0] < 1_000);
+  settle(arena, now, fell.map(([id]) => id));
 }
 
 const round3 = (n: number) => Math.round(n * 1000) / 1000;
 
-export const bumperBuddies = defineGame({
+export const bumperBuddies = game({
   id: 'bumper-buddies',
   name: 'Bumper Buddies',
   blurb: 'Your arrow never stops turning. Hold to charge, let go to ram. Last one on the float wins.',
-  minPlayers: 2,
-  maxPlayers: 8,
-  /** The finger went down or came up, and when, on the server clock as the phone knows it. */
-  input: z.object({ hold: z.boolean(), at: z.number().finite() }),
-
-  init(ctx, players): State {
-    const s: State = {
-      ids: players.map((p) => p.id),
-      phase: 'ready',
-      round: 0,
-      startsAt: 0,
-      nextAt: 0,
-      tickAt: ctx.now(),
-      buddies: {},
-      scores: Object.fromEntries(players.map((p) => [p.id, 0])),
+  players: [2, 8],
+})
+  .world({
+    map: (rng): Float => ({
+      turn: rng() * 2 * Math.PI,
+      aims: Array.from({ length: 8 }, () => rng() * 2 * Math.PI),
       winners: [],
+      tie: false,
+      decidedAt: null,
       gone: 0,
       kos: [],
       bumps: [],
-    };
-    startRound(s, ctx);
-    return s;
-  },
-
-  onInput(s, ctx, playerId, input) {
-    const b = s.buddies[playerId];
-    if (!b || b.out !== null || s.phase === 'over') return;
-    const now = ctx.now();
-    // The phone's own time is trusted only within the grace window.
-    const at = Math.min(now, Math.max(now - GRACE_MS, input.at));
-    if (input.hold) {
+    }),
+    spawn(i, count, { turn, aims }): Buddy {
+      const a = turn + (i / count) * 2 * Math.PI;
+      return {
+        x: Math.cos(a) * SPAWN_R,
+        y: Math.sin(a) * SPAWN_R,
+        vx: 0,
+        vy: 0,
+        base: aims[i]!,
+        spin: i % 2 ? -1 : 1,
+        charge: null,
+        out: null,
+        hitBy: null,
+        hitAt: 0,
+        score: 0,
+      };
+    },
+    leave(arena, playerId, { t }) {
+      const { map } = arena;
+      delete arena.bodies[playerId];
+      // Nobody on the TV is named after a player who is no longer in the room.
+      map.winners = map.winners.filter((id) => id !== playerId);
+      map.kos = map.kos.filter((ko) => ko.who !== playerId).map((ko) => (ko.by === playerId ? { ...ko, by: null } : ko));
+      if (map.decidedAt !== null) return;
+      map.gone++;
+      // During the countdown the round is decided on its first step.
+      if (t >= 0) settle(arena, t, []);
+    },
+    physics: { stepMs: STEP_MS, viewMs: TICK_MS, step },
+  })
+  .round({ count: ROUNDS, readyMs: READY_MS, playMs: CAP_MS, outroMs: OVER_MS, score: (b) => b.score, over: ({ map }) => map.decidedAt !== null })
+  .control('charge', hold('Hold to charge', 'Let go to ram', { fullMs: CHARGE_MS, mostMs: HOLD_MAX_MS }), (b, held, { map }, { t, madeAt }) => {
+    if (b.out !== null || map.decidedAt !== null) return;
+    // Dated when the phone made it, so a late one still points where the arrow pointed then.
+    if (held) {
       // A finger already down at "Bump!" starts charging right then.
-      if (b.charge === null) b.charge = Math.max(at, s.startsAt);
-    } else if (s.phase === 'play') {
-      launch(s, b, Math.max(at, b.charge ?? at));
-    } else {
+      b.charge ??= Math.max(madeAt, 0);
+    } else if (madeAt < 0) {
       b.charge = null;
+    } else {
+      launch(b, Math.max(madeAt, b.charge ?? madeAt));
     }
-  },
-
-  onTimer(s, ctx, name) {
-    if (name === 'go') {
-      s.phase = 'play';
-      s.tickAt = ctx.now();
-      ctx.setTimer('tick', TICK_MS);
-    } else if (name === 'tick') {
-      if (s.phase === 'play') tick(s, ctx);
-    } else if (name === 'next') {
-      if (s.round >= ROUNDS || s.ids.length < 2) ctx.end(s.scores);
-      else startRound(s, ctx);
-    }
-  },
-
-  onLeave(s, ctx, playerId) {
-    s.ids = s.ids.filter((id) => id !== playerId);
-    delete s.buddies[playerId];
-    delete s.scores[playerId];
-    if (s.phase !== 'play') return;
-    s.gone += 1;
-    settle(s, ctx, []);
-  },
-
-  tvView: (s) => ({
-    phase: s.phase,
-    round: s.round,
-    startsAt: s.startsAt,
-    nextAt: s.nextAt,
-    /** When the positions below were true. */
-    at: s.tickAt,
-    buddies: Object.fromEntries(
-      Object.entries(s.buddies).map(([id, b]) => [
-        id,
-        { x: round3(b.x), y: round3(b.y), base: round3(b.base), spin: b.spin, charge: b.charge, out: b.out, hit: b.hitAt || null },
-      ]),
-    ),
-    scores: s.scores,
-    winners: s.winners,
-    kos: s.kos,
-    bumps: s.bumps.map(([at, x, y, speed]): Bump => [at, round3(x), round3(y), round3(speed)]),
-  }),
-
-  padView(s, playerId) {
-    const b = s.buddies[playerId];
-    return {
-      phase: s.phase,
-      round: s.round,
-      startsAt: s.startsAt,
-      base: b ? round3(b.base) : 0,
-      spin: b?.spin ?? 1,
-      charge: b?.charge ?? null,
-      out: b ? b.out !== null : true,
-      won: s.winners.includes(playerId),
-      left: standing(s).length,
-      score: s.scores[playerId] ?? 0,
-    };
-  },
-});
+  })
+  .build({
+    tv({ map, bodies }, { startsAt, t, round }, scores) {
+      const time = (at: number | null) => (at === null ? null : startsAt + at);
+      return {
+        phase: map.decidedAt !== null ? ('over' as const) : t > 0 ? ('play' as const) : ('ready' as const),
+        round,
+        startsAt,
+        /** When the positions below were true. */
+        at: startsAt + (map.decidedAt ?? t),
+        buddies: Object.fromEntries(
+          Object.entries(bodies).map(([id, b]) => [
+            id,
+            { x: round3(b.x), y: round3(b.y), base: round3(b.base), spin: b.spin, charge: time(b.charge), out: time(b.out), hit: b.hitAt ? time(b.hitAt) : null },
+          ]),
+        ),
+        scores,
+        winners: map.winners,
+        tie: map.tie,
+        kos: map.kos.map((ko) => ({ ...ko, at: startsAt + ko.at })),
+        bumps: map.bumps.map(([at, x, y, speed]): Bump => [startsAt + at, round3(x), round3(y), round3(speed)]),
+      };
+    },
+    phone(b, { map, bodies }) {
+      const won = map.winners.some((id) => bodies[id] === b);
+      if (won && map.tie) return { big: 'Tie!', done: true, buzz: true };
+      if (b.out !== null) return { big: 'Splash!', note: 'You are out', done: true, buzz: true };
+      return won ? { big: 'You won!' } : {};
+    },
+  });

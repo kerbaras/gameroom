@@ -1,17 +1,28 @@
 import { describe, expect, it } from 'vitest';
-import { playGame } from '../../engine/testing';
-import { BID_MS, REVEAL_MS, ROUNDS, STEP, TIP_SPREAD, WALLET, auctionHouse } from './logic';
+import type { ControlInput, PhoneView, SwipeDir } from '@tapup/engine';
+import { playGame, type Played } from '@tapup/engine/testing';
+import { BID_MS, REVEAL_MS, ROUNDS, STEP, TIP_SPREAD, WALLET, WORTH_MS, auctionHouse } from './logic';
 import { LOTS } from './lots';
 
-const bid = (amount: number, lock = true) => ({ bid: amount, lock });
+type Game = Played<ControlInput, ReturnType<typeof auctionHouse.tvView>, PhoneView>;
+
+const swipe = (g: Game, player: number, value: SwipeDir) => g.input(player, { control: 'bid', value, at: g.now(), turn: g.pad(player).turn });
+
+/** Raises from nothing to `amount` a swipe at a time, and locks it in. */
+function bid(g: Game, player: number, amount: number, lock = true): void {
+  for (let at = 0; at < amount; at += STEP) swipe(g, player, 'up');
+  if (lock) swipe(g, player, 'right');
+}
+
+const tipOf = (g: Game, player: number) => Number(/worth about \$(\d+)/.exec(g.pad(player).note!)![1]);
 
 describe('auction house', () => {
   it('sells the lot to the highest bidder, who pays their own bid', () => {
     playGame(auctionHouse, ['Ann', 'Bob', 'Cleo'], (g) => {
-      g.input(0, bid(30));
-      g.input(1, bid(50));
+      bid(g, 0, 30);
+      bid(g, 1, 50);
       expect(g.tv().phase).toBe('bid');
-      g.input(2, bid(20));
+      bid(g, 2, 20);
       const tv = g.tv();
       expect(tv.phase).toBe('reveal');
       expect(tv.bids).toEqual({ p1: 30, p2: 50, p3: 20 });
@@ -19,15 +30,20 @@ describe('auction house', () => {
       expect(tv.cash).toEqual({ p1: WALLET, p2: WALLET - 50, p3: WALLET });
       expect(tv.won.p2).toEqual([tv.lot.art]);
       expect(tv.loot.p2).toBe(tv.sale!.worth);
-      expect(g.pad(1).sale).toMatchObject({ mine: true });
-      expect(g.pad(0).sale).toMatchObject({ mine: false });
+      // The phones keep the price to themselves until the TV has shown it.
+      expect(g.pad(1)).toMatchObject({ note: 'Eyes on the TV…', use: [] });
+      expect(g.pad(1).big).toBeUndefined();
+      g.advance(REVEAL_MS);
+      expect(g.tv().phase).toBe('worth');
+      expect(g.pad(1)).toMatchObject({ big: `$${tv.sale!.worth}`, note: expect.stringContaining('You paid $50') });
+      expect(g.pad(0)).toMatchObject({ big: `$${tv.sale!.worth}`, note: 'Sold for $50' });
     });
   });
 
   it('keeps bids and the worth off the TV until the reveal', () => {
     playGame(auctionHouse, 3, (g) => {
-      g.input(0, bid(40));
-      g.input(1, bid(10, false));
+      bid(g, 0, 40);
+      bid(g, 1, 10, false);
       const tv = g.tv();
       expect(tv.bids).toBeNull();
       expect(tv.sale).toBeNull();
@@ -44,8 +60,8 @@ describe('auction house', () => {
         4,
         (g) => {
           const { lo, hi } = g.tv().lot;
-          const tips = [0, 1, 2, 3].map((i) => g.pad(i).tip);
-          for (let i = 0; i < 4; i++) g.input(i, bid(0));
+          const tips = [0, 1, 2, 3].map((i) => tipOf(g, i));
+          for (let i = 0; i < 4; i++) bid(g, i, 0);
           const worth = g.tv().sale!.worth;
           expect(worth).toBeGreaterThanOrEqual(lo);
           expect(worth).toBeLessThanOrEqual(hi);
@@ -62,11 +78,11 @@ describe('auction house', () => {
 
   it('breaks a tie for the one who locked in first, and an unlocked bid loses to a locked one', () => {
     playGame(auctionHouse, 3, (g) => {
-      g.input(2, bid(40, false));
+      bid(g, 2, 40, false);
       g.advance(1_000);
-      g.input(1, bid(40));
+      bid(g, 1, 40);
       g.advance(1_000);
-      g.input(0, bid(40));
+      bid(g, 0, 40);
       g.advance(BID_MS);
       expect(g.tv().sale).toMatchObject({ winner: 'p2', paid: 40 });
     });
@@ -74,8 +90,8 @@ describe('auction house', () => {
 
   it('closes the bidding on the clock and takes unlocked bids as they stand', () => {
     playGame(auctionHouse, 2, (g) => {
-      g.input(0, bid(20, false));
-      g.input(0, bid(30, false));
+      bid(g, 0, 20, false);
+      bid(g, 0, STEP, false);
       g.advance(BID_MS - 1);
       expect(g.tv().phase).toBe('bid');
       g.advance(1);
@@ -91,29 +107,39 @@ describe('auction house', () => {
     });
   });
 
-  it('ignores a bid after locking in, a repeated message, and anything off the grid', () => {
+  it('stays between nothing and the cash in hand, and ignores swipes after locking in', () => {
     playGame(auctionHouse, 2, (g) => {
-      g.input(0, bid(20, false));
-      g.input(0, bid(20, false));
-      expect(g.pad(0)).toMatchObject({ bid: 20, locked: false });
-      g.rawInput(0, { bid: 25, lock: false });
-      g.rawInput(0, { bid: WALLET + STEP, lock: true });
-      g.rawInput(0, { bid: -STEP, lock: true });
-      expect(g.pad(0)).toMatchObject({ bid: 20, locked: false });
-      g.input(0, bid(20));
-      g.input(0, bid(90, false));
-      expect(g.pad(0)).toMatchObject({ bid: 20, locked: true });
+      swipe(g, 0, 'down');
+      expect(g.pad(0).big).toBe('Pass');
+      bid(g, 0, WALLET + 3 * STEP, false);
+      expect(g.pad(0).big).toBe(`$${WALLET}`);
+      swipe(g, 0, 'down');
+      swipe(g, 0, 'left');
+      expect(g.pad(0)).toMatchObject({ big: `$${WALLET - STEP}`, use: ['bid'] });
+      swipe(g, 0, 'right');
+      swipe(g, 0, 'up');
+      expect(g.pad(0)).toMatchObject({ big: `$${WALLET - STEP}`, note: 'Locked in', use: [] });
     });
   });
 
   it('never lets a player bid more than the cash they have left', () => {
     playGame(auctionHouse, 2, (g) => {
-      g.input(0, bid(80));
-      g.input(1, bid(0));
+      bid(g, 0, 80);
+      bid(g, 1, 0);
+      g.advance(REVEAL_MS + WORTH_MS);
+      expect(g.pad(0).note).toContain('You have $20');
+      bid(g, 0, 100);
+      expect(g.pad(0).big).toBe('$20');
+    });
+  });
+
+  it('counts down to the next lot without starting over when the worth shows', () => {
+    playGame(auctionHouse, 2, (g) => {
+      g.advance(BID_MS);
+      const { deadline } = g.tv();
+      expect(deadline).toBe(g.now() + REVEAL_MS + WORTH_MS);
       g.advance(REVEAL_MS);
-      expect(g.pad(0).cash).toBe(20);
-      g.input(0, bid(100));
-      expect(g.pad(0).bid).toBe(20);
+      expect(g.tv()).toMatchObject({ phase: 'worth', deadline });
     });
   });
 
@@ -124,10 +150,10 @@ describe('auction house', () => {
       for (let round = 1; round <= ROUNDS; round++) {
         expect(g.tv().round).toBe(round);
         seen.add(g.tv().lot.art);
-        g.input(0, bid(10));
-        g.input(1, bid(0));
+        bid(g, 0, 10);
+        bid(g, 1, 0);
         expected += g.tv().sale!.worth - 10;
-        g.advance(REVEAL_MS);
+        g.advance(REVEAL_MS + WORTH_MS);
       }
       expect(seen.size).toBe(ROUNDS);
       expect(g.scores).toEqual({ p1: expected, p2: WALLET });
@@ -137,12 +163,12 @@ describe('auction house', () => {
 
   it('goes on without a player who left, and ends when one is left', () => {
     playGame(auctionHouse, 3, (g) => {
-      g.input(0, bid(10));
-      g.input(1, bid(20));
+      bid(g, 0, 10);
+      bid(g, 1, 20);
       g.leave(2);
       expect(g.tv().sale).toMatchObject({ winner: 'p2' });
       expect(Object.keys(g.tv().cash)).toEqual(['p1', 'p2']);
-      g.advance(REVEAL_MS);
+      g.advance(REVEAL_MS + WORTH_MS);
       g.leave(1);
       expect(g.scores).toEqual({ p1: WALLET });
     });

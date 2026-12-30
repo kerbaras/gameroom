@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { playGame, type Played } from '../../engine/testing';
-import { GOAL, placings, tapDerby } from './logic';
+import type { ControlInput } from '@tapup/engine';
+import { playGame, type Played } from '@tapup/engine/testing';
+import { GOAL, placeOf, tapDerby } from './logic';
 
-type Race = Played<{ taps: number }, unknown, unknown>;
+type Race = Played<ControlInput, unknown, unknown>;
+
+const tap = (value: number) => ({ control: 'gallop', value, at: 0 });
 
 /** Runs the given players side by side at 10 taps a second until each has made its taps. */
 function gallop(g: Race, taps: Record<number, number>): void {
@@ -11,7 +14,7 @@ function gallop(g: Race, taps: Record<number, number>): void {
     g.advance(1_000);
     for (const [player, n] of Object.entries(left)) {
       if (n <= 0) continue;
-      g.input(Number(player), { taps: Math.min(10, n) });
+      g.input(Number(player), tap(Math.min(10, n)));
       left[Number(player)] = n - 10;
     }
   }
@@ -20,12 +23,11 @@ function gallop(g: Race, taps: Record<number, number>): void {
 describe('Tap Derby', () => {
   it('ignores taps before the gates open', () => {
     playGame(tapDerby, 2, (g) => {
-      g.input(0, { taps: 5 });
-      expect(g.pad(0).taps).toBe(0);
+      g.input(0, tap(5));
+      expect(g.tv().taps.p1).toBe(0);
       g.advance(3_000);
-      g.input(0, { taps: 5 });
-      expect(g.pad(0).taps).toBe(5);
-      expect(g.pad(1).leader).toBe(5);
+      g.input(0, tap(5));
+      expect(g.tv().taps.p1).toBe(5);
     });
   });
 
@@ -34,13 +36,13 @@ describe('Tap Derby', () => {
       g.advance(3_000);
       gallop(g, { 0: GOAL - 20, 1: GOAL });
       expect(g.tv().finished).toEqual(['p2']);
-      expect(g.pad(1).place).toBe(1);
-      expect(g.pad(0).place).toBe(0);
+      expect(g.pad(1)).toMatchObject({ big: '1st', done: true });
+      expect(g.pad(0).done).toBeUndefined();
       expect(g.scores).toBeNull();
 
       gallop(g, { 0: 20 });
-      expect(g.pad(0).place).toBe(2);
-      g.input(2, { taps: 7 });
+      expect(g.pad(0)).toMatchObject({ big: '2nd', done: true });
+      g.input(2, tap(7));
       expect(g.scores).toBeNull();
       g.advance(8_000);
     });
@@ -52,8 +54,8 @@ describe('Tap Derby', () => {
       g.advance(3_000);
       gallop(g, { 0: GOAL - 5 });
       g.advance(1_000);
-      g.input(0, { taps: 12 });
-      g.input(0, { taps: 12 });
+      g.input(0, tap(12));
+      g.input(0, tap(12));
       expect(g.tv().taps.p1).toBe(GOAL);
       expect(g.tv().finished).toEqual(['p1']);
     });
@@ -74,9 +76,9 @@ describe('Tap Derby', () => {
   it('calls the race on distance when nobody finishes, sharing tied places', () => {
     const game = playGame(tapDerby, 4, (g) => {
       g.advance(4_000);
-      g.input(0, { taps: 4 });
-      g.input(1, { taps: 9 });
-      g.input(2, { taps: 4 });
+      g.input(0, tap(4));
+      g.input(1, tap(9));
+      g.input(2, tap(4));
       g.advance(45_000);
     });
     expect(game.scores).toEqual({ p2: 4, p1: 3, p3: 3, p4: 1 });
@@ -85,21 +87,21 @@ describe('Tap Derby', () => {
   it('does not count taps faster than a thumb can make them', () => {
     playGame(tapDerby, 2, (g) => {
       g.advance(3_000);
-      for (let i = 0; i < 20; i++) g.input(0, { taps: 12 });
-      expect(g.pad(0).taps).toBe(12);
+      for (let i = 0; i < 20; i++) g.input(0, tap(12));
+      expect(g.tv().taps.p1).toBe(12);
       g.advance(1_000);
-      g.input(0, { taps: 12 });
-      expect(g.pad(0).taps).toBe(24);
+      g.input(0, tap(12));
+      expect(g.tv().taps.p1).toBe(24);
     });
   });
 
   it('drops input that fails the schema', () => {
     playGame(tapDerby, 2, (g) => {
       g.advance(4_000);
-      g.rawInput(0, { taps: 9_999 });
-      g.rawInput(0, { taps: 0 });
+      g.rawInput(0, tap(9_999));
+      g.rawInput(0, tap(0));
       g.rawInput(0, 'giddy up');
-      expect(g.pad(0).taps).toBe(0);
+      expect(g.tv().taps.p1).toBe(0);
     });
   });
 
@@ -127,6 +129,8 @@ describe('Tap Derby', () => {
   });
 
   it('ranks finishers ahead of horses still running', () => {
-    expect(placings({ a: 100, b: 100, c: 60, d: 60, e: 10 }, ['b', 'a'])).toEqual({ b: 1, a: 2, c: 3, d: 3, e: 5 });
+    const horse = (taps: number, place = 0) => ({ taps, place });
+    const horses = { a: horse(100, 2), b: horse(100, 1), c: horse(60), d: horse(60), e: horse(10) };
+    expect(Object.values(horses).map((each) => placeOf(each, horses))).toEqual([2, 1, 3, 3, 5]);
   });
 });

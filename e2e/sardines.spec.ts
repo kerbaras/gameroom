@@ -1,8 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { buttonCount, chooseGame, expectSeats, gesture, openPhone, openTv } from './harness';
 
-/** The phone shows the hider the vault mirrored along its diagonal, so their swipes are mirrored too. */
-const TURNED = { right: 'down', down: 'right' } as const;
 const tileOf = async (player: Locator) => `${await player.getAttribute('data-x')},${await player.getAttribute('data-y')}`;
 
 test('Sardines: the hider hides on their phone, seekers walk the dark TV, and finders squeeze in until the results', async ({ browser }) => {
@@ -21,29 +19,29 @@ test('Sardines: the hider hides on their phone, seekers walk the dark TV, and fi
   for (const phone of phones) expect(await buttonCount(phone)).toBeLessThanOrEqual(2);
 
   // Only the hider's phone shows the vault.
-  const states = await Promise.all(phones.map((phone) => phone.getByTestId('gesture').getAttribute('data-state')));
-  const hider = phones[states.indexOf('hiding')]!;
+  const hiding = await tv.getByTestId('sd-player').evaluateAll((els) => els.findIndex((el) => el.getAttribute('data-role') === 'hider'));
+  const hider = phones[hiding]!;
   const seekers = phones.filter((phone) => phone !== hider);
-  expect(states.filter((state) => state === 'waiting')).toHaveLength(2);
   await expect(hider.getByTestId('sd-vault')).toBeVisible();
-  for (const seeker of seekers) await expect(seeker.getByTestId('sd-vault')).toHaveCount(0);
+  for (const seeker of seekers) {
+    await expect(seeker.getByTestId('sd-vault')).toHaveCount(0);
+    // They have nothing to do yet but look up.
+    await expect(seeker.getByTestId('gesture')).toHaveCount(0);
+  }
+  // The picture lies under the touch area, so a thumb anywhere on it walks.
+  expect(await hider.evaluate(() => document.elementFromPoint(innerWidth / 2, innerHeight / 2)!.closest('[data-testid]')!.getAttribute('data-testid'))).toBe('gesture');
 
-  // The hider runs right to a wall, then down to one. Seekers cannot move yet.
+  // The hider runs right to a wall: down on their phone, which shows the vault mirrored along its diagonal.
   const lights = tv.locator('[data-testid="sd-player"][data-role="seeker"]');
   const home = await tileOf(lights.first());
-  await gesture(seekers[0]!.getByTestId('gesture'), 'right');
-  for (const dir of ['right', 'down'] as const) {
-    await gesture(hider.getByTestId('gesture'), TURNED[dir]);
-    await hider.waitForTimeout(3_200);
-  }
+  await gesture(hider.getByTestId('gesture'), 'down');
   expect(await tileOf(lights.first())).toBe(home);
-  await expect(hider.getByTestId('gesture')).toHaveAttribute('data-state', 'hidden', { timeout: 10_000 });
-  for (const seeker of seekers) await expect(seeker.getByTestId('gesture')).toHaveAttribute('data-state', /seeking|squeezed/);
+  await expect(hider.getByTestId('controller-big')).toHaveText('Shh!', { timeout: 15_000 });
+  await expect(hider.getByTestId('gesture')).toHaveCount(0);
+  for (const seeker of seekers) await expect(seeker.getByTestId('gesture')).toHaveText('Swipe to walkTap to stop');
 
   // Both seekers take the same way and squeeze in, which ends the round.
   for (const seeker of seekers) await gesture(seeker.getByTestId('gesture'), 'right');
-  await tv.waitForTimeout(3_200);
-  for (const seeker of seekers) await gesture(seeker.getByTestId('gesture'), 'down');
   await expect(tv.locator('[data-testid="sd-player"][data-role="squeezed"]')).toHaveCount(2, { timeout: 10_000 });
   await expect(tv.getByTestId('sd-banner')).toHaveText('Packed like sardines!');
   for (const seeker of seekers) await expect(seeker.getByTestId('sd-vault')).toBeVisible();

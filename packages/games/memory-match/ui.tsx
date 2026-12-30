@@ -1,16 +1,13 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import type { GameUi, Player } from '../../engine/game-sdk';
-import { AvatarSprite } from '../../engine/client/avatar';
-import { useTicker } from '../../engine/client/clock';
-import { GestureSurface, type SwipeDir } from '../../engine/client/gestures';
-import { CueSprite, EffectSprite, PropSprite } from '../../engine/client/sprites';
-import { ROWS, step, type memoryMatch } from './logic';
+import type { GameUi, Player } from '@tapup/engine/game-sdk';
+import { AvatarSprite } from '@tapup/engine/client/avatar';
+import { useTicker } from '@tapup/engine/client/clock';
+import { EffectSprite, PropSprite } from '@tapup/engine/client/sprites';
+import { ROWS, type memoryMatch } from './logic';
 import { Face } from './face';
 import './memory-match.css';
 
 type TvView = ReturnType<typeof memoryMatch.tvView>;
-type PadView = ReturnType<typeof memoryMatch.padView>;
-type Input = { card: number } | { cursor: number };
 
 /** How long a pair that was just found, and the player who found it, celebrate on the TV. */
 const CHEER_MS = 1600;
@@ -65,7 +62,7 @@ function TvCard({ number, face, owner, pointer, fresh, missed }: {
   );
 }
 
-export const memoryMatchUi: GameUi<Input, TvView, PadView> = {
+export const memoryMatchUi: GameUi<never, TvView> = {
   Tv({ view, players, now }) {
     useTicker(250);
     const byId = new Map(players.map((p) => [p.id, p]));
@@ -156,58 +153,6 @@ export const memoryMatchUi: GameUi<Input, TvView, PadView> = {
           </ul>
         </aside>
       </div>
-    );
-  },
-
-  Pad({ view, send }) {
-    const canFlip = view.myTurn && view.phase === 'pick';
-    // The card a tap would flip. It moves here first, so a slow link never makes a swipe feel lost;
-    // the TV shows where it is.
-    const [cursor, setCursor] = useState(view.cursor);
-    // A buzz says "your turn", so nobody has to watch the phone for it.
-    useEffect(() => {
-      if (canFlip) navigator.vibrate?.([30, 60, 30]);
-    }, [canFlip]);
-
-    const move = (dir: SwipeDir) => {
-      const next = step(view.open, cursor, dir);
-      if (next === cursor) return;
-      setCursor(next);
-      send({ cursor: next });
-      navigator.vibrate?.(5);
-    };
-    const flip = () => {
-      if (!view.open[cursor]) return;
-      send({ card: cursor });
-      navigator.vibrate?.(8);
-    };
-    const [title, hint] =
-      view.phase === 'done'
-        ? ['All pairs found!', '']
-        : view.phase === 'miss'
-          ? ['No match', 'Remember them!']
-          : view.myTurn
-            ? ['Your turn', 'Swipe to a card, tap to flip']
-            : [`${view.turnName}'s turn`, 'Watch the TV'];
-
-    return (
-      <GestureSurface
-        className="mm-pad"
-        data-state={canFlip ? 'go' : 'wait'}
-        aria-label={canFlip ? 'Swipe to a card, tap to flip' : title}
-        disabled={!canFlip}
-        onSwipe={move}
-        onTap={flip}
-      >
-        <span className="mm-pad__title">{title}</span>
-        {canFlip && (
-          <span className="mm-pad__cues">
-            <CueSprite name="swipeRight" />
-            <CueSprite name="tap" />
-          </span>
-        )}
-        <span className="mm-pad__hint">{hint}</span>
-      </GestureSurface>
     );
   },
 };

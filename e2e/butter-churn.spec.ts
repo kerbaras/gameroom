@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { buttonCount, chooseGame, expectSeats, gesture, openPhone, openTv } from './harness';
+import { buttonCount, chooseGame, expectApart, expectSeats, gesture, openPhone, openTv } from './harness';
 
 /** Jolts the phone `times` times; `swing` is how far each reading is from the last, in m/s². */
 const shake = (phone: Page, times: number, swing: number) =>
@@ -39,6 +39,10 @@ test('Butter Churn: the hardest shaker makes the most butter, and a phone withou
     await expect(tv.getByTestId('bc-seat').nth(seat).locator('.avatar')).toHaveAttribute('data-avatar', look!);
   }
 
+  // On its side, a phone shows the countdown clear of the cue.
+  await cy.setViewportSize({ width: 740, height: 340 });
+  await expectApart(cy.getByTestId('controller-big'), cy.locator('.controller__cue'));
+
   await expect(ann.getByText('Shake!', { exact: true })).toBeVisible({ timeout: 8_000 });
   await expect(cy.getByText('Swipe fast!')).toBeVisible();
   // The host's End game is the only button on any phone.
@@ -58,17 +62,24 @@ test('Butter Churn: the hardest shaker makes the most butter, and a phone withou
   await gesture(pad, 'down');
   await gesture(pad);
   await expect.poll(() => grams(tv, 2)).toBe(5);
-  await expect(cy.getByTestId('bc-grams')).toHaveText('5 g');
+  await expect(cy.getByTestId('controller-total')).toHaveText('5 g');
   // A stroke churns the same whichever way it goes.
   await gesture(pad, 'diagonal');
   await expect.poll(() => grams(tv, 2)).toBe(7);
-  await expect(cy.getByTestId('bc-grams')).toHaveText('7 g');
+  await expect(cy.getByTestId('controller-total')).toHaveText('7 g');
   // Even a short one, which travels 31 px but under 28 px along either axis.
   const touch = { pointerId: 1, pointerType: 'touch', isPrimary: true, bubbles: true };
   await pad.dispatchEvent('pointerdown', { ...touch, clientX: 100, clientY: 300 });
   await pad.dispatchEvent('pointermove', { ...touch, clientX: 122, clientY: 322 });
   await pad.dispatchEvent('pointerup', { ...touch, clientX: 122, clientY: 322 });
   await expect.poll(() => grams(tv, 2)).toBe(9);
+
+  // It fits everything it shows, and at the end keeps the total clear of the message.
+  await expect(cy.getByText('Swipe fast!')).toBeInViewport({ ratio: 1 });
+  await expect(cy.getByTestId('controller-total')).toBeInViewport({ ratio: 1 });
+  await expect(cy.getByText('Finish!')).toBeVisible({ timeout: 25_000 });
+  await expect(cy.getByText('Swipe fast!')).toBeHidden();
+  await expectApart(cy.getByText('Finish!'), cy.getByTestId('controller-total'));
 
   await expect(tv.getByTestId('results')).toBeVisible({ timeout: 30_000 });
   await expect(tv.getByTestId('results')).toContainText('Ann');

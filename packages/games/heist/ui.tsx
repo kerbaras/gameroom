@@ -1,19 +1,14 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import type { GameUi } from '../../engine/game-sdk';
-import { AvatarSprite } from '../../engine/client/avatar';
-import { useTicker } from '../../engine/client/clock';
-import { GestureSurface, type SwipeDir } from '../../engine/client/gestures';
-import { COLS, ROUNDS, ROWS, STRIKES, cell, heist, xy, type Act, type Dir } from './logic';
+import type { CSSProperties } from 'react';
+import type { GameUi } from '@tapup/engine/game-sdk';
+import { AvatarSprite } from '@tapup/engine/client/avatar';
+import { useTicker } from '@tapup/engine/client/clock';
+import { COLS, ENDINGS, ROUNDS, ROWS, STRIKES, cell, xy, type GuardMap, type heist } from './logic';
 import './heist.css';
 
 type TvView = ReturnType<typeof heist.tvView>;
-type PadView = ReturnType<typeof heist.padView>;
-type Input = { act: Act };
 
 const secondsLeft = (until: number, now: number) => Math.max(0, Math.ceil((until - now) / 1000));
 const at = (c: number, extra?: CSSProperties) => ({ '--x': xy(c)[0], '--y': xy(c)[1], ...extra }) as CSSProperties;
-const ENDINGS = { clean: 'Clean getaway!', busted: 'Busted!', time: 'Out of time!' };
-const ARROWS: Record<Dir, string> = { up: '▲', left: '◀', right: '▶', down: '▼' };
 
 /** The vault's floor and walls, the same on the TV and on the lookout's phone. */
 function Floor({ plan }: { plan: string[] }) {
@@ -34,7 +29,7 @@ function Floor({ plan }: { plan: string[] }) {
   );
 }
 
-export const heistUi: GameUi<Input, TvView, PadView> = {
+export const heistUi: GameUi<never, TvView> = {
   Tv({ view, players, now }) {
     useTicker(200);
     const t = now();
@@ -139,95 +134,18 @@ export const heistUi: GameUi<Input, TvView, PadView> = {
     );
   },
 
-  Pad({ view, me, send, now }) {
-    useTicker(200);
-    const t = now();
-    const [last, setLast] = useState<Dir | null>(null);
-    const caught = view.role === 'thief' ? view.caught : 0;
-    const spotted = view.role === 'thief' && view.spotted;
-    const seen = useRef(caught);
-    useEffect(() => {
-      if (caught > seen.current) navigator.vibrate?.([80, 40, 200]);
-      seen.current = caught;
-    }, [caught]);
-    useEffect(() => {
-      if (spotted) navigator.vibrate?.([40, 30, 40]);
-    }, [spotted]);
-    useEffect(() => setLast(null), [view.round, caught]);
-
-    const playing = view.phase === 'play';
-    const wait = view.phase === 'brief' ? `Vault ${view.round + 1} opens in ${secondsLeft(view.phaseEndsAt, t)}` : view.phase === 'recap' ? ENDINGS[view.outcome ?? 'time'] : '';
-
-    if (view.role === 'lookout') {
-      const jammed = t < view.jamUntil;
-      const ready = playing && t >= view.jamReadyAt;
-      const state = !playing ? view.phase : jammed ? 'jammed' : ready ? 'ready' : 'charging';
-      return (
-        <GestureSurface
-          className={`hst-pad hst-pad--lookout hst-pad--${state}`}
-          data-state={state}
-          aria-label="Tap to jam the guards"
-          disabled={!ready}
-          onTap={() => send({ act: 'jam' })}
-        >
-          <div className="hst-pad__turn">
-            <p className="hst-pad__role">You are the lookout · only you see the guards</p>
-            <div className="hst__vault hst-pad__map" data-testid="hst-map" style={{ '--tick': `${view.tickMs}ms` } as CSSProperties}>
-              <Floor plan={view.plan} />
-              {view.guards.flatMap((g, i) => g.route.map((c) => <i key={`${i}.${c}`} className="hst__route" style={at(c)} />))}
-              {playing && view.guards.flatMap((g, i) => g.sight.map((c) => <i key={`${i}.${c}`} className="hst__sight" style={at(c)} />))}
-              {view.guards.map((g, i) => (
-                <i key={i} className={`hst__guard hst__guard--${g.dir}`} data-testid="hst-pad-guard" style={at(g.at)} />
-              ))}
-            </div>
-            <p className="hst-pad__say" data-testid="hst-pad-say">
-              {wait || (jammed ? 'Guards jammed!' : ready ? 'Tap to jam the guards' : `Jammer charging ${secondsLeft(view.jamReadyAt, t)}`)}
-            </p>
-          </div>
-        </GestureSurface>
-      );
-    }
-
-    const state = !playing ? view.phase : view.out ? 'out' : view.spotted ? 'spotted' : 'sneaking';
-    const step = (dir: Dir) => {
-      setLast(dir);
-      send({ act: dir });
-      navigator.vibrate?.(8);
-    };
-    const say =
-      wait ||
-      (view.out
-        ? 'You made it out!'
-        : view.spotted
-          ? 'Spotted! Move!'
-          : view.gateOpen
-            ? 'All gems grabbed. Run to the portal!'
-            : 'Swipe to sneak');
+  Scene({ scene }: { scene: GuardMap }) {
     return (
-      <GestureSurface
-        className={`hst-pad hst-pad--${state}`}
-        data-state={state}
-        aria-label="Swipe to sneak, tap to step the same way again"
-        disabled={!playing || view.out}
-        onSwipe={(dir: SwipeDir) => step(dir)}
-        onTap={() => last && step(last)}
-      >
-        <p className="hst-pad__role">You are a thief</p>
-        <span className="hst-pad__me">
-          <AvatarSprite key={caught} avatar={me.avatar} label={me.name} action={view.out ? 'cheer' : view.spotted ? 'lose' : 'idle'} play />
-          {playing && !view.out && last && (
-            <i className={`hst-pad__arrow hst-pad__arrow--${last}`} data-testid="hst-pad-arrow">
-              {ARROWS[last]}
-            </i>
-          )}
-        </span>
-        <p className="hst-pad__say" data-testid="hst-pad-say">
-          {say}
-        </p>
-        <p className="hst-pad__hint">
-          {caught > 0 && playing ? 'Caught! You are back at the stairs. ' : ''}Swipe to step, tap to step the same way again. Listen to the lookout.
-        </p>
-      </GestureSurface>
+      <div className="hst-pad">
+        <div className="hst__vault hst-pad__map" data-testid="hst-map" style={{ '--tick': `${scene.tickMs}ms` } as CSSProperties}>
+          <Floor plan={scene.plan} />
+          {scene.guards.flatMap((g, i) => g.route.map((c) => <i key={`${i}.${c}`} className="hst__route" style={at(c)} />))}
+          {scene.guards.flatMap((g, i) => g.sight.map((c) => <i key={`${i}.${c}`} className="hst__sight" style={at(c)} />))}
+          {scene.guards.map((g, i) => (
+            <i key={i} className={`hst__guard hst__guard--${g.dir}`} data-testid="hst-pad-guard" style={at(g.at)} />
+          ))}
+        </div>
+      </div>
     );
   },
 };

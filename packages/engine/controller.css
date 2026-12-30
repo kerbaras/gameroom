@@ -1,13 +1,17 @@
-.controller { position: relative; flex: 1; width: 100%; min-height: 60vh; display: flex; }
+.controller { position: relative; flex: 1; width: 100%; min-height: 60vh; display: flex; container-type: inline-size; }
 /* Lies over the controls and lets touches through, so a thumb anywhere on the phone lands on a control. */
 .controller__status { position: absolute; z-index: 1; top: 1.25rem; left: 1rem; right: 1rem; pointer-events: none; color: var(--ink); text-align: center; }
+/* As big as fits: a long word gets smaller, so it stays on the card. */
 .controller__big {
+  --size: 4rem; --room: calc(100cqw - 5rem);
   display: inline-block; min-width: 7rem; padding: 0.5rem 1.25rem;
   background: var(--player); border: var(--block); border-radius: 99rem;
-  font-family: var(--font-display); font-size: 4rem; line-height: 1; font-variant-numeric: tabular-nums;
+  font-family: var(--font-display); font-size: min(var(--size), calc(var(--room) / (0.53 * var(--chars)))); line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap;
 }
-.controller__note { padding-top: 0.5rem; font-size: 1.4rem; font-weight: 800; line-height: 1.3; }
-.controller__controls { flex: 1; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 0.75rem; }
+.controller__big:has(.die) { display: inline-flex; align-items: center; gap: 0.25em; }
+.controller__hand { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.5rem; margin-bottom: 1rem; font-size: 3.3rem; }
+.controller__note { padding-top: 0.5rem; font-size: 1.4rem; font-weight: 800; line-height: 1.3; text-wrap: balance; }
+.controller__controls { flex: 1; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 0.75rem; }
 .controller__control {
   position: relative;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1rem; padding: 1rem;
@@ -19,6 +23,114 @@
 .controller__control::before { content: ''; position: absolute; inset: 0 0 calc(-3px - var(--gutter)); }
 .controller__control:first-child::before { left: -50vw; }
 .controller__control:last-child::before { right: -50vw; }
-.controller__cue { width: min(11rem, 100%); }
+.controller__cues { width: 100%; display: flex; align-items: center; justify-content: center; gap: 1rem; }
+/* Closes on the cue once a beat. */
+.controller__ring { position: absolute; width: 16rem; aspect-ratio: 1; border: 0.5rem solid var(--player); border-radius: 50%; }
+.controller__cues:has(.controller__ring) { height: 16rem; }
+.controller__cue { width: min(11rem, 100%); min-width: 0; }
+.controller__cue:not(:only-child) { width: 7rem; }
+.controller__cue:has(+ .controller__cue), .controller__cue + .controller__cue { width: min(7rem, calc(50% - 0.5rem)); }
+.controller__cues:has(> .controller__cue:nth-child(3)) { gap: 0; }
+.controller__cues:has(> .controller__cue:nth-child(3)) .controller__cue { width: min(7rem, 30%); }
 .controller__control--on { background: var(--sun); box-shadow: none; transform: translateY(0.3rem); }
+/* Red until the signal and green from it: nobody should have to read to see it. */
+.controller--wait .controller__control { background: #ff8c9b; }
+.controller--go .controller__control { background: #3ddc6b; }
 .controller__control[aria-disabled] { opacity: 0.6; }
+.controller__total { font-size: 5.5rem; line-height: 1; font-variant-numeric: tabular-nums; }
+.controller__bar { width: 100%; height: 2.4rem; overflow: hidden; border: var(--block); border-radius: 99rem; background: #fff; }
+.controller__bar--thin { height: 1.4rem; }
+.controller__fill { display: block; height: 100%; background: var(--player); transition: width 0.08s linear; }
+.controller__stick { display: flex; align-items: center; gap: 1rem; font-size: 3rem; line-height: 1; }
+/* A level stick goes under the cue, an upright one beside it. */
+.controller__cues:has(.controller__stick--x) { flex-wrap: wrap; }
+.controller__stick--x { width: 100%; }
+.controller__stick--y { flex-direction: column-reverse; height: min(20rem, 60vh); }
+.controller__end { opacity: 0.3; transition: opacity 0.08s linear, transform 0.08s linear; }
+.controller__end--on { opacity: 1; transform: scale(1.3); }
+.controller__track { position: relative; flex: 1; border-radius: 99rem; background: color-mix(in srgb, var(--ink) 20%, transparent); }
+.controller__stick--x .controller__track { height: 1.25rem; }
+.controller__stick--y .controller__track { width: 1.25rem; }
+.controller__bubble { position: absolute; width: 2.75rem; height: 2.75rem; border: var(--block); border-radius: 50%; background: var(--player); }
+.controller__stick--x .controller__bubble { top: 50%; transform: translate(-50%, -50%); transition: left 0.06s linear; }
+.controller__stick--y .controller__bubble { left: 50%; transform: translate(-50%, 50%); transition: bottom 0.06s linear; }
+/* Over two controls the note lies across the gap between them, so it brings its own ground. */
+@media (min-height: 30.01rem) {
+  .controller__status:has(+ .controller__controls > :nth-child(2)) .controller__note:not(:empty) {
+    width: fit-content; margin: 0.5rem auto 0; padding: 0.3rem 1rem; background: #fff8de; border: var(--block); border-radius: 99rem;
+  }
+  /* Half a phone is too narrow for an upright stick beside the cue. */
+  .controller__control:not(:only-child) .controller__cues:has(.controller__stick--y) { flex-direction: column; }
+}
+/* On a short phone an upright stick would reach under the status: it goes below, and does without the cue. */
+@media (min-height: 30.01rem) and (max-height: 46rem) {
+  .controller__control:not(:only-child):has(.controller__stick--y) { padding-top: 10rem; }
+  .controller__control:not(:only-child) .controller__cue:has(+ .controller__stick--y) { display: none; }
+  .controller__control:not(:only-child) .controller__stick--y { height: min(20rem, calc(100vh - 20rem)); }
+}
+/* Dice to keep an eye on take more room than a control can spare, so they get their own, above the controls. */
+.controller--hand:not(.controller--idle) { flex-direction: column; gap: 1rem; }
+.controller--hand:not(.controller--idle) .controller__status { position: static; }
+.controller--hand:not(.controller--idle) .controller__big { background: #fff8de; }
+/* Nothing to do but look up: what the phone has to say takes the whole of it. */
+.controller--idle .controller__controls { display: none; }
+.controller--idle .controller__status {
+  position: static; flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; max-width: none; padding: 1rem;
+  background: #fff8de; border: var(--block); border-radius: calc(1.4 * var(--radius)); box-shadow: var(--drop); text-align: center;
+}
+.controller--idle .controller__big { --size: 6rem; --room: calc(100cqw - 7rem); padding: 1rem 2rem; }
+.controller--idle .controller__big:has(.die) { --size: 4.5rem; }
+.controller--idle .controller__note { font-size: 1.8rem; }
+/* A picture only this player may see fills the phone under the words, and the touch areas lie over it. */
+.controller--scene { flex-direction: column; gap: 0.75rem; }
+.controller--scene .controller__status { position: static; flex: none; display: block; max-width: none; padding: 0; background: none; border: none; box-shadow: none; }
+.controller--scene .controller__big { --size: 3rem; padding: 0.4rem 1.25rem; }
+.controller--scene .controller__note { font-size: 1.4rem; }
+.controller__scene { position: relative; flex: 1; }
+.controller__scene > * { position: absolute; inset: 0; width: 100%; height: 100%; }
+.controller--scene .controller__controls { position: absolute; inset: 0; }
+.controller--scene .controller__control { background: none; border-color: transparent; box-shadow: none; font-size: 0; }
+.controller--scene .controller__control > * { display: none; }
+/* A secret has the whole phone while it shows, so a long word stays in one piece. */
+.controller__controls:has(.controller__secret) .controller__control:not(:has(.controller__secret)) { display: none; }
+.controller__secret { max-width: 100%; display: grid; gap: 0.75rem; font-family: var(--font); font-size: 1.3rem; font-weight: 800; line-height: 1.3; }
+.controller__secret b { font-family: var(--font-display); font-weight: 400; font-size: 3rem; line-height: 1.05; overflow-wrap: anywhere; }
+.controller__pick { display: grid; min-width: 0; }
+.controller__pick .controller__control { min-width: 0; min-height: 0; }
+/* A choice that is locked in takes no more swipes, but it is an answer, not something switched off. */
+.controller__pick [data-state='locked'] { opacity: 1; }
+.controller__pick .controller__cue { width: auto; height: min(5rem, 11vh); }
+/* The avatar draws its ears and hat above its box, so the gap above it is theirs. */
+.controller__face { height: min(13rem, 28vh); margin-top: min(3rem, 7vh); }
+.controller__option { max-width: 100%; font-size: 3rem; overflow-wrap: anywhere; }
+.controller__how { font-size: 1.4rem; font-family: var(--font-body, inherit); font-weight: 800; }
+.controller__dots { display: flex; gap: 0.6rem; }
+.controller__dots i { width: 0.8rem; height: 0.8rem; border-radius: 50%; background: currentColor; opacity: 0.3; }
+.controller__dots .on { opacity: 1; transform: scale(1.4); }
+.controller__lock { display: grid; place-items: center; width: 4rem; height: 4rem; border-radius: 50%; background: var(--ink); color: var(--sun); font-style: normal; font-size: 2.6rem; }
+.controller__lock::before { content: '✓'; }
+/* A phone on its side: no room for the status above the controls, so it goes in the corner,
+   left of the bar and the cue. */
+@media (max-height: 30rem) {
+  .controller__status { right: auto; left: 1.5rem; max-width: calc(30% - 1.75rem); text-align: left; }
+  .controller__big { --size: 2.4rem; --room: calc(40cqw - 3.7rem); min-width: 5rem; padding: 0.4rem 0.8rem; text-align: center; }
+  .controller__note { font-size: 1.2rem; }
+  .controller__control { gap: 0.5rem; }
+  .controller__cue { width: min(8rem, 100%); }
+  .controller__ring { width: 10rem; }
+  .controller__cues:has(.controller__ring) { height: 10rem; }
+  .controller__ring ~ .controller__cue { width: 6rem; }
+  .controller__total { font-size: 4rem; }
+  .controller__bar { width: 40%; }
+  .controller__pick .controller__control { gap: 0.3rem; padding: 0.4rem; }
+  .controller__pick .controller__cue { height: 2.4rem; }
+  .controller__lock { width: 2.4rem; height: 2.4rem; font-size: 1.6rem; }
+  .controller__face { height: 22vh; margin-top: 6vh; }
+  .controller__option { font-size: 2rem; }
+  .controller__how { font-size: 1.2rem; }
+  .controller--hand:not(.controller--idle) { flex-direction: row; }
+  .controller--hand:not(.controller--idle) .controller__status { flex: 0 0 16rem; align-self: center; max-width: none; text-align: center; }
+  .controller--scene { flex-direction: row; }
+  .controller--scene .controller__status { flex: 0 0 16rem; align-self: center; text-align: center; }
+  .controller__hand { gap: 0.3rem; font-size: 2.6rem; }
+}

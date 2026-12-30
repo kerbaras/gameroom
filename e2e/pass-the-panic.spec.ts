@@ -1,8 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
-import { buttonCount, chooseGame, gesture, openPhone, openTv } from './harness';
+import { buttonCount, chooseGame, gesture, openPhone, openTv, textsOf } from './harness';
 
 const NAMES = ['Ann', 'Bob', 'Cy', 'Dee'];
-const big = (phone: Page) => phone.getByTestId('ptp-big');
+const big = (phone: Page) => phone.getByTestId('controller-big');
 
 test('Pass the Panic: four players swipe the bomb along the row, deflect it, and play down to the results', async ({ browser }) => {
   test.setTimeout(150_000);
@@ -29,28 +29,26 @@ test('Pass the Panic: four players swipe the bomb along the row, deflect it, and
   const first = await seats.evaluateAll((els) => els.findIndex((el) => ['hold', 'panic'].includes(el.getAttribute('data-pose')!)));
   expect(first).toBeGreaterThanOrEqual(0);
   await expect(big(phones[first]!)).toHaveText(/Pass/);
-  // The holder's phone points at both neighbours by name; nobody else's phone shows a way to go, or more than one short line.
-  await expect(phones[first]!.locator('.ptp-arrow')).toHaveCount(2);
-  await expect(phones[first]!.locator('.ptp-arrow [data-sprite]')).toHaveCount(2);
-  await expect(phones[first]!.locator('.ptp-pad__names b')).toHaveText([NAMES[(first + 3) % 4]!, NAMES[(first + 1) % 4]!]);
-  for (const [i, phone] of phones.entries()) {
-    if (i === first) continue;
-    await expect(phone.locator('.ptp-arrow, .ptp-pad__names')).toHaveCount(0);
-    await expect(phone.locator('.ptp-pad')).toHaveText('Safe');
-  }
+  // The holder's phone names both neighbours; every other phone says it is safe.
+  await expect(phones[first]!.locator('.controller__note')).toHaveText(`← ${NAMES[(first + 3) % 4]} · ${NAMES[(first + 1) % 4]} →`);
+  for (const [i, phone] of phones.entries()) if (i !== first) await expect(big(phone)).toHaveText('Safe');
   await gesture(phones[first]!.getByTestId('gesture'), 'right');
   const second = (first + 1) % 4;
   await expect(seats.nth(second)).toHaveAttribute('data-pose', /hold|panic/, { timeout: 4_000 });
 
   // They throw it back, and the first player taps to deflect it: it returns to the thrower.
+  // The bomb is in the air for half a second, so the phone is watched from before the throw.
+  const calls = await textsOf(tv.getByTestId('ptp-call'));
+  const deflect = phones[first]!
+    .waitForFunction(() => document.querySelector('[data-testid="controller-big"]')?.textContent === 'Incoming!')
+    .then(() => gesture(phones[first]!.getByTestId('gesture')));
   await gesture(phones[second]!.getByTestId('gesture'), 'left');
-  await expect(big(phones[first]!)).toHaveText('Incoming!');
-  await gesture(phones[first]!.getByTestId('gesture'));
-  await expect(tv.getByTestId('ptp-call')).toHaveText(/Deflected/, { timeout: 4_000 });
-  await expect(phones[first]!.locator('.ptp-pad__shield')).toHaveAttribute('data-ready', 'false');
+  await deflect;
   await expect(seats.nth(first).locator('.ptp__badge')).toHaveAttribute('data-ready', 'false');
   await expect(seats.nth(second).locator('.ptp__badge')).toHaveAttribute('data-ready', 'true');
   await expect(seats.nth(second)).toHaveAttribute('data-pose', /hold|panic|boom/, { timeout: 4_000 });
+  // The TV says so only while the bomb flies back, which is over by the time a busy machine looks.
+  expect(await calls()).toContainEqual(expect.stringMatching(/Deflected/));
 
   // Nobody passes again: three bombs go off, one player is left, and the results come up.
   await expect(tv.getByTestId('results')).toBeVisible({ timeout: 120_000 });

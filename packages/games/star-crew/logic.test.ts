@@ -1,22 +1,22 @@
 import { describe, expect, it } from 'vitest';
-import { playGame } from '../../engine/testing';
-import { AIM_MAX, BOUNDS, PLAY_MS, SHIP_SPEED, SWAP_MS, WAVE_MS, crewSizes, passedWithin, starCrew, stationOf, timeline, type Flash, type Station } from './logic';
+import { playGame } from '@tapup/engine/testing';
+import { AIM_MAX, BOUNDS, PLAY_MS, SHIP_SPEED, SWAP_MS, WAVE_MS, crewSizes, passedWithin, starCrew, stationOf, timeline, type Station } from './logic';
 
-interface TvShip { x: number; y: number; a: number; dx: number; dy: number; rot: number; score: number; hitAt: number; crew: string[] }
-interface TvView { t: number; ships: TvShip[]; foes: number[][]; bolts: number[][]; flashes: Flash[] }
-interface PadView { seats: Station[]; ship: number; ships: number; score: number; hits: number }
-type Input = { c: 'x' | 'y' | 'rot' | 'fire'; v: number; at: number };
-type Game = Parameters<Parameters<typeof playGame<unknown, Input, TvView, PadView>>[2]>[0];
+type Input = Parameters<typeof starCrew.onInput>[3];
+type Game = Parameters<Parameters<typeof playGame<unknown, Input, ReturnType<typeof starCrew.tvView>, ReturnType<typeof starCrew.padView>>>[2]>[0];
+type Way = 'x' | 'y' | 'rot' | 'fire';
 
 const READY = 5_000;
-const play = (players: number, script: (g: Game) => void, seed = 1) =>
-  playGame(starCrew, players, (g) => script(g as unknown as Game), { seed });
+const play = (players: number, script: (g: Game) => void, seed = 1) => playGame(starCrew, players, script, { seed });
 /** The index of the player working `station` on the first ship right now. */
-const at = (g: Game, station: Station) => {
-  const { wave } = timeline(g.now() - 1_000_000 - READY);
-  return g.players.findIndex((_, i) => g.pad(i).ship === 0 && g.pad(i).seats[wave] === station);
-};
-const send = (g: Game, station: Station, c: Input['c'], v: number, late = 0) => g.input(at(g, station), { c, v, at: g.now() - late });
+const at = (g: Game, station: Station) =>
+  g.players.findIndex((player, i) => g.tv().ships[0]!.crew.includes(player.id) && g.pad(i).seat === station);
+/** What the phone sends to move the ship by `v` along or around `way`. The top of the phone is up, where the sky's y and the cannon count down. */
+const input = (way: Way, v: number, at: number): Input =>
+  way === 'fire'
+    ? { control: 'fire', value: true, at }
+    : { control: { x: 'strafe', y: 'climb', rot: 'aim' }[way], value: way === 'x' ? v : 0 - v, at };
+const send = (g: Game, station: Station, way: Way, v: number, late = 0) => g.input(at(g, station), input(way, v, g.now() - late));
 
 describe('Star Crew', () => {
   it('gives every crew size one station each, and two ships from five players', () => {
@@ -26,27 +26,28 @@ describe('Star Crew', () => {
     expect([0, 1].map((seat) => stationOf(2, seat, 0))).toEqual(['steer', 'gun']);
     play(8, (g) => {
       expect(g.tv().ships.map((ship) => ship.crew.length)).toEqual([4, 4]);
-      expect(g.players.map((_, i) => g.pad(i).ship)).toEqual([0, 0, 0, 0, 1, 1, 1, 1]);
+      expect(g.tv().ships[1]!.crew).toEqual(g.players.slice(4).map((p) => p.id));
     });
   });
 
   it('moves everybody one seat along each wave, so each player works every station', () => {
     play(4, (g) => {
-      for (const i of [0, 1, 2, 3]) expect(new Set(g.pad(i).seats).size).toBe(3);
-      expect(g.pad(0).seats).toEqual(['lift', 'strafe', 'aim']);
-      expect(g.pad(3).seats).toEqual(['fire', 'lift', 'strafe']);
+      const seats = () => [g.pad(0), g.pad(3)].map(({ seat, use, buzz }) => ({ seat, use, buzz }));
+      expect(seats()).toEqual([{ seat: 'lift', use: ['climb'], buzz: false }, { seat: 'fire', use: ['fire'], buzz: false }]);
+      g.advance(READY + WAVE_MS + 100);
+      expect(seats()).toEqual([{ seat: 'strafe', use: ['strafe'], buzz: true }, { seat: 'lift', use: ['climb'], buzz: true }]);
+      g.advance(WAVE_MS + SWAP_MS);
+      expect(seats()).toMatchObject([{ seat: 'aim' }, { seat: 'strafe' }]);
     });
     expect(timeline(WAVE_MS - 1)).toMatchObject({ wave: 0, phase: 'play' });
     expect(timeline(WAVE_MS)).toMatchObject({ wave: 1, phase: 'swap', until: WAVE_MS + SWAP_MS });
     expect(timeline(PLAY_MS)).toMatchObject({ phase: 'over' });
   });
 
-  it('lets a player work only their own station, and only once the ship has lifted off', () => {
+  it('lets a player work only their own station', () => {
     play(4, (g) => {
       const y = g.tv().ships[0]!.y;
-      send(g, 'lift', 'y', -1);
       g.advance(READY + 500);
-      expect(g.tv().ships[0]!.y).toBe(y);
       send(g, 'fire', 'y', -1);
       send(g, 'lift', 'x', 1);
       send(g, 'aim', 'fire', 1);
@@ -83,18 +84,18 @@ describe('Star Crew', () => {
     expect(stopAt(250)).toBeCloseTo(stopAt(0), 1);
   });
 
-  it('drops a press that arrives after its own release, and a hold the phone stopped confirming', () => {
+  it('drops a press that arrives after its own release, and lets go for a phone that drops out', () => {
     play(4, (g) => {
       g.advance(READY + 200);
       const lift = at(g, 'lift');
-      g.input(lift, { c: 'y', v: 0, at: g.now() });
-      g.input(lift, { c: 'y', v: 1, at: g.now() - 50 });
+      g.input(lift, input('y', 0, g.now()));
+      g.input(lift, input('y', 1, g.now() - 50));
       g.advance(300);
       expect(g.tv().ships[0]!.dy).toBe(0);
       send(g, 'lift', 'y', 1);
       g.advance(1_000);
       expect(g.tv().ships[0]!.dy).toBe(1);
-      g.advance(1_000);
+      g.connection(lift, false);
       expect(g.tv().ships[0]!.dy).toBe(0);
       expect(g.tv().ships[0]!.y).toBeLessThanOrEqual(BOUNDS.y1);
     });
@@ -142,11 +143,11 @@ describe('Star Crew', () => {
    */
   function crew(g: Game) {
     const pressed: Array<{ i: number; input: Input }> = [];
-    const press = (station: Station, c: Input['c'], v: number) => {
+    const press = (station: Station, way: Way, v: number) => {
       const i = at(g, station);
       if (i < 0) return;
-      pressed.push({ i, input: { c, v, at: g.now() } });
-      g.input(i, { c, v, at: g.now() });
+      pressed.push({ i, input: input(way, v, g.now()) });
+      g.input(i, pressed.at(-1)!.input);
     };
     while (g.scores === null) {
       const ship = g.tv().ships[0]!;
@@ -194,7 +195,6 @@ describe('Star Crew', () => {
         while (g.scores === null) g.advance(500);
       }, seed).scores!)[0]!;
       // Shorter than one step of the sky costs nothing at all.
-      // Shorter than one step of the sky costs nothing at all.
       expect(late(40)).toBe(onTime);
       // Longer, and the ship is briefly somewhere it should not be before the server hears: that costs some bumps.
       for (const lag of [100, 200, 300]) expect(late(lag)).toBeGreaterThan(onTime * 0.7);
@@ -203,10 +203,10 @@ describe('Star Crew', () => {
 
   it('a ship nobody flies gets hit, loses points but never goes below zero, and the game still ends on time', () => {
     const game = play(2, (g) => {
-      let hits = 0;
+      let hits = -1;
       while (g.scores === null) {
         g.advance(500);
-        hits = Math.max(hits, g.pad(0).hits);
+        hits = Math.max(hits, g.tv().ships[0]?.hitAt ?? -1);
         expect(g.tv().ships[0]!.score).toBeGreaterThanOrEqual(0);
       }
       expect(hits).toBeGreaterThan(0);
@@ -220,18 +220,31 @@ describe('Star Crew', () => {
       g.advance(READY + 1_000);
       g.leave(0);
       expect(g.tv().ships.map((ship) => ship.crew.length)).toEqual([2, 2]);
-      expect([g.pad(1).seats[0], g.pad(2).seats[0]]).toEqual(['steer', 'gun']);
+      expect([g.pad(1).seat, g.pad(2).seat]).toEqual(['steer', 'gun']);
       g.leave(3);
       g.leave(4);
       expect(g.tv().ships).toHaveLength(1);
       g.leave(1);
       // One player left: they fly, and the cannon fires by itself.
-      expect(g.pad(2).seats).toEqual(['steer', 'steer', 'steer']);
+      expect(g.pad(2).seat).toBe('steer');
       g.advance(2_000);
       expect(g.tv().bolts.length).toBeGreaterThan(0);
       g.advance(PLAY_MS);
     });
     expect(Object.keys(game.scores!)).toEqual(['p3']);
+  });
+
+  it('ends in peace when the last crew leaves in the middle of a wave', () => {
+    // A quarter of the last wave is darts, which aim at a ship: some of these seeds send one during the outro.
+    for (let seed = 1; seed <= 20; seed++) {
+      const game = play(2, (g) => {
+        g.advance(READY + 2 * (WAVE_MS + SWAP_MS) + 5_000);
+        g.leave(0);
+        g.leave(1);
+        g.advance(3_000);
+      }, seed);
+      expect(game.scores).toEqual({});
+    }
   });
 
   it('keeps the views small', () => {

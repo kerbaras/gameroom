@@ -42,21 +42,54 @@ export async function expectSeats(tv: Page, names: string[]) {
   await expect(tv.getByTestId('seat').locator('.seat__name')).toHaveText(names);
 }
 
+/**
+ * Records every text an element shows from now on, and returns a function that gives them so far. For a line
+ * that is only up for a moment: the page sees each change, where a test asking again and again can look
+ * just before and just after it.
+ */
+export async function textsOf(el: Locator): Promise<() => Promise<string[]>> {
+  const seen = await el.evaluateHandle((node) => {
+    const texts = [node.textContent ?? ''];
+    new MutationObserver(() => texts.push(node.textContent ?? '')).observe(node, { childList: true, characterData: true, subtree: true });
+    return texts;
+  });
+  return () => seen.jsonValue();
+}
+
 /** `diagonal` is a stroke at 45 degrees, which reads as no direction. */
 const STEPS = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1], diagonal: [1, 1] } as const;
 
-/** Drags one finger across a gesture surface, or with no direction touches and lifts it. */
-export async function gesture(surface: Locator, dir?: keyof typeof STEPS) {
-  const box = (await surface.boundingBox())!;
-  const from = { clientX: box.x + box.width / 2, clientY: box.y + box.height / 2 };
-  const pointer = { pointerId: 1, pointerType: 'touch', isPrimary: true, bubbles: true };
-  await surface.dispatchEvent('pointerdown', { ...pointer, ...from });
-  const to = dir ? { clientX: from.clientX + STEPS[dir][0] * 80, clientY: from.clientY + STEPS[dir][1] * 80 } : from;
-  if (dir) await surface.dispatchEvent('pointermove', { ...pointer, ...to });
-  await surface.dispatchEvent('pointerup', { ...pointer, ...to });
+/**
+ * Drags one finger across a gesture surface, or with no direction touches and lifts it. The whole touch
+ * runs inside the page, so how long the finger stays down does not depend on how busy the machine running
+ * the test is: a touch held too long is no tap. After the finger goes down the page gets one turn to react,
+ * not a frame, since a busy machine can take longer over a frame than a tap may last. A drag is painted
+ * before the finger lifts, for surfaces that follow the finger; by then it is already a drag, however long that takes.
+ * With `when`, the finger goes down the moment the surface matches that selector, for a touch the game
+ * only accepts within a short window: start it before the action that opens the window.
+ */
+export async function gesture(surface: Locator, dir?: keyof typeof STEPS, when?: string, px = 80) {
+  const [dx, dy] = dir ? STEPS[dir] : [0, 0];
+  await surface.evaluate(async (el, { dx, dy, when }) => {
+    const turn = () => new Promise((resolve) => setTimeout(resolve));
+    const frame = () => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve)));
+    while (when && !el.matches(when)) await turn();
+    const box = el.getBoundingClientRect();
+    const from = { clientX: box.x + box.width / 2, clientY: box.y + box.height / 2 };
+    const to = { clientX: from.clientX + dx, clientY: from.clientY + dy };
+    const touch = (type: string, at: typeof from) =>
+      el.dispatchEvent(new PointerEvent(type, { pointerId: 1, pointerType: 'touch', isPrimary: true, bubbles: true, ...at }));
+    touch('pointerdown', from);
+    await turn();
+    if (dx || dy) {
+      touch('pointermove', to);
+      await frame();
+    }
+    touch('pointerup', to);
+    await frame();
+  }, { dx: dx * px, dy: dy * px, when });
 }
 
-/** How many buttons a phone shows; the controller never shows more than two. */
 /** Swipes the host's remote until the home screen has `name` selected, however long the menu is. */
 export async function chooseGame(host: Page, name: string) {
   const remote = host.getByTestId('gesture');
@@ -66,11 +99,25 @@ export async function chooseGame(host: Page, name: string) {
   await expect(host.getByTestId('remote-game')).toHaveText(name);
 }
 
-export const buttonCount = (phone: Page) => phone.locator('button:visible').count();
+/**
+ * The buttons a phone shows; the controller never shows more than two. A phone hears of a new screen on its own
+ * connection, so after a step the TV confirmed, wait for the count with `expect(buttons(phone)).toHaveCount(n)`.
+ */
+export const buttons = (phone: Page) => phone.locator('button:visible');
+export const buttonCount = (phone: Page) => buttons(phone).count();
 
 /** The host ends the game: a hold, since a stray tap must not end it for the room. */
 export async function endGame(host: Page): Promise<void> {
   const end = host.getByRole('button', { name: 'End game' });
   await end.dispatchEvent('pointerdown', { pointerId: 9, pointerType: 'touch', bubbles: true });
   await expect(end).toHaveCount(0);
+}
+
+/** Neither covers any of the other, once the page has settled: a phone that was just turned lays out twice. */
+export async function expectApart(one: Locator, other: Locator) {
+  await expect(async () => {
+    const [a, b] = await Promise.all([one, other].map(async (part) => (await part.boundingBox())!));
+    const apart = a!.x + a!.width <= b!.x || b!.x + b!.width <= a!.x || a!.y + a!.height <= b!.y || b!.y + b!.height <= a!.y;
+    expect(apart, JSON.stringify({ a, b })).toBe(true);
+  }).toPass({ timeout: 5_000 });
 }

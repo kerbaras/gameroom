@@ -1,18 +1,22 @@
 import { describe, expect, it } from 'vitest';
-import { playGame, type Played } from '../../engine/testing';
+import type { ControlInput, PhoneView } from '@tapup/engine';
+import { playGame, type Played } from '@tapup/engine/testing';
 import {
   BRIEF_MS, ESCAPE_POINTS, GEM_POINTS, JAM_COOLDOWN_MS, JAM_MS, RECAP_MS, ROUNDS, ROUND_MS, STRIKES, VAULTS,
-  cell, find, heist, routeOf, sightOf, walk, xy, type Act, type Dir,
+  cell, find, heist, routeOf, sightOf, walk, xy, type Dir, type GuardMap,
 } from './logic';
 
-type Game = Played<{ act: Act }, ReturnType<typeof heist.tvView>, ReturnType<typeof heist.padView>>;
+type Game = Played<ControlInput, ReturnType<typeof heist.tvView>, PhoneView>;
 
-const begin = (g: Game) => g.advance(BRIEF_MS);
+/** To the first moment of play. */
+const begin = (g: Game) => g.advance(BRIEF_MS + 20);
+const act = (g: Game, player: number, to: Dir | 'jam' | 'again') =>
+  g.input(player, to === 'jam' || to === 'again' ? { control: to, value: true, at: g.now() } : { control: 'step', value: to, at: g.now() });
 const thief = (g: Game, player: number) => g.tv().thieves[g.players[player]!.id]!;
-const lookoutView = (g: Game, player: number) => {
-  const view = g.pad(player);
-  if (view.role !== 'lookout') throw new Error('not the lookout');
-  return view;
+const guards = (g: Game, player: number) => {
+  const map = g.pad(player).scene as GuardMap | undefined;
+  if (!map) throw new Error('not the lookout');
+  return map.guards;
 };
 const dirTo = (from: number, to: number): Dir => {
   const [[x, y], [nx, ny]] = [xy(from), xy(to)];
@@ -23,12 +27,12 @@ const sneak = (g: Game, player: number, to: number) => {
   const caught = thief(g, player).caught;
   for (const next of walk(g.tv().plan, thief(g, player).at, to)) {
     if (thief(g, player).caught > caught) return;
-    g.input(player, { act: dirTo(thief(g, player).at, next) });
+    act(g, player, dirTo(thief(g, player).at, next));
   }
 };
 /** Freezes the guards and walks every gem and then the way out before they wake. */
 const cleanOut = (g: Game, lookout: number, crew: number[]) => {
-  g.input(lookout, { act: 'jam' });
+  act(g, lookout, 'jam');
   for (const gem of [...g.tv().gems]) sneak(g, crew[0]!, gem);
   for (const player of crew) sneak(g, player, find(g.tv().plan, 'X')[0]!);
 };
@@ -67,14 +71,13 @@ describe('heist', () => {
       begin(g);
       g.advance(5_000);
       const lookout = g.pad(0);
-      expect(lookout.role).toBe('lookout');
-      expect(lookoutView(g, 0).guards).toHaveLength(2);
+      expect(lookout.seat).toBe('lookout');
+      expect(guards(g, 0)).toHaveLength(2);
       expect(JSON.stringify(lookout)).not.toContain('thieves');
       for (const player of [1, 2]) {
         const pad = g.pad(player);
-        expect(pad.role).toBe('thief');
-        expect(pad).not.toHaveProperty('guards');
-        expect(pad).not.toHaveProperty('plan');
+        expect(pad.seat).toBe('thief');
+        expect(pad.scene).toBeUndefined();
       }
       // The TV has the thieves and no guard until one notices somebody.
       expect(Object.keys(g.tv().thieves)).toEqual(['p2', 'p3']);
@@ -85,15 +88,18 @@ describe('heist', () => {
   it('thieves step on swipes, stop at walls and stand still before the vault opens', () => {
     playGame(heist, 2, (g) => {
       const start = thief(g, 1).at;
-      g.input(1, { act: 'right' });
+      act(g, 1, 'right');
       expect(thief(g, 1).at).toBe(start);
       begin(g);
-      g.input(1, { act: 'up' });
+      act(g, 1, 'up');
       expect(thief(g, 1).at).toBe(start);
-      g.input(1, { act: 'right' });
+      act(g, 1, 'right');
       expect(xy(thief(g, 1).at)).toEqual([2, 1]);
+      // A tap goes the same way again.
+      act(g, 1, 'again');
+      expect(xy(thief(g, 1).at)).toEqual([3, 1]);
       // The lookout has no thief to move.
-      g.input(0, { act: 'right' });
+      act(g, 0, 'right');
       expect(Object.keys(g.tv().thieves)).toEqual(['p2']);
     });
   });
@@ -103,19 +109,19 @@ describe('heist', () => {
       begin(g);
       const tick = g.tv().tickMs;
       // The second guard walks a loop; wait until its next three steps run in one straight line.
-      const guard = () => lookoutView(g, 0).guards[1]!;
+      const guard = () => guards(g, 0)[1]!;
       const route = guard().route;
       const ahead = (k: number) => route[(route.indexOf(guard().at) + k) % route.length]!;
       const straight = () => [1, 2, 3].every((k) => ahead(k) - ahead(k - 1) === ahead(1) - ahead(0));
       while (!straight()) g.advance(tick);
       const target = ahead(3);
-      g.input(0, { act: 'jam' });
+      act(g, 0, 'jam');
       sneak(g, 1, target);
       g.advance(JAM_MS);
       expect(thief(g, 1).spotted).toBe(false);
       g.advance(tick);
       expect(thief(g, 1).spotted).toBe(true);
-      expect(g.pad(1)).toMatchObject({ role: 'thief', spotted: true, caught: 0 });
+      expect(g.pad(1)).toMatchObject({ big: 'Spotted!', buzz: true });
       // The guard that noticed is lit on the TV.
       expect(g.tv().guards).toHaveLength(1);
       g.advance(tick);
@@ -129,12 +135,12 @@ describe('heist', () => {
       begin(g);
       const tick = g.tv().tickMs;
       // Vault one's first guard walks the top corridor; (8, 2) is a nook just off it.
-      g.input(0, { act: 'jam' });
+      act(g, 0, 'jam');
       sneak(g, 1, cell(8, 1));
       g.advance(JAM_MS);
       for (let i = 0; i < 40 && !thief(g, 1).spotted && !thief(g, 1).caught; i++) g.advance(tick);
       expect(thief(g, 1)).toMatchObject({ spotted: true, caught: 0 });
-      g.input(1, { act: 'down' });
+      act(g, 1, 'down');
       // The warning ends with the step, so walking back into view is warned afresh rather than caught.
       expect(thief(g, 1)).toMatchObject({ at: cell(8, 2), spotted: false, caught: 0 });
       g.advance(tick);
@@ -147,24 +153,24 @@ describe('heist', () => {
     playGame(heist, 2, (g) => {
       begin(g);
       g.advance(2_000);
-      const before = lookoutView(g, 0).guards.map((x) => x.at);
-      g.input(1, { act: 'jam' });
+      const before = guards(g, 0).map((x) => x.at);
+      act(g, 1, 'jam');
       g.advance(g.tv().tickMs);
-      expect(lookoutView(g, 0).guards.map((x) => x.at)).not.toEqual(before);
-      const frozen = lookoutView(g, 0).guards.map((x) => x.at);
-      g.input(0, { act: 'jam' });
+      expect(guards(g, 0).map((x) => x.at)).not.toEqual(before);
+      const frozen = guards(g, 0).map((x) => x.at);
+      act(g, 0, 'jam');
       g.advance(JAM_MS - 1);
-      expect(lookoutView(g, 0).guards.map((x) => x.at)).toEqual(frozen);
+      expect(guards(g, 0).map((x) => x.at)).toEqual(frozen);
       // A thief walks straight through a jammed guard.
       sneak(g, 1, frozen[0]!);
       expect(thief(g, 1).caught).toBe(0);
-      const until = lookoutView(g, 0).jamUntil;
+      const until = g.tv().jamUntil;
       g.advance(1_000);
-      g.input(0, { act: 'jam' });
-      expect(lookoutView(g, 0).jamUntil).toBe(until);
+      act(g, 0, 'jam');
+      expect(g.tv().jamUntil).toBe(until);
       g.advance(JAM_COOLDOWN_MS);
-      g.input(0, { act: 'jam' });
-      expect(lookoutView(g, 0).jamUntil).toBeGreaterThan(until);
+      act(g, 0, 'jam');
+      expect(g.tv().jamUntil).toBeGreaterThan(until);
     });
   });
 
@@ -173,13 +179,13 @@ describe('heist', () => {
       begin(g);
       const gems = g.tv().gems.length;
       expect(gems).toBe(4);
-      g.input(0, { act: 'jam' });
+      act(g, 0, 'jam');
       sneak(g, 1, find(g.tv().plan, 'X')[0]!);
       // The portal is shut while gems are left.
       expect(thief(g, 1).out).toBe(false);
       for (const gem of [...g.tv().gems]) sneak(g, 1, gem);
       expect(g.tv().loot).toBe(gems * GEM_POINTS);
-      expect(g.pad(2)).toMatchObject({ gateOpen: true });
+      expect(g.pad(2)).toMatchObject({ big: 'Run!' });
       sneak(g, 1, find(g.tv().plan, 'X')[0]!);
       expect(thief(g, 1).out).toBe(true);
       expect(g.tv().phase).toBe('play');
@@ -196,7 +202,7 @@ describe('heist', () => {
       begin(g);
       for (let i = 0; i < STRIKES; i++) {
         // Walk into a guard.
-        const guard = lookoutView(g, 0).guards[0]!;
+        const guard = guards(g, 0)[0]!;
         sneak(g, 1, guard.at);
         expect(g.tv().strikes).toBe(i + 1);
       }
@@ -212,7 +218,8 @@ describe('heist', () => {
         begin(g);
         cleanOut(g, round, [0, 1, 2].filter((p) => p !== round));
         expect(g.tv().outcome).toBe('clean');
-        g.advance(RECAP_MS);
+        // The engine sees that the round is over as it next moves the world.
+        g.advance(RECAP_MS + 100);
       }
     });
     const total = ROUNDS * (4 * GEM_POINTS + 2 * ESCAPE_POINTS);
@@ -222,7 +229,7 @@ describe('heist', () => {
   it('a thief already on the way out leaves when someone else takes the last gem', () => {
     playGame(heist, 3, (g) => {
       begin(g);
-      g.input(0, { act: 'jam' });
+      act(g, 0, 'jam');
       const gems = [...g.tv().gems];
       for (const gem of gems.slice(0, -1)) sneak(g, 1, gem);
       sneak(g, 2, find(g.tv().plan, 'X')[0]!);
@@ -239,19 +246,19 @@ describe('heist', () => {
       begin(g);
       // Vault one's first guard walks over the gem at (8, 1).
       const last = cell(8, 1);
-      g.input(0, { act: 'jam' });
+      act(g, 0, 'jam');
       for (const gem of g.tv().gems.filter((gem) => gem !== last)) sneak(g, 1, gem);
       sneak(g, 2, find(g.tv().plan, 'X')[0]!);
       sneak(g, 1, find(g.tv().plan, 'S')[0]!);
       g.advance(JAM_MS);
-      const guard = () => lookoutView(g, 0).guards[0]!;
+      const guard = () => guards(g, 0)[0]!;
       for (let i = 0; i < 60 && !(guard().at === last && guard().dir === 'right'); i++) g.advance(g.tv().tickMs);
       expect(guard()).toMatchObject({ at: last, dir: 'right' });
       // Coming up behind the guard is unseen until the thief walks into it.
       sneak(g, 1, cell(7, 1));
       expect(thief(g, 1).caught).toBe(0);
       const loot = g.tv().loot;
-      g.input(1, { act: 'right' });
+      act(g, 1, 'right');
       expect(thief(g, 1).caught).toBe(1);
       expect(thief(g, 2).out).toBe(true);
       expect(g.tv().loot).toBe(loot + GEM_POINTS + ESCAPE_POINTS);
@@ -284,9 +291,11 @@ describe('heist', () => {
       begin(g);
       g.leave(0);
       expect(g.tv().lookout).toBe('p2');
-      expect(g.pad(1).role).toBe('lookout');
+      expect(g.pad(1).seat).toBe('lookout');
       expect(Object.keys(g.tv().thieves)).toEqual(['p3']);
       g.leave(2);
+      expect(g.tv()).toMatchObject({ phase: 'recap', outcome: 'left' });
+      g.advance(RECAP_MS);
     });
     expect(g.scores).toEqual({ p2: 0 });
   });

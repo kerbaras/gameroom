@@ -1,24 +1,25 @@
 import { describe, expect, it } from 'vitest';
-import { playGame, type Played } from '../../engine/testing';
+import type { ControlInput, PhoneView } from '@tapup/engine';
+import { playGame, type Played } from '@tapup/engine/testing';
 import { COIN_POINTS, CRATE_PUSHERS, GAME_MS, LEVEL_POINTS, TICK_MS, peakPals } from './logic';
 import { LEVELS, PARSED } from './levels';
 
-type Game = Parameters<Parameters<typeof playGame<unknown, { dir: -1 | 0 | 1; jumps: number; at: number }, ReturnType<typeof peakPals.tvView>, ReturnType<typeof peakPals.padView>>>[2]>[0];
+type Game = Played<ControlInput, ReturnType<typeof peakPals.tvView>, PhoneView>;
 
-/** Drives the players the way phones do: a direction held, and a running count of jumps. */
+/** Drives the players the way phones do: a direction held, and jumps. */
 function pilot(g: Game) {
-  const held = g.players.map(() => ({ dir: 0 as -1 | 0 | 1, jumps: 0, at: g.now() }));
+  const lastAt = g.players.map(() => 0);
+  /** No two inputs of one phone share a time. */
+  const stamp = (i: number, at: number) => (lastAt[i] = Math.max(at, lastAt[i]! + 1));
   const pal = (i: number) => g.tv().pals[g.players[i]!.id]!;
   const api = {
     pal,
     /** `lag` is how long the message took to arrive: the thumb moved that long ago. */
     hold(i: number, dir: -1 | 0 | 1, lag = 0) {
-      Object.assign(held[i]!, { dir, at: g.now() - lag });
-      g.input(i, held[i]!);
+      g.input(i, { control: 'walk', value: dir, at: stamp(i, g.now() - lag) });
     },
     jump(i: number) {
-      held[i]!.jumps++;
-      g.input(i, held[i]!);
+      g.input(i, { control: 'jump', value: true, at: stamp(i, g.now()) });
     },
     wait: (ms: number) => g.advance(ms),
     /** Walks until the player's centre is at `x`, or they are through the door. */
@@ -176,20 +177,6 @@ describe('Peak Pals', () => {
     });
   });
 
-  it('moves a player once for a jump that arrives twice or late', () => {
-    two((g, p) => {
-      g.input(0, { dir: 0, jumps: 1, at: g.now() });
-      g.input(0, { dir: 0, jumps: 1, at: g.now() });
-      p.wait(1_500);
-      expect(p.pal(0).y).toBe(11);
-      // An older message overtaken on the way must not jump again.
-      g.input(0, { dir: 0, jumps: 0, at: g.now() });
-      p.wait(TICK_MS * 2);
-      expect(p.pal(0).pose).toBe('idle');
-      expect(g.pad(0).jumps).toBe(1);
-    });
-  });
-
   it('still jumps when the press lands a moment before the feet do', () => {
     two((g, p) => {
       p.jump(0);
@@ -198,8 +185,8 @@ describe('Peak Pals', () => {
       p.jump(0);
       p.wait(250);
       expect(p.pal(0).y).toBeLessThan(11);
-      g.rawInput(0, { dir: 2, jumps: 1, at: g.now() });
-      g.rawInput(0, { dir: 1, jumps: -1, at: g.now() });
+      g.rawInput(0, { control: 'walk', value: 2, at: g.now() });
+      g.rawInput(0, { control: 'jump', value: -1, at: g.now() });
     });
   });
 
@@ -306,6 +293,7 @@ describe('Peak Pals', () => {
       solve[0]!(g, p);
       p.wait(3_000);
       g.leave(0);
+      g.advance(0);
     });
     expect(game.scores).toEqual({ p2: LEVEL_POINTS + game.tv().pals.p2!.coins * COIN_POINTS });
   });
@@ -325,6 +313,7 @@ describe('Peak Pals', () => {
       p.wait(300);
       expect(p.pal(1).pose).toBe('inside');
       g.leave(0);
+      g.advance(0);
     });
     expect(game.scores).toEqual({ p2: 2 * LEVEL_POINTS + game.tv().pals.p2!.coins * COIN_POINTS });
   });
@@ -431,8 +420,8 @@ describe('Peak Pals', () => {
       two((g, p) => {
         const from = p.pal(1).x;
         g.advance(300);
-        g.input(1, { dir: 0, jumps: 0, at: g.now() - 50 });
-        g.input(1, { dir: 1, jumps: 0, at: g.now() - 250 });
+        g.input(1, { control: 'walk', value: 0, at: g.now() - 50 });
+        g.input(1, { control: 'walk', value: 1, at: g.now() - 250 });
         g.advance(500);
         expect(p.pal(1).x).toBe(from);
       });

@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { buttonCount, chooseGame, endGame, expectSeats, gesture, openPhone, openTv, type Transport } from './harness';
+import { buttonCount, buttons, chooseGame, endGame, expectSeats, gesture, openPhone, openTv, type Transport } from './harness';
 
 const finger = { pointerId: 1, pointerType: 'touch', isPrimary: true, bubbles: true };
 /** Puts a finger on the pad `across` of the way from its left edge. */
@@ -35,15 +35,19 @@ async function ridersAcross(tv: Page, names: string[]) {
     names,
   );
   return tv.getByTestId('jd-bay').evaluate((canvas: HTMLCanvasElement, tags: string[]) => {
-    const from = Math.round(canvas.height * 0.4);
+    const from = Math.round(canvas.height * 0.35);
     const { data, width } = canvas.getContext('2d')!.getImageData(0, from, canvas.width, canvas.height - from);
-    // Each rider's name is written over them in their player's colour, which nothing in the painted bay shares.
+    // A rider's name is the first thing down the bay in their player's colour. Their jetski, below it, has that colour too,
+    // but the rider beside them can hide part of it.
+    const nameHeight = canvas.height * 0.032;
     return tags.map((tag) => {
       const [r, g, b] = [1, 3, 5].map((i) => parseInt(tag.slice(i, i + 2), 16));
       let sum = 0;
       let count = 0;
-      for (let i = 0; i < data.length; i += 4) {
+      let top = Infinity;
+      for (let i = 0; i < data.length && i / 4 / width < top + nameHeight; i += 4) {
         if (data[i] === r && data[i + 1] === g && data[i + 2] === b) {
+          top = Math.min(top, Math.floor(i / 4 / width));
           sum += (i / 4) % width;
           count++;
         }
@@ -65,12 +69,12 @@ for (const transport of ['ws', 'sse'] as const) {
     // Each player rides as the character they joined with.
     expect(looks).toHaveLength(2);
     for (const look of looks) await expect(tv.locator(`[data-testid="jd-rider"] .avatar[data-avatar="${look}"]`)).toHaveCount(1);
-    expect(await buttonCount(ann)).toBe(1); // End game
+    await expect(buttons(ann)).toHaveCount(1); // End game
     expect(await buttonCount(bob)).toBe(0);
 
     const annPad = ann.getByTestId('gesture');
     const bobPad = bob.getByTestId('gesture');
-    await expect(ann.getByTestId('jd-pad-control')).toHaveAttribute('data-control', 'touch');
+    await expect(ann.getByTestId('controller-stick')).toHaveAttribute('data-by', 'touch');
     await expect(annPad).toContainText('Hold a side to steer');
     await expect(tv.getByTestId('jd-banner')).toHaveText('Go!', { timeout: 10_000 });
     const [annStart, bobStart] = (await ridersAcross(tv, ['Ann', 'Bob'])) as [number, number];
@@ -84,16 +88,16 @@ for (const transport of ['ws', 'sse'] as const) {
     await annPad.dispatchEvent('pointermove', { ...finger, clientX: annBox.x + annBox.width * 0.4, clientY: annBox.y + annBox.height / 2 });
     await expect(annPad).toHaveAttribute('data-state', 'left');
     await lift(annPad);
-    await expect(annPad).toHaveAttribute('data-state', 'straight');
+    await expect(annPad).toHaveAttribute('data-state', 'centre');
 
     // Bob leans his phone to the right: his jetski goes right.
     await lean(bob, 30);
-    await expect(bob.getByTestId('jd-pad-control')).toHaveAttribute('data-control', 'tilt');
+    await expect(bob.getByTestId('controller-stick')).toHaveAttribute('data-by', 'tilt');
     await expect(bobPad).toHaveAttribute('data-state', 'right');
-    await expect(bobPad).toContainText('Tilt to steer');
+    await expect(bobPad).toHaveAccessibleName('Tilt to steer');
     await expect.poll(async () => (await ridersAcross(tv, ['Bob']))[0], { timeout: 5_000 }).toBeGreaterThan(bobStart + 0.1);
     await lean(bob, 1);
-    await expect(bobPad).toHaveAttribute('data-state', 'straight');
+    await expect(bobPad).toHaveAttribute('data-state', 'centre');
     // A finger still steers a phone that tilts.
     await touchDown(bobPad, 0.2);
     await expect(bobPad).toHaveAttribute('data-state', 'left');
@@ -104,7 +108,7 @@ for (const transport of ['ws', 'sse'] as const) {
     await bobPad.press('ArrowRight');
     await expect(bobPad).toHaveAttribute('data-state', 'right');
     await bobPad.press('ArrowUp');
-    await expect(bobPad).toHaveAttribute('data-state', 'straight');
+    await expect(bobPad).toHaveAttribute('data-state', 'centre');
 
     if (transport === 'sse') {
       await endGame(ann);
@@ -117,3 +121,24 @@ for (const transport of ['ws', 'sse'] as const) {
     await expect(tv.getByTestId('results')).toBeVisible();
   });
 }
+
+test('Jetski Dash: riders steering into the same water stay side by side on the TV, none hidden', async ({ browser }) => {
+  const { tv, ann, bob } = await startJetskiDash(browser);
+  await expect(tv.getByTestId('jd-banner')).toHaveText('Go!', { timeout: 10_000 });
+  // Both hold right until the bank stops them: the second queues up beside the first instead of riding under them.
+  await touchDown(ann.getByTestId('gesture'), 0.8);
+  await touchDown(bob.getByTestId('gesture'), 0.8);
+  const bay = (await tv.getByTestId('jd-bay').boundingBox())!;
+  const apart = () =>
+    expect.poll(
+      async () => {
+        const [annAt, bobAt] = (await ridersAcross(tv, ['Ann', 'Bob'])) as [number, number];
+        return annAt > 0.6 && bobAt > 0.6 ? Math.abs(annAt - bobAt) * bay.width : NaN;
+      },
+      { timeout: 10_000 },
+    );
+  // The race keeps them 0.085 of the 384 px lane apart, which this TV draws at twice the size: 65 px, give or take how their names sit.
+  await apart().toBeLessThan(73);
+  await apart().toBeGreaterThan(57);
+  await endGame(ann);
+});

@@ -2,6 +2,7 @@
 .ptp {
   --ptp-u: 1vw;
   --ptp-ink: #1b0d3c;
+  --ptp-sun: #ffdf4d;
   /* An avatar's box: as big as the row allows, eight across at the most. */
   --ptp-size: min(calc(88vw / var(--ptp-n)), 15vw, 30vh);
   /* A pixel of the kit: avatars, bomb, effects and ground all share it. */
@@ -15,7 +16,6 @@
 /* A strip of eight frames from the kit's sheets. */
 .ptp-strip { display: block; background-size: 800% 100%; image-rendering: pixelated; animation: ptp-strip 0.8s steps(8) infinite; }
 @keyframes ptp-strip { to { background-position-x: 114.2857%; } }
-.ptp, .ptp-pad { --ptp-sun: #ffdf4d; }
 
 /* The bomb and a shield, on the square an avatar is laid out by. */
 .ptp-bomb { position: relative; display: block; aspect-ratio: 1; }
@@ -120,47 +120,9 @@
 @keyframes ptp-pop { from { transform: scale(0.4); } }
 @keyframes ptp-quake { 20%, 60% { transform: translate(-1vw, 0.6vw); } 40%, 80% { transform: translate(1vw, -0.6vw); } }
 
-/* ---- Phone: the console controller, one touch surface ---- */
-/* `--ptp-rem` is a rem, less on a phone too narrow or too low for the art at full size. */
-.ptp-pad {
-  --ptp-rem: min(1rem, 3.9cqi, 3.4cqb);
-  position: relative; flex: 1; width: 100%; min-height: 0; border-radius: var(--radius); border: 0.5rem solid transparent; color: var(--text);
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.9rem; padding: 1rem 1.25rem; text-align: center;
-  background: var(--surface);
-}
-.ptp-pad[data-state='holder'] { background: var(--signal); color: var(--signal-fg); }
-.ptp-pad[data-state='holder']:has(.ptp-bomb[data-heat='2']) { animation: ptp-pad-shake 0.12s steps(2) infinite; }
-.ptp-pad[data-state='incoming'] { border-color: var(--signal); }
-.ptp-pad[data-state='boom'] { border-color: var(--danger); }
-.ptp-pad[data-state='over'] { color: var(--text-muted); }
-/* Sprites leave a border around what they draw, so their boxes overlap. */
-.ptp-pad__art { width: calc(14 * var(--ptp-rem)); margin: calc(-2.4 * var(--ptp-rem)); overflow: visible; }
-.ptp-pad[data-state='incoming'] .ptp-pad__art { animation: ptp-rattle 0.2s steps(2) infinite; }
-.ptp-pad__big { font-family: var(--font-display); font-size: min(4rem, 16.5cqi); line-height: 1; font-variant-numeric: tabular-nums; }
-.ptp-pad__hint { font-size: 1.8rem; font-weight: 800; line-height: 1.1; }
-/* The bomb in the middle, an arrow to each neighbour beside it. */
-.ptp-pad__row { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; width: 100%; }
-.ptp-pad__row .ptp-pad__art { grid-column: 2; }
-.ptp-arrow { width: calc(8 * var(--ptp-rem)); margin: 0 calc(-1.8 * var(--ptp-rem)); transition: opacity 0.15s; }
-.ptp-arrow .sprite { display: block; width: 100%; }
-.ptp-arrow[data-dir='right'] { grid-column: 3; justify-self: end; --ptp-go: 0.5rem; }
-.ptp-arrow[data-on='true'] { animation: ptp-pad-go 0.3s steps(2) infinite; }
-.ptp-pad__names { display: flex; justify-content: space-between; gap: 1rem; width: 100%; margin-top: -1.3rem; font-size: 1.5rem; line-height: 1.1; }
-.ptp-pad__names b { font-weight: 800; min-width: 0; max-width: 46%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transition: opacity 0.15s; }
-.ptp-arrow[data-on='false'], .ptp-pad__names [data-on='false'] { opacity: 0.25; }
-/* This round's shield sits at the foot of the phone like something carried: lit until it is spent. */
-.ptp-pad__shield { position: absolute; bottom: 0; left: 50%; width: 7rem; translate: -50% 0; }
-.ptp-pad__tap { width: calc(8 * var(--ptp-rem)); margin: -1rem; }
-/* A phone on its side has no room under the words, so the shield moves to the corner. */
-@container phone (max-height: 31rem) { .ptp-pad__shield { left: 0; translate: none; } }
-.ptp-pad[data-state='incoming'] .ptp-pad__shield[data-ready='true'] { animation: ptp-pad-ping 0.3s steps(2) infinite; }
-@keyframes ptp-pad-shake { 0% { transform: translateX(-2px); } 100% { transform: translateX(2px); } }
-@keyframes ptp-pad-ping { 50% { scale: 1.25; } }
-@keyframes ptp-pad-go { 50% { transform: translateX(var(--ptp-go, -0.4rem)); } }
-
 @media (prefers-reduced-motion: reduce) {
   /* No delivery: the bomb is simply there, with its first holder. */
   .ptp .ptp__bat { display: none; }
   .ptp .ptp__bomb[data-path='drop'] { --ptp-away: 0 !important; --ptp-lift: 0 !important; }
-  .ptp, .ptp .ptp__glow, .ptp .ptp__fig, .ptp .ptp-bomb, .ptp .ptp__blast span, .ptp-strip, .ptp-pad, .ptp-pad .ptp-pad__art, .ptp-arrow, .ptp-pad__shield { animation: none !important; }
+  .ptp, .ptp .ptp__glow, .ptp .ptp__fig, .ptp .ptp-bomb, .ptp .ptp__blast span, .ptp-strip { animation: none !important; }
 }

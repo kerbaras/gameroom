@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { playGame } from '../../engine/testing';
+import { playGame } from '@tapup/engine/testing';
 import { CLUE_MS, MAX_CLUE, PICK_MS, REVEAL_MS, SKIP_MS, VOTE_MS, cardsEach, daydream, handSize, turnsEach } from './logic';
 
 type Input = Parameters<typeof daydream.onInput>[3];

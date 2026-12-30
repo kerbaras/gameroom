@@ -1,0 +1,211 @@
+import { defineGame, type Ctx, type GameDef, type Player } from './game-sdk';
+import { areasOf, controlInput, MAX_CONTROLS, type Control, type ControlInput, type Controls, type ControlValues, type PickOption } from './controls';
+import { LATE_MS, type GameInfo, type HandDie, type PhoneText, type PhoneView, type Secret, type Signal } from './game';
+
+/** What a game may ask of the engine. The clock and the results are the phases' business. */
+export interface TableCtx extends Pick<Ctx, 'now' | 'rng' | 'fx'> {
+  /** In a control: when the phone made this input, by its idea of the server's clock and at most the phase's `lateMs` ago. A phone whose clock runs ahead dates it later than now. */
+  madeAt: number;
+  /** Starts the phase's time over, for a player who goes on or takes over in the same phase. */
+  again(): void;
+}
+
+export interface TableDef<Table> {
+  /** Sets the game up. Draw every random number from `rng`, so a seed always gives the same table. */
+  deal(players: Player[], rng: () => number): Table;
+  score(table: Table, playerId: string): number;
+  /** The game ends with fewer players left than this. Two without it. */
+  fewest?: number;
+  /** A player left for good: take them out of whatever the table still waits for. */
+  leave?(table: Table, playerId: string, phase: string, ctx: TableCtx): void;
+}
+
+/** One step of the game: everyone answering, one player's turn, or something to watch on the TV. */
+export interface PhaseDef<Table, Phase extends string> {
+  /** The phase is over after this long, so a pocketed phone never stalls the room. */
+  ms: number | ((table: Table, now: number) => number);
+  /** How far back a phone may date its input, when waiting longer than `LATE_MS` for one spoils nothing. */
+  lateMs?: number;
+  /** The controls the phone has in this phase; none without it. */
+  controls?: string[];
+  /**
+   * Who still has something to do, of the players in the game. Only their controls work, and the phase ends as soon as
+   * there is nobody left. Without it nobody acts and the phase lasts its `ms`.
+   */
+  acts?(table: Table, players: string[]): string[];
+  /** Runs before the phase's `ms` is read. */
+  start?(table: Table, ctx: TableCtx): void;
+  end?(table: Table, ctx: TableCtx): void;
+  /** What comes after it: a phase, this one included, or the results. */
+  next(table: Table): Phase | 'results';
+}
+
+export interface TableClock<Phase extends string = string> {
+  phase: Phase;
+  /** When the phase started and when it runs out. */
+  since: number;
+  deadline: number;
+}
+
+export interface TablePhone extends Pick<PhoneText, 'big' | 'note' | 'buzz'> {
+  /** Drawn as a die after `big`. */
+  die?: number;
+  /** The dice only this player sees. */
+  hand?: HandDie[];
+  /** What a `peek` shows this player. */
+  secret?: Secret;
+  /** For a phase that waits for a moment: when it comes and what the phone says then. */
+  signal?: Signal;
+  /** What this player can choose from with a `pick`, the first one on show. The engine takes no other answer. */
+  options?: PickOption[];
+  /** The id of what they chose. */
+  chosen?: string;
+}
+
+interface State<Table, Phase extends string> extends TableClock<Phase> {
+  table: Table;
+  /** Who is still in the game, in seat order. */
+  players: string[];
+  /** Goes up with every phase. An input carrying another number was meant for a phase that is over. */
+  turn: number;
+}
+
+type Handler<Table> = (table: Table, playerId: string, value: never, ctx: TableCtx) => void;
+
+interface Spec<Table, Phase extends string> {
+  table: TableDef<Table>;
+  phases: Record<Phase, PhaseDef<Table, Phase>>;
+  controls: Record<string, Control>;
+  handlers: Record<string, Handler<Table>>;
+}
+
+/** A game played in phases around one table: turns, quizzes, votes. Started by `game(info).table(…)`. */
+export class TableBuilder<Table, Phase extends string> {
+  constructor(
+    private readonly info: GameInfo,
+    private readonly spec: Spec<Table, Phase>,
+  ) {}
+
+  /** Declares a control and says what it does. It runs only for a player who `acts` in a phase that has the control. */
+  control<C extends Control>(
+    name: string,
+    control: C,
+    on: (table: Table, playerId: string, value: ControlValues[C['kind']], ctx: TableCtx) => void,
+  ): TableBuilder<Table, Phase> {
+    const { controls, handlers } = this.spec;
+    if (name in controls) throw new Error(`${this.info.id}: two controls are named "${name}"`);
+    return new TableBuilder(this.info, {
+      ...this.spec,
+      controls: { ...controls, [name]: control },
+      handlers: { ...handlers, [name]: on },
+    });
+  }
+
+  build<TvV>(views: {
+    /** Public. Nothing secret goes in here. */
+    tv(table: Table, clock: TableClock<Phase>): TvV;
+    /** Private to one player. */
+    phone(table: Table, playerId: string, clock: TableClock<Phase>): TablePhone;
+  }): GameDef<State<Table, Phase>, ControlInput, TvV, PhoneView> & { controls: Controls } {
+    const { id, name, blurb, players: [minPlayers, maxPlayers] } = this.info;
+    const { table: tableDef, phases, controls, handlers } = this.spec;
+    if (!Object.keys(controls).length) throw new Error(`${id}: a game needs a control`);
+    for (const [phase, { controls: names = [] }] of Object.entries<PhaseDef<Table, Phase>>(phases)) {
+      for (const control of names) if (!(control in controls)) throw new Error(`${id}: ${phase} has no control named "${control}"`);
+      if (areasOf(names.map((name) => controls[name]!)) > MAX_CONTROLS) throw new Error(`${id}: a phone has at most ${MAX_CONTROLS} controls`);
+    }
+    type S = State<Table, Phase>;
+
+    const clockOf = ({ phase, since, deadline }: S): TableClock<Phase> => ({ phase, since, deadline });
+    const scoresOf = (s: S) => Object.fromEntries(s.players.map((p) => [p, tableDef.score(s.table, p)]));
+    const acting = (s: S) => phases[s.phase].acts?.(s.table, s.players);
+
+    const begin = (s: S, ctx: Ctx) => {
+      s.since = ctx.now();
+      const { ms } = phases[s.phase];
+      s.deadline = ctx.setTimer('phase', typeof ms === 'number' ? ms : ms(s.table, s.since));
+    };
+    const tableCtx = (s: S, ctx: Ctx, at = ctx.now()): TableCtx => ({
+      now: ctx.now,
+      rng: ctx.rng,
+      fx: ctx.fx,
+      madeAt: Math.max(at, ctx.now() - (phases[s.phase].lateMs ?? LATE_MS)),
+      again: () => begin(s, ctx),
+    });
+
+    const enter = (s: S, ctx: Ctx, phase: Phase) => {
+      s.phase = phase;
+      s.turn += 1;
+      phases[phase].start?.(s.table, tableCtx(s, ctx));
+      begin(s, ctx);
+      finishIfDone(s, ctx);
+    };
+    const finish = (s: S, ctx: Ctx) => {
+      ctx.clearTimer('phase');
+      phases[s.phase].end?.(s.table, tableCtx(s, ctx));
+      const next = phases[s.phase].next(s.table);
+      if (next === 'results') ctx.end(scoresOf(s));
+      else enter(s, ctx, next);
+    };
+    const finishIfDone = (s: S, ctx: Ctx) => {
+      if (acting(s)?.length === 0) finish(s, ctx);
+    };
+
+    const def = defineGame<S, ControlInput, TvV, PhoneView>({
+      id,
+      name,
+      blurb,
+      minPlayers,
+      maxPlayers,
+      input: controlInput(controls),
+
+      init(ctx, players) {
+        const phase = Object.keys(phases)[0] as Phase;
+        const s: S = { table: tableDef.deal(players, ctx.rng), players: players.map((p) => p.id), phase, turn: 0, since: 0, deadline: 0 };
+        enter(s, ctx, phase);
+        return s;
+      },
+
+      onInput(s, ctx, playerId, { control, value, turn, at }) {
+        if (turn !== s.turn || !phases[s.phase].controls?.includes(control) || !acting(s)?.includes(playerId)) return;
+        if (controls[control]!.kind === 'pick') {
+          const { options } = views.phone(s.table, playerId, clockOf(s));
+          if (!options?.some((option) => option.id === value)) return;
+        }
+        handlers[control]!(s.table, playerId, value as never, tableCtx(s, ctx, at));
+        finishIfDone(s, ctx);
+      },
+
+      onTimer: finish,
+
+      onLeave(s, ctx, playerId) {
+        if (!s.players.includes(playerId)) return;
+        s.players = s.players.filter((p) => p !== playerId);
+        tableDef.leave?.(s.table, playerId, s.phase, tableCtx(s, ctx));
+        if (s.players.length < (tableDef.fewest ?? Math.min(2, minPlayers))) ctx.end(scoresOf(s));
+        else finishIfDone(s, ctx);
+      },
+
+      tvView: (s) => views.tv(s.table, clockOf(s)),
+      padView: (s, playerId) => {
+        const phone = views.phone(s.table, playerId, clockOf(s));
+        const acts = !!acting(s)?.includes(playerId);
+        const names = phases[s.phase].controls ?? [];
+        return {
+          // Always on: a phase says for itself whose controls work.
+          startsAt: 0,
+          finishAt: Number.MAX_SAFE_INTEGER,
+          held: [],
+          made: {},
+          more: false,
+          turn: s.turn,
+          // A phone with nothing to do has only its note to show, unless it still shows what its player chose.
+          use: acts || phone.chosen !== undefined ? names : names.filter((name) => controls[name]!.kind === 'peek'),
+          done: !acts,
+          ...phone,
+        };
+      },
+    });
+    return { ...def, controls };
+  }
+}

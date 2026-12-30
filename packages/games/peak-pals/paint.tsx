@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { useClipFrame } from '../../engine/client/pixel-art';
+import { useClipFrame } from '@tapup/engine/client/pixel-art';
 import { FIXTURE, FIXTURES, LIFE_CELL, fixtureClip, lifeClip, lifeRow, type Fixture, type Life } from './kit';
 
 const ART = import.meta.glob<string>('./art/*.png', { eager: true, import: 'default' });

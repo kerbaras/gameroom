@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { PHONE, chooseGame, gesture, openTv } from './harness';
+import { PHONE, chooseGame, expectSeats, gesture, openPhone, openTv } from './harness';
 
 const CAST = [
   { name: 'Ann', avatar: { animal: 0, color: 0, outfit: 1, accessory: 1 } },
@@ -26,7 +26,7 @@ test('each player runs the track as the avatar they built, through to the result
 
   const light = tv.getByTestId('rd-light');
   const runners = tv.getByTestId('rd-runner');
-  const pads = phones.map((phone) => phone.getByTestId('rd-pad'));
+  const pads = phones.map((phone) => phone.locator('.controller'));
   for (let round = 1; round <= 5; round++) {
     await expect(light).toHaveAttribute('data-state', 'wait', { timeout: 10_000 });
     await expect(runners).toHaveCount(CAST.length);
@@ -39,14 +39,28 @@ test('each player runs the track as the avatar they built, through to the result
       await expect(sprite).toHaveAccessibleName(name);
     }
     // Round 2: Bob jumps the light and Cleo never taps.
-    if (round === 2) await gesture(pads[1]!);
+    if (round === 2) {
+      await expect(pads[1]!).toHaveClass(/controller--wait/);
+      await gesture(pads[1]!.getByTestId('gesture'));
+      await expect(pads[1]!).toContainText('Too soon!');
+    }
     await expect(light).toHaveAttribute('data-state', 'go', { timeout: 10_000 });
     const tapping = round === 2 ? [pads[0]!] : pads;
-    for (const pad of tapping) await expect(pad).toHaveAttribute('data-state', 'go');
+    for (const pad of tapping) await expect(pad).toHaveClass(/controller--go/);
     // Quicker than a person can react counts as a false start.
     await tv.waitForTimeout(200);
-    await Promise.all(tapping.map((pad) => gesture(pad)));
+    await Promise.all(tapping.map((pad) => gesture(pad.getByTestId('gesture'))));
     await expect(light).toHaveAttribute('data-state', 'reveal', { timeout: 10_000 });
+    // The time fits across the phone.
+    for (const pad of tapping) {
+      const words = pad.getByTestId('controller-big');
+      await expect(words).toContainText(' ms');
+      for (const part of [words, pad.locator('.controller__status')]) {
+        const { left, right } = await part.evaluate((el) => el.getBoundingClientRect());
+        expect(left).toBeGreaterThanOrEqual(0);
+        expect(right).toBeLessThanOrEqual(PHONE.viewport.width);
+      }
+    }
     // The phones time their own taps, so who ran and who was fastest is not this test's to decide: only that everyone's run ends.
     await expect(tv.locator('[data-testid="rd-runner"]:is([data-action="win"], [data-action="idle"], [data-action="sleep"])')).toHaveCount(
       round === 2 ? CAST.length - 1 : CAST.length,
@@ -56,8 +70,49 @@ test('each player runs the track as the avatar they built, through to the result
       await expect(runners.nth(2)).toHaveAttribute('data-action', 'sleep');
       await expect(runners.nth(1).locator('[data-sprite="stun"]')).toBeVisible();
       await expect(runners.nth(2).locator('[data-sprite="sleep"]')).toBeVisible();
-      await expect(pads[1]!.locator('[data-sprite="stun"]')).toBeVisible();
+      await expect(pads[2]!).toContainText('Too slow');
     }
   }
   await expect(tv.getByTestId('results')).toBeVisible({ timeout: 10_000 });
+});
+
+test('a phone too busy to turn green on time does not count its delay against the player', async ({ browser }) => {
+  const { tv, joinUrl } = await openTv(browser);
+  const ann = await openPhone(browser, joinUrl, 'Ann');
+  const bob = await openPhone(browser, joinUrl, 'Bob');
+  await expectSeats(tv, ['Ann', 'Bob']);
+  const greenAt = new Promise<number>((resolve) => {
+    ann.on('websocket', (socket) =>
+      socket.on('framereceived', ({ payload }) => {
+        const at = /"signal":\{"at":(\d+)/.exec(String(payload))?.[1];
+        if (at) resolve(Number(at));
+      }),
+    );
+  });
+  // A new page, so its socket is one this test can listen to.
+  await ann.reload();
+  await expectSeats(tv, ['Ann', 'Bob']);
+  await chooseGame(ann, 'Reaction Duel');
+  await gesture(ann.getByTestId('gesture'));
+  const at = await greenAt;
+  await expect(ann.locator('.controller__note')).toHaveRole('status');
+
+  // Ann's phone hangs from just before green until 600 ms after it. She answers what she sees within 200 ms.
+  await ann.evaluate((at) => {
+    const pad = document.querySelector('.controller')!;
+    new MutationObserver((_, observer) => {
+      if (!pad.classList.contains('controller--go')) return;
+      observer.disconnect();
+      setTimeout(() => {
+        const init = { pointerId: 1, pointerType: 'touch', isPrimary: true, bubbles: true };
+        for (const type of ['pointerdown', 'pointerup']) pad.querySelector('[data-testid="gesture"]')!.dispatchEvent(new PointerEvent(type, init));
+      }, 200);
+    }).observe(pad, { attributes: true });
+    setTimeout(() => {
+      while (Date.now() < at + 600);
+    }, at - 100 - Date.now());
+  }, at);
+  await gesture(bob.getByTestId('gesture'));
+  await expect(ann.getByTestId('controller-big')).toHaveText(/ms$/, { timeout: 10_000 });
+  expect(parseInt(await ann.getByTestId('controller-big').innerText())).toBeLessThan(500);
 });

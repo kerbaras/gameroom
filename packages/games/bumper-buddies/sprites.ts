@@ -36,20 +36,6 @@ export function tile(g: Paint, material: Material, mask: number, variant: number
   if (image) g.drawImage(image, mask * TILE, MATERIALS[material] * TILE, TILE, TILE, x, y, TILE, TILE);
 }
 
-/** One tile as an image address, for CSS to repeat; `done` gets it once the sheet has loaded. */
-export function tileUrl(material: Material, mask: number, done: (url: string) => void): () => void {
-  const image = images.get('top-0')!;
-  const cut = () => {
-    const canvas = document.createElement('canvas');
-    canvas.width = canvas.height = TILE;
-    tile(canvas.getContext('2d')!, material, mask, 0, 0, 0);
-    done(canvas.toDataURL());
-  };
-  if (sheet('top-0')) cut();
-  else image.addEventListener('load', cut);
-  return () => image.removeEventListener('load', cut);
-}
-
 /** Fixtures: eight looping frames each, standing on (`x`, `y`). */
 const FIXTURES = { palm: 18, rock: 21, coral: 24, reed: 25, buoy: 27 };
 export type Fixture = keyof typeof FIXTURES;

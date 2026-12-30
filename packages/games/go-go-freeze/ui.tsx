@@ -1,11 +1,10 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import type { GameUi } from '../../engine/game-sdk';
-import type { Action, Avatar } from '../../engine/avatar';
-import type { Effect } from '../../engine/sprites';
-import { AvatarSprite, socketPosition } from '../../engine/client/avatar';
-import { useTicker } from '../../engine/client/clock';
-import { GestureSurface } from '../../engine/client/gestures';
-import { EffectSprite, PropSprite, useEffects } from '../../engine/client/sprites';
+import { useEffect, useRef, type CSSProperties } from 'react';
+import type { GameUi } from '@tapup/engine/game-sdk';
+import type { Action, Avatar } from '@tapup/engine/avatar';
+import type { Effect } from '@tapup/engine/sprites';
+import { AvatarSprite, socketPosition } from '@tapup/engine/client/avatar';
+import { useTicker } from '@tapup/engine/client/clock';
+import { EffectSprite, PropSprite, useEffects } from '@tapup/engine/client/sprites';
 import { GOAL, SPEED, type Light } from './logic';
 import './go-go-freeze.css';
 
@@ -25,12 +24,8 @@ interface Running {
 interface TvView extends Lights {
   runners: Record<string, Running>;
   finished: string[];
+  over: boolean;
 }
-interface PadView extends Lights, Running {
-  /** 1-based finishing place, 0 while still running. */
-  place: number;
-}
-type Input = { run: boolean; at: number };
 type Pose = 'idle' | 'frozen' | 'run' | 'caught' | 'cheer';
 
 /** The avatar clip for each pose. Frozen is the clip's first frame, held. */
@@ -121,17 +116,19 @@ function Stoplight({ light, at, t }: { light: Light; at: number; t: number }) {
   );
 }
 
-export const goGoFreezeUi: GameUi<Input, TvView, PadView> = {
+export const goGoFreezeUi: GameUi<never, TvView> = {
   Tv({ view, players, now }) {
     useTicker(50);
     const t = now();
     const waiting = t < view.startsAt;
-    const light = waiting ? 'red' : lightAt(view, t);
+    const light = waiting || view.over ? 'red' : lightAt(view, t);
     const racers = players.filter((p) => p.id in view.runners);
     const headline = waiting
       ? `Ready… ${secondsLeft(view.startsAt, t)}`
       : view.finished.length === racers.length
         ? 'All home!'
+        : view.over
+          ? 'Time’s up!'
         : light === 'red'
           ? 'Freeze!'
           : light === 'amber'
@@ -170,83 +167,6 @@ export const goGoFreezeUi: GameUi<Input, TvView, PadView> = {
           })}
         </ol>
       </div>
-    );
-  },
-
-  Pad({ view, me, send, now }) {
-    useTicker(50);
-    const [held, setHeld] = useState(false);
-    const heldRef = useRef(false);
-    // A thumb that was down when its runner was caught does nothing until it is lifted and pressed again.
-    const spent = useRef(false);
-    if (view.out && heldRef.current) spent.current = true;
-    const t = now();
-    const waiting = t < view.startsAt;
-    const home = view.place > 0;
-    const over = t >= view.endsAt;
-    const light = waiting ? 'red' : lightAt(view, t);
-
-    const thumb = (run: boolean) => {
-      if (heldRef.current === run) return;
-      heldRef.current = run;
-      spent.current = false;
-      setHeld(run);
-      send({ run, at: now() });
-      navigator.vibrate?.(run ? 8 : 4);
-    };
-    // A phone that reloaded mid-run has no thumb down: stop the runner the server still thinks is running.
-    useEffect(() => {
-      if (view.since !== null && !heldRef.current) send({ run: false, at: now() });
-    }, [view.since]);
-    const caught = useRef(view.busts);
-    useEffect(() => {
-      if (view.busts > caught.current) navigator.vibrate?.([60, 40, 120]);
-      caught.current = view.busts;
-    }, [view.busts]);
-
-    const metres = Math.floor(home ? GOAL : metresAt(view, view, t));
-    const state = home ? 'home' : over ? 'over' : view.out ? 'caught' : light;
-    const big = waiting ? secondsLeft(view.startsAt, t) : home ? ORDINALS[view.place - 1] : view.out ? 'Caught!' : light === 'red' ? 'Freeze!' : light === 'amber' ? 'Careful!' : 'Go!';
-    const hint = waiting
-      ? 'Thumb off. Hold to run when it says Go.'
-      : home
-        ? 'You made it home!'
-        : over
-          ? 'Race over!'
-          : view.out
-            ? held
-              ? 'Sent back. Lift your thumb.'
-              : 'Sent back. Wait for Go.'
-            : light === 'red'
-              ? held
-                ? 'Let go!'
-                : 'Do not touch.'
-              : light === 'amber'
-                ? 'Red is coming. Let go!'
-                : spent.current
-                  ? 'Lift your thumb, then hold again.'
-                  : held
-                    ? 'Running. Let go before red.'
-                  : 'Hold anywhere to run.';
-    return (
-      <GestureSurface
-        className="ggf-pad"
-        aria-label="Hold to run"
-        data-state={state}
-        disabled={home || over}
-        onPress={() => thumb(true)}
-        onRelease={() => thumb(false)}
-      >
-        <span className="ggf-pad__runner">
-          <Runner avatar={me.avatar} pose={poseOf(view, home, light, waiting, t)} />
-        </span>
-        <span className="ggf-pad__big">{big}</span>
-        <span className="ggf-pad__hint">{hint}</span>
-        <span className="ggf-pad__track">
-          <span className="ggf-pad__fill" style={{ width: `${(metres / GOAL) * 100}%` }} />
-        </span>
-        <span className="ggf-pad__metres">{metres} m</span>
-      </GestureSurface>
     );
   },
 };

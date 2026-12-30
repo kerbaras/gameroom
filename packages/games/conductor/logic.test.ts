@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { playGame, type Played } from '../../engine/testing';
+import { playGame, type Played } from '@tapup/engine/testing';
 import { GOOD_MS, GRACE_MS, MAX_SCORE, OK_MS, PERFECT_MS, conductor, gradeOf, scoreOf, type Input, type PadView, type TvView } from './logic';
 import { INSTRUMENTS, buildChart, sectionAt, soloBars, type Chart } from './song';
 

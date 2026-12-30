@@ -1,9 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import type { GameUi, Player } from '../../engine/game-sdk';
-import { AvatarSprite } from '../../engine/client/avatar';
-import { useTicker } from '../../engine/client/clock';
-import { CueSprite, EffectSprite, PropSprite } from '../../engine/client/sprites';
-import type { Effect } from '../../engine/sprites';
+import type { GameUi, Player } from '@tapup/engine/game-sdk';
+import { AvatarSprite } from '@tapup/engine/client/avatar';
+import { useTicker } from '@tapup/engine/client/clock';
+import { CueSprite, EffectSprite, PropSprite } from '@tapup/engine/client/sprites';
+import type { Effect } from '@tapup/engine/sprites';
 import { FOOL_POINTS, LIE_MAX, REVEAL_STEP_MS, TRUTH_POINTS, type bluffIt } from './logic';
 import './bluff-it.css';
 

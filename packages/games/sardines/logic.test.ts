@@ -1,17 +1,23 @@
 import { describe, expect, it } from 'vitest';
-import { playGame, type Played } from '../../engine/testing';
-import { COLS, HIDDEN_POINTS, isFloor, MAX_ROUNDS, REVEAL_MS, ROWS, sardines, SEEK_MS, STEP_MS, vault, type Dir, type Go, type Spot } from './logic';
+import type { ControlInput, PhoneView } from '@tapup/engine';
+import { playGame, type Played } from '@tapup/engine/testing';
+import { COLS, HIDDEN_POINTS, isFloor, MAX_ROUNDS, REVEAL_MS, ROWS, sardines, SEEK_MS, STEP_MS, TURN, vault, type Dir, type Lit, type Spot } from './logic';
 
-type Game = Played<{ go: Go }, ReturnType<typeof sardines.tvView>, ReturnType<typeof sardines.padView>>;
+type Game = Played<ControlInput, ReturnType<typeof sardines.tvView>, PhoneView>;
 
 const STEPS: Record<Dir, [number, number]> = { up: [0, -1], right: [1, 0], down: [0, 1], left: [-1, 0] };
 const hider = (g: Game) => g.players.findIndex((p) => p.id === g.tv().hider);
+const lit = (g: Game, player: number) => g.pad(player).scene as Lit | undefined;
 const seekers = (g: Game) => g.players.map((_, i) => i).filter((i) => i !== hider(g));
 const at = (g: Game, player: number): Spot => {
   const light = g.tv().lights[g.players[player]!.id];
   if (light) return { x: light.x, y: light.y };
-  return g.pad(hider(g)).map!.spot;
+  return lit(g, hider(g))!.spot;
 };
+
+/** Swipes a player towards a side of the vault; the hider's phone shows it turned. */
+const go = (g: Game, player: number, dir: Dir | 'stop') =>
+  g.input(player, dir === 'stop' ? { control: 'stop', value: true, at: g.now() } : { control: 'walk', value: player === hider(g) ? TURN[dir] : dir, at: g.now() });
 
 /** The swipes that lead from one tile to another. */
 function route(grid: string[], from: Spot, to: Spot): Dir[] {
@@ -33,10 +39,10 @@ function route(grid: string[], from: Spot, to: Spot): Dir[] {
 /** Walks a player one tile a tick, stopping at the end. */
 function walk(g: Game, player: number, path: Dir[]) {
   for (const dir of path) {
-    g.input(player, { go: dir });
+    go(g, player, dir);
     g.advance(STEP_MS);
   }
-  g.input(player, { go: 'stop' });
+  go(g, player, 'stop');
 }
 
 /** The hider walks `steps` tiles away from the lamp, then the lights come on. */
@@ -75,43 +81,44 @@ describe('sardines', () => {
       const [seeker] = seekers(g);
       const home = g.tv().home;
       const open = (Object.keys(STEPS) as Dir[]).find((dir) => isFloor(g.tv().grid, home.x + STEPS[dir][0], home.y + STEPS[dir][1]))!;
-      g.input(seeker!, { go: open });
+      go(g, seeker!, open);
       g.advance(STEP_MS * 2);
       expect(at(g, seeker!)).toEqual(home);
       const spot = hide(g);
       expect(spot).not.toEqual(home);
       expect(g.tv().pile).toBeNull();
-      expect(JSON.stringify(g.tv())).not.toContain(JSON.stringify(g.pad(hider(g)).map!.spot));
-      expect(g.pad(seeker!).map).toBeNull();
-      expect(g.pad(hider(g)).map!.spot).toMatchObject(spot);
+      expect(JSON.stringify(g.tv())).not.toContain(JSON.stringify(spot).slice(0, -1));
+      expect(lit(g, seeker!)).toBeUndefined();
+      expect(lit(g, hider(g))!.spot).toMatchObject(spot);
       // Once hidden, the hider stays put.
-      g.input(hider(g), { go: open });
+      go(g, hider(g), open);
       g.advance(STEP_MS * 3);
-      expect(g.pad(hider(g)).map!.spot).toMatchObject(spot);
+      expect(lit(g, hider(g))!.spot).toMatchObject(spot);
     });
   });
 
   it('keeps a seeker walking until a wall, turns at the next opening and stops on a tap', () => {
     playGame(sardines, 2, (g) => {
-      hide(g);
+      const spot = hide(g);
       const [seeker] = seekers(g);
       const grid = g.tv().grid;
       const start = at(g, seeker!);
-      const dir = (Object.keys(STEPS) as Dir[]).find((d) => isFloor(grid, start.x + STEPS[d][0] * 2, start.y + STEPS[d][1] * 2) && isFloor(grid, start.x + STEPS[d][0], start.y + STEPS[d][1]));
-      if (!dir) return;
-      g.input(seeker!, { go: dir });
+      // Not towards the hiding spot, where the walk would end.
+      const clear = (Object.keys(STEPS) as Dir[]).filter((d) => (STEPS[d][0] ? spot.y !== start.y : spot.x !== start.x));
+      const dir = clear.find((d) => isFloor(grid, start.x + STEPS[d][0] * 2, start.y + STEPS[d][1] * 2) && isFloor(grid, start.x + STEPS[d][0], start.y + STEPS[d][1]))!;
+      go(g, seeker!, dir);
       g.advance(STEP_MS * 2);
       expect(at(g, seeker!)).toEqual({ x: start.x + STEPS[dir][0] * 2, y: start.y + STEPS[dir][1] * 2 });
-      g.input(seeker!, { go: 'stop' });
+      go(g, seeker!, 'stop');
       const stopped = at(g, seeker!);
       g.advance(STEP_MS * 4);
       expect(at(g, seeker!)).toEqual(stopped);
       // Left to walk, they end against a wall.
-      g.input(seeker!, { go: dir });
+      go(g, seeker!, dir);
       g.advance(STEP_MS * 30);
       const end = at(g, seeker!);
       expect(isFloor(grid, end.x + STEPS[dir][0], end.y + STEPS[dir][1])).toBe(false);
-      expect(g.pad(seeker!).dir).toBeNull();
+      expect(g.tv().lights[g.players[seeker!]!.id]!.dir).toBeNull();
     });
   });
 
@@ -133,11 +140,11 @@ describe('sardines', () => {
       find(g, a!, spot);
       expect(g.tv().found).toEqual([g.players[a!]!.id]);
       expect(g.tv().lights[g.players[a!]!.id]).toBeUndefined();
-      expect(g.pad(a!).role).toBe('squeezed');
-      expect(g.pad(a!).map!.spot).toMatchObject(spot);
+      expect(g.pad(a!).use).toEqual([]);
+      expect(lit(g, a!)!.spot).toMatchObject(spot);
       expect(g.tv().scores[g.players[a!]!.id]).toBe(3);
       // Squeezed in, their swipes do nothing.
-      g.input(a!, { go: 'left' });
+      go(g, a!, 'left');
       find(g, b!, spot);
       expect(g.tv().phase).toBe('seek');
       find(g, c!, spot);
@@ -169,7 +176,7 @@ describe('sardines', () => {
       const path = route(g.tv().grid, at(g, a!), spot);
       walk(g, a!, path.slice(0, -1));
       g.advance(g.tv().endsAt - g.now() - 1);
-      g.input(a!, { go: path.at(-1)! });
+      go(g, a!, path.at(-1)!);
       g.advance(STEP_MS);
       expect(g.tv().phase).toBe('reveal');
       expect(g.tv().found).toEqual([]);
@@ -183,7 +190,7 @@ describe('sardines', () => {
       const [a] = seekers(g);
       g.advance(g.tv().endsAt - g.now() + STEP_MS);
       // A swipe sent as the search starts is too late to walk away from the find.
-      g.input(a!, { go: 'right' });
+      go(g, a!, 'right');
       g.advance(STEP_MS);
       expect(g.tv().phase).toBe('reveal');
       expect(g.tv().found).toHaveLength(3);
@@ -197,12 +204,12 @@ describe('sardines', () => {
       hide(g);
       const [a] = seekers(g);
       const dir = (Object.keys(STEPS) as Dir[]).find((d) => isFloor(g.tv().grid, g.tv().home.x + STEPS[d][0], g.tv().home.y + STEPS[d][1]))!;
-      g.input(a!, { go: dir });
+      go(g, a!, dir);
       g.connection(a!, false);
       g.advance(STEP_MS * 4);
       expect(at(g, a!)).toEqual(g.tv().home);
       g.connection(a!, true);
-      g.input(a!, { go: dir });
+      go(g, a!, dir);
       g.advance(STEP_MS);
       expect(at(g, a!)).not.toEqual(g.tv().home);
     });
@@ -240,6 +247,25 @@ describe('sardines', () => {
       g.advance(REVEAL_MS);
       expect(g.scores).not.toBeNull();
     });
+  });
+
+  it('skips the turn of a player who leaves before they hide, and gives it to nobody else', () => {
+    const roundsWithout = (leaver?: number) => {
+      const hiders = new Set<string>();
+      playGame(sardines, 8, (g) => {
+        if (leaver === hider(g)) return void hiders.add('nobody');
+        if (leaver !== undefined) g.leave(leaver);
+        while (!g.scores) {
+          hiders.add(g.tv().hider);
+          g.advance(STEP_MS);
+        }
+      });
+      return hiders.size;
+    };
+    expect(roundsWithout()).toBe(4);
+    // Of the eight, one is hiding and three are still to hide.
+    const rounds = Array.from({ length: 8 }, (_, i) => roundsWithout(i)).sort();
+    expect(rounds).toEqual([1, 3, 3, 3, 4, 4, 4, 4]);
   });
 
   it('ends the round when the last seeker still searching leaves', () => {

@@ -1,5 +1,4 @@
-import { z } from 'zod';
-import { defineGame } from '../../engine/game-sdk';
+import { blow, game } from '@tapup/engine';
 
 /** Long enough to answer the phone's microphone question before the first balloon. */
 export const READY_MS = 5_000;
@@ -7,12 +6,8 @@ export const READY_MS = 5_000;
 export const BLOW_MS = 25_000;
 /** After the bell the server still takes what slow links were carrying, then counts the balloons. */
 const COUNT_MS = 1_500;
-/** Phones send their breath in small batches, so a slow link costs nothing. */
-export const MAX_BATCH = 40;
-/** More than the hardest blow makes; anything beyond this rate is not counted. */
-const MAX_AIR_PER_S = 80;
 /** Air the smallest and the largest balloon hold. A full breath gives about 60 a second. */
-const SMALLEST = 90;
+export const SMALLEST = 90;
 const LARGEST = 170;
 /** More balloons than anyone can pop in a round. */
 const BALLOONS = 48;
@@ -22,80 +17,39 @@ export interface Lungs {
   popped: number;
   /** Air in the balloon being blown now. */
   air: number;
+  /** How full that balloon is, 0 to 1. */
+  full: number;
 }
 
 /** Blows `air` into the balloon, popping it and starting the next one each time it is full. */
-export function puff(lungs: Lungs, air: number, sizes: readonly number[]): Lungs {
-  let { popped } = lungs;
-  let inside = lungs.air + air;
-  while (popped < sizes.length && inside >= sizes[popped]!) inside -= sizes[popped++]!;
-  return { popped, air: inside };
+export function puff(lungs: Lungs, air: number, sizes: readonly number[]): void {
+  lungs.air += air;
+  while (lungs.popped < sizes.length && lungs.air >= sizes[lungs.popped]!) lungs.air -= sizes[lungs.popped++]!;
+  lungs.full = lungs.air / (sizes[lungs.popped] ?? LARGEST);
 }
 
-interface State {
-  startsAt: number;
-  endsAt: number;
-  /** How much air each balloon takes, in order. Everyone gets the same ones. */
-  sizes: number[];
-  lungs: Record<string, Lungs & { /** All the air this player's phone has sent. */ heard: number; /** All of it that counted. */ blown: number }>;
-}
-
-export const puffPop = defineGame({
+export const puffPop = game({
   id: 'puff-pop',
   name: 'Puff Pop',
   blurb: 'Blow into your phone to pop balloons. Most pops wins.',
-  minPlayers: 2,
-  maxPlayers: 8,
-  input: z.object({ air: z.number().int().min(1).max(MAX_BATCH) }),
-
-  init(ctx, players): State {
-    const startsAt = ctx.now() + READY_MS;
-    ctx.setTimer('count', READY_MS + BLOW_MS + COUNT_MS);
-    return {
+  players: [2, 8],
+})
+  .world({
+    // How much air each balloon takes, in order, the same for everyone. The first is small, so everybody sees a pop early.
+    map: (rng) => Array.from({ length: BALLOONS }, (_, i) => (i === 0 ? SMALLEST : Math.round(SMALLEST + rng() * (LARGEST - SMALLEST)))),
+    spawn: (): Lungs => ({ popped: 0, air: 0, full: 0 }),
+  })
+  .round({ readyMs: READY_MS, playMs: BLOW_MS, outroMs: COUNT_MS, score: ({ popped }) => popped })
+  .control(
+    'blow',
+    blow('Blow into your phone!', { tap: 'Tap fast to pump it up!', full: 60, perTap: 5, perSecond: 80 }),
+    (lungs, air, { map }) => puff(lungs, air, map),
+  )
+  .build({
+    tv: ({ bodies }, { startsAt, finishAt }) => ({
       startsAt,
-      endsAt: startsAt + BLOW_MS,
-      // The first one is small, so everybody sees a pop early.
-      sizes: Array.from({ length: BALLOONS }, (_, i) => (i === 0 ? SMALLEST : Math.round(SMALLEST + ctx.rng() * (LARGEST - SMALLEST)))),
-      lungs: Object.fromEntries(players.map((p) => [p.id, { popped: 0, air: 0, heard: 0, blown: 0 }])),
-    };
-  },
-
-  onInput(s, ctx, playerId, input) {
-    const lungs = s.lungs[playerId];
-    // A batch that arrives after the bell was blown before it: phones stop listening at `endsAt`.
-    const elapsed = Math.min(ctx.now(), s.endsAt) - s.startsAt;
-    if (elapsed < 0 || !lungs) return;
-    lungs.heard += input.air;
-    const hardestPossible = Math.floor((elapsed / 1000) * MAX_AIR_PER_S) + MAX_BATCH;
-    const air = Math.max(0, Math.min(input.air, hardestPossible - lungs.blown));
-    lungs.blown += air;
-    Object.assign(lungs, puff(lungs, air, s.sizes));
-  },
-
-  onTimer(s, ctx, name) {
-    if (name === 'count') ctx.end(Object.fromEntries(Object.entries(s.lungs).map(([id, lungs]) => [id, lungs.popped])));
-  },
-
-  onLeave(s, _ctx, playerId) {
-    delete s.lungs[playerId];
-  },
-
-  tvView: (s) => ({
-    startsAt: s.startsAt,
-    endsAt: s.endsAt,
-    balloons: Object.fromEntries(
-      Object.entries(s.lungs).map(([id, { popped, air }]) => [id, { popped, full: air / (s.sizes[popped] ?? LARGEST) }]),
-    ),
-  }),
-  padView: (s, playerId) => {
-    const lungs = s.lungs[playerId];
-    return {
-      startsAt: s.startsAt,
-      endsAt: s.endsAt,
-      sizes: s.sizes,
-      popped: lungs?.popped ?? 0,
-      air: lungs?.air ?? 0,
-      heard: lungs?.heard ?? 0,
-    };
-  },
-});
+      endsAt: finishAt,
+      balloons: Object.fromEntries(Object.entries(bodies).map(([id, { popped, full }]) => [id, { popped, full }])),
+    }),
+    phone: ({ popped, full }) => ({ big: String(popped), fill: full }),
+  });

@@ -33,12 +33,15 @@ export interface GameDef<S = unknown, In = unknown, TvV = unknown, PadV = unknow
   input: z.ZodType<In>;
   /** Declared by games made with the engine: the phone draws itself from these. */
   controls?: Controls;
+  /** Its phone also shows a picture that the game's own `Scene` draws. */
+  scene?: boolean;
   init(ctx: Ctx, players: Player[]): S;
   onInput(s: S, ctx: Ctx, playerId: string, input: In): void;
   onTimer?(s: S, ctx: Ctx, name: string): void;
   /**
    * A player's phone dropped (`connected` false) or came back. They keep their seat and stay in the game: let go of
-   * anything they were holding and stop waiting on them.
+   * anything they were holding and stop waiting on them. A page that takes over from one still connected counts as
+   * coming back, so `connected` can be true twice in a row.
    */
   onConnection?(s: S, ctx: Ctx, playerId: string, connected: boolean): void;
   /** A player's seat was lost after the grace period. */
@@ -50,7 +53,7 @@ export interface GameDef<S = unknown, In = unknown, TvV = unknown, PadV = unknow
 }
 
 /** What the console shows of a game before it is loaded: its place in the menu and, for an engine game, its phone. */
-export type GameCard = Pick<GameDef, 'id' | 'name' | 'blurb' | 'minPlayers' | 'maxPlayers' | 'controls'>;
+export type GameCard = Pick<GameDef, 'id' | 'name' | 'blurb' | 'minPlayers' | 'maxPlayers' | 'controls' | 'scene'>;
 
 /** Keeps a game's types intact while storing it in the registry. */
 export function defineGame<S, In, TvV, PadV>(def: GameDef<S, In, TvV, PadV>): GameDef<S, In, TvV, PadV> {
@@ -62,4 +65,6 @@ export interface GameUi<In = unknown, TvV = unknown, PadV = unknown> {
   Tv: FC<{ view: TvV; players: Player[]; now: () => number }>;
   /** Left out by a game that declares `controls`. */
   Pad?: FC<{ view: PadV; me: Player; send: (input: In) => void; now: () => number }>;
+  /** Draws what the `scene` view of an engine game gives this phone, between the words and the touch areas. It takes no touches. */
+  Scene?: FC<{ scene: any; now: () => number }>;
 }

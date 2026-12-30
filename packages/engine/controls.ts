@@ -1,49 +1,144 @@
 import { z } from 'zod';
+import type { Avatar } from './avatar';
+
+/** A hold that builds up: full after `fullMs`. The game lets it go by itself after `mostMs`, and the phone shows it as let go. */
+export interface Charge {
+  fullMs: number;
+  mostMs: number;
+}
 
 /** What a player can do on the phone. The game says what a control means; the engine draws it and carries its input. */
 export type Control =
-  | { kind: 'hold'; label: string; held: string }
-  | { kind: 'tap'; label: string }
-  | { kind: 'swipe'; label: string };
+  | { kind: 'hold'; label: string; held: string; charge?: Charge }
+  | { kind: 'tap'; label: string; careful?: boolean }
+  | { kind: 'swipe'; label: string; ways: readonly SwipeDir[] }
+  | ({ kind: 'mash'; label: string } & MashOptions)
+  | ({ kind: 'shake'; label: string } & ShakeOptions)
+  | ({ kind: 'blow'; label: string } & BlowOptions)
+  | { kind: 'steer'; label: string; axis: SteerAxis; touch: string; thumbOnly?: boolean }
+  | { kind: 'pick'; label: string }
+  | { kind: 'peek'; label: string };
+
+/** One of the things to choose from with a `pick`. */
+export interface PickOption {
+  id: string;
+  label: string;
+  /** Shows a player's character over the label. */
+  avatar?: Avatar;
+}
+
+/** `x` steers left (-1) to right (1). `y` steers like a stick: down (-1) to up (1), which is the top of the phone tipped toward the player. */
+export type SteerAxis = 'x' | 'y';
+
+export interface MashOptions {
+  /** More than a thumb makes in a second; anything past it is not counted. */
+  perSecond?: number;
+  /** A jolt of the phone counts as a touch too. */
+  orShake?: boolean;
+}
+
+export interface BlowOptions {
+  /** What the phone says instead of the label when it cannot hear: tapping counts too. */
+  tap: string;
+  /** What blowing as hard as the microphone can tell makes in a second. */
+  full: number;
+  /** What one tap makes. */
+  perTap: number;
+  /** More than the hardest blow makes in a second; anything past it is not counted. */
+  perSecond: number;
+}
+
+export interface ShakeOptions {
+  /** What the phone says instead of the label when it cannot feel motion: swiping and tapping count too. */
+  swipe: string;
+  /** More than the hardest shake makes in a second; anything past it is not counted. */
+  perSecond: number;
+  /** What the phone shows of its own total: the number in a unit, or a bar that starts over each time it is full. */
+  shows: { unit: string } | { full: number };
+}
 
 export type SwipeDir = 'left' | 'right' | 'up' | 'down';
 
-/** What a control sends: a hold its new state, a swipe its direction, a tap nothing more. */
+/** What a control sends: a hold its new state, a swipe its direction, a tap nothing more, a mash, a shake or a blow how much of it is new. */
 export interface ControlValues {
   hold: boolean;
   tap: true;
   swipe: SwipeDir;
+  mash: number;
+  shake: number;
+  blow: number;
+  steer: number;
+  pick: string;
+  peek: true;
 }
 
-/** On while a finger is down. `label` shows when it is up, `held` while it is down. */
-export const hold = (label: string, held: string) => ({ kind: 'hold', label, held }) as const;
-/** Once for every touch, the moment the finger lands. */
-export const tap = (label: string) => ({ kind: 'tap', label }) as const;
-/** Once for every stroke, with its direction. */
-export const swipe = (label: string) => ({ kind: 'swipe', label }) as const;
+/** On while a finger is down. `label` shows when it is up, `held` while it is down. With `charge`, a bar fills as it goes on. */
+export const hold = (label: string, held: string, charge?: Charge) => ({ kind: 'hold', label, held, charge }) as const;
+/** Once for every touch, the moment the finger lands. Beside a `swipe`, `careful` is for one that cannot be taken back: a swipe that falls short does nothing. */
+export const tap = (label: string, options: { careful?: boolean } = {}) => ({ kind: 'tap', label, ...options }) as const;
+/** Once for every stroke, with its direction. With a `tap` beside it the two share the whole phone, and the tap counts as the finger lifts. The phone draws a cue for each of `ways`. */
+export const swipe = (label: string, ways: readonly SwipeDir[] = ['right']) => ({ kind: 'swipe', label, ways }) as const;
+
+/** Touches counted as fast as they come. The phone shows only the cue: `label` is for screen readers. */
+export const mash = (label: string, options: MashOptions = {}) => ({ kind: 'mash', label, ...options }) as const;
+/** One to three for each jolt of the phone, by how hard it was. A tap counts one and a stroke two. */
+export const shake = (label: string, options: ShakeOptions) => ({ kind: 'shake', label, ...options }) as const;
+
+/** Breath on the microphone, by how hard it is. The phone asks for the microphone at the first tap; without it, tapping counts. */
+export const blow = (label: string, options: BlowOptions) => ({ kind: 'blow', label, ...options }) as const;
+
+/** From -1 to 1 by leaning the phone, or by holding one half of it: `touch` is what the phone says when it cannot feel a lean. */
+export const steer = (axis: SteerAxis, label: string, touch: string) => ({ kind: 'steer', axis, label, touch }) as const;
+/** -1, 0 or 1 by holding one half of the phone, for walking: a steer that never listens to a lean. */
+export const walk = (axis: SteerAxis, label: string) => ({ kind: 'steer', axis, label, touch: label, thumbOnly: true }) as const;
+
+/** One of the `options` that `phone` returns: swiping sideways goes round them, and up chooses. For a game with a table. */
+export const pick = (label: string) => ({ kind: 'pick', label }) as const;
+/** Shows the `secret` that `phone` returns for as long as a finger is down, also to a player with nothing to do. For a game with a table. */
+export const peek = (label: string) => ({ kind: 'peek', label }) as const;
 
 export type Controls = Readonly<Record<string, Control>>;
 
 /** A phone is played without looking at it, which stops working past two controls. */
 export const MAX_CONTROLS = 2;
 
+/** How many places to touch these controls take: a stroke and a tap cannot be mistaken for each other, so a swipe shares its own. */
+export const areasOf = (controls: Control[]): number => {
+  const has = (kind: Control['kind']) => controls.some((control) => control.kind === kind);
+  return controls.length - (has('swipe') && has('tap') ? 1 : 0);
+};
+
 /** The message every engine game receives. `at` is the phone's clock and orders one phone's inputs. */
 export interface ControlInput {
   control: string;
-  value: boolean | SwipeDir;
+  /** The `id` of the option for a pick. */
+  value: boolean | string | number;
   at: number;
+  /** The phase it was made in, for a game with a table. */
+  turn?: number;
 }
+
+/** The most of a mash, a shake or a blow one message carries. Phones send them in batches, so a slow link costs nothing. */
+export const MAX_BATCH = { mash: 12, shake: 60, blow: 40 };
+
+const batch = (max: number) => z.number().int().min(1).max(max);
 
 const VALUES = {
   hold: z.boolean(),
   tap: z.literal(true),
   swipe: z.enum(['left', 'right', 'up', 'down']),
+  mash: batch(MAX_BATCH.mash),
+  shake: batch(MAX_BATCH.shake),
+  blow: batch(MAX_BATCH.blow),
+  steer: z.number().min(-1).max(1),
+  pick: z.string().min(1).max(64),
+  peek: z.literal(true),
 };
 
 /** Accepts only the inputs these controls can send. */
 export function controlInput(controls: Controls): z.ZodType<ControlInput> {
   const at = z.number().int().nonnegative();
   return z.union(
-    Object.entries(controls).map(([name, { kind }]) => z.object({ control: z.literal(name), value: VALUES[kind], at })),
+    Object.entries(controls).map(([name, { kind }]) => z.object({ control: z.literal(name), value: VALUES[kind], at, turn: z.number().int().optional() })),
   );
 }

@@ -1,5 +1,4 @@
-import { z } from 'zod';
-import { defineGame, type Ctx } from '../../engine/game-sdk';
+import { game, swipe, tap, type World } from '@tapup/engine';
 import { QUESTIONS } from './questions';
 
 export const ROUNDS = 12;
@@ -18,10 +17,14 @@ const FUSE_MAX_MS = 34_000;
 /** Whoever catches a nearly spent potato still has this long, enough for a quick shouter to get rid of it. */
 export const FUSE_LEFT_MIN_MS = 8_000;
 export const BOOM_POINTS = 2;
+/** Phones may date an input this far back, so one meant for the choice before never counts for the next, however slow the link. */
+const STALE_MS = 5_000;
+const STEP_MS = 10;
 
 /** The three choices sit on three swipes. This is also the order they are shouted in. */
 export const DIRS = ['left', 'up', 'right'] as const;
 export type Dir = (typeof DIRS)[number];
+export const NTH: Record<Dir, string> = { left: '1st', up: '2nd', right: '3rd' };
 /** How hot the potato looks: 0 warm, 1 steaming, 2 about to blow. */
 export type Heat = 0 | 1 | 2;
 type Phase = 'ready' | 'read' | 'shout' | 'toss' | 'swell' | 'reveal' | 'done';
@@ -33,43 +36,53 @@ interface Answer {
   was?: Answer;
 }
 
+interface Body {
+  name: string;
+  score: number;
+  /** Has the potato, or gets it next once a question is over. */
+  has: boolean;
+  /** How often they have held the potato, so it goes around. */
+  holds: number;
+  /** Their phone is away: they are not waited for, and get the potato only if nobody else can. */
+  away: boolean;
+  /** Secret until the reveal. */
+  answer?: Answer;
+}
+
 interface Result {
   /** How the question ended: the holder threw it, it blew up, or the holder left or lost their connection. */
   how: 'thrown' | 'boom' | 'lost';
   holder: string;
+  holderName: string;
   /** Points won or lost on this question. */
   gains: Record<string, number>;
 }
 
-interface State {
+/** The question and the potato. Times are in ms since the first question was asked. */
+interface Quiz {
+  /** Who starts with the potato, by their place in the row. */
+  first: number;
   phase: Phase;
   /** When the current phase ends, for the phases that end by themselves. */
   until: number;
-  round: number;
-  seats: string[];
-  /** Seated, but their phone is away: they are not waited for, and get the potato only if nobody else can. */
-  away: string[];
-  names: Record<string, string>;
-  scores: Record<string, number>;
-  /** How often each player has held the potato, so it goes around. */
-  holds: Record<string, number>;
+  asked: number;
   /** Questions still to ask, as indexes into `QUESTIONS`; the next one is last. */
   deck: number[];
   question: string;
   /** Secret: on the holder's phone while they shout, on the TV once it is over. */
   choices: string[];
   /** Secret until the reveal. */
-  answer: Dir;
-  holder: string;
+  right: Dir;
   /** How many choices the holder has been shown. A choice can be answered from then on. */
   shown: number;
   shownAt: number;
+  /** When this question's first choice came out: no answer to it can be older. */
+  openAt: number;
   /** The holder acted before `SHOUT_MS` was over; done as soon as it is. */
-  queued: 'next' | 'throw' | null;
-  answers: Record<string, Answer>;
+  queued: boolean;
   /** When the holder let go or the fuse ran out: answers made later do not count. */
   closedAt: number;
-  /** Secret: what is left to burn when the current question's shouting starts, and out of how much. */
+  /** Secret: what is left to burn when the shouting starts, and out of how much; nothing until the next question lights a new potato. */
   fuseLeft: number;
   fuseTotal: number;
   /** When the fuse runs out, while it burns. */
@@ -77,6 +90,8 @@ interface State {
   heat: Heat;
   result: Result | null;
 }
+
+type Room = World<Quiz, Body>;
 
 function shuffled<T>(items: readonly T[], rng: () => number): T[] {
   const out = [...items];
@@ -87,314 +102,274 @@ function shuffled<T>(items: readonly T[], rng: () => number): T[] {
   return out;
 }
 
-function newFuse(s: State, ctx: Ctx): void {
-  s.fuseTotal = Math.round(FUSE_MIN_MS + ctx.rng() * (FUSE_MAX_MS - FUSE_MIN_MS));
-  s.fuseLeft = s.fuseTotal;
-}
-
-const HEAT_AT = [0.55, 0.25];
 /** How hot a potato looks with this much of its fuse left. */
-const heatOf = (left: number, total: number): Heat => (left <= total * HEAT_AT[1]! ? 2 : left <= total * HEAT_AT[0]! ? 1 : 0);
+const heatOf = (left: number, total: number): Heat => (left <= total * 0.25 ? 2 : left <= total * 0.55 ? 1 : 0);
+const holderOf = ({ bodies }: Room) => Object.keys(bodies).find((id) => bodies[id]!.has) ?? null;
 
-function askNext(s: State, ctx: Ctx): void {
-  const [question, right, ...wrong] = QUESTIONS[s.deck.pop()!]!;
-  s.round++;
-  s.phase = 'read';
-  s.question = question;
-  s.choices = shuffled([right, ...wrong], ctx.rng);
-  s.answer = DIRS[s.choices.indexOf(right)]!;
-  s.shown = 0;
-  s.queued = null;
-  s.answers = {};
-  s.result = null;
-  s.holds[s.holder] = (s.holds[s.holder] ?? 0) + 1;
-  s.fuseLeft = Math.max(s.fuseLeft, FUSE_LEFT_MIN_MS);
-  s.heat = heatOf(s.fuseLeft, s.fuseTotal);
-  s.until = ctx.setTimer('shout', READ_MS);
-}
-
-function show(s: State, ctx: Ctx): void {
-  s.shown++;
-  s.shownAt = ctx.now();
-  s.queued = null;
-  ctx.setTimer('shouted', SHOUT_MS);
-}
-
-function light(s: State, ctx: Ctx): void {
-  s.blowAt = ctx.setTimer('fuse', s.fuseLeft);
-  HEAT_AT.forEach((share, i) => {
-    const wait = s.fuseLeft - s.fuseTotal * share;
-    if (wait > 0) ctx.setTimer(`heat${i + 1}`, wait);
+function ask({ map, bodies }: Room, at: number, rng: () => number): void {
+  const [question, right, ...wrong] = QUESTIONS[map.deck.pop()!]!;
+  if (!map.fuseTotal) map.fuseLeft = map.fuseTotal = Math.round(FUSE_MIN_MS + rng() * (FUSE_MAX_MS - FUSE_MIN_MS));
+  const choices = shuffled([right, ...wrong], rng);
+  const fuseLeft = Math.max(map.fuseLeft, FUSE_LEFT_MIN_MS);
+  Object.assign(map, {
+    phase: 'read', until: at + READ_MS, asked: map.asked + 1, question, choices, right: DIRS[choices.indexOf(right)]!,
+    shown: 0, queued: false, result: null, fuseLeft, heat: heatOf(fuseLeft, map.fuseTotal),
   });
-}
-
-function putOut(ctx: Ctx): void {
-  for (const timer of ['fuse', 'heat1', 'heat2', 'shouted']) ctx.clearTimer(timer);
-}
-
-function toss(s: State, ctx: Ctx, at: number): void {
-  putOut(ctx);
-  ctx.clearTimer('blow');
-  s.phase = 'toss';
-  s.queued = null;
-  s.closedAt = at;
-  // The throw may have been on its way while later answers came in.
-  for (const id of Object.keys(s.answers)) {
-    let answer = s.answers[id];
-    while (answer && answer.at > at) answer = answer.was;
-    if (answer) s.answers[id] = answer;
-    else delete s.answers[id];
+  for (const body of Object.values(bodies)) {
+    delete body.answer;
+    if (body.has) body.holds++;
   }
-  s.fuseLeft = Math.max(0, s.blowAt - at);
+}
+
+function show(map: Quiz, at: number): void {
+  Object.assign(map, { shown: map.shown + 1, shownAt: at, queued: false });
+}
+
+/** `last` and this answer in the order they were made: one swipe can overtake another on its way. */
+function insert(last: Answer | undefined, dir: Dir, at: number): Answer {
+  if (last && at < last.at) return { ...last, was: insert(last.was, dir, at) };
+  return { dir, at, was: last };
+}
+
+/** When they settled on this answer: swiping the same way again changes nothing. */
+const settledAt = ({ dir, at, was }: Answer): number => (was?.dir === dir ? settledAt(was) : at);
+
+/** Thrown at `at`; the server knows at `now`. */
+function toss({ map, bodies }: Room, at: number, now: number): void {
+  // The throw may have been on its way while later answers came in.
+  for (const body of Object.values(bodies)) while (body.answer && body.answer.at > at) body.answer = body.answer.was;
   // The potato hangs in the air while answers made before the throw are still on their way.
-  s.until = ctx.setTimer('judge', LAG_MS);
+  Object.assign(map, { phase: 'toss', until: now + LAG_MS, queued: false, closedAt: at, fuseLeft: Math.max(0, map.blowAt - at) });
+}
+
+/** The holder is done with the choice that is up: on to the next one, or away with the potato. */
+function act(world: Room, at: number, now: number): void {
+  if (world.map.shown < DIRS.length) show(world.map, now);
+  else toss(world, at, now);
 }
 
 /**
  * Who the potato lands on: somebody who got it wrong, else somebody who did not answer, else (all right) anyone.
  * Among those, whoever has held it least, then whoever answered last.
  */
-export function catcher(s: Pick<State, 'seats' | 'away' | 'holder' | 'answers' | 'answer' | 'holds'>): string {
-  const seated = s.seats.filter((id) => id !== s.holder);
-  const here = seated.filter((id) => !s.away.includes(id));
-  const others = here.length ? here : seated;
-  const wrong = others.filter((id) => s.answers[id] && s.answers[id].dir !== s.answer);
-  const silent = others.filter((id) => !s.answers[id]);
-  const pool = wrong.length ? wrong : silent.length ? silent : others;
-  return [...pool].sort((a, b) => (s.holds[a] ?? 0) - (s.holds[b] ?? 0) || (s.answers[b]?.at ?? 0) - (s.answers[a]?.at ?? 0))[0]!;
+export function catcher(others: Record<string, Pick<Body, 'holds' | 'away' | 'answer'>>, right: Dir): string {
+  const seated = Object.entries(others);
+  const here = seated.filter(([, { away }]) => !away);
+  const able = here.length ? here : seated;
+  const wrong = able.filter(([, { answer }]) => answer && answer.dir !== right);
+  const silent = able.filter(([, { answer }]) => !answer);
+  const pool = wrong.length ? wrong : silent.length ? silent : able;
+  return [...pool].sort(([, a], [, b]) => a.holds - b.holds || (b.answer ? settledAt(b.answer) : 0) - (a.answer ? settledAt(a.answer) : 0))[0]![0];
 }
 
-function judge(s: State, ctx: Ctx, how: Result['how']): void {
-  putOut(ctx);
-  const holder = s.holder;
-  const others = s.seats.filter((id) => id !== holder);
-  const right = others.filter((id) => s.answers[id]?.dir === s.answer);
+const othersOf = ({ bodies }: Room, holder: string) => Object.fromEntries(Object.entries(bodies).filter(([id]) => id !== holder));
+
+function give({ bodies }: Room, to: string): void {
+  for (const [id, body] of Object.entries(bodies)) body.has = id === to;
+}
+
+function judge(world: Room, how: Result['how'], holder: string, holderName: string, at: number): void {
+  const { map, bodies } = world;
+  const others = othersOf(world, holder);
+  const right = Object.keys(others).filter((id) => others[id]!.answer?.dir === map.right);
   const gains: Record<string, number> = Object.fromEntries(right.map((id) => [id, 1]));
-  const heard = others.filter((id) => s.answers[id] || !s.away.includes(id));
+  const heard = Object.values(others).filter(({ answer, away }) => answer || !away);
   // The holder is paid for being understood: that is why they shout clearly, and do not lie.
   if (how === 'thrown' && right.length > 0 && right.length * 2 >= heard.length) gains[holder] = 1;
-  if (how === 'boom') gains[holder] = -Math.min(BOOM_POINTS, s.scores[holder] ?? 0);
-  for (const [id, gain] of Object.entries(gains)) if (id in s.scores) s.scores[id]! += gain;
-
-  const next = catcher(s);
-  s.result = { how, holder, gains };
-  s.phase = 'reveal';
-  s.holder = next;
   if (how === 'boom') {
-    newFuse(s, ctx);
-    s.heat = 0;
+    gains[holder] = -Math.min(BOOM_POINTS, bodies[holder]!.score);
+    Object.assign(map, { fuseTotal: 0, heat: 0 });
   }
-  s.until = ctx.setTimer('next', REVEAL_MS);
-}
-
-function finish(s: State, ctx: Ctx): void {
-  putOut(ctx);
-  for (const timer of ['shout', 'blow', 'judge', 'next']) ctx.clearTimer(timer);
-  s.phase = 'done';
-  s.until = ctx.setTimer('end', DONE_MS);
-}
-
-function act(s: State, ctx: Ctx, what: 'next' | 'throw', at: number): void {
-  if (s.shown < DIRS.length) show(s, ctx);
-  else if (what === 'throw') toss(s, ctx, at);
+  for (const [id, gain] of Object.entries(gains)) bodies[id]!.score += gain;
+  Object.assign(map, { phase: 'reveal', until: at + REVEAL_MS, queued: false, result: { how, holder, holderName, gains } });
+  give(world, catcher(others, map.right));
 }
 
 /** The holder is gone, for good or for now: somebody else takes the potato. */
-function replaceHolder(s: State, ctx: Ctx): void {
-  if (s.phase === 'ready' || s.phase === 'read' || s.phase === 'reveal') {
-    s.holder = catcher({ ...s, answers: {} });
-    // `askNext` counts the hold of whoever has it by then; the question on the TV has been counted already.
-    if (s.phase === 'read') s.holds[s.holder] = (s.holds[s.holder] ?? 0) + 1;
+function replaceHolder(world: Room, holder: string, name: string, at: number): void {
+  const { map, bodies } = world;
+  if (map.phase === 'ready' || map.phase === 'read' || map.phase === 'reveal') {
+    const others = othersOf(world, holder);
+    const next = catcher(Object.fromEntries(Object.entries(others).map(([id, { holds, away }]) => [id, { holds, away }])), map.right);
+    give(world, next);
+    // `ask` counts the hold of whoever has it by then; the question on the TV has been counted already.
+    if (map.phase === 'read') bodies[next]!.holds++;
     return;
   }
   // They had begun to shout: the question is over, and what was answered counts.
-  for (const timer of ['blow', 'judge']) ctx.clearTimer(timer);
-  if (s.phase === 'shout') s.fuseLeft = Math.max(0, s.blowAt - ctx.now());
-  judge(s, ctx, 'lost');
+  if (map.phase !== 'toss') map.fuseLeft = Math.max(0, map.blowAt - at);
+  judge(world, 'lost', holder, name, at);
 }
 
-export const hotPotatoQuiz = defineGame({
+/** Goes on to what comes after a phase that has ended by itself. */
+function next(world: Room, rng: () => number): void {
+  const { map, bodies } = world;
+  const at = map.until;
+  const holder = holderOf(world)!;
+  switch (map.phase) {
+    case 'ready':
+    case 'reveal':
+      if (map.deck.length) ask(world, at, rng);
+      else map.phase = 'done';
+      return;
+    case 'read':
+      show(map, at);
+      Object.assign(map, { phase: 'shout', openAt: at, blowAt: at + map.fuseLeft, until: Infinity });
+      return;
+    case 'swell':
+      return judge(world, 'boom', holder, bodies[holder]!.name, at);
+    case 'toss':
+      return judge(world, 'thrown', holder, bodies[holder]!.name, at);
+  }
+}
+
+function burn(world: Room, now: number): void {
+  const { map } = world;
+  const free = map.shownAt + SHOUT_MS;
+  if (map.queued && free <= now && free < map.blowAt) act(world, free, free);
+  if (map.phase !== 'shout') return;
+  map.heat = heatOf(map.blowAt - now, map.fuseTotal);
+  // A throw still queued came too late: the last choice was not out long enough when the fuse ended.
+  if (now >= map.blowAt) Object.assign(map, { phase: 'swell', until: map.blowAt + LAG_MS, queued: false, closedAt: map.blowAt });
+}
+
+/** Never further back than a slow link explains. */
+const actedAt = ({ t, madeAt }: { t: number; madeAt: number }) => Math.max(madeAt, t - LAG_MS);
+
+export const hotPotatoQuiz = game({
   id: 'hot-potato-quiz',
   name: 'Hot Potato Quiz',
   blurb: 'One phone has the answers. Shout them out, then throw the potato before it blows.',
-  minPlayers: 2,
-  maxPlayers: 8,
-  input: z.discriminatedUnion('act', [
-    /** The holder: on to the next choice. `shown` is the count they acted on, so a repeat does not skip one. */
-    z.object({ act: z.literal('next'), round: z.number().int(), shown: z.number().int(), at: z.number() }),
-    z.object({ act: z.literal('throw'), round: z.number().int(), shown: z.number().int(), at: z.number() }),
-    /** Everyone else. The last swipe counts. */
-    z.object({ act: z.literal('answer'), round: z.number().int(), dir: z.enum(DIRS), at: z.number() }),
-  ]),
-
-  init(ctx, players): State {
-    const seats = players.map((p) => p.id);
-    const s: State = {
-      phase: 'ready',
-      until: ctx.setTimer('next', READY_MS),
-      round: 0,
-      seats,
-      away: seats.filter((id) => !ctx.connected(id)),
-      names: Object.fromEntries(players.map((p) => [p.id, p.name])),
-      scores: Object.fromEntries(seats.map((id) => [id, 0])),
-      holds: {},
-      deck: shuffled([...QUESTIONS.keys()], ctx.rng).slice(0, ROUNDS),
-      question: '',
-      choices: [],
-      answer: 'left',
-      holder: seats[Math.floor(ctx.rng() * seats.length)]!,
-      shown: 0,
-      shownAt: 0,
-      queued: null,
-      answers: {},
-      closedAt: 0,
-      fuseLeft: 0,
-      fuseTotal: 0,
-      blowAt: 0,
-      heat: 0,
-      result: null,
-    };
-    newFuse(s, ctx);
-    return s;
-  },
-
-  onInput(s, ctx, playerId, input) {
-    if (input.round !== s.round || !s.seats.includes(playerId)) return;
-    const now = ctx.now();
-    // Never later than now, and never further back than a slow link explains.
-    const at = Math.min(now, Math.max(input.at, now - LAG_MS));
-
-    if (input.act === 'answer') {
-      if (playerId === s.holder) return;
-      const open = s.phase === 'shout' || ((s.phase === 'toss' || s.phase === 'swell') && at <= s.closedAt);
-      // Nobody can pick a choice that has not been shouted yet.
-      if (!open || DIRS.indexOf(input.dir) >= s.shown) return;
-      if (s.answers[playerId]?.dir !== input.dir) s.answers[playerId] = { dir: input.dir, at, was: s.answers[playerId] };
-      return;
-    }
-
-    if (playerId !== s.holder || input.shown !== s.shown) return;
-    if (s.phase === 'swell') {
-      // The fuse is out. Only a throw made before that, by a holder who was free to throw, still goes.
-      if (input.act === 'throw' && s.shown === DIRS.length && at <= s.blowAt && s.shownAt + SHOUT_MS <= at) toss(s, ctx, at);
-    } else if (s.phase === 'shout') {
-      const free = s.shownAt + SHOUT_MS;
-      if (now < free) {
-        if (s.shown < DIRS.length || input.act === 'throw') s.queued = input.act;
-      } else act(s, ctx, input.act, Math.max(at, free)); // An early swipe goes when it would have gone from the queue.
-    }
-  },
-
-  onTimer(s, ctx, name) {
-    switch (name) {
-      case 'next':
-        if (s.deck.length === 0) finish(s, ctx);
-        else askNext(s, ctx);
-        return;
-      case 'shout':
-        s.phase = 'shout';
-        show(s, ctx);
-        light(s, ctx);
-        return;
-      case 'shouted':
-        if (s.queued) act(s, ctx, s.queued, ctx.now());
-        return;
-      case 'heat1':
-        s.heat = 1;
-        return;
-      case 'heat2':
-        s.heat = 2;
-        return;
-      case 'fuse':
-        // A throw still queued came too late: the last choice was not out long enough when the fuse ended.
-        putOut(ctx);
-        s.queued = null;
-        s.phase = 'swell';
-        s.closedAt = s.blowAt;
-        s.until = ctx.setTimer('blow', LAG_MS);
-        return;
-      case 'blow':
-        judge(s, ctx, 'boom');
-        return;
-      case 'judge':
-        judge(s, ctx, 'thrown');
-        return;
-      case 'end':
-        ctx.end(s.scores);
-        return;
-    }
-  },
-
-  onLeave(s, ctx, playerId) {
-    const wasHolder = s.holder === playerId;
-    if (s.seats.length <= 1 || !s.seats.includes(playerId)) return;
-    s.seats = s.seats.filter((id) => id !== playerId);
-    s.away = s.away.filter((id) => id !== playerId);
-    delete s.scores[playerId];
-    delete s.holds[playerId];
-    delete s.answers[playerId];
-    if (s.phase === 'done') return;
-    if (s.seats.length < 2) return finish(s, ctx);
-    if (wasHolder) replaceHolder(s, ctx);
-  },
-
-  onConnection(s, ctx, playerId, connected) {
-    s.away = s.away.filter((id) => id !== playerId);
-    if (connected) return;
-    s.away.push(playerId);
-    const othersHere = s.seats.some((id) => id !== playerId && !s.away.includes(id));
-    // A potato already thrown lands as it would have.
-    if (s.holder === playerId && othersHere && s.phase !== 'toss' && s.phase !== 'done') replaceHolder(s, ctx);
-  },
-
-  tvView: (s) => {
-    const over = s.phase === 'reveal';
-    return {
-      phase: s.phase,
-      until: s.until,
-      round: s.round,
-      rounds: ROUNDS,
-      seats: s.seats,
-      scores: s.scores,
-      question: s.question,
-      holder: s.phase === 'done' ? null : s.holder,
-      shown: s.shown,
-      /** Who has answered; what they answered stays secret until the reveal. */
-      answered: s.seats.filter((id) => s.answers[id]),
-      heat: s.heat,
-      reveal:
-        over && s.result
-          ? { ...s.result, holderName: s.names[s.result.holder] ?? '', choices: s.choices, answer: s.answer, picks: Object.fromEntries(Object.entries(s.answers).map(([id, a]) => [id, a.dir])) }
-          : null,
-    };
-  },
-
-  padView: (s, playerId) => {
-    const holding = s.phase !== 'done' && s.holder === playerId;
-    const others = s.seats.filter((id) => id !== s.holder);
-    return {
-      phase: s.phase,
-      round: s.round,
-      holding,
-      /** The choices this player has to shout, as far as they have come; empty on every other phone. */
-      choices: holding && s.phase !== 'reveal' ? s.choices.slice(0, s.shown) : [],
-      shown: s.shown,
-      queued: holding ? s.queued : null,
-      /** Everyone has answered, so there is nothing left to wait for. */
-      allIn: holding && others.every((id) => s.answers[id] || s.away.includes(id)),
-      pick: s.answers[playerId]?.dir ?? null,
-      heat: s.heat,
-      holderName: s.names[s.holder] ?? null,
-      result:
-        s.phase === 'reveal' && s.result
-          ? {
-              answer: s.answer,
-              gain: s.result.gains[playerId] ?? 0,
-              /** This player held the potato on this question, and this is how that ended. */
-              held: s.result.holder === playerId ? s.result.how : null,
-            }
-          : null,
-      score: s.scores[playerId] ?? 0,
-    };
-  },
-});
+  players: [2, 8],
+})
+  .world<Quiz, Body>({
+    map: (rng, players) => ({
+      first: Math.floor(rng() * players), phase: 'ready', until: 0, asked: 0, deck: shuffled([...QUESTIONS.keys()], rng).slice(0, ROUNDS),
+      question: '', choices: [], right: 'left', shown: 0, shownAt: 0, openAt: 0, queued: false, closedAt: 0,
+      fuseLeft: 0, fuseTotal: 0, blowAt: 0, heat: 0, result: null,
+    }),
+    spawn: (index, _count, { first }, _before, { name, connected }) => ({ name, score: 0, has: index === first, holds: 0, away: !connected }),
+    leave(world, playerId, { t }) {
+      const { map, bodies } = world;
+      const { has, name } = bodies[playerId]!;
+      delete bodies[playerId];
+      if (map.phase === 'done') return;
+      if (Object.keys(bodies).length < 2) map.phase = 'done';
+      else if (has) replaceHolder(world, playerId, name, t);
+    },
+    away(body, world, { t }) {
+      const { map, bodies } = world;
+      body.away = true;
+      const othersHere = Object.values(bodies).some(({ away }) => !away);
+      // A potato already thrown lands as it would have.
+      if (body.has && othersHere && map.phase !== 'toss' && map.phase !== 'done') replaceHolder(world, holderOf(world)!, body.name, t);
+    },
+    back(body) {
+      body.away = false;
+    },
+    physics: {
+      stepMs: STEP_MS,
+      viewMs: 50,
+      step(world, t, rng) {
+        const { map } = world;
+        const now = t + STEP_MS;
+        if (map.phase === 'done') return;
+        if (map.phase === 'shout') burn(world, now);
+        else if (now >= map.until) next(world, rng);
+      },
+    },
+  })
+  .round({
+    readyMs: READY_MS,
+    // Longer than every question can take; the last one ends the game.
+    playMs: ROUNDS * (READ_MS + FUSE_MAX_MS + LAG_MS + REVEAL_MS),
+    outroMs: DONE_MS,
+    lateMs: STALE_MS,
+    score: ({ score }) => score,
+    over: ({ map }) => map.phase === 'done',
+  })
+  .control('next', tap('Tap for the next answer'), (body, _tap, { map }, { t, madeAt }) => {
+    if (!body.has || map.phase !== 'shout' || map.shown === DIRS.length || madeAt <= map.shownAt) return;
+    if (t < map.shownAt + SHOUT_MS) map.queued = true;
+    else show(map, t);
+  })
+  .control('throw', swipe('Swipe to throw', ['up']), (body, _dir, world, ctx) => {
+    const { map } = world;
+    if (!body.has || map.shown < DIRS.length || ctx.madeAt <= map.shownAt) return;
+    const at = actedAt(ctx);
+    const free = map.shownAt + SHOUT_MS;
+    // The fuse is out. Only a throw made before that, by a holder who was free to throw, still goes.
+    if (map.phase === 'swell' && at <= map.blowAt && free <= at) toss(world, at, ctx.t);
+    else if (map.phase !== 'shout') return;
+    else if (ctx.t < free) map.queued = true;
+    else toss(world, Math.max(at, free), ctx.t); // An early swipe goes when it would have gone from the queue.
+  })
+  .control('answer', swipe('Swipe left for the 1st, up for the 2nd, right for the 3rd', DIRS), (body, dir, { map }, ctx) => {
+    if (dir === 'down' || body.has || ctx.madeAt < map.openAt) return;
+    const at = actedAt(ctx);
+    const open = map.phase === 'shout' || ((map.phase === 'toss' || map.phase === 'swell') && at <= map.closedAt);
+    // Nobody can pick a choice that has not been shouted yet.
+    if (open && DIRS.indexOf(dir) < map.shown) body.answer = insert(body.answer, dir, at);
+  })
+  .seats({ shout: ['next'], throw: ['throw'], answer: ['answer'], watch: [] })
+  .build({
+    tv(world, _clock, scores) {
+      const { map, bodies } = world;
+      const seats = Object.keys(bodies);
+      const { phase, asked, question, shown, heat, result, choices, right } = map;
+      const answered = seats.filter((id) => bodies[id]!.answer);
+      return {
+        phase,
+        round: asked,
+        rounds: ROUNDS,
+        seats,
+        scores,
+        question,
+        holder: phase === 'done' ? null : holderOf(world),
+        shown,
+        /** Who has answered; what they answered stays secret until the reveal. */
+        answered,
+        heat,
+        reveal: phase === 'reveal' && result ? { ...result, choices, answer: right, picks: Object.fromEntries(answered.map((id) => [id, bodies[id]!.answer!.dir])) } : null,
+      };
+    },
+    phone(body, world) {
+      const { map, bodies } = world;
+      const { phase, shown } = map;
+      const id = Object.keys(bodies).find((id) => bodies[id] === body)!;
+      const { name } = bodies[holderOf(world) ?? ''] ?? { name: 'Someone' };
+      const held = map.result?.holder === id ? map.result.how : null;
+      const said = map.choices.slice(0, shown).map((choice, i) => `${NTH[DIRS[i]!]} ${choice}`.replaceAll(' ', '\u00a0')).join(' · ');
+      const allIn = Object.values(othersOf(world, id)).every(({ answer, away }) => answer || away);
+      const pick = body.answer && `${NTH[body.answer.dir]} it is`;
+      const text = (): [big: string, note: string] => {
+        if (phase === 'reveal') {
+          const gain = map.result!.gains[id] ?? 0;
+          const big =
+            held === 'boom' ? 'Kaboom!'
+            : held === 'lost' ? 'You’re back!'
+            : held ? (gain > 0 ? 'Well shouted!' : 'Shout louder!')
+            : !body.answer ? 'Too slow!'
+            : body.answer.dir === map.right ? 'Right!'
+            : 'Wrong!';
+          return [big, `${gain > 0 ? `+${gain}. ` : gain ? `−${-gain}. ` : ''}${body.has ? 'The potato is yours next!' : `${name} has the potato next.`}`];
+        }
+        if (phase === 'shout') {
+          if (!body.has) return pick ? [pick, 'Swipe again to change it'] : ['Listen!', `${name} is shouting`];
+          return [map.choices[shown - 1]!, shown === 1 ? 'Shout it!' : shown === DIRS.length && allIn ? `Everyone is in! ${said}` : said];
+        }
+        if (phase === 'toss' || phase === 'swell') return [body.has ? (phase === 'toss' ? 'Thrown!' : 'Uh-oh!') : (pick ?? 'Too slow!'), 'Look at the TV'];
+        return body.has ? ['Hot potato!', 'Get ready to shout the answers'] : ['Read the TV', `${name} is about to shout`];
+      };
+      const [big, note] = text();
+      return {
+        big,
+        note,
+        outcome: `${body.score} ${body.score === 1 ? 'point' : 'points'}`,
+        outcomeNote: 'Look at the TV',
+        seat: phase !== 'shout' ? 'watch' : !body.has ? 'answer' : shown < DIRS.length ? 'shout' : 'throw',
+        // The potato has arrived, or it blew up in these hands.
+        buzz: phase === 'reveal' || phase === 'read' || phase === 'ready' ? body.has || held === 'boom' : false,
+      };
+    },
+  });

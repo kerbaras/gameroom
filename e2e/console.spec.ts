@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { GAMES } from '@tapup/games';
-import { PHONE, buttonCount, chooseGame, endGame, expectSeats, gesture, openPhone, openTv } from './harness';
+import { PHONE, buttonCount, buttons, chooseGame, endGame, expectApart, expectSeats, gesture, openPhone, openTv } from './harness';
 
 // The first two games on the home screen, whichever they are: the menu grows with every game added.
 const [FIRST, SECOND] = GAMES as [(typeof GAMES)[number], (typeof GAMES)[number]];
@@ -49,7 +49,7 @@ test('the host swipes through the home screen, a game takes the whole TV, and Ho
   expect(await stage.evaluate((el) => [el.clientWidth, el.clientHeight])).toEqual([1280, 720]);
   // The console names the game over the stage, at TV size.
   expect(await tv.locator('.launch__title').evaluate((el) => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThan(80);
-  expect(await buttonCount(ann)).toBe(1); // End game
+  await expect(buttons(ann)).toHaveCount(1); // End game
   expect(await buttonCount(bob)).toBe(0);
 
   await expect(tv.getByTestId('results')).toBeVisible({ timeout: 25_000 });
@@ -160,7 +160,7 @@ test('shaking the phone gallops in Tap Derby', async ({ browser }) => {
   const { tv, ann } = await room(browser);
   await chooseGame(ann, 'Tap Derby');
   await gesture(ann.getByTestId('gesture'));
-  await expect(ann.getByText('Tap or shake to gallop!')).toBeVisible({ timeout: 8_000 });
+  await expect(ann.getByRole('button', { name: 'Tap to gallop' })).toBeEnabled({ timeout: 8_000 });
   await expect(ann.locator('[data-sprite="tap"], [data-sprite="shake"]')).toHaveCount(2);
   await shake(ann, 5);
   await expect.poll(() => derbyTaps(tv, 0)).toBeGreaterThan(0);
@@ -171,7 +171,7 @@ test('a phone that refuses motion access still plays Tap Derby by tapping', asyn
   const { tv, ann } = await room(browser, true);
   await chooseGame(ann, 'Tap Derby');
   await gesture(ann.getByTestId('gesture'));
-  await expect(ann.getByText('Tap anywhere to gallop!')).toBeVisible({ timeout: 8_000 });
+  await expect(ann.getByRole('button', { name: 'Tap to gallop' })).toBeEnabled({ timeout: 8_000 });
   await expect(ann.locator('[data-sprite="tap"]')).toBeVisible();
   await expect(ann.locator('[data-sprite="shake"]')).toHaveCount(0);
   await shake(ann, 3);
@@ -204,12 +204,12 @@ test('Memory Match is played by swiping the TV cursor to a card and tapping, wit
   await gesture(ann.getByTestId('gesture'));
   await expect(tv.getByTestId('stage')).toHaveAttribute('data-game', 'memory-match');
 
-  const [turn, other] = (await ann.locator('.mm-pad').getAttribute('data-state')) === 'go' ? [ann, bob] : [bob, ann];
-  await expect(turn.locator('.mm-pad')).toHaveText('Your turnSwipe to a card, tap to flip');
+  const [turn, other] = (await ann.getByText(/turn/).innerText()).includes('Your turn') ? [ann, bob] : [bob, ann];
+  await expect(turn.getByTestId('gesture')).toHaveText('Swipe to a cardTap to flip it');
   expect(await buttonCount(turn)).toBe(turn === ann ? 1 : 0);
 
-  // The phone waiting for its turn moves nothing.
-  await gesture(other.getByTestId('gesture'), 'down');
+  // The phone waiting for its turn has nothing to press.
+  await expect(other.getByTestId('gesture')).toHaveCount(0);
   const board = turn.getByTestId('gesture');
   await gesture(board, 'right');
   await gesture(board, 'down');
@@ -224,7 +224,7 @@ test('Go Go Freeze is played by holding on green, and touching on red sends the 
   await chooseGame(ann, 'Go Go Freeze');
   await gesture(ann.getByTestId('gesture'));
   await expect(tv.getByTestId('stage')).toHaveAttribute('data-game', 'go-go-freeze');
-  expect(await buttonCount(ann)).toBe(1); // End game
+  await expect(buttons(ann)).toHaveCount(1); // End game
   expect(await buttonCount(bob)).toBe(0);
 
   const finger = { pointerId: 1, pointerType: 'touch', isPrimary: true, bubbles: true };
@@ -235,21 +235,28 @@ test('Go Go Freeze is played by holding on green, and touching on red sends the 
       .evaluate((el) => Number((el as HTMLElement).style.getPropertyValue('--ggf-at')));
   const annPad = ann.getByTestId('gesture');
   const bobPad = bob.getByTestId('gesture');
+  const race = tv.locator('.ggf');
 
   // Ann holds while it is green and lets go on the amber warning: she moves and is not caught.
-  await expect(annPad).toHaveAttribute('data-state', 'green', { timeout: 8_000 });
+  await expect(race).toHaveAttribute('data-light', 'green', { timeout: 8_000 });
   await annPad.dispatchEvent('pointerdown', finger);
   await expect.poll(() => metres(0)).toBeGreaterThan(0);
-  await expect(annPad).toHaveAttribute('data-state', 'amber', { timeout: 8_000 });
+  await expect(race).toHaveAttribute('data-light', 'amber', { timeout: 8_000 });
   await annPad.dispatchEvent('pointerup', finger);
-  await expect(annPad).toHaveAttribute('data-state', 'red');
+  await expect(race).toHaveAttribute('data-light', 'red');
   const reached = await metres(0);
   expect(reached).toBeGreaterThan(0);
 
   // Bob touches on red: caught, and still at the start.
   await bob.waitForTimeout(500);
   await bobPad.dispatchEvent('pointerdown', finger);
-  await expect(bobPad).toHaveAttribute('data-state', 'caught');
+  await expect(bob.getByTestId('controller-big')).toHaveText('Caught!');
+  // The words stay clear of the bar and the cue on a phone held sideways too.
+  await bob.setViewportSize({ width: 740, height: 340 });
+  for (const words of [bob.getByTestId('controller-big'), bob.locator('.controller__note')]) {
+    for (const part of [bob.getByTestId('controller-fill'), bob.locator('.controller__cue')]) await expectApart(words, part);
+  }
+  await bob.setViewportSize(PHONE.viewport);
   await bobPad.dispatchEvent('pointerup', finger);
   await expect(tv.locator('.ggf__oops')).toHaveCount(1);
   expect(await metres(1)).toBe(0);
@@ -261,10 +268,10 @@ test('a screen reader activating the Go Go Freeze surface does not leave the run
   await chooseGame(ann, 'Go Go Freeze');
   await gesture(ann.getByTestId('gesture'));
   const pad = ann.getByTestId('gesture');
-  await expect(pad).toHaveAttribute('data-state', 'green', { timeout: 8_000 });
+  await expect(tv.locator('.ggf')).toHaveAttribute('data-light', 'green', { timeout: 8_000 });
   // Assistive technology activates with a click that no pointer made: a press and its release together.
   await pad.evaluate((el) => (el as HTMLElement).click());
-  await expect(pad).toContainText('Hold anywhere to run.');
+  await expect(pad).toHaveAttribute('data-state', 'off');
   await expect(tv.locator('.ggf__runner').first()).not.toHaveAttribute('data-pose', 'run');
 });
 
@@ -272,7 +279,7 @@ test('a screen reader activating the surface flips the card under the cursor', a
   const { tv, ann, bob } = await room(browser);
   await chooseGame(ann, 'Memory Match');
   await gesture(ann.getByTestId('gesture'));
-  const turn = (await ann.locator('.mm-pad').getAttribute('data-state')) === 'go' ? ann : bob;
+  const turn = (await ann.getByText(/turn/).innerText()).includes('Your turn') ? ann : bob;
   // Assistive technology activates with a click that no pointer made.
   await turn.getByTestId('gesture').evaluate((el) => (el as HTMLElement).click());
   await expect(tv.locator('.mm-card').first()).toHaveClass(/mm-card--up/);
@@ -284,7 +291,7 @@ test('a reloaded phone is asked for motion on its next tap and can shake again',
   await expect(ann.getByTestId('remote-game')).toBeVisible();
   await chooseGame(ann, 'Tap Derby');
   await ann.getByTestId('gesture').click();
-  await expect(ann.getByText('Tap or shake to gallop!')).toBeVisible({ timeout: 8_000 });
+  await expect(ann.getByRole('button', { name: 'Tap to gallop' })).toBeEnabled({ timeout: 8_000 });
   await expect(ann.locator('[data-sprite="tap"], [data-sprite="shake"]')).toHaveCount(2);
 });
 
@@ -476,7 +483,7 @@ test('a held surface follows the thumb that is still down when the other one lif
   await chooseGame(ann, 'Jetski Dash');
   await gesture(ann.getByTestId('gesture'));
   const pad = bob.getByTestId('gesture');
-  await expect(pad).toHaveAttribute('data-state', 'straight');
+  await expect(pad).toHaveAttribute('data-state', 'centre');
   const box = (await pad.boundingBox())!;
   const thumb = (pointerId: number, side: 'left' | 'right') => ({
     pointerId,
@@ -497,7 +504,7 @@ test('a held surface follows the thumb that is still down when the other one lif
   await pad.dispatchEvent('pointerup', thumb(1, 'left'));
   await expect(pad).toHaveAttribute('data-state', 'right');
   await pad.dispatchEvent('pointerup', thumb(3, 'right'));
-  await expect(pad).toHaveAttribute('data-state', 'straight');
+  await expect(pad).toHaveAttribute('data-state', 'centre');
 });
 
 test('a thumb that slid across the surface holds the side it is on now, not the side it landed on', async ({ browser }) => {
@@ -505,7 +512,7 @@ test('a thumb that slid across the surface holds the side it is on now, not the 
   await chooseGame(ann, 'Jetski Dash');
   await gesture(ann.getByTestId('gesture'));
   const pad = bob.getByTestId('gesture');
-  await expect(pad).toHaveAttribute('data-state', 'straight');
+  await expect(pad).toHaveAttribute('data-state', 'centre');
   const box = (await pad.boundingBox())!;
   const thumb = (pointerId: number, across: number) => ({
     pointerId,

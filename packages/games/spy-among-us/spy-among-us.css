@@ -92,15 +92,16 @@
   background: var(--spy-color); font-size: min(calc(2.1 * var(--u)), calc(0.2 * var(--seat))); line-height: 1.3;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-.spy__name b { color: var(--spy-ink); background: #fff; border-radius: calc(0.6 * var(--u)); padding: 0 calc(0.5 * var(--u)); margin-left: calc(0.3 * var(--u)); }
-.spy__score { margin-top: calc(0.3 * var(--u)); font-size: calc(1.8 * var(--u)); color: var(--spy-paper); font-variant-numeric: tabular-nums; }
+.spy__score { margin-top: calc(0.3 * var(--u)); font-size: calc(1.8 * var(--u)); color: var(--spy-paper); font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* Points won this round sit beside the total, where a full seat still has room: a name fills its tag at eight players. */
+.spy__score b { color: var(--spy-ink); background: #fff; border-radius: calc(0.6 * var(--u)); padding: 0 calc(0.5 * var(--u)); margin-left: calc(0.6 * var(--u)); }
 .spy__score::before { content: '★ '; color: var(--spy-sun); }
 
 /* Who is up: the speaker steps forward under a speech bubble; the rest wait. */
 .spy[data-phase='clues'] .spy__seat:not([data-speaking]) { filter: brightness(0.72); }
 .spy__seat[data-speaking] { transform: translateY(calc(-1 * var(--u))) scale(1.18); z-index: 1; }
 .spy__bubble {
-  width: calc(0.42 * var(--seat)); height: calc(0.3 * var(--seat)); margin-bottom: calc(0.08 * var(--seat));
+  width: calc(0.42 * var(--seat)); height: calc(0.3 * var(--seat)); margin-bottom: calc(0.06 * var(--seat));
   background: #fff; border: var(--line) solid var(--spy-ink); border-radius: 45%; position: relative;
   animation: spy-bob 0.5s ease-in-out infinite alternate;
 }
@@ -132,50 +133,6 @@
 @keyframes spy-drop { from { opacity: 0; transform: translateY(calc(-2 * var(--u))); } }
 @keyframes spy-bob { to { transform: translateY(calc(-0.5 * var(--u))); } }
 
-/* Phone: one secret card to press, or one suspect to swipe to. */
-.spy-pad { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 1rem; }
-.spy-pad__round { text-align: center; font-size: 1.05rem; font-weight: 800; color: var(--text-muted); }
-.spy-pad__round b { color: var(--text); font-variant-numeric: tabular-nums; }
-.spy-pad__prompt { text-align: center; font-size: 1.6rem; font-weight: 900; line-height: 1.2; }
-.spy-card, .spy-pick {
-  flex: 1; max-height: 22rem; min-height: 13rem; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.6rem;
-  padding: 1rem; border-radius: var(--radius); border: 3px solid var(--text); background: var(--surface); text-align: center;
-  box-shadow: 0 0.3rem 0 var(--text);
-}
-.spy-pick { justify-content: space-between; }
-.spy-card[data-state='shut'] {
-  background: repeating-linear-gradient(135deg, var(--surface) 0 1rem, var(--surface-2) 1rem 2rem);
-}
-.spy-card[data-state='open'] { background: var(--signal); color: var(--signal-fg); transform: translateY(0.2rem); box-shadow: 0 0.1rem 0 var(--text); }
-.spy-card__cue, .spy-pick__cue { display: block; width: 7rem; height: 7rem; margin: -1rem 0; background: 0 0 / 800% 100% no-repeat; image-rendering: pixelated; animation: spy-strip8 0.84s steps(8) infinite; }
-.spy-card__cue { background-image: url('./art/cue-hold.png'); }
-.spy-pick__cue { background-image: url('./art/cue-swipeUp.png'); width: 4.5rem; height: 4.5rem; }
-.spy-card__label { font-size: 1.1rem; font-weight: 800; }
-.spy-card__word { font-family: var(--font-display); font-size: 3rem; line-height: 1.05; overflow-wrap: anywhere; }
-.spy-card__word--shut { font-size: 2.2rem; text-transform: uppercase; letter-spacing: 0.06em; }
-.spy-pick--locked { background: var(--accent); color: var(--accent-fg); }
-.spy-pick__hint { font-size: 1rem; font-weight: 800; color: var(--text-muted); min-height: 2.6rem; display: grid; place-items: center; white-space: pre; }
-.spy-pick--locked .spy-pick__hint { color: inherit; }
-.spy-pick__avatar { height: 6rem; margin-top: 1.2rem; }
-.spy-pick__name { font-size: 2.3rem; font-weight: 900; line-height: 1.1; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.spy-pick__name--word { font-family: var(--font-display); font-weight: 400; font-size: 2.8rem; white-space: normal; }
-.spy-pick__dots { display: flex; gap: 0.45rem; }
-.spy-pick__dots i { width: 0.6rem; height: 0.6rem; border-radius: 50%; background: var(--text); opacity: 0.35; }
-.spy-pick__dots i.on { opacity: 1; transform: scale(1.5); }
-.spy-pick--locked .spy-pick__dots { visibility: hidden; }
-.spy-pad__go {
-  min-height: 60px; border: 0; border-radius: var(--radius); background: var(--accent); color: var(--accent-fg);
-  font: inherit; font-size: 1.25rem; font-weight: 900; touch-action: manipulation;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 1rem;
-}
-.spy-pad__status { text-align: center; font-size: 1.2rem; font-weight: 800; color: var(--text-muted); min-height: 1.6em; font-variant-numeric: tabular-nums; }
-.spy-pad__result { display: flex; flex-direction: column; gap: 0.8rem; padding: 1.4rem 1rem; border-radius: var(--radius); background: var(--surface); text-align: center; }
-.spy-pad__verdict { font-size: 1.6rem; font-weight: 900; line-height: 1.2; }
-.spy-pad__secret { font-size: 1.2rem; font-weight: 800; }
-.spy-pad__secret b { font-family: var(--font-display); font-weight: 400; font-size: 1.6rem; }
-.spy-pad__gain { font-size: 1.2rem; font-weight: 800; color: var(--text-muted); }
-.spy-pad__gain--yes { color: var(--text); }
-
 @media (prefers-reduced-motion: reduce) {
-  .spy__lamp, .spy__fx, .spy__bubble, .spy-card__cue, .spy-pick__cue { animation: none; }
+  .spy__lamp, .spy__fx, .spy__bubble { animation: none; }
 }

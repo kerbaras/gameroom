@@ -1,5 +1,4 @@
-import { z } from 'zod';
-import { defineGame } from '../../engine/game-sdk';
+import { game, tap } from '@tapup/engine';
 
 /** Rounds in a match; the team that takes more of them wins. */
 export const ROUNDS = 3;
@@ -21,11 +20,11 @@ const STEP = 0.06;
 const PULL = { perfect: 2, good: 1, slip: -1 } as const;
 /** A tap may be this old when it arrives and still count: phones judge their own timing, so lag costs nothing. */
 const LAG_MS = 3_000;
-/** How far a phone's clock may run ahead of the server's. */
-const SKEW_MS = 250;
 
 export type Pull = keyof typeof PULL;
 export type Team = 0 | 1;
+export const TEAM = ['Sun', 'Moon'] as const;
+export const WORD: Record<Pull, string> = { perfect: 'Perfect!', good: 'Good!', slip: 'Slip!' };
 
 /** How a tap `off` ms away from its beat pulls. */
 export const judge = (off: number): Pull =>
@@ -37,146 +36,96 @@ export function beatAt(t: number, startsAt: number, beatMs: number): { beat: num
   return { beat, off: Math.round(t - startsAt - beat * beatMs) };
 }
 
-interface State {
-  /** Team by player id: 0 pulls left, 1 pulls right. */
-  teams: Record<string, Team>;
-  round: number;
-  phase: 'ready' | 'pull' | 'won';
-  /** When beat 0 lands and the pulling starts. */
-  startsAt: number;
+interface Rope {
   beatMs: number;
-  endsAt: number;
-  rope: number;
-  wins: [number, number];
-  /** Who took the round on show; null when it was level. */
-  roundWinner: Team | null;
-  /** Each player's latest pull, for the screens to react to. */
-  last: Record<string, { beat: number; pull: Pull }>;
+  /** Where the knot is, from -1 to 1. A round is over once it gets to either end. */
+  at: number;
 }
 
-const sizeOf = (s: State, team: Team) => Object.values(s.teams).filter((t) => t === team).length;
-
-function startRound(s: State, ctx: Parameters<typeof tugOfWar.init>[0]): void {
-  s.round += 1;
-  s.phase = 'ready';
-  s.beatMs = BEAT_MS[Math.min(s.round, BEAT_MS.length) - 1]!;
-  s.startsAt = ctx.setTimer('go', COUNT_IN * s.beatMs);
-  s.endsAt = s.startsAt + ROUND_MS;
-  s.rope = 0;
-  s.roundWinner = null;
-  s.last = {};
+interface Puller {
+  /** 0 pulls left, 1 pulls right. */
+  team: Team;
+  /** Their latest pull, for the screens to react to. */
+  last: { beat: number; pull: Pull } | null;
 }
 
-function endRound(s: State, ctx: Parameters<typeof tugOfWar.init>[0]): void {
-  ctx.clearTimer('time');
-  s.phase = 'won';
-  s.roundWinner = s.rope === 0 ? null : s.rope < 0 ? 0 : 1;
-  if (s.roundWinner !== null) s.wins[s.roundWinner] += 1;
-  ctx.setTimer('next', SHOW_MS);
-}
+const beatOf = (round: number) => BEAT_MS[Math.min(round, BEAT_MS.length) - 1]!;
+const sizeOf = (pullers: Record<string, Puller>, team: Team) => Object.values(pullers).filter((p) => p.team === team).length;
+/** The team holding more rope; null when it is level. */
+export const ahead = (rope: number): Team | null => (rope === 0 ? null : rope < 0 ? 0 : 1);
 
-const decided = (s: State) => Math.max(...s.wins) > ROUNDS / 2 || s.round >= ROUNDS;
-
-function endMatch(s: State, ctx: Parameters<typeof tugOfWar.init>[0]): void {
-  // Teammates win or lose together: everyone scores the rounds their team took.
-  ctx.end(Object.fromEntries(Object.entries(s.teams).map(([id, team]) => [id, s.wins[team]])));
-}
-
-export const tugOfWar = defineGame({
+export const tugOfWar = game({
   id: 'tug-of-war',
   name: 'Tug of War',
   blurb: 'Two teams, one rope. Tap on the beat to pull; off the beat you slip.',
-  minPlayers: 2,
-  maxPlayers: 8,
-  input: z.object({
-    beat: z.number().int().min(0).max(1_000),
-    off: z.number().int().min(-500).max(500),
-  }),
-
-  init(ctx, players): State {
-    const s: State = {
-      teams: Object.fromEntries(players.map((p, i) => [p.id, (i % 2) as Team])),
-      round: 0,
-      phase: 'ready',
-      startsAt: 0,
-      beatMs: BEAT_MS[0],
-      endsAt: 0,
-      rope: 0,
-      wins: [0, 0],
-      roundWinner: null,
-      last: {},
-    };
-    startRound(s, ctx);
-    return s;
-  },
-
-  onInput(s, ctx, playerId, input) {
-    const team = s.teams[playerId];
-    if (s.phase === 'won' || team === undefined) return;
+  players: [2, 8],
+})
+  .world({
+    map: (_rng, _players, round): Rope => ({ beatMs: beatOf(round), at: 0 }),
+    spawn: (index, _count, _rope, before): Puller => ({ team: before?.team ?? ((index % 2) as Team), last: null }),
+    leave({ map, bodies }, playerId, { t, finishIn }) {
+      delete bodies[playerId];
+      const gone = ([0, 1] as const).find((team) => !sizeOf(bodies, team));
+      if (gone === undefined) return;
+      const settled = Math.abs(map.at) === 1 || t >= ROUND_MS + SETTLE_MS;
+      // A team with nobody left on the rope has let go, even of a round it had just won: the match ends here.
+      map.at = gone === 0 ? 1 : -1;
+      if (!settled) finishIn(0);
+    },
+  })
+  .round({
+    count: ROUNDS,
+    readyMs: (round) => COUNT_IN * beatOf(round),
+    playMs: ROUND_MS,
+    outroMs: SETTLE_MS + SHOW_MS,
+    lateMs: LAG_MS,
+    // Teammates win or lose together: everyone scores the rounds their team took.
+    score: ({ team }, { map }) => (ahead(map.at) === team ? 1 : 0),
+    decided: ({ bodies }, scores) => Math.max(...Object.values(scores)) > ROUNDS / 2 || !sizeOf(bodies, 0) || !sizeOf(bodies, 1),
+  })
+  .control('pull', tap('Tap on the beat'), (p, _, { map, bodies }, { t, madeAt, finishIn }) => {
+    if (Math.abs(map.at) === 1 || madeAt >= ROUND_MS || t >= ROUND_MS + SETTLE_MS) return;
+    // Too old to tell which beat it was for.
+    if (madeAt <= t - LAG_MS) return;
+    const { beat, off } = beatAt(madeAt, 0, map.beatMs);
     // The count-in takes only a clean pull on the opening beat, tapped a touch early.
-    if (s.phase === 'ready' && (input.beat !== 0 || judge(input.off) === 'slip')) return;
-    const tappedAt = s.startsAt + input.beat * s.beatMs + input.off;
-    if (tappedAt > ctx.now() + SKEW_MS || tappedAt < ctx.now() - LAG_MS || tappedAt >= s.endsAt) return;
-    const before = s.last[playerId]?.beat ?? -1;
-    if (input.beat < before) return;
+    if (madeAt < 0 && (beat !== 0 || judge(off) === 'slip')) return;
+    const before = p.last?.beat ?? -1;
+    if (beat < before) return;
     // One pull a beat: a second tap on the same beat is mashing, and slips.
-    const pull = input.beat === before ? 'slip' : judge(input.off);
-    s.last[playerId] = { beat: input.beat, pull };
+    const pull = beat === before ? 'slip' : judge(off);
+    p.last = { beat, pull };
     // A team's pull is shared out over its members, so two against one is a fair fight.
-    const gain = (PULL[pull] * STEP) / sizeOf(s, team);
+    const gain = (PULL[pull] * STEP) / sizeOf(bodies, p.team);
     // Kept to whole millionths, so equal pulls from teams of different sizes cancel exactly.
-    s.rope = Math.round(Math.max(-1, Math.min(1, s.rope + (team === 0 ? -gain : gain))) * 1e6) / 1e6;
-    if (Math.abs(s.rope) === 1) endRound(s, ctx);
-  },
-
-  onTimer(s, ctx, name) {
-    if (name === 'go') {
-      s.phase = 'pull';
-      ctx.setTimer('time', ROUND_MS + SETTLE_MS);
-    } else if (name === 'time') {
-      endRound(s, ctx);
-    } else if (name === 'next') {
-      if (decided(s)) endMatch(s, ctx);
-      else startRound(s, ctx);
-    }
-  },
-
-  onLeave(s, ctx, playerId) {
-    delete s.teams[playerId];
-    delete s.last[playerId];
-    // A team with nobody left on the rope has let go.
-    if (sizeOf(s, 0) === 0 || sizeOf(s, 1) === 0) {
-      const left: Team = sizeOf(s, 0) === 0 ? 1 : 0;
-      s.wins[left] = Math.max(s.wins[left], s.wins[left === 0 ? 1 : 0] + 1);
-      endMatch(s, ctx);
-    }
-  },
-
-  tvView: (s) => ({
-    phase: s.phase,
-    round: s.round,
-    startsAt: s.startsAt,
-    beatMs: s.beatMs,
-    endsAt: s.endsAt,
-    rope: s.rope,
-    wins: s.wins,
-    roundWinner: s.roundWinner,
-    teams: s.teams,
-    last: s.last,
-  }),
-  padView: (s, playerId) => {
-    const team = s.teams[playerId] ?? 0;
-    return {
-      phase: s.phase,
-      round: s.round,
-      startsAt: s.startsAt,
-      beatMs: s.beatMs,
-      endsAt: s.endsAt,
-      team,
-      /** Rope this player's team holds, from -1 (lost) to 1 (won). */
-      lead: team === 0 ? -s.rope : s.rope,
-      won: s.roundWinner === null ? null : s.roundWinner === team,
-      last: s.last[playerId] ?? null,
-    };
-  },
-});
+    map.at = Math.round(Math.max(-1, Math.min(1, map.at + (p.team === 0 ? -gain : gain))) * 1e6) / 1e6;
+    if (Math.abs(map.at) === 1) finishIn(0);
+  })
+  .build({
+    tv: ({ map, bodies }, { round, startsAt, finishAt }, scores) => {
+      const pullers = Object.entries(bodies);
+      /** Rounds a team took before this one. */
+      const wins = ([0, 1] as const).map((team) => {
+        const one = pullers.find(([, p]) => p.team === team);
+        return one ? scores[one[0]]! - (ahead(map.at) === team ? 1 : 0) : 0;
+      });
+      return {
+        round,
+        startsAt,
+        beatMs: map.beatMs,
+        endsAt: finishAt,
+        rope: map.at,
+        wins,
+        teams: Object.fromEntries(pullers.map(([id, p]) => [id, p.team])),
+        last: Object.fromEntries(pullers.map(([id, p]) => [id, p.last])),
+      };
+    },
+    phone: ({ team, last }, { map }) => ({
+      big: last ? WORD[last.pull] : undefined,
+      outcome: ahead(map.at) === null ? 'Level!' : ahead(map.at) === team ? 'Round won!' : 'Splash!',
+      note: `Team ${TEAM[team]}`,
+      // How much of the rope their team holds.
+      fill: ((team === 0 ? -map.at : map.at) + 1) / 2,
+      beatMs: map.beatMs,
+    }),
+  });

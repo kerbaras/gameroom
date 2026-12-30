@@ -1,7 +1,7 @@
-import { CELL, clips, colors, duration, frameAt, type Action, type Avatar } from '../../engine/avatar';
-import { avatarCanvas } from '../../engine/client/avatar';
-import { effectCanvas } from '../../engine/client/sprites';
-import { effectClips, type Effect } from '../../engine/sprites';
+import { CELL, clips, colors, duration, frameAt, type Action, type Avatar } from '@tapup/engine/avatar';
+import { avatarCanvas } from '@tapup/engine/client/avatar';
+import { effectCanvas } from '@tapup/engine/client/sprites';
+import { effectClips, type Effect } from '@tapup/engine/sprites';
 import { BUDDY_R, TICK_MS, aimAt, floorAt, powerOf, type Bump } from './logic';
 import { EAST, NORTH, SOUTH, TILE, WEST, fish, fixture, ready, tile, type Fish, type Fixture } from './sprites';
 
@@ -299,23 +299,24 @@ export function createScene(canvas: HTMLCanvasElement): Scene {
 
       const cast = players
         .filter((p) => p.id in view.buddies)
-        .map((p) => {
+        .map((p, seat) => {
           const b = view.buddies[p.id]!;
           const was = prev?.view.buddies[p.id];
           const x = was && b.out === null ? was.x + (b.x - was.x) * mix : b.x;
           const y = was && b.out === null ? was.y + (b.y - was.y) * mix : b.y;
-          return { p, b, x, y };
+          return { p, b, x, y, seat };
         })
         .sort((a, z) => a.y - z.y);
 
       // Arrows go on last, so no head or hat ever hides where a buddy is aiming.
       const arrows: Array<() => void> = [];
-      const body = ({ p, b, x, y }: (typeof cast)[number]) => {
+      const body = ({ p, b, x, y, seat }: (typeof cast)[number]) => {
         const look = colors[p.avatar.color]!;
         let sx = Math.round(CX + x * S);
         let sy = Math.round(CY + y * S * Q);
         let action: Action = view.phase === 'ready' ? 'ready' : 'idle';
-        let since = t;
+        // Each seat bobs on its own beat, not all in step.
+        let since = t + seat * 230;
         // How long ago an overboard buddy hit the water: it splashes, then swims where it landed.
         let wet: number | null = null;
         if (b.out !== null) {
@@ -340,6 +341,8 @@ export function createScene(canvas: HTMLCanvasElement): Scene {
           }
         } else if (view.phase === 'over' && view.winners.includes(p.id)) {
           action = 'win';
+          // The cheer starts from its first frame the moment the round is decided.
+          since = Math.max(0, t - view.at);
         } else if (b.hit !== null && t - b.hit < 480) {
           action = 'hit';
           since = t - b.hit;

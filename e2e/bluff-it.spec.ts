@@ -1,7 +1,7 @@
 import { expect, test, type Browser, type Locator, type Page } from '@playwright/test';
-import { QUESTIONS } from '../packages/games/bluff-it/questions';
-import { LIE_MAX, ROUNDS } from '../packages/games/bluff-it/logic';
-import { NAME_MAX } from '../packages/shared/protocol';
+import { QUESTIONS } from '@tapup/games/bluff-it/questions';
+import { LIE_MAX, ROUNDS } from '@tapup/games/bluff-it/logic';
+import { NAME_MAX } from '@tapup/shared/protocol';
 import { PHONE, buttonCount, chooseGame, expectSeats, gesture, openTv } from './harness';
 
 type Look = { animal: number; color: number; outfit: number; accessory: number };

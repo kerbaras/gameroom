@@ -1,15 +1,12 @@
-import { useEffect, useState, type CSSProperties } from 'react';
-import type { GameUi } from '../../engine/game-sdk';
-import { useTicker } from '../../engine/client/clock';
-import { GestureSurface, type SwipeDir } from '../../engine/client/gestures';
+import type { CSSProperties } from 'react';
+import type { GameUi } from '@tapup/engine/game-sdk';
+import { useTicker } from '@tapup/engine/client/clock';
 import type { hotSeatPolls } from './logic';
-import { AvatarSprite } from '../../engine/client/avatar';
-import { CueSprite, EffectSprite, PropSprite } from '../../engine/client/sprites';
+import { AvatarSprite } from '@tapup/engine/client/avatar';
+import { EffectSprite, PropSprite } from '@tapup/engine/client/sprites';
 import './hot-seat-polls.css';
 
 type TvView = ReturnType<typeof hotSeatPolls.tvView>;
-type PadView = ReturnType<typeof hotSeatPolls.padView>;
-type Input = { vote: string };
 
 const secondsLeft = (until: number, now: number) => Math.max(0, Math.ceil((until - now) / 1000));
 
@@ -18,7 +15,7 @@ const list = (names: string[]) =>
 
 const player = (color: string) => ({ '--player': color }) as CSSProperties;
 
-export const hotSeatPollsUi: GameUi<Input, TvView, PadView> = {
+export const hotSeatPollsUi: GameUi<never, TvView> = {
   Tv({ view, players, now }) {
     useTicker(250);
     const playing = players.filter((p) => p.id in view.scores);
@@ -128,82 +125,6 @@ export const hotSeatPollsUi: GameUi<Input, TvView, PadView> = {
             );
           })}
         </ol>
-      </div>
-    );
-  },
-
-  Pad({ view, me, send }) {
-    const count = view.choices.length;
-    // The card on show. Everyone starts on the player after themselves, so the room does not all start on one name.
-    const [shown, setShown] = useState(() => view.choices.findIndex((c) => c.id === me.id) + 1);
-    // The vote just cast, shown as locked until the server's view carries it.
-    const [cast, setCast] = useState<string | null>(null);
-    useEffect(() => setCast(null), [view.round, view.pick]);
-    const pick = view.pick ?? cast;
-    const locked = pick !== null;
-    const card = (locked ? view.choices.find((c) => c.id === pick) : undefined) ?? view.choices[((shown % count) + count) % count];
-
-    const vote = () => {
-      if (locked || !card) return;
-      setCast(card.id);
-      send({ vote: card.id });
-      navigator.vibrate?.(12);
-    };
-    const swipe = (dir: SwipeDir) => {
-      if (dir === 'up') vote();
-      else if (dir === 'left') setShown((i) => i + 1);
-      else if (dir === 'right') setShown((i) => i - 1);
-      else return;
-      if (dir !== 'up') navigator.vibrate?.(6);
-    };
-
-    const cardName = card ? (card.id === me.id ? 'Me' : card.name) : '';
-
-    // The question, the clock and how to vote are on the TV; the phone only shows whose card is up.
-    return (
-      <div
-        className="hs-pad"
-        // A finger votes only by swiping up, so a touch that falls short of a swipe never locks a vote in.
-        // Enter, Space and a screen reader's activation have no swipe, so they vote from here.
-        onClick={(e) => e.detail === 0 && vote()}
-        onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && !e.repeat && vote()}
-      >
-        {view.phase === 'reveal' ? (
-          <p
-            className={view.scored ? 'hs-pad__result hs-pad__result--yes' : 'hs-pad__result'}
-            data-testid="hs-pad-result"
-            aria-label={view.scored ? 'Plus one point' : view.pick === null ? 'You did not vote' : 'No point'}
-          >
-            {view.scored ? (
-              <span className="hs-pad__fx" aria-hidden>
-                <EffectSprite name="confetti" />
-              </span>
-            ) : null}
-            {view.scored ? '+1' : '0'}
-          </p>
-        ) : (
-          card && (
-            <GestureSurface
-              className="hs-card"
-              data-testid="hs-card"
-              data-state={locked ? 'locked' : 'open'}
-              aria-label={
-                locked ? `Voted for ${cardName}` : `${cardName}. Swipe left or right to change player, swipe up to vote, or activate.`
-              }
-              disabled={locked}
-              onSwipe={swipe}
-            >
-              {locked ? <i className="hs-card__mark" aria-hidden /> : <CueSprite name="swipeUp" className="hs-card__cue" />}
-              <AvatarSprite className="hs-card__avatar" avatar={card.avatar} action={locked ? 'cheer' : 'idle'} play label={card.name} />
-              <p className="hs-card__name">{cardName}</p>
-              <p className="hs-card__dots" aria-hidden>
-                {view.choices.map((c) => (
-                  <i key={c.id} className={c.id === card.id ? 'on' : undefined} />
-                ))}
-              </p>
-            </GestureSurface>
-          )
-        )}
       </div>
     );
   },

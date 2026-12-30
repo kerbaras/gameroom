@@ -70,7 +70,7 @@
 .ltc__logo span { font-size: 0.55em; color: #fff; align-self: center; }
 .ltc__logo::after { content: ''; }
 .ltc__places {
-  position: absolute; left: calc(92 * var(--u)); top: calc(21 * var(--u)); width: calc(42 * var(--u)); height: calc(17 * var(--u)); margin: 0;
+  position: absolute; left: calc(100 * var(--u)); top: calc(21 * var(--u)); width: calc(34 * var(--u)); height: calc(17 * var(--u)); margin: 0;
   padding: 0; list-style: none; display: grid; gap: calc(0.7 * var(--u)); align-content: center;
 }
 .ltc__places li {
@@ -103,39 +103,3 @@
 @keyframes ltc-shake { 25% { translate: -4% 3%; } 75% { translate: 4% -3%; } }
 @keyframes ltc-bob { to { translate: 0 calc(0.8 * var(--u)); } }
 @keyframes ltc-pop { from { scale: 0.3; opacity: 0; } 40% { scale: 1.2; opacity: 1; } to { scale: 1; } }
-
-/* ---------- Phone ---------- */
-.ltc-pad { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 0.8rem; font-family: var(--font-display, inherit); }
-.ltc-pad__top { display: grid; justify-items: center; gap: 0.15rem; text-align: center; }
-.ltc-pad__seat { font-size: 1.9rem; line-height: 1.1; font-weight: 400; }
-.ltc-pad__hint { font: 800 1.1rem / 1.2 var(--font, sans-serif); }
-.ltc-pad__race { font: 800 0.95rem / 1.2 var(--font, sans-serif); color: var(--text-muted); font-variant-numeric: tabular-nums; }
-.ltc-pad--swapped .ltc-pad__seat { animation: ltc-pad-swap 0.5s ease-in-out 4 alternate; }
-
-.ltc-pad__wheel {
-  flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr minmax(0, 3.2fr) 1fr; align-items: center; justify-items: center;
-  border: 3px solid #1b0d3c; border-radius: 1.6rem; box-shadow: 0 0.3rem 0 #1b0d3c;
-  background: linear-gradient(90deg, rgb(27 13 60 / 0.16) 0 50%, rgb(27 13 60 / 0.06) 50%);
-}
-.ltc-pad__wheel[aria-disabled] { opacity: 0.55; }
-.ltc-pad__rim { width: 100%; max-height: 100%; transition: rotate 0.12s ease-out; pointer-events: none; }
-.ltc-pad__arrow { font: 900 4rem / 1 var(--font, sans-serif); color: #1b0d3c; opacity: 0.35; pointer-events: none; }
-.ltc-pad__arrow--on { opacity: 1; scale: 1.25; }
-.ltc-pad__arrow { display: grid; justify-items: center; }
-.ltc-pad__cue { width: 3.4rem; pointer-events: none; }
-
-.ltc-pad__pedals { flex: 1; min-height: 0; display: grid; grid-template-columns: 2fr 3fr; gap: 0.8rem; align-items: stretch; }
-.ltc-pad__pedal {
-  display: grid; place-items: end center; padding-bottom: 1.2rem; font-size: 1.8rem; color: #1b0d3c;
-  border: 3px solid #1b0d3c; border-radius: 1.4rem 1.4rem 2.2rem 2.2rem; box-shadow: 0 0.5rem 0 #1b0d3c;
-  background: repeating-linear-gradient(0deg, transparent 0 1.6rem, rgb(27 13 60 / 0.28) 1.6rem 2rem), #fff7e8;
-  transition: translate 0.06s, box-shadow 0.06s;
-}
-.ltc-pad__pedal span { padding: 0.1rem 0.9rem; background: #fff7e8; border: 3px solid #1b0d3c; border-radius: 99rem; }
-.ltc-pad__pedal--brake { margin-top: 28%; background-color: #ff8f8f; }
-.ltc-pad__pedal--gas { background-color: #6df0b0; }
-.ltc-pad__pedal--down { translate: 0 0.4rem; box-shadow: 0 0.1rem 0 #1b0d3c; filter: brightness(0.9); }
-.ltc-pad__pedal[aria-disabled] { opacity: 0.55; }
-@keyframes ltc-pad-swap { to { scale: 1.2; rotate: -3deg; } }
-.ltc-pad__pedal { position: relative; }
-.ltc-pad__pedal .ltc-pad__cue { position: absolute; top: 38%; left: 50%; width: 6rem; translate: -50% -50%; }

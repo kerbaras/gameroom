@@ -104,6 +104,7 @@ export const cues = [
   "swipeRight",
   "shake",
   "tilt",
+  "tiltY",
   "blow",
   "doubleTap",
   "punch",
@@ -412,6 +413,16 @@ export function item(name: Item, i = 0, color = 0) {
     b(-1, 6, 3, 6, GOLD);
     b(-6, 11, 12, 2, GOLD);
     for (const d of [-1, 1]) b(12 * d, -6 - s, 2, 8 + 2 * s, ice);
+  } else if (name === "tiltY") {
+    // Tipped back and forward: it looks shorter, and the end that goes away narrower.
+    const h = 13 - 2 * Math.abs(s);
+    for (const [grow, c] of [[0, INK], [1, WHITE], [2, violet]] as const)
+      for (let j = grow * 2 - h; j <= h - grow * 2; j++) {
+        const w = 8 + Math.round((j * s) / h) - (Math.abs(j) > h - 2 ? 2 : 0) - grow;
+        b(-w, j, 2 * w, 1, c);
+      }
+    for (const d of [-1, 1])
+      for (const x of [-4, 4]) l(0, d * 21, x, d * 18, 2, GOLD);
   } else {
     const offset = name === "shake" ? s * 2 : 0;
     at(offset, 0);

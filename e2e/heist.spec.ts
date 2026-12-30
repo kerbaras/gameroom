@@ -29,7 +29,6 @@ test('Heist: the lookout alone sees the guards, thieves sneak by swipe, and thre
   await expect(thieves).toHaveCount(2);
   await expect(thieves.nth(0).locator('.avatar')).toHaveAttribute('data-avatar', looks[1]!);
   await expect(thieves.nth(1).locator('.avatar')).toHaveAttribute('data-avatar', looks[2]!);
-  await expect(bob.locator('.hst-pad__me .avatar')).toHaveAttribute('data-avatar', looks[1]!);
   await expect(tv.getByTestId('hst-guard')).toHaveCount(0);
   await expect(ann.getByTestId('hst-pad-guard')).toHaveCount(2);
   await expect(ann.getByTestId('hst-thief')).toHaveCount(0);
@@ -41,7 +40,8 @@ test('Heist: the lookout alone sees the guards, thieves sneak by swipe, and thre
 
   // A swipe is one step, a tap repeats it, and the arrow keys work too.
   const pad = bob.getByTestId('gesture');
-  await expect(pad).toHaveAttribute('data-state', 'sneaking', { timeout: 10_000 });
+  await expect(tv.getByTestId('hst')).toHaveAttribute('data-phase', 'play', { timeout: 10_000 });
+  await expect(pad).toHaveText('Swipe to sneakTap to step again');
   await gesture(pad, 'right');
   await expect.poll(() => tileOf(thieves.first())).toEqual([2, 1]);
   await gesture(pad);
@@ -53,11 +53,11 @@ test('Heist: the lookout alone sees the guards, thieves sneak by swipe, and thre
 
   // The lookout's tap jams the guards, and then the jammer recharges.
   const jammer = ann.getByTestId('gesture');
-  await expect(jammer).toHaveAttribute('data-state', 'ready');
+  await expect(ann.getByText('Tap to jam the guards').first()).toBeVisible();
   await gesture(jammer);
-  await expect(jammer).toHaveAttribute('data-state', 'jammed');
+  await expect(ann.getByText('Guards jammed!')).toBeVisible();
   await expect(tv.getByTestId('hst-banner')).toHaveText('Guards jammed!');
-  await expect(jammer).toHaveAttribute('data-state', 'charging', { timeout: 6_000 });
+  await expect(ann.getByText(/Jammer charging \d/)).toBeVisible({ timeout: 6_000 });
 
   // Each vault, the thieves stand in a guard's way until three alarms bust them; the lookout passes on each time.
   const phones: Page[] = [ann, bob, cy];

@@ -1,15 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { playGame, type Played } from '../../engine/testing';
-import { ROUNDS, reactionDuel, roundPoints } from './logic';
+import type { ControlInput, PhoneView } from '@tapup/engine';
+import { playGame, type Played } from '@tapup/engine/testing';
+import { ROUNDS, WINDOW_MS, reactionDuel, roundPoints } from './logic';
 
-type Input = Parameters<typeof reactionDuel.onInput>[3];
 type TvView = ReturnType<typeof reactionDuel.tvView>;
-type PadView = ReturnType<typeof reactionDuel.padView>;
-type Game = Played<Input, TvView, PadView>;
+type Game = Played<ControlInput, TvView, PhoneView>;
 
 /** Moves the clock to `ms` after green. */
 const toGreen = (g: Game, ms = 0) => g.advance(g.tv().goAt + ms - g.now());
-const tap = (g: Game, player: number, ms: number) => g.input(player, { round: g.tv().round, ms });
+/** A tap that `player`'s phone dates `ms` after green. */
+const tap = (g: Game, player: number, ms: number, turn = g.pad(player).turn) => g.input(player, { control: 'tap', value: true, at: g.tv().goAt + ms, turn });
+const resultOf = (g: Game, player: number) => g.tv().results[g.players[player]!.id];
 
 describe('roundPoints', () => {
   it('gives a point per player beaten; false starts and no-shows beat nobody', () => {
@@ -28,18 +29,18 @@ describe('Reaction Duel', () => {
       const wait = g.tv().goAt - g.now();
       expect(wait).toBeGreaterThanOrEqual(2_500);
       expect(wait).toBeLessThan(6_000);
-      expect(g.pad(0).goAt).toBe(g.tv().goAt);
+      expect(g.pad(0).signal!.at).toBe(g.tv().goAt);
 
       toGreen(g, 300);
       tap(g, 0, 280);
       expect(g.tv().phase).toBe('wait');
-      expect(g.pad(0).result).toEqual({ ms: 280 });
-      expect(g.pad(1).result).toBeNull();
+      expect(resultOf(g, 0)).toEqual({ ms: 280 });
+      expect(resultOf(g, 1)).toBeUndefined();
 
       tap(g, 1, 240);
       expect(g.tv()).toMatchObject({ phase: 'reveal', points: { p1: 0, p2: 1 }, totals: { p1: 0, p2: 1 } });
-      expect(g.pad(1)).toMatchObject({ place: 1, points: 1, total: 1, best: 240 });
-      expect(g.pad(0)).toMatchObject({ place: 2, points: 0, total: 0, best: 280 });
+      expect(g.pad(1)).toMatchObject({ big: '240 ms', note: 'Fastest! +1' });
+      expect(g.pad(0)).toMatchObject({ big: '280 ms', note: '+0' });
     });
   });
 
@@ -55,10 +56,10 @@ describe('Reaction Duel', () => {
 
   it('counts a tap before green, or an impossibly fast one, as a false start', () => {
     playGame(reactionDuel, 3, (g) => {
-      g.input(0, { round: 1, early: true });
-      expect(g.pad(0).result).toEqual({ early: true });
-      g.input(1, { round: 1, ms: 300 }); // claims a time long before green
-      expect(g.pad(1).result).toEqual({ early: true });
+      tap(g, 0, -1_000);
+      expect(resultOf(g, 0)).toEqual({ early: true });
+      tap(g, 1, 300); // claims a time long before green
+      expect(resultOf(g, 1)).toEqual({ early: true });
       toGreen(g, 100);
       tap(g, 2, 40);
       expect(g.tv()).toMatchObject({ phase: 'reveal', points: { p1: 0, p2: 0, p3: 0 } });
@@ -67,15 +68,16 @@ describe('Reaction Duel', () => {
 
   it('takes one answer per round and ignores stale rounds and bad input', () => {
     playGame(reactionDuel, 2, (g) => {
+      const { turn } = g.pad(0);
       toGreen(g, 500);
-      g.input(0, { round: 2, ms: 200 });
-      g.rawInput(0, { round: 1, ms: -5 });
-      g.rawInput(0, { round: 1, ms: 99_999 });
+      tap(g, 0, 200, turn! + 1);
+      tap(g, 0, WINDOW_MS + 1);
+      g.rawInput(0, { control: 'tap', value: 'x', at: g.now(), turn });
       g.rawInput(0, 'tap');
-      expect(g.pad(0).result).toBeNull();
+      expect(resultOf(g, 0)).toBeUndefined();
       tap(g, 0, 350);
       tap(g, 0, 200); // a resend must not improve the time
-      expect(g.pad(0).result).toEqual({ ms: 350 });
+      expect(resultOf(g, 0)).toEqual({ ms: 350 });
     });
   });
 
@@ -85,7 +87,7 @@ describe('Reaction Duel', () => {
       tap(g, 0, 290);
       g.advance(4_200);
       expect(g.tv()).toMatchObject({ phase: 'reveal', points: { p1: 1, p2: 0 } });
-      expect(g.pad(1)).toMatchObject({ result: null, place: null });
+      expect(g.pad(1)).toMatchObject({ note: 'Too slow' });
     });
   });
 

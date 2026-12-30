@@ -1,42 +1,22 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
-import type { GameUi, Player } from '../../engine/game-sdk';
-import type { Action } from '../../engine/avatar';
-import { AvatarSprite } from '../../engine/client/avatar';
-import { useTicker } from '../../engine/client/clock';
-import { GestureSurface } from '../../engine/client/gestures';
-import { COUNT_IN, GOOD_MS, beatAt, judge, type Pull, type Team } from './logic';
+import { useEffect, useLayoutEffect, useRef, type CSSProperties } from 'react';
+import type { GameUi, Player } from '@tapup/engine/game-sdk';
+import type { Action } from '@tapup/engine/avatar';
+import { AvatarSprite } from '@tapup/engine/client/avatar';
+import { useTicker } from '@tapup/engine/client/clock';
+import { COUNT_IN, SETTLE_MS, TEAM, WORD, ahead, type Team, type tugOfWar } from './logic';
 import './tug-of-war.css';
 
-type Phase = 'ready' | 'pull' | 'won';
-interface Beat {
-  phase: Phase;
-  round: number;
-  startsAt: number;
-  beatMs: number;
-  endsAt: number;
-}
-interface TvView extends Beat {
-  rope: number;
-  wins: [number, number];
-  roundWinner: Team | null;
-  teams: Record<string, Team>;
-  last: Record<string, { beat: number; pull: Pull }>;
-}
-interface PadView extends Beat {
-  team: Team;
-  lead: number;
-  won: boolean | null;
-  last: { beat: number; pull: Pull } | null;
-}
-type Input = { beat: number; off: number };
+type Round = ReturnType<typeof tugOfWar.tvView>;
+/** What the TV shows of a round: `won` once no more pulls can change it. */
+type TvView = Round & { phase: 'ready' | 'pull' | 'won'; winner: Team | null };
 
-const TEAM = ['Sun', 'Moon'] as const;
-const WORD: Record<Pull, string> = { perfect: 'Perfect!', good: 'Good!', slip: 'Slip!' };
-/** How long a pull's reaction stays on a screen. */
-const REACT_MS = 450;
+function phaseOf(view: Round, t: number): TvView['phase'] {
+  if (Math.abs(view.rope) === 1 || t >= view.endsAt + SETTLE_MS) return 'won';
+  return t < view.startsAt ? 'ready' : 'pull';
+}
 
 /** The beat last rung at `t` (negative through the count-in) and how far into it `t` is, from 0 to 1. */
-function pulse(view: Beat, t: number): { beat: number; into: number } {
+function pulse(view: Round, t: number): { beat: number; into: number } {
   const beats = (t - view.startsAt) / view.beatMs;
   return { beat: Math.floor(beats), into: beats - Math.floor(beats) };
 }
@@ -107,13 +87,13 @@ function NameTag({ name }: { name: string }) {
 
 function Puller({ player, team, seat, view, beat }: { player: Player; team: Team; seat: number; view: TvView; beat: number }) {
   const last = view.last[player.id];
-  const fresh = view.phase === 'pull' && last !== undefined && beat - last.beat <= 1;
-  const won = view.roundWinner === team;
+  const fresh = view.phase === 'pull' && !!last && beat - last.beat <= 1;
+  const won = view.winner === team;
   const action: Action =
     view.phase === 'ready'
       ? 'ready'
       : view.phase === 'won'
-        ? view.roundWinner === null
+        ? view.winner === null
           ? 'idle'
           : won
             ? 'win'
@@ -121,7 +101,7 @@ function Puller({ player, team, seat, view, beat }: { player: Player; team: Team
         : fresh && last.pull === 'slip'
           ? 'stun'
           : 'guard';
-  const dunked = view.phase === 'won' && view.roundWinner !== null && !won && seat === 0;
+  const dunked = view.phase === 'won' && view.winner !== null && !won && seat === 0;
   return (
     <li
       className="tug__puller"
@@ -147,10 +127,14 @@ function Puller({ player, team, seat, view, beat }: { player: Player; team: Team
   );
 }
 
-export const tugOfWarUi: GameUi<Input, TvView, PadView> = {
-  Tv({ view, players, now }) {
+export const tugOfWarUi: GameUi<never, Round> = {
+  Tv({ view: round, players, now }) {
     useTicker(33);
     const t = now();
+    const phase = phaseOf(round, t);
+    const winner = phase === 'won' ? ahead(round.rope) : null;
+    const wins = round.wins.map((n, team) => (winner === team ? n + 1 : n));
+    const view: TvView = { ...round, phase, winner, wins };
     const { beat, into } = pulse(view, t);
     const drum = useDrum();
     useBeat(beat, view.phase !== 'won', (b) => drum(b === 0));
@@ -162,9 +146,9 @@ export const tugOfWarUi: GameUi<Input, TvView, PadView> = {
           : 'Ready…'
         : view.phase === 'pull'
           ? 'Tap on the beat!'
-          : view.roundWinner === null
+          : view.winner === null
             ? 'Dead level!'
-            : `Team ${TEAM[view.roundWinner]} takes round ${view.round}!`;
+            : `Team ${TEAM[view.winner]} takes round ${view.round}!`;
     return (
       <div className="tug" data-phase={view.phase} data-testid="tug" data-rope={view.rope.toFixed(3)}>
         <header className="tug__top">
@@ -173,7 +157,7 @@ export const tugOfWarUi: GameUi<Input, TvView, PadView> = {
               <span className="tug__teamname">Team {TEAM[team]}</span>
               <span className="tug__pips">
                 {[0, 1].map((n) => (
-                  <i className="tug__pip" data-on={n < view.wins[team]} key={n} />
+                  <i className="tug__pip" data-on={n < view.wins[team]!} key={n} />
                 ))}
               </span>
             </p>
@@ -213,76 +197,14 @@ export const tugOfWarUi: GameUi<Input, TvView, PadView> = {
               </ul>
             ))}
           </div>
-          {view.phase === 'won' && view.roundWinner !== null && (
+          {view.phase === 'won' && view.winner !== null && (
             <>
-              <i className="tug__fx tug__fx--confetti tug__burst" data-team={view.roundWinner} />
-              <i className="tug__trophy" data-team={view.roundWinner} />
+              <i className="tug__fx tug__fx--confetti tug__burst" data-team={view.winner} />
+              <i className="tug__trophy" data-team={view.winner} />
             </>
           )}
         </div>
       </div>
-    );
-  },
-
-  Pad({ view, send, now }) {
-    useTicker(33);
-    const t = now();
-    const { beat, into } = pulse(view, t);
-    // Open a touch before the opening beat, so a tap on it is not lost waiting for the server to say go.
-    const pulling = view.phase !== 'won' && t >= view.startsAt - GOOD_MS && t < view.endsAt;
-    // Judged here the moment the thumb lands, so a slow link never changes what the player feels.
-    const [mine, setMine] = useState<{ round: number; beat: number; pull: Pull; at: number } | null>(null);
-    // A tick in the hand on every beat: the phone can stay face up in the palm, eyes on the TV.
-    useBeat(beat, view.phase !== 'won', () => navigator.vibrate?.(12));
-    const tap = () => {
-      const at = beatAt(now(), view.startsAt, view.beatMs);
-      if (at.beat < 0) return;
-      const again = mine?.round === view.round && mine.beat === at.beat;
-      const pull = again ? 'slip' : judge(at.off);
-      setMine({ round: view.round, beat: at.beat, pull, at: now() });
-      send(at);
-      navigator.vibrate?.(pull === 'slip' ? [30, 40, 30] : 25);
-    };
-    const shown = pulling && mine?.round === view.round && t - mine.at < REACT_MS ? mine.pull : undefined;
-    const big =
-      view.phase === 'ready'
-        ? beat < 0
-          ? String(-beat)
-          : 'Pull!'
-        : view.phase === 'won'
-          ? view.won === null
-            ? 'Level!'
-            : view.won
-              ? 'Round won!'
-              : 'Splash!'
-          : shown
-            ? WORD[shown]
-            : 'Tap!';
-    return (
-      <GestureSurface
-        className={`tug-pad${shown ? ` tug-pad--${shown}` : ''}`}
-        aria-label="Tap on the beat to pull"
-        data-state={view.phase}
-        data-testid="tug-pad"
-        disabled={!pulling}
-        onPress={tap}
-        style={{ '--into': into } as CSSProperties}
-      >
-        <span className="tug-pad__team">Team {TEAM[view.team]}</span>
-        <span className="tug-pad__drum">
-          <i className="tug-pad__ring" />
-          <i className="tug-pad__cue" />
-        </span>
-        <span className="tug-pad__big" data-testid="tug-pad-big">
-          {big}
-        </span>
-        <span className="tug-pad__hint">
-          {view.phase === 'won' ? 'Catch your breath…' : 'Tap anywhere, right on the beat. Off the beat you slip.'}
-        </span>
-        <span className="tug-pad__track" data-testid="tug-pad-lead" data-lead={view.lead.toFixed(3)}>
-          <span className="tug-pad__fill" style={{ width: `${(view.lead + 1) * 50}%` }} />
-        </span>
-      </GestureSurface>
     );
   },
 };

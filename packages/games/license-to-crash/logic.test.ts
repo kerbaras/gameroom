@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { playGame, type Played } from '../../engine/testing';
+import { playGame } from '@tapup/engine/testing';
 import { JUMP_SPEED, LAPS, REWIND_MS, TICK_MS, licenseToCrash } from './logic';
 import { CRATES, LOOP, RAMP, Surface, surfaceAt, type Pt } from './track';
 
@@ -14,10 +14,17 @@ const INSIDE: Pt[] = LOOP.map(([x, y], i) => {
 
 const car = (g: Game, i = 0) => g.tv().cars[i]!;
 /** The seat a player holds right now. */
-const seat = (g: Game, player: number) => g.pad(player)!.role;
+const seat = (g: Game, player: number) => g.pad(player)!.seat;
 
-/** Steers car `i` towards the point on `line` a little ahead of it, and keeps the throttle down. */
-function chase(g: Game, i: number, crew: number[], line: Pt[], ahead = 4) {
+const steer = (g: Game, player: number, value: number, at = g.now()) => g.input(player, { control: 'steer', value, at });
+/** Puts the driver's foot on the gas (1), the brake (-1) or neither. */
+function pedal(g: Game, player: number, value: -1 | 0 | 1) {
+  g.input(player, { control: 'gas', value: value === 1, at: g.now() });
+  g.input(player, { control: 'brake', value: value === -1, at: g.now() });
+}
+
+/** Steers car `i` towards the point on `line` a little ahead of it, and keeps the throttle down, or brakes over `most`. */
+function chase(g: Game, i: number, crew: number[], line: Pt[], ahead = 4, most = Infinity) {
   const c = car(g, i);
   let nearest = 0;
   line.forEach(([x, y], k) => {
@@ -26,9 +33,9 @@ function chase(g: Game, i: number, crew: number[], line: Pt[], ahead = 4) {
   const [tx, ty] = line[(nearest + ahead) % line.length]!;
   const off = Math.atan2(Math.sin(Math.atan2(ty - c.y, tx - c.x) - c.a), Math.cos(Math.atan2(ty - c.y, tx - c.x) - c.a));
   for (const p of crew) {
-    if (seat(g, p) !== 'pedals') g.input(p, { steer: Math.max(-1, Math.min(1, off * 2.5)), at: g.now() });
+    if (seat(g, p) !== 'pedals') steer(g, p, Math.max(-1, Math.min(1, off * 2.5)));
     // Lifting off in the tight bends keeps the car on the tarmac.
-    if (seat(g, p) === 'pedals') g.input(p, { pedal: Math.abs(off) > 0.5 && c.v > 20 ? 0 : 1, at: g.now() });
+    if (seat(g, p) === 'pedals') pedal(g, p, c.v > most ? -1 : Math.abs(off) > 0.5 && c.v > 20 ? 0 : 1);
   }
 }
 
@@ -48,28 +55,38 @@ describe('License to Crash', () => {
     });
   });
 
+  it('a lone driver starts at the front, so their rolling car does not shunt a parked one', () => {
+    playGame(licenseToCrash, 3, (g) => {
+      const parked = car(g, 0).x;
+      expect(car(g, 1).x).toBeGreaterThan(parked);
+      g.advance(8_000);
+      expect(car(g, 0).x).toBe(parked);
+      expect(car(g, 1).x).not.toBe(parked);
+    });
+  });
+
   it('only the seat a player holds works, and nothing moves before the lights', () => {
     playGame(licenseToCrash, 2, (g) => {
-      g.input(1, { pedal: 1, at: g.now() });
+      pedal(g, 1, 1);
       g.advance(3_900);
       expect(car(g).v).toBe(0);
       g.advance(1_000);
       const rolled = car(g).x;
       expect(car(g).v).toBeGreaterThan(5);
       // The one on the pedals cannot steer, and the one at the wheel has no brake.
-      g.input(1, { steer: 1, at: g.now() });
-      g.input(0, { pedal: -1, at: g.now() });
+      steer(g, 1, 1);
+      pedal(g, 0, -1);
       g.advance(500);
       expect(car(g).a).toBe(0);
       expect(car(g).x).toBeGreaterThan(rolled);
-      g.input(0, { steer: 1, at: g.now() });
+      steer(g, 0, 1);
       g.advance(500);
       expect(car(g).a).toBeGreaterThan(0.3);
     });
   });
 
   it('a crew that follows the road finishes three laps, swapping seats each lap', () => {
-    const seats: string[] = [];
+    const seats: Array<string | undefined> = [];
     const game = playGame(licenseToCrash, 2, (g) => {
       g.advance(4_000);
       driveUntil(g, 125_000, () => false, () => {
@@ -79,6 +96,20 @@ describe('License to Crash', () => {
     });
     expect(seats).toEqual(['wheel', 'pedals', 'wheel']);
     expect(game.scores).toEqual({ p1: 100, p2: 100 });
+  });
+
+  it("a pedal let go before a swap but heard after it does not lift the next driver's foot", () => {
+    playGame(licenseToCrash, 2, (g) => {
+      g.advance(4_000);
+      driveUntil(g, 60_000, () => seat(g, 0) === 'pedals', () => chase(g, 0, [0, 1], INSIDE));
+      const lifted = g.now() - TICK_MS + 1;
+      g.advance(50);
+      g.input(0, { control: 'gas', value: true, at: g.now() });
+      const full = car(g).v;
+      g.input(1, { control: 'gas', value: false, at: lifted });
+      g.advance(400);
+      expect(car(g).v).toBeGreaterThan(full);
+    });
   });
 
   it('a lap does not count on the grass beside the line', () => {
@@ -97,15 +128,15 @@ describe('License to Crash', () => {
   });
 
   it('a driver alone has the throttle held for them and can finish too', () => {
-    let seatFrom = -1;
+    let shouted = false;
     const game = playGame(licenseToCrash, 3, (g) => {
       g.advance(4_000);
       driveUntil(g, 125_000, () => car(g, 1).lap === 1, () => chase(g, 1, [2], INSIDE));
       // Nobody to swap with: a turn held across the line stays held.
-      seatFrom = g.pad(2)!.seatFrom;
+      shouted = !!g.pad(2)!.buzz;
       driveUntil(g, 125_000, () => false, () => chase(g, 1, [2], INSIDE));
     });
-    expect(seatFrom).toBe(0);
+    expect(shouted).toBe(false);
     expect(game.scores!.p3).toBe(100);
     // The parked car scores nothing for standing on the grid.
     expect(game.scores!.p1).toBe(0);
@@ -120,8 +151,7 @@ describe('License to Crash', () => {
         driveUntil(g, 30_000, () => car(g).x > 120 && car(g).y > 74, () => chase(g, 0, [0, 1], INSIDE));
         const dirt: Pt[] = Array.from({ length: 40 }, (_, k) => [124 - k * 2, 80]);
         driveUntil(g, 12_000, () => car(g).x < CRATES[0]![0] - 6, () => {
-          chase(g, 0, [0, 1], dirt, 3);
-          if (!fast) g.input(1, { pedal: car(g).v > 12 ? -1 : 1, at: g.now() });
+          chase(g, 0, [0, 1], dirt, 3, fast ? Infinity : 12);
           broken ||= g.tv().crates.includes(false);
         });
       });
@@ -140,9 +170,8 @@ describe('License to Crash', () => {
         driveUntil(g, 40_000, () => car(g).x < 30 && car(g).y > 70, () => chase(g, 0, [0, 1], INSIDE));
         const run: Pt[] = Array.from({ length: 30 }, (_, k) => [14, 74 - k * 2]);
         driveUntil(g, 9_000, () => car(g).y < 34 || wet, () => {
-          chase(g, 0, [0, 1], run, 3);
-          if (!fast) g.input(1, { pedal: car(g).v > JUMP_SPEED - 8 ? -1 : 1, at: g.now() });
-          flew ||= car(g).air > 0;
+          chase(g, 0, [0, 1], run, 3, fast ? Infinity : JUMP_SPEED - 8);
+          flew ||= car(g).air;
           wet ||= car(g).wet;
         });
         if (fast) expect(surfaceAt(car(g).x, car(g).y)).not.toBe(Surface.Pond);
@@ -158,11 +187,11 @@ describe('License to Crash', () => {
     const drive = (lateBy: number) =>
       playGame(licenseToCrash, 2, (g) => {
         g.advance(4_000);
-        g.input(1, { pedal: 1, at: g.now() });
+        pedal(g, 1, 1);
         g.advance(1_000);
         const pressed = g.now();
         g.advance(lateBy);
-        g.input(0, { steer: 1, at: pressed });
+        steer(g, 0, 1, pressed);
         g.advance(600 - lateBy);
       }).tv().cars[0]!;
     const onTime = drive(0);

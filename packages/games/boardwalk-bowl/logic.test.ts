@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { playGame } from '../../engine/testing';
+import { playGame } from '@tapup/engine/testing';
 import { marks } from './ui';
 import { FRAMES, boardwalkBowl, frameDone, scoreOf } from './logic';
 import { ALL_PINS, PIN_COUNT, pinsIn, roll } from './physics';

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { playGame } from '../../engine/testing';
-import { buildCourse, HULL, KINDS, LANE_PX, MAX_BEHIND_MS, jetskiDash, METRES_PER_MS, ROWS, RUN_MS, SLOTS, slotX, SPIN_MS, STALE_MS, STEP_MS, stepRace, type Mark, type Rider } from './logic';
+import type { ControlInput } from '@tapup/engine';
+import { playGame } from '@tapup/engine/testing';
+import { across, ABREAST_MS, APART, buildCourse, HULL, KINDS, LANE_PX, MAX_BEHIND_MS, jetskiDash, METRES_PER_MS, ROWS, RUN_MS, SLOTS, slotX, SPIN_MS, STALE_MS, STEP_MS, stepRace, type Mark, type Rider } from './logic';
 
 interface TvView {
   startsAt: number;
@@ -9,8 +10,7 @@ interface TvView {
   riders: Record<string, Rider>;
   final: Record<string, number> | null;
 }
-type Input = { steer: number; at: number };
-type Game = Parameters<Parameters<typeof playGame<unknown, Input, TvView, unknown>>[2]>[0];
+type Game = Parameters<Parameters<typeof playGame<unknown, ControlInput, TvView, unknown>>[2]>[0];
 
 const READY = 4_000;
 const rowsOf = (course: Mark[]) => [...new Set(course.map((m) => m.at))].map((at) => course.filter((m) => m.at === at));
@@ -33,7 +33,7 @@ function autopilot(g: Game, i: number, everyMs: number, lagMs = 0) {
     }
     while (pending[0] && pending[0].due <= g.now()) {
       const { steer, at } = pending.shift()!;
-      g.input(i, { steer, at });
+      g.input(i, { control: 'steer', value: steer, at });
     }
     g.advance(everyMs);
   };
@@ -52,6 +52,42 @@ function raceWith(seed: number, lagMs: number, players = 2) {
   );
 }
 
+/** A full race of eight, each steering for the nearest open water with no thought for the others: as crowded as the bay gets. */
+function crowdedRace(seed: number, lagMs: number) {
+  const seen = { offBank: 0, hidden: 0, longestHidden: 0, hits: [] as number[] };
+  const game = playGame(
+    jetskiDash,
+    8,
+    (played) => {
+      const g = played as unknown as Game;
+      g.advance(READY);
+      const pilots = g.players.map((_, i) => autopilot({ ...g, advance: () => {} } as Game, i, 100, lagMs));
+      const course = buildCourse(g.tv().seed);
+      const hiddenFor = g.players.map(() => 0);
+      while (g.scores === null && g.now() < 1_000_000 + READY + RUN_MS * 3) {
+        pilots.forEach((pilot) => pilot());
+        // Step by step, so nothing between two views is missed.
+        for (let ms = 0; ms < 100 && g.scores === null; ms += STEP_MS) {
+          g.advance(STEP_MS);
+          const riders = g.players.map((p) => g.tv().riders[p.id]!);
+          const drawn = across(riders, course);
+          drawn.forEach((x, i) => {
+            if (x < 0.045 - 1e-9 || x > 0.955 + 1e-9) seen.offBank++;
+            // Hidden: another rider level with this one and drawn over all but a sliver of it.
+            const hidden = drawn.some((o, k) => k > i && Math.abs(o - x) < 0.02 && Math.abs(riders[k]!.d - riders[i]!.d) < 100);
+            hiddenFor[i] = hidden ? hiddenFor[i]! + STEP_MS : 0;
+            if (hidden) seen.hidden += STEP_MS;
+            seen.longestHidden = Math.max(seen.longestHidden, hiddenFor[i]!);
+          });
+          seen.hits = riders.map((f) => f.hits);
+        }
+      }
+    },
+    { seed },
+  );
+  return { game, seen };
+}
+
 describe('Jetski Dash', () => {
   it('leaning steers that way and nobody moves forward before the start', () => {
     playGame(jetskiDash, 2, (g) => {
@@ -59,8 +95,8 @@ describe('Jetski Dash', () => {
       g.advance(READY - 100);
       expect(g.tv().riders.p1!.d).toBe(0);
       g.advance(100);
-      g.input(0, { steer: -1, at: 1 });
-      g.input(1, { steer: 0.5, at: 1 });
+      g.input(0, { control: 'steer', value: -1, at: 1 });
+      g.input(1, { control: 'steer', value: 0.5, at: 1 });
       g.advance(600);
       const { p1, p2 } = g.tv().riders;
       expect(p1!.x).toBeLessThan(start - 0.15);
@@ -76,7 +112,7 @@ describe('Jetski Dash', () => {
     playGame(jetskiDash, 1, (g) => {
       g.advance(READY);
       for (let i = 1; i <= 8; i++) {
-        g.input(0, { steer: 1, at: g.now() });
+        g.input(0, { control: 'steer', value: 1, at: g.now() });
         g.advance(500);
       }
       expect(g.tv().riders.p1!.x).toBeLessThan(0.96);
@@ -87,18 +123,18 @@ describe('Jetski Dash', () => {
   it('a lean that arrives after a newer one is ignored', () => {
     playGame(jetskiDash, 1, (g) => {
       g.advance(READY);
-      g.input(0, { steer: 1, at: g.now() });
-      g.input(0, { steer: -1, at: g.now() - 10 });
-      expect(g.pad(0)).toMatchObject({ steer: 1 });
-      g.rawInput(0, { steer: 4, at: g.now() + 10 });
-      expect(g.pad(0)).toMatchObject({ steer: 1 });
+      g.input(0, { control: 'steer', value: 1, at: g.now() });
+      g.input(0, { control: 'steer', value: -1, at: g.now() - 10 });
+      expect(g.tv().riders.p1!.steer).toBe(1);
+      g.rawInput(0, { control: 'steer', value: 4, at: g.now() + 10 });
+      expect(g.tv().riders.p1!.steer).toBe(1);
     });
   });
 
   it('a phone that goes quiet stops steering instead of running its jetski into the bank', () => {
     playGame(jetskiDash, 1, (g) => {
       g.advance(READY);
-      g.input(0, { steer: 0.3, at: g.now() });
+      g.input(0, { control: 'steer', value: 0.3, at: g.now() });
       g.advance(STALE_MS + 3_000);
       expect(g.tv().riders.p1!.v).toBe(0);
       expect(g.tv().riders.p1!.x).toBeLessThan(0.85);
@@ -113,29 +149,30 @@ describe('Jetski Dash', () => {
         const view = g.tv() as unknown as TvView;
         const first = rowsOf(buildCourse(view.seed))[0]!;
         const open = Array.from({ length: SLOTS }, (_, slot) => slotX(slot)).find((x) => first.every((m) => Math.abs(m.x - x) > 0.15))!;
-        // Put one rider on the first obstacle and the other in open water, by hand.
-        const aim = (i: number, x: number) => {
-          const id = g.players[i]!.id;
-          while (Math.abs((g.tv() as unknown as TvView).riders[id]!.x - x) > 0.01 && g.now() < 1_000_000 + READY + first[0]!.at - 200) {
-            const f = (g.tv() as unknown as TvView).riders[id]!;
-            g.input(i, { steer: Math.max(-1, Math.min(1, (x - f.x - f.v * 0.12) * 12)), at: g.now() });
-            g.advance(20);
-          }
-          g.input(i, { steer: 0, at: g.now() });
-        };
+        // Put one rider on the first obstacle and the other in open water, by hand. Riders side by side cannot cross, so each takes the side it is on.
+        const targets = first[0]!.x < open ? [first[0]!.x, open] : [open, first[0]!.x];
+        const [on, off] = first[0]!.x < open ? [0, 1] : [1, 0];
         g.advance(READY);
-        aim(0, first[0]!.x);
-        aim(1, open);
+        const out = () => targets.some((x, i) => Math.abs((g.tv() as unknown as TvView).riders[g.players[i]!.id]!.x - x) > 0.01);
+        while (out() && g.now() < 1_000_000 + READY + first[0]!.at - 200) {
+          targets.forEach((x, i) => {
+            const f = (g.tv() as unknown as TvView).riders[g.players[i]!.id]!;
+            g.input(i, { control: 'steer', value: Math.max(-1, Math.min(1, (x - f.x - f.v * 0.12) * 12)), at: g.now() });
+          });
+          g.advance(20);
+        }
+        targets.forEach((_, i) => g.input(i, { control: 'steer', value: 0, at: g.now() }));
         g.advance(1_000_000 + READY + first[0]!.at + 200 - g.now());
-        let { p1, p2 } = (g.tv() as unknown as TvView).riders;
-        expect(p1!.hits).toBe(1);
-        expect(p2!.hits).toBe(0);
-        expect(g.pad(0)).toMatchObject({ hits: 1, spinning: true, place: 2, of: 2 });
-        expect(g.pad(1)).toMatchObject({ hits: 0, spinning: false, place: 1 });
+        const riders = () => [on, off].map((i) => (g.tv() as unknown as TvView).riders[g.players[i]!.id]!);
+        let [hit, clear] = riders();
+        expect(hit!.hits).toBe(1);
+        expect(clear!.hits).toBe(0);
+        expect(g.pad(on)).toMatchObject({ big: '2nd', buzz: true, note: 'Splash! Hang on…' });
+        expect(g.pad(off)).toMatchObject({ big: '1st', buzz: false, note: undefined });
         g.advance(SPIN_MS);
-        ({ p1, p2 } = (g.tv() as unknown as TvView).riders);
-        expect(p2!.d - p1!.d).toBe(SPIN_MS);
-        expect(g.pad(0)).toMatchObject({ spinning: false });
+        [hit, clear] = riders();
+        expect(clear!.d - hit!.d).toBe(SPIN_MS);
+        expect(g.pad(on)).toMatchObject({ buzz: false, note: undefined });
       },
       { seed: 3 },
     );
@@ -150,7 +187,7 @@ describe('Jetski Dash', () => {
       const mark = course.find((m) => KINDS[m.kind] === kind)!;
       // Passed on the side away from the bank.
       const pass = (gapPx: number) => {
-        const rider: Rider = { x: mark.x + (Math.sign(0.5 - mark.x) * (half + hull + gapPx)) / LANE_PX, v: 0, steer: 0, steerAt: -1, heard: 0, d: mark.at - STEP_MS, next: 0, spinUntil: -1, hits: 0 };
+        const rider: Rider = { x: mark.x + (Math.sign(0.5 - mark.x) * (half + hull + gapPx)) / LANE_PX, aside: 0, v: 0, steer: 0, heard: 0, d: mark.at - STEP_MS, next: 0, spinUntil: -1, hits: 0 };
         stepRace([rider], [mark], mark.at);
         return rider.hits;
       };
@@ -160,6 +197,94 @@ describe('Jetski Dash', () => {
       expect(pass(3), kind).toBe(0);
     }
   });
+
+  it('riders on the same water sit side by side, so none hides another, and each is hit where that leaves them', () => {
+    const rider = (x: number, steer = 0, d = 0): Rider => ({ x, aside: 0, v: 0, steer, heard: 0, d, next: 0, spinUntil: -1, hits: 0 });
+    /** Where the riders are drawn once they have ridden `ms` together. */
+    const after = (ms: number, riders: Rider[], marks: Mark[] = []) => {
+      for (let t = 0; t < ms; t += STEP_MS) stepRace(riders, marks, t);
+      return across(riders, marks);
+    };
+    // Everyone holds right into the same bank: they sit in a row from it instead of in one spot.
+    const queue = [0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9].map((x) => rider(x, 1));
+    after(3_000, queue).forEach((x, i) => expect(x).toBeCloseTo(0.955 - (7 - i) * APART, 9));
+    expect(queue.map((f) => f.x)).toEqual(queue.map(() => 0.955));
+    // Two on one line give way equally; two far enough apart along the course are not side by side.
+    const [left, right] = after(1_000, [rider(0.5), rider(0.5)]);
+    expect(left! + right!).toBeCloseTo(1, 9);
+    expect(right! - left!).toBeCloseTo(APART, 9);
+    expect(after(1_000, [rider(0.5), rider(0.5, 0, ABREAST_MS)])).toEqual([0.5, 0.5]);
+    // Two who let go level, however little their lines are apart, are not left one on top of the other.
+    for (let px = -20; px <= 20; px += 0.25) {
+      const idle = [rider(0.5 + px / LANE_PX), rider(0.5)];
+      const [a, b] = after(1_000, idle);
+      expect(Math.abs(a! - b!), `${px} px apart`).toBeGreaterThan(APART - 1e-9);
+      expect(after(5_000, idle)).toEqual([a, b]);
+    }
+    // One steering through another slides across them: no jump from one side to the other.
+    const [passer, passed] = [rider(0.3, 1), rider(0.5)];
+    let [was, sharpest, sides] = [across([passer, passed], []), 0, ''];
+    for (let t = 0; t < 60 * STEP_MS; t += STEP_MS) {
+      stepRace([passer, passed], [], t);
+      const now = across([passer, passed], []);
+      sharpest = Math.max(sharpest, Math.abs(now[1]! - was[1]!));
+      sides += now[0]! < now[1]! ? 'L' : 'R';
+      was = now;
+    }
+    expect(sides).toMatch(/^L+R+$/);
+    expect(sharpest).toBeLessThan(0.05);
+    expect(passed.x).toBe(0.5);
+
+    // Eight on one line through the narrowest gap a row can leave: 20 px of water for the middle of a hull.
+    const gap = 20 / LANE_PX;
+    const marks = [0.5 - gap / 2 - HULL - 0.05, 0.5 + gap / 2 + HULL + 0.05].map((x): Mark => ({ at: 2_000, x, r: 0.05, kind: 0 }));
+    // Well before it they have the water to themselves, and at it they have drawn in to fit, still in a row.
+    const eight = Array.from({ length: 8 }, () => rider(0.5));
+    const open = after(1_000, eight, marks);
+    expect(open[7]! - open[0]!).toBeCloseTo(7 * APART, 9);
+    for (let t = 1_000; t < 2_000; t += STEP_MS) stepRace(eight, marks, t);
+    const squeezed = across(eight, marks);
+    expect(squeezed[0]).toBeGreaterThan(0.5 - gap / 2);
+    expect(squeezed[7]).toBeLessThan(0.5 + gap / 2);
+    squeezed.slice(1).forEach((x, i) => expect(x - squeezed[i]!).toBeGreaterThan(gap / 8));
+    // Riders still further aside than the water beside them allows are drawn in as a row, not stacked at its edge.
+    const wide = [0.1, 0.2, 0.3].map((aside) => ({ ...rider(0.5, 0, 2_000), aside }));
+    const tight = across(wide, [{ at: 2_000, x: 0.55 + 0.05 + HULL, r: 0.05, kind: 0 }]);
+    expect(tight[2]).toBeLessThan(0.55);
+    tight.slice(1).forEach((x, i) => expect(x - tight[i]!).toBeGreaterThan(0.01));
+    // Two whose lines have crossed a little, drawn in by something beside them, change sides: they do not settle on one spot.
+    for (let px = 1; px <= 8; px++) {
+      const wall = Array.from({ length: 60 }, (_, i): Mark => ({ at: i * 100, x: 0.5 + (px + 2) / LANE_PX + 0.05 + HULL, r: 0.05, kind: 0 }));
+      const crossed = [{ ...rider(0.5), aside: APART / 2 }, { ...rider(0.5 + px / LANE_PX), aside: -APART / 2 }];
+      for (let t = 0; t < 4_000; t += STEP_MS) {
+        stepRace(crossed, wall, t);
+        const [a, b] = across(crossed, wall);
+        if (t >= 1_000) expect(b! - a!, `lines ${px} px crossed, at ${t} ms`).toBeGreaterThan(0.01);
+      }
+      expect(crossed.map((f) => f.hits)).toEqual([0, 0]);
+    }
+    // The pack gets through whatever one rider on that line gets through, and is hit by whatever hits that rider.
+    for (const line of [0.5, 0.5 - gap / 2 + 0.001, 0.5 + gap / 2 - 0.001, 0.5 - gap / 2 - 0.001, 0.35, 0.62]) {
+      const pack = Array.from({ length: 8 }, () => rider(line));
+      const alone = [rider(line)];
+      for (let t = 0; t < 110 * STEP_MS; t += STEP_MS) [pack, alone].forEach((riders) => stepRace(riders, marks, t));
+      expect(pack.map((f) => f.hits)).toEqual(pack.map(() => alone[0]!.hits));
+    }
+  });
+
+  it('a full bay of eight costs nobody a hit for being crowded, and nobody is left hidden, with and without lag', () => {
+    for (const lagMs of [0, 250]) {
+      for (const seed of [1, 7, 42, 99, 1234]) {
+        const { game, seen } = crowdedRace(seed, lagMs);
+        // With nothing late, a crowd costs nobody a hit: these riders take none racing alone either.
+        if (lagMs === 0) expect(seen.hits).toEqual(seen.hits.map(() => 0));
+        // Everyone stays in the water, and nobody is drawn under another for longer than it takes to pass a tight row.
+        expect(seen.offBank).toBe(0);
+        expect(seen.longestHidden).toBeLessThan(1_000);
+        expect(Object.values(game.scores!)).toHaveLength(8);
+      }
+    }
+  }, 30_000);
 
   it('every row has a gap of open water that a hull fits through with room to spare', () => {
     for (const seed of [1, 2, 3, 99, 12345]) {
@@ -210,8 +335,8 @@ describe('Jetski Dash', () => {
         // Long enough for the rider behind to reach the line too.
         g.advance(2_000);
         expect((g.tv() as unknown as TvView).final).toEqual(final);
-        expect((g.pad(0) as { place: number }).place).toBe(1);
-        expect((g.pad(1) as { place: number }).place).toBe(2);
+        expect(g.pad(0).big).toBe('1st');
+        expect(g.pad(1).big).toBe('2nd');
       },
       { seed: 7 },
     );

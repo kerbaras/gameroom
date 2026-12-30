@@ -105,17 +105,3 @@
 @media (prefers-reduced-motion: reduce) {
   .pp__drift, .pp__flight, .pp__flyer, .pp__need--trying, .pp__banner { animation: none; }
 }
-
-/* Phone: the console's look. Nothing to read: the left half walks, the right half jumps. */
-.pp-pad { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
-.pp-pad__walk {
-  display: grid; grid-template-columns: 1fr 1fr; align-items: center; touch-action: none; user-select: none;
-  border: 2px solid var(--player); border-radius: var(--radius); background: linear-gradient(90deg, var(--surface) 50%, var(--surface-2) 50%);
-}
-.pp-pad__half { font-size: 3.5rem; font-weight: 900; line-height: 1; text-align: center; color: var(--text-muted); pointer-events: none; }
-.pp-pad__half--on { color: var(--text); scale: 1.15; }
-.pp-pad__jump {
-  touch-action: none; user-select: none; border: 0; border-radius: var(--radius); background: var(--accent); color: var(--accent-fg);
-  font: inherit; font-size: 4.5rem; font-weight: 900; line-height: 1;
-}
-.pp-pad__jump:active { scale: 0.97; }

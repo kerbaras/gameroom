@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import type { GameUi, Player } from '../../engine/game-sdk';
-import type { Avatar } from '../../engine/avatar';
-import { AvatarSprite, socketPosition } from '../../engine/client/avatar';
-import { useTicker } from '../../engine/client/clock';
-import { GestureSurface, useMotionAccess, type SwipeDir } from '../../engine/client/gestures';
-import { CueSprite, EffectSprite, PropSprite, useEffects } from '../../engine/client/sprites';
+import type { GameUi, Player } from '@tapup/engine/game-sdk';
+import type { Avatar } from '@tapup/engine/avatar';
+import { AvatarSprite, socketPosition } from '@tapup/engine/client/avatar';
+import { useTicker } from '@tapup/engine/client/clock';
+import { GestureSurface, useMotionAccess, type SwipeDir } from '@tapup/engine/client/gestures';
+import { CueSprite, EffectSprite, PropSprite, useEffects } from '@tapup/engine/client/sprites';
 import { APPROACH, LANE_H, SKY_H, laneMap, paintLane, paintSky, paintSweep } from './art';
 import { RELEASE_MS, SWEEP_MS, frameDone, scoreOf, type Bowler, type Shot } from './logic';
 import { FRAME_MS, HEAD_PIN_X, LANE_END, PIN_COUNT, PIN_SPOTS, pinsIn, roll, type Body, type Throw } from './physics';

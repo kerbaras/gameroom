@@ -1,8 +1,8 @@
-import { avatarCanvas } from '../../engine/client/avatar';
-import { effectCanvas, itemCanvas } from '../../engine/client/sprites';
-import { CELL, X, Y, character, clips, duration, frameAt, type Action, type Avatar } from '../../engine/avatar';
-import { effectClips, itemClip, type Effect } from '../../engine/sprites';
-import type { Player } from '../../shared/protocol';
+import { avatarCanvas } from '@tapup/engine/client/avatar';
+import { effectCanvas, itemCanvas } from '@tapup/engine/client/sprites';
+import { CELL, X, Y, character, clips, duration, frameAt, type Action, type Avatar } from '@tapup/engine/avatar';
+import { effectClips, itemClip, type Effect } from '@tapup/engine/sprites';
+import type { Player } from '@tapup/shared/protocol';
 import { STEP_MS, stepFlyer, type Flyer, type Mark } from './logic';
 import { TILE, birds, fixtures, sheet, tile, type Bird, type Fixture, type Material, type Rect } from './sprites';
 
@@ -22,8 +22,11 @@ const SCREEN_MS = 5_200;
 const FLYER_X = 0.1;
 /** Half a flyer's height, in course heights: gates are drawn this much wider than they score. */
 const FLYER_HALF = 0.035;
-/** The highest a name may be, as a share of the screen: just under the scores. */
+/** Past this many players the score chips stack the name over the score, and stand taller. */
+export const CHIP_ROW = 5;
+/** The highest a name may be, as a share of the screen: just under the scores, one row of them or the taller chips. */
 const SCORES = 0.115;
+const TALL_SCORES = 0.165;
 /** From the bottom of the screen to the floor, in stage pixels: a flyer down there skims the lake. */
 const FLOOR = 23;
 /** From the bottom of the screen to the rings a flyer leaves on the water: their widest clears the progress bar. */
@@ -193,7 +196,8 @@ export function createScene(canvas: HTMLCanvasElement) {
 
       const ground = h - FLOOR;
       // At the ceiling there is still room for a name between the flyer and the scores.
-      const top = h * (SCORES + 0.01) + 20;
+      const scores = flyers.length > CHIP_ROW ? TALL_SCORES : SCORES;
+      const top = h * (scores + 0.01) + 20;
       const px = w / SCREEN_MS;
       const last = w * FLYER_X;
       const toX = (at: number) => last + (at - t) * px;
@@ -351,7 +355,7 @@ export function createScene(canvas: HTMLCanvasElement) {
         placed.push(at);
         return at;
       };
-      const highest = height * SCORES;
+      const highest = height * scores;
       for (const name of names.sort((a, b) => b.y - a.y || a.x - b.x)) {
         const at = place(name.text, name.x * zoom, (name.y - 30) * zoom, (name.y + 30) * zoom, size * 1.05, highest);
         label(name.text, at.x, at.y, size, name.colour);

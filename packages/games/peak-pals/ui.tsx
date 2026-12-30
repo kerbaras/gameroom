@@ -1,11 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import type { Action } from '../../engine/avatar';
-import type { Effect } from '../../engine/sprites';
-import type { GameUi } from '../../engine/game-sdk';
-import { AvatarSprite, type Attachment } from '../../engine/client/avatar';
-import { useTicker } from '../../engine/client/clock';
-import { GestureSurface } from '../../engine/client/gestures';
-import { EffectSprite, PropSprite, useEffects } from '../../engine/client/sprites';
+import type { Action } from '@tapup/engine/avatar';
+import type { Effect } from '@tapup/engine/sprites';
+import type { GameUi } from '@tapup/engine/game-sdk';
+import { AvatarSprite, type Attachment } from '@tapup/engine/client/avatar';
+import { useTicker } from '@tapup/engine/client/clock';
+import { EffectSprite, PropSprite, useEffects } from '@tapup/engine/client/sprites';
 import { COLS, LEVELS, PARSED, ROWS } from './levels';
 import { CRATE_PUSHERS, type peakPals } from './logic';
 import { FIXTURE, MARGIN, MATERIALS, THEMES, TILE, VARIANTS, dress, groundMask, solidAt, variantAt, waterAt, waterMask, type Material } from './kit';
@@ -13,12 +12,7 @@ import { FixtureSprite, LifeSprite, Painted, drawFixture, type Sheet } from './p
 import './peak-pals.css';
 
 type TvView = ReturnType<typeof peakPals.tvView>;
-type PadView = ReturnType<typeof peakPals.padView>;
-type Dir = -1 | 0 | 1;
-type Input = { dir: Dir; at: number; jumps: number };
 
-/** A message the server has not shown back after this long is sent again. */
-const RESEND_MS = 500;
 /** The apex of the jump clip: a pal holds it for as long as it is rising. */
 const JUMP_APEX = 3;
 /** The kit's backdrops, in its pixels. */
@@ -88,7 +82,7 @@ interface Spot {
   size?: number;
 }
 
-export const peakPalsUi: GameUi<Input, TvView, PadView> = {
+export const peakPalsUi: GameUi<never, TvView> = {
   Tv({ view, players, now }) {
     useTicker(500);
     const t = now();
@@ -221,97 +215,6 @@ export const peakPalsUi: GameUi<Input, TvView, PadView> = {
             <span>{view.summit ? 'You climbed the whole peak together.' : `Next up: ${LEVELS[view.level + 1]!.name}`}</span>
           </div>
         )}
-      </div>
-    );
-  },
-
-  Pad({ view, me, send, now }) {
-    // The phone keeps what its player is doing and repeats it until the server shows it back.
-    const [dir, setDir] = useState<Dir>(0);
-    const state = useRef({ dir: 0 as Dir, at: now(), jumps: view.jumps, sentAt: 0, view, send });
-    Object.assign(state.current, { view, send });
-    state.current.jumps = Math.max(state.current.jumps, view.jumps);
-
-    const tell = () => {
-      const s = state.current;
-      s.sentAt = performance.now();
-      s.send({ dir: s.dir, at: s.at, jumps: s.jumps });
-    };
-    const walk = (to: Dir) => {
-      if (state.current.dir === to) return;
-      Object.assign(state.current, { dir: to, at: now() });
-      setDir(to);
-      tell();
-    };
-    const jump = () => {
-      navigator.vibrate?.(8);
-      state.current.jumps++;
-      tell();
-    };
-
-    useEffect(() => {
-      const id = window.setInterval(() => {
-        const s = state.current;
-        const shown = s.view.dir === s.dir && s.view.jumps >= s.jumps;
-        if (!shown && performance.now() - s.sentAt >= RESEND_MS) tell();
-      }, RESEND_MS / 2);
-      return () => clearInterval(id);
-    }, []);
-
-    // What happened is told by the TV and felt in the hand, so the phone has nothing to read.
-    const moment = view.phase === 'clear' ? 'clear' : view.inside ? 'inside' : view.hasKey ? 'key' : 'play';
-    useEffect(() => {
-      if (moment !== 'play') navigator.vibrate?.(40);
-    }, [moment]);
-
-    return (
-      <div
-        className="pp-pad"
-        data-testid="pp-pad"
-        data-state={moment}
-        style={vars({ '--player': me.color })}
-        // The gesture kit's arrow keys are swipes; here they are held to walk, and Up or Space jumps.
-        onKeyDownCapture={(e) => {
-          const to = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : null;
-          if (to === null && e.key !== 'ArrowUp' && e.key !== ' ') return;
-          e.preventDefault();
-          e.stopPropagation();
-          if (e.repeat) return;
-          if (to === null) jump();
-          else walk(to);
-        }}
-        onKeyUpCapture={(e) => {
-          if ((e.key === 'ArrowLeft' && state.current.dir === -1) || (e.key === 'ArrowRight' && state.current.dir === 1)) walk(0);
-        }}
-      >
-        <GestureSurface
-          className="pp-pad__walk"
-          aria-label="Hold the left or right half to walk, swipe up to jump"
-          data-state={view.inside ? 'inside' : dir < 0 ? 'left' : dir > 0 ? 'right' : 'still'}
-          onPress={(press) => walk(press.x < 0.5 ? -1 : 1)}
-        // With two thumbs down, lifting one leaves the pal walking the way of the other.
-        onHandover={(press) => walk(press.x < 0.5 ? -1 : 1)}
-          onSwipe={(swipe) => {
-            if (swipe === 'up') jump();
-            else if (swipe !== 'down') walk(swipe === 'left' ? -1 : 1);
-          }}
-          onRelease={() => walk(0)}
-        >
-          <span className={`pp-pad__half${dir < 0 ? ' pp-pad__half--on' : ''}`}>◀</span>
-          <span className={`pp-pad__half${dir > 0 ? ' pp-pad__half--on' : ''}`}>▶</span>
-        </GestureSurface>
-        <button
-          type="button"
-          className="pp-pad__jump"
-          aria-label="Jump"
-          // The jump goes out when the thumb lands, not when it lifts.
-          onPointerDown={jump}
-          onClick={(e) => {
-            if (e.detail === 0) jump();
-          }}
-        >
-          ▲
-        </button>
       </div>
     );
   },

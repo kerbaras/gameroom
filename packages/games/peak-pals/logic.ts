@@ -1,23 +1,21 @@
-import { z } from 'zod';
-import { defineGame, type Ctx } from '../../engine/game-sdk';
+import { game, tap, walk, type World } from '@tapup/engine';
 import { COLS, LEVELS, PARSED, ROWS, type Parsed } from './levels';
 
 /**
  * Peak Pals: a co-op platformer. Every level has one key and one door; the level is cleared when
  * everybody has walked through the door, and nobody can get there alone.
  *
- * The server runs the whole world in fixed steps and the TV draws what it is sent. A phone only
- * says which way its player is walking and how many times it has jumped, so a message that is
- * late, repeated or out of order cannot move anyone twice, and says when the thumb moved, so a stop
- * that arrives late still lands where the player let go. Nothing in the world kills or traps:
+ * The server runs the whole world in fixed steps and the TV draws what it is sent. A walk is dated
+ * by the phone, so a stop that arrives late still lands where the player let go. Nothing in the
+ * world kills or traps:
  * water puts you back on the last ground you stood on, a jump pressed a moment early or late still
  * counts, and a player through the door can hop back out to help.
  */
 
 export const TICK_MS = 50;
-/** Physics steps per tick; short steps keep the jump height close to the formula. */
-const SUBSTEPS = 2;
-const DT = TICK_MS / SUBSTEPS / 1000;
+/** Short steps keep the jump height close to the formula. */
+const STEP_MS = TICK_MS / 2;
+const DT = STEP_MS / 1000;
 const WALK = 6; // tiles per second
 const PUSH = 2.6;
 const JUMP = 13.5;
@@ -53,14 +51,10 @@ interface Body {
 interface Pal extends Body {
   dir: -1 | 0 | 1;
   facing: -1 | 1;
-  /** When the thumb moved to `dir`, by the phone's reading of the server clock. */
-  dirAt: number;
-  /** How far the player has walked under their own steam since then, in tiles. */
+  /** How far the player has walked under their own steam since `dir` last changed, in tiles. */
   run: number;
   /** The last moments of that walk, oldest first: when, and how far. */
   trail: Array<[at: number, dx: number]>;
-  /** How many jumps the phone has asked for so far. */
-  jumps: number;
   jumpAt: number;
   groundAt: number;
   ground: boolean;
@@ -73,17 +67,15 @@ interface Pal extends Body {
   coins: number;
 }
 
-interface State {
+/** The climb, in ms since it began. */
+interface Climb {
   level: number;
-  phase: 'play' | 'clear';
+  phase: 'play' | 'clear' | 'over';
   /** When the clear banner ends. */
   until: number;
   /** Whether the level just cleared was the last one. */
   summit: boolean;
-  endsAt: number;
   cleared: number;
-  tickAt: number;
-  pals: Record<string, Pal>;
   /** Index into the level's coins of each one still there. */
   coins: number[];
   holder: string | null;
@@ -93,6 +85,8 @@ interface State {
   /** How many players are pushing the crate the same way. */
   pushing: number;
 }
+
+type State = World<Climb, Pal>;
 
 interface Rect {
   l: number;
@@ -146,30 +140,33 @@ function sweep(r: Rect, by: number, axis: 'x' | 'y', obstacles: Rect[]): { by: n
   return { by, hit };
 }
 
-function startLevel(s: State, ctx: Ctx, level: number): void {
-  const map = PARSED[level]!;
-  s.level = level;
-  s.phase = 'play';
-  s.coins = map.coins.map((_, i) => i);
-  s.holder = null;
-  s.doorOpen = false;
-  s.gateOpen = false;
-  s.pushing = 0;
-  s.crate = map.crate ? { x: map.crate[0] + 0.5, y: map.crate[1] + 1, vy: 0 } : null;
-  Object.values(s.pals).forEach((p, i) => {
-    const at: [number, number] = [map.spawn[0] + 0.5 + i * 0.9, map.spawn[1] + 1];
-    Object.assign(p, { x: at[0], y: at[1], vy: 0, facing: 1, ground: true, on: null, inside: false, safe: at, run: 0, trail: [], jumpAt: -Infinity, groundAt: ctx.now() });
-  });
-  s.tickAt = ctx.now();
-  ctx.setTimer('tick', TICK_MS);
+/** Everything about a level that starts over with it. */
+function fresh(level: number) {
+  const { coins, crate } = PARSED[level]!;
+  return {
+    level,
+    phase: 'play' as const,
+    coins: coins.map((_, i) => i),
+    holder: null,
+    doorOpen: false,
+    gateOpen: false,
+    pushing: 0,
+    crate: crate ? { x: crate[0] + 0.5, y: crate[1] + 1, vy: 0 } : null,
+  };
+}
+
+function arrive(level: number, index: number, t: number) {
+  const { spawn } = PARSED[level]!;
+  const at: [number, number] = [spawn[0] + 0.5 + index * 0.9, spawn[1] + 1];
+  return { x: at[0], y: at[1], vy: 0, facing: 1 as const, ground: true, on: null, inside: false, safe: at, run: 0, trail: [], jumpAt: -Infinity, groundAt: t };
 }
 
 /** Which way the crate is being pushed, and by how many. A push counts through a line of players. */
-function crateShove(s: State, crate: Body): { dir: -1 | 0 | 1; count: number } {
+function crateShove(bodies: State['bodies'], crate: Body): { dir: -1 | 0 | 1; count: number } {
   const counts = { [-1]: 0, [1]: 0 };
   for (const dir of [-1, 1] as const) {
     const line: Rect[] = [crateRect(crate)];
-    const waiting = Object.entries(s.pals).filter(([, p]) => !p.inside && p.dir === dir);
+    const waiting = Object.entries(bodies).filter(([, p]) => !p.inside && p.dir === dir);
     for (let found = true; found; ) {
       found = false;
       for (const entry of waiting) {
@@ -190,33 +187,34 @@ function crateShove(s: State, crate: Body): { dir: -1 | 0 | 1; count: number } {
   return { dir, count: Math.max(counts[1], counts[-1]) };
 }
 
-function step(s: State, now: number): void {
-  const map = PARSED[s.level]!;
-  const active = Object.entries(s.pals).filter(([, p]) => !p.inside);
-  const bodies = (): Rect[] => [...active.map(([id, p]) => palRect(p, id)), ...(s.crate ? [crateRect(s.crate)] : [])];
+function move(s: State, now: number): void {
+  const climb = s.map;
+  const map = PARSED[climb.level]!;
+  const active = Object.entries(s.bodies).filter(([, p]) => !p.inside);
+  const bodies = (): Rect[] => [...active.map(([id, p]) => palRect(p, id)), ...(climb.crate ? [crateRect(climb.crate)] : [])];
 
   // A gate stays open while a plate is held down, and never closes on someone standing in it.
   const everything = bodies();
   const pressed = map.plates.some(([x, y]) => everything.some((r) => overlaps(r, { l: x + 0.1, t: y + 0.5, r: x + 0.9, b: y + 1, id: null })));
   const inGate = map.gates.some(([x, y]) => everything.some((r) => overlaps(r, cellRect(x, y))));
-  s.gateOpen = pressed || (s.gateOpen && inGate);
+  climb.gateOpen = pressed || (climb.gateOpen && inGate);
 
   /** How far each body moved sideways this step, for whoever stands on it. */
   const moved: Record<string, number> = {};
 
-  if (s.crate) {
-    const crate = s.crate;
-    const shove = crateShove(s, crate);
-    s.pushing = shove.count;
+  if (climb.crate) {
+    const crate = climb.crate;
+    const shove = crateShove(s.bodies, crate);
+    climb.pushing = shove.count;
     const riders = new Set(active.filter(([, p]) => p.on === 'crate').map(([id]) => id));
     const others = active.filter(([id]) => !riders.has(id)).map(([id, p]) => palRect(p, id));
     let r = crateRect(crate);
-    const dx = sweep(r, shove.dir * PUSH * DT, 'x', [...tilesNear(map, s.gateOpen, r), ...others]).by;
+    const dx = sweep(r, shove.dir * PUSH * DT, 'x', [...tilesNear(map, climb.gateOpen, r), ...others]).by;
     crate.x += dx;
     moved.crate = dx;
     crate.vy = Math.min(MAX_FALL, crate.vy + GRAVITY * DT);
     r = crateRect(crate);
-    const fall = sweep(r, crate.vy * DT, 'y', [...tilesNear(map, s.gateOpen, r), ...others]);
+    const fall = sweep(r, crate.vy * DT, 'y', [...tilesNear(map, climb.gateOpen, r), ...others]);
     crate.y += fall.by;
     if (fall.hit) crate.vy = 0;
     if (map.water.some(([x, y]) => overlaps(crateRect(crate), { l: x, t: y + 0.5, r: x + 1, b: y + 1, id: null }))) {
@@ -229,7 +227,7 @@ function step(s: State, now: number): void {
   for (const [id, p] of [...active].sort((a, b) => b[1].y - a[1].y)) {
     const solids = () => {
       const r = palRect(p, id);
-      return [...tilesNear(map, s.gateOpen, r), ...bodies().filter((o) => o.id !== id)];
+      return [...tilesNear(map, climb.gateOpen, r), ...bodies().filter((o) => o.id !== id)];
     };
     if (p.dir) p.facing = p.dir;
     const carry = p.on ? (moved[p.on] ?? 0) : 0;
@@ -265,19 +263,19 @@ function step(s: State, now: number): void {
       Object.assign(p, { x: p.safe[0], y: p.safe[1], vy: 0, run: 0, trail: [] });
       continue;
     }
-    s.coins = s.coins.filter((i) => {
+    climb.coins = climb.coins.filter((i) => {
       const [x, y] = map.coins[i]!;
       if (!overlaps(me, { l: x + 0.2, t: y + 0.2, r: x + 0.8, b: y + 0.8, id: null })) return true;
       p.coins++;
       return false;
     });
-    if (!s.holder && !s.doorOpen && overlaps(me, cellRect(map.key[0], map.key[1]))) s.holder = id;
+    if (!climb.holder && !climb.doorOpen && overlaps(me, cellRect(map.key[0], map.key[1]))) climb.holder = id;
     const atDoor = overlaps(me, { l: map.door[0] + 0.25, t: map.door[1], r: map.door[0] + 0.75, b: map.door[1] + 1, id: null });
-    if (atDoor && s.holder === id) {
-      s.holder = null;
-      s.doorOpen = true;
+    if (atDoor && climb.holder === id) {
+      climb.holder = null;
+      climb.doorOpen = true;
     }
-    if (atDoor && s.doorOpen && p.ground) p.inside = true;
+    if (atDoor && climb.doorOpen && p.ground) p.inside = true;
   }
 }
 
@@ -287,8 +285,8 @@ function step(s: State, now: number): void {
  * ago. A walk always keeps its first `TAP`.
  */
 function unwalk(s: State, id: string, now: number, lag: number): void {
-  if (s.phase !== 'play') return;
-  const p = s.pals[id]!;
+  if (s.map.phase !== 'play') return;
+  const p = s.bodies[id]!;
   const since = now - 2 * Math.min(lag, MAX_LAG_MS);
   const late = p.trail.reduce((sum, [at, dx]) => (at > since ? sum + dx : sum), 0);
   const back = Math.sign(late) * Math.min(Math.abs(late), Math.max(0, Math.abs(p.run) - TAP));
@@ -300,148 +298,97 @@ function unwalk(s: State, id: string, now: number, lag: number): void {
 
 /** Slides a player sideways as far as there is room, along with anyone standing on them. */
 function shift(s: State, id: string, by: number): void {
-  const p = s.pals[id]!;
+  const climb = s.map;
+  const p = s.bodies[id]!;
   const r = palRect(p, id);
-  const others = Object.entries(s.pals).filter(([o, pal]) => o !== id && !pal.inside);
-  const solids = [...tilesNear(PARSED[s.level]!, s.gateOpen, { ...r, l: Math.min(r.l, r.l + by), r: Math.max(r.r, r.r + by) }), ...others.map(([o, pal]) => palRect(pal, o)), ...(s.crate ? [crateRect(s.crate)] : [])];
+  const others = Object.entries(s.bodies).filter(([o, pal]) => o !== id && !pal.inside);
+  const solids = [...tilesNear(PARSED[climb.level]!, climb.gateOpen, { ...r, l: Math.min(r.l, r.l + by), r: Math.max(r.r, r.r + by) }), ...others.map(([o, pal]) => palRect(pal, o)), ...(climb.crate ? [crateRect(climb.crate)] : [])];
   const dx = sweep(r, by, 'x', solids).by;
   p.x += dx;
   for (const [o, pal] of others) if (pal.on === id) shift(s, o, dx);
 }
 
-const scores = (s: State) =>
-  Object.fromEntries(Object.entries(s.pals).map(([id, p]) => [id, p.coins * COIN_POINTS + s.cleared * LEVEL_POINTS]));
-
 /** Moves on once everyone still playing is through the door. */
-function checkCleared(s: State, ctx: Ctx): void {
-  const pals = Object.values(s.pals);
-  if (s.phase !== 'play' || !pals.length || !pals.every((p) => p.inside)) return;
-  s.phase = 'clear';
-  s.cleared++;
-  s.summit = s.level + 1 === LEVELS.length;
-  s.until = ctx.setTimer('next', CLEAR_MS);
-  ctx.clearTimer('tick');
+function checkCleared({ map, bodies }: State, t: number): void {
+  const pals = Object.values(bodies);
+  if (map.phase !== 'play' || !pals.length || !pals.every((p) => p.inside)) return;
+  map.phase = 'clear';
+  map.cleared++;
+  map.summit = map.level + 1 === LEVELS.length;
+  map.until = t + CLEAR_MS;
+}
+
+function step(s: State, t: number): void {
+  const { map, bodies } = s;
+  const now = t + STEP_MS;
+  if (map.phase === 'play') {
+    move(s, now);
+    checkCleared(s, now);
+  } else if (map.phase === 'clear' && now >= map.until) {
+    if (map.summit) map.phase = 'over';
+    else {
+      Object.assign(map, fresh(map.level + 1));
+      Object.values(bodies).forEach((p, i) => Object.assign(p, arrive(map.level, i, now)));
+    }
+  }
 }
 
 const round = (v: number) => Math.round(v * 100) / 100;
 
-export const peakPals = defineGame({
+export const peakPals = game({
   id: 'peak-pals',
   name: 'Peak Pals',
   blurb: 'Climb together: one key, one door, and nobody gets there alone.',
-  minPlayers: 2,
-  maxPlayers: 8,
-  /** Which way the player is walking, since when by the server clock, and how many jumps they have asked for since the game began. */
-  input: z.object({ dir: z.union([z.literal(-1), z.literal(0), z.literal(1)]), jumps: z.number().int().min(0), at: z.number().finite() }),
-
-  init(ctx, players): State {
-    const s: State = {
-      level: 0,
-      phase: 'play',
-      until: 0,
-      summit: false,
-      endsAt: ctx.setTimer('time', GAME_MS),
-      cleared: 0,
-      tickAt: ctx.now(),
-      pals: Object.fromEntries(
-        players.map((p) => [
-          p.id,
-          { x: 0, y: 0, vy: 0, dir: 0, dirAt: 0, run: 0, trail: [], facing: 1, jumps: 0, jumpAt: -Infinity, groundAt: 0, ground: true, on: null, inside: false, safe: [0, 0], coins: 0 } satisfies Pal,
-        ]),
-      ),
-      coins: [],
-      holder: null,
-      doorOpen: false,
-      gateOpen: false,
-      crate: null,
-      pushing: 0,
-    };
-    startLevel(s, ctx, 0);
-    return s;
-  },
-
-  onInput(s, ctx, playerId, input) {
-    const p = s.pals[playerId];
-    if (!p) return;
-    const now = ctx.now();
-    const at = Math.min(input.at, now);
-    // A walk message older than the last one acted on has been overtaken.
-    if (at >= p.dirAt) {
-      p.dirAt = at;
-      if (input.dir !== p.dir) {
-        unwalk(s, playerId, now, now - at);
-        Object.assign(p, { dir: input.dir, run: 0, trail: [] });
-      }
-    }
-    if (input.jumps <= p.jumps) return;
-    p.jumps = input.jumps;
-    if (!p.inside) p.jumpAt = now;
-    else if (s.phase === 'play') {
+  players: [2, 8],
+})
+  .world({
+    map: (): Climb => ({ ...fresh(0), until: 0, summit: false, cleared: 0 }),
+    spawn: (index): Pal => ({ ...arrive(0, index, 0), dir: 0, coins: 0 }),
+    leave(s, playerId, { t }) {
+      const { map, bodies } = s;
+      delete bodies[playerId];
+      if (map.holder === playerId) map.holder = null;
+      for (const p of Object.values(bodies)) if (p.on === playerId) p.on = null;
+      checkCleared(s, t);
+      // Every level takes two, so one player left on their own is the end of the climb.
+      if (Object.keys(bodies).length < 2) map.phase = 'over';
+    },
+    physics: { stepMs: STEP_MS, viewMs: TICK_MS, step },
+  })
+  .round({
+    readyMs: 0,
+    playMs: GAME_MS,
+    outroMs: 0,
+    score: (p, { map }) => p.coins * COIN_POINTS + map.cleared * LEVEL_POINTS,
+    over: ({ map }) => map.phase === 'over',
+  })
+  .control('walk', walk('x', 'Hold a side to walk'), (p, by, s, { t, madeAt }) => {
+    const dir = Math.sign(by) as Pal['dir'];
+    if (dir === p.dir) return;
+    unwalk(s, Object.keys(s.bodies).find((id) => s.bodies[id] === p)!, t, t - madeAt);
+    Object.assign(p, { dir, run: 0, trail: [] });
+  })
+  .control('jump', tap('Jump'), (p, _, { map }, { t }) => {
+    if (!p.inside) p.jumpAt = t;
+    else if (map.phase === 'play') {
       // A jump hops back out of the door, for when a friend still needs a hand.
-      const [x, y] = PARSED[s.level]!.door;
+      const [x, y] = PARSED[map.level]!.door;
       Object.assign(p, { inside: false, x: x + 0.5, y: y + 1, vy: -JUMP, run: 0, trail: [], ground: false, on: null, groundAt: -Infinity });
     }
-  },
-
-  onTimer(s, ctx, name) {
-    if (name === 'time') ctx.end(scores(s));
-    else if (name === 'next') {
-      if (s.level + 1 < LEVELS.length) startLevel(s, ctx, s.level + 1);
-      else ctx.end(scores(s));
-    } else if (name === 'tick' && s.phase === 'play') {
-      // A timer that fired late is made up for, within reason.
-      const now = ctx.now();
-      const ticks = Math.min(4, Math.max(1, Math.round((now - s.tickAt) / TICK_MS)));
-      s.tickAt = now;
-      for (let i = 0; i < ticks * SUBSTEPS; i++) step(s, now);
-      ctx.setTimer('tick', TICK_MS);
-      checkCleared(s, ctx);
-    }
-  },
-
-  onLeave(s, ctx, playerId) {
-    delete s.pals[playerId];
-    if (s.holder === playerId) s.holder = null;
-    for (const p of Object.values(s.pals)) if (p.on === playerId) p.on = null;
-    // Every level takes two, so one player left on their own is the end of the climb.
-    checkCleared(s, ctx);
-    if (Object.keys(s.pals).length < 2) ctx.end(scores(s));
-  },
-
-  tvView: (s) => ({
-    level: s.level,
-    phase: s.phase,
-    until: s.until,
-    summit: s.summit,
-    endsAt: s.endsAt,
-    cleared: s.cleared,
-    coins: s.coins,
-    holder: s.holder,
-    doorOpen: s.doorOpen,
-    gateOpen: s.gateOpen,
-    crate: s.crate ? ([round(s.crate.x), round(s.crate.y)] as [number, number]) : null,
-    pushing: s.pushing,
-    pals: Object.fromEntries(
-      Object.entries(s.pals).map(([id, p]) => [
-        id,
-        { x: round(p.x), y: round(p.y), facing: p.facing, pose: p.inside ? 'inside' : !p.ground ? 'jump' : p.dir ? 'walk' : 'idle', coins: p.coins } as const,
-      ]),
-    ),
-  }),
-
-  padView: (s, playerId) => {
-    const p = s.pals[playerId];
-    return {
-      level: s.level,
-      phase: s.phase,
-      endsAt: s.endsAt,
-      dir: p?.dir ?? 0,
-      jumps: p?.jumps ?? 0,
-      coins: p?.coins ?? 0,
-      inside: !!p?.inside,
-      hasKey: s.holder === playerId,
-      keyTaken: s.holder !== null,
-      doorOpen: s.doorOpen,
-    };
-  },
-});
+  })
+  .build({
+    tv: ({ map, bodies }, { startsAt, finishAt }) => ({
+      ...map,
+      until: startsAt + map.until,
+      endsAt: finishAt,
+      crate: map.crate ? ([round(map.crate.x), round(map.crate.y)] as [number, number]) : null,
+      pals: Object.fromEntries(
+        Object.entries(bodies).map(([id, p]) => [
+          id,
+          { x: round(p.x), y: round(p.y), facing: p.facing, pose: p.inside ? 'inside' : !p.ground ? 'jump' : p.dir ? 'walk' : 'idle', coins: p.coins } as const,
+        ]),
+      ),
+    }),
+    // What happened is told by the TV and felt in the hand: walking, there is no time to read.
+    phone: (p, { map, bodies }) => ({ buzz: map.phase === 'clear' || p.inside || (map.holder !== null && bodies[map.holder] === p) }),
+  });
