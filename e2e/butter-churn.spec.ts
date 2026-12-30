@@ -58,17 +58,22 @@ test('Butter Churn: the hardest shaker makes the most butter, and a phone withou
   await gesture(pad, 'down');
   await gesture(pad);
   await expect.poll(() => grams(tv, 2)).toBe(5);
-  await expect(cy.getByTestId('bc-grams')).toHaveText('5 g');
+  await expect(cy.getByTestId('controller-total')).toHaveText('5 g');
   // A stroke churns the same whichever way it goes.
   await gesture(pad, 'diagonal');
   await expect.poll(() => grams(tv, 2)).toBe(7);
-  await expect(cy.getByTestId('bc-grams')).toHaveText('7 g');
+  await expect(cy.getByTestId('controller-total')).toHaveText('7 g');
   // Even a short one, which travels 31 px but under 28 px along either axis.
   const touch = { pointerId: 1, pointerType: 'touch', isPrimary: true, bubbles: true };
   await pad.dispatchEvent('pointerdown', { ...touch, clientX: 100, clientY: 300 });
   await pad.dispatchEvent('pointermove', { ...touch, clientX: 122, clientY: 322 });
   await pad.dispatchEvent('pointerup', { ...touch, clientX: 122, clientY: 322 });
   await expect.poll(() => grams(tv, 2)).toBe(9);
+
+  // Turned on its side, the phone still fits everything it shows.
+  await cy.setViewportSize({ width: 740, height: 340 });
+  await expect(cy.getByText('Swipe fast!')).toBeInViewport({ ratio: 1 });
+  await expect(cy.getByTestId('controller-total')).toBeInViewport({ ratio: 1 });
 
   await expect(tv.getByTestId('results')).toBeVisible({ timeout: 30_000 });
   await expect(tv.getByTestId('results')).toContainText('Ann');

@@ -1,5 +1,5 @@
 import { defineGame, type Ctx, type GameDef } from './game-sdk';
-import { controlInput, MAX_CONTROLS, type Control, type ControlInput, type Controls, type ControlValues } from './controls';
+import { controlInput, MAX_BATCH, MAX_CONTROLS, type Control, type ControlInput, type Controls, type ControlValues } from './controls';
 
 /** How often the TV and the phones get a new view while the world moves. */
 const VIEW_MS = 100;
@@ -12,11 +12,12 @@ export interface World<Level, Body> {
 }
 
 export interface WorldDef<Level, Body> {
-  /** Makes the round's map. Draw every random number from `rng`, so a seed always gives the same map. */
-  map(rng: () => number): Level;
+  /** Makes the round's map, for a game that has one. Draw every random number from `rng`, so a seed always gives the same map. */
+  map?(rng: () => number): Level;
   /** Puts player `index` of `count` into the world. */
   spawn(index: number, count: number): Body;
-  physics: {
+  /** For a world that moves by itself; without it only the players' controls change anything. */
+  physics?: {
     stepMs: number;
     /** Moves the world from `t` to `t + stepMs`, in ms since the round started. */
     step(world: World<Level, Body>, t: number): void;
@@ -35,7 +36,7 @@ export interface RoundDef<Body> {
 /** What the phone shows besides its controls. */
 export interface PhoneText {
   /** The one big number or word. */
-  big: string;
+  big?: string;
   /** A short line under it. */
   note?: string;
 }
@@ -55,12 +56,16 @@ export interface PhoneView extends PhoneText {
   finishAt: number;
   /** Holds the server believes are down. */
   held: string[];
+  /** How much of each mash and shake the server has counted. */
+  made: Record<string, number>;
 }
 
 interface State<Level, Body> extends Clock {
   world: World<Level, Body>;
   /** By player, then control: whether a hold is down, and when its phone last changed it. */
   holds: Record<string, Record<string, { down: boolean; at: number }>>;
+  /** By player, then control: how much of a mash or a shake has counted. */
+  made: Record<string, Record<string, number>>;
 }
 
 type Handler<Level, Body> = (body: Body, value: never, world: World<Level, Body>, ctx: Ctx) => void;
@@ -123,20 +128,32 @@ class Builder<Level, Body> {
 
   build<TvV>(views: {
     tv(world: World<Level, Body>, clock: Clock): TvV;
-    phone(body: Body): PhoneText;
+    phone?(body: Body): PhoneText;
   }): GameDef<State<Level, Body>, ControlInput, TvV, PhoneView> & { controls: Controls } {
     const { id, name, blurb, players: [minPlayers, maxPlayers] } = this.info;
     const { world: worldDef, round, controls, handlers } = this.spec;
-    const { stepMs, step } = worldDef.physics;
+    const { physics } = worldDef;
     if (!Object.keys(controls).length) throw new Error(`${id}: a game needs a control`);
 
     const advance = (s: State<Level, Body>, now: number) => {
+      if (!physics) return;
+      const { stepMs, step } = physics;
       const until = Math.min(now, s.endsAt) - s.startsAt;
       for (; s.t + stepMs <= until; s.t += stepMs) step(s.world, s.t);
     };
     const apply = (s: State<Level, Body>, ctx: Ctx, playerId: string, control: string, value: unknown) => {
       const body = s.world.bodies[playerId];
       if (body) handlers[control]!(body, value as never, s.world, ctx);
+    };
+    /** How much of a batch counts: none before the start, and never more than a person could have made by now. */
+    const counted = (s: State<Level, Body>, ctx: Ctx, playerId: string, name: string, batch: number) => {
+      const control = controls[name]!;
+      // A batch that arrives after the finish was made before it: the controls are off by then.
+      const elapsed = Math.min(ctx.now(), s.finishAt) - s.startsAt;
+      if (elapsed < 0) return 0;
+      if (control.kind !== 'shake') return batch;
+      const most = Math.floor((elapsed / 1000) * control.perSecond) + MAX_BATCH.shake;
+      return Math.max(0, Math.min(batch, most - (s.made[playerId]![name] ?? 0)));
     };
 
     const def = defineGame<State<Level, Body>, ControlInput, TvV, PhoneView>({
@@ -149,17 +166,18 @@ class Builder<Level, Body> {
 
       init(ctx, players) {
         const startsAt = ctx.now() + round.readyMs;
-        ctx.setTimer('view', round.readyMs + VIEW_MS);
+        if (physics) ctx.setTimer('view', round.readyMs + VIEW_MS);
         return {
           startsAt,
           finishAt: startsAt + round.playMs,
           endsAt: ctx.setTimer('end', round.readyMs + round.playMs + round.outroMs),
           t: 0,
           world: {
-            map: worldDef.map(ctx.rng),
+            map: worldDef.map?.(ctx.rng) as Level,
             bodies: Object.fromEntries(players.map((p, i) => [p.id, worldDef.spawn(i, players.length)])),
           },
           holds: Object.fromEntries(players.map((p) => [p.id, {}])),
+          made: Object.fromEntries(players.map((p) => [p.id, {}])),
         };
       },
 
@@ -170,6 +188,12 @@ class Builder<Level, Body> {
           // Inputs can overtake each other on the way, so a press must not undo the release that followed it.
           if (at <= (holds[control]?.at ?? -1)) return;
           holds[control] = { down: value, at };
+        }
+        if (typeof value === 'number') {
+          value = counted(s, ctx, playerId, control, value);
+          if (!value) return;
+          const made = s.made[playerId]!;
+          made[control] = (made[control] ?? 0) + value;
         }
         advance(s, ctx.now());
         apply(s, ctx, playerId, control, value);
@@ -195,13 +219,14 @@ class Builder<Level, Body> {
       onLeave(s, _ctx, playerId) {
         delete s.world.bodies[playerId];
         delete s.holds[playerId];
+        delete s.made[playerId];
       },
 
       tvView: ({ world, startsAt, finishAt, endsAt, t }) => views.tv(world, { startsAt, finishAt, endsAt, t }),
-      padView({ world, holds, startsAt, finishAt }, playerId) {
+      padView({ world, holds, made, startsAt, finishAt }, playerId) {
         const body = world.bodies[playerId];
         const held = Object.entries(holds[playerId] ?? {}).flatMap(([control, { down }]) => (down ? [control] : []));
-        return { startsAt, finishAt, held, ...(body ? views.phone(body) : { big: '' }) };
+        return { startsAt, finishAt, held, made: made[playerId] ?? {}, ...(body && views.phone?.(body)) };
       },
     });
     return { ...def, controls };
