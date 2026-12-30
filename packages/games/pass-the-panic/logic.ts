@@ -1,5 +1,4 @@
-import { z } from 'zod';
-import { defineGame, type Ctx } from '@tapup/engine/game-sdk';
+import { game, swipe, tap, type World } from '@tapup/engine';
 
 const READY_MS = 4_000;
 /** The pause before every round after the first. */
@@ -13,8 +12,10 @@ export const WRAP_MS = 900;
 export const CATCH_MS = 350;
 /** How far in the past a phone may say it acted, and how long the bomb waits for a pass made in time over a slow link. */
 export const LAG_MS = 350;
-const BOOM_MS = 3_200;
-const DONE_MS = 4_000;
+export const BOOM_MS = 3_200;
+/** Longer than the longest fuse with every deflection after it. */
+const PLAY_MS = 40_000;
+const STEP_MS = 10;
 
 export type Dir = 'left' | 'right';
 /** How hot the bomb looks: 0 calm, 1 hissing, 2 red. From round two on it may lie. */
@@ -30,28 +31,25 @@ interface Flight {
   bounced: boolean;
 }
 
-interface State {
-  phase: Phase;
-  round: number;
-  startsAt: number;
-  /** Everyone still in the room, in the order they stand on the TV, left to right. */
-  seats: string[];
-  names: Record<string, string>;
-  /** Blown up, first out first. */
-  out: string[];
-  /** How many players each of them outlasted; kept when they leave the room. */
-  outlasted: Record<string, number>;
-  /** How many bombs have gone off. */
-  booms: number;
-  /** Who still has this round's deflection. */
-  shields: Record<string, boolean>;
-  holder: string | null;
+/** Everyone still in the room, in the order they stand on the TV, left to right. */
+interface Body {
+  name: string;
+  /** Holds the bomb. */
+  has: boolean;
+  /** Still has this round's deflection. */
+  shield: boolean;
+  /** Blown up, in this round or one before it. */
+  out: boolean;
+}
+
+/** One bomb. Times are in ms since it went live. */
+interface Bomb {
+  /** Who gets it, by their place in the row. */
+  first: number;
   /** Who threw the bomb the holder caught; null when it was dealt. */
   cameFrom: string | null;
   heldAt: number;
-  /** When the holder may pass. */
-  freeAt: number;
-  /** The holder's swipe made before `freeAt`. */
+  /** The holder's swipe made before their hands were free. */
   queued: Dir | null;
   flight: Flight | null;
   /** The player the bomb is flying at has raised their shield. */
@@ -63,20 +61,27 @@ interface State {
   heatAt: [number, number];
   /** The fuse has run out; the bomb goes off on whoever ends up with it. */
   swell: boolean;
+  /** How long a spent bomb waits for an input still on its way. */
+  judgeAt: number | null;
   boom: string | null;
-  winner: string | null;
+  boomAt: number;
+  over: boolean;
 }
 
-const alive = (s: State) => s.seats.filter((id) => !s.out.includes(id));
+type Row = World<Bomb, Body>;
+
+const alive = ({ bodies }: Row) => Object.keys(bodies).filter((id) => !bodies[id]!.out);
+const holderOf = ({ bodies }: Row) => Object.keys(bodies).find((id) => bodies[id]!.has) ?? null;
 
 /** The next player still standing on that side, around the ends of the row, and whether the throw goes around. */
-export function neighbour(seats: string[], out: string[], id: string, dir: Dir): { id: string; wraps: boolean } | null {
+export function neighbour(bodies: Record<string, Pick<Body, 'out'>>, id: string, dir: Dir): { id: string; wraps: boolean } | null {
+  const seats = Object.keys(bodies);
   const step = dir === 'left' ? -1 : 1;
   const from = seats.indexOf(id);
   for (let n = 1; n < seats.length; n++) {
     const at = from + step * n;
     const other = seats[((at % seats.length) + seats.length) % seats.length]!;
-    if (!out.includes(other)) return { id: other, wraps: at < 0 || at >= seats.length };
+    if (!bodies[other]!.out) return { id: other, wraps: at < 0 || at >= seats.length };
   }
   return null;
 }
@@ -96,261 +101,170 @@ export function fuseFor(round: number, rng: () => number): { ms: number; hiss: n
   return { ms, hiss: Math.round(ms * hiss), red: Math.round(ms * red) };
 }
 
-function hold(s: State, ctx: Ctx, id: string, cameFrom: string | null): void {
-  s.holder = id;
-  s.cameFrom = cameFrom;
-  s.flight = null;
-  s.guard = false;
-  s.queued = null;
-  s.heldAt = ctx.now();
-  s.freeAt = ctx.setTimer('free', HOLD_MS);
+function hold({ map, bodies }: Row, id: string, cameFrom: string | null, at: number): void {
+  Object.assign(map, { cameFrom, heldAt: at, queued: null, flight: null, guard: false });
+  // A spent fuse waits only for an input already on its way.
+  map.judgeAt = map.swell ? at + LAG_MS : null;
+  bodies[id]!.has = true;
 }
 
-function fly(s: State, ctx: Ctx, from: string, to: string, ms: number, bounced: boolean): void {
-  ctx.clearTimer('free');
-  s.holder = null;
-  s.queued = null;
-  s.guard = false;
-  s.flight = { from, to, startAt: ctx.now(), landAt: ctx.setTimer('land', ms), bounced };
+function fly({ map, bodies }: Row, from: string, to: string, ms: number, bounced: boolean, at: number): void {
+  bodies[from]!.has = false;
+  Object.assign(map, { queued: null, guard: false, judgeAt: null, flight: { from, to, startAt: at, landAt: at + ms, bounced } });
 }
 
-function pass(s: State, ctx: Ctx, from: string, dir: Dir): void {
-  const to = neighbour(s.seats, s.out, from, dir);
-  if (to) fly(s, ctx, from, to.id, to.wraps ? WRAP_MS : FLIGHT_MS, false);
+function pass(world: Row, from: string, dir: Dir, at: number): void {
+  const to = neighbour(world.bodies, from, dir);
+  if (to) fly(world, from, to.id, to.wraps ? WRAP_MS : FLIGHT_MS, false, at);
 }
 
-function startRound(s: State, ctx: Ctx, readyMs: number): void {
-  const standing = alive(s);
-  s.round++;
-  s.phase = 'ready';
-  s.boom = null;
-  s.swell = false;
-  s.heat = 0;
-  s.flight = null;
-  s.guard = false;
-  s.queued = null;
-  s.cameFrom = null;
-  s.shields = Object.fromEntries(standing.map((id) => [id, true]));
-  s.holder = standing[Math.floor(ctx.rng() * standing.length)]!;
-  s.startsAt = ctx.setTimer('start', readyMs);
+function explode(world: Row, id: string, at: number): void {
+  Object.assign(world.bodies[id]!, { has: false, out: true });
+  Object.assign(world.map, { flight: null, swell: false, boom: id, boomAt: at });
+  // The last bomb gets its moment before the round is called: the winner comes after it.
+  world.map.over = alive(world).length > 1;
 }
 
-function finish(s: State, ctx: Ctx): void {
-  for (const timer of ['start', 'free', 'land', 'hiss', 'red', 'fuse', 'judge', 'next']) ctx.clearTimer(timer);
-  s.phase = 'done';
-  s.winner = alive(s)[0] ?? null;
-  s.holder = null;
-  s.flight = null;
-  ctx.setTimer('end', DONE_MS);
+function land(world: Row, { from, to }: Flight, at: number): void {
+  const { map, bodies } = world;
+  const thrower = bodies[from];
+  const canReturn = !!thrower && !thrower.out;
+  if (map.guard && canReturn) fly(world, to, from, FLIGHT_MS, true, at);
+  // Nobody has to wait for a deflection that cannot come.
+  else if (map.swell && !(bodies[to]!.shield && canReturn)) explode(world, to, at);
+  else hold(world, to, from, at);
 }
 
-function explode(s: State, ctx: Ctx, id: string): void {
-  for (const timer of ['free', 'land', 'hiss', 'red', 'fuse', 'judge']) ctx.clearTimer(timer);
-  s.phase = 'boom';
-  s.boom = id;
-  s.out.push(id);
-  s.outlasted[id] = s.booms++;
-  s.holder = null;
-  s.flight = null;
-  s.swell = false;
-  ctx.fx('all', 'boom', { playerId: id });
-  ctx.setTimer('next', BOOM_MS);
-}
+const playing = ({ map }: Row, t: number) => t >= 0 && !map.boom && !map.over;
 
-/** One point for every player outlasted. */
-function scores(s: State): Record<string, number> {
-  const result: Record<string, number> = {};
-  for (const id of s.out) result[id] = s.outlasted[id]!;
-  for (const id of alive(s)) result[id] = s.booms;
-  return result;
-}
-
-export const passThePanic = defineGame({
+export const passThePanic = game({
   id: 'pass-the-panic',
   name: 'Pass the Panic',
   blurb: 'Swipe the bomb left or right before it blows. One deflection each per round.',
-  minPlayers: 2,
-  maxPlayers: 8,
-  /** `at` is the phone's reading of the server clock when the finger moved. */
-  input: z.object({ act: z.enum(['left', 'right', 'shield']), at: z.number() }),
-
-  init(ctx, players): State {
-    const s: State = {
-      phase: 'ready',
-      round: 0,
-      startsAt: 0,
-      seats: players.map((p) => p.id),
-      names: Object.fromEntries(players.map((p) => [p.id, p.name])),
-      out: [],
-      outlasted: {},
-      booms: 0,
-      shields: {},
-      holder: null,
-      cameFrom: null,
-      heldAt: 0,
-      freeAt: 0,
-      queued: null,
-      flight: null,
-      guard: false,
-      heat: 0,
-      blowAt: 0,
-      heatAt: [0, 0],
-      swell: false,
-      boom: null,
-      winner: null,
-    };
-    startRound(s, ctx, READY_MS);
-    return s;
-  },
-
-  onInput(s, ctx, playerId, input) {
-    if (s.phase !== 'play') return;
-    const now = ctx.now();
-    // Never later than now, never further back than a slow link explains.
-    const at = Math.min(now, Math.max(input.at, now - LAG_MS));
-
-    if (input.act === 'shield') {
-      if (!s.shields[playerId]) return;
-      if (s.flight?.to === playerId && !s.guard) {
-        s.guard = true;
-        s.shields[playerId] = false;
-      } else if (s.holder === playerId && s.cameFrom && at <= s.heldAt + CATCH_MS && (!s.swell || at <= Math.max(s.blowAt, s.heldAt))) {
-        // The tap was made as the bomb arrived and reached the server just after the catch.
-        s.shields[playerId] = false;
-        fly(s, ctx, playerId, s.cameFrom, FLIGHT_MS, true);
-      }
-      return;
-    }
-
-    if (s.holder !== playerId) return;
-    if (s.swell) {
-      // The fuse is out. Only a pass made before that, by a holder who was free to pass, still goes.
-      if (at <= s.blowAt && s.freeAt <= s.blowAt) pass(s, ctx, playerId, input.act);
-    } else if (now < s.freeAt) {
-      s.queued = input.act;
-    } else {
-      pass(s, ctx, playerId, input.act);
-    }
-  },
-
-  onTimer(s, ctx, name) {
-    switch (name) {
-      case 'start': {
-        const fuse = fuseFor(s.round, ctx.rng);
-        const now = ctx.now();
-        s.phase = 'play';
-        s.blowAt = ctx.setTimer('fuse', fuse.ms);
-        s.heatAt = [now + fuse.hiss, now + fuse.red];
-        if (fuse.hiss < fuse.ms) ctx.setTimer('hiss', fuse.hiss);
-        if (fuse.red < fuse.ms) ctx.setTimer('red', fuse.red);
-        hold(s, ctx, s.holder!, null);
-        return;
-      }
-      case 'hiss':
-        s.heat = Math.max(s.heat, 1) as Heat;
-        return;
-      case 'red':
-        s.heat = 2;
-        return;
-      case 'free':
-        // Hands that come free after the fuse ran out were not free in time.
-        if (s.holder && s.queued && !s.swell) pass(s, ctx, s.holder, s.queued);
-        return;
-      case 'land': {
-        const flight = s.flight;
-        if (!flight) return;
-        if (s.guard && !s.out.includes(flight.from) && s.seats.includes(flight.from)) {
-          fly(s, ctx, flight.to, flight.from, FLIGHT_MS, true);
-        } else if (s.swell && !(s.shields[flight.to] && s.seats.includes(flight.from) && !s.out.includes(flight.from))) {
-          explode(s, ctx, flight.to);
-        } else {
-          hold(s, ctx, flight.to, flight.from);
-          // A spent fuse waits only for a deflection tapped while the bomb was in the air and still on its way.
-          if (s.swell) ctx.setTimer('judge', LAG_MS);
+  players: [2, 8],
+})
+  .world<Bomb, Body>({
+    map(rng, players, round, before) {
+      const standing = before ? Object.values(before.bodies).flatMap(({ out }, i) => (out ? [] : [i])) : Array.from({ length: players }, (_, i) => i);
+      const fuse = fuseFor(round, rng);
+      return {
+        first: standing[Math.floor(rng() * standing.length)]!,
+        cameFrom: null, heldAt: 0, queued: null, flight: null, guard: false,
+        heat: 0, blowAt: fuse.ms, heatAt: [fuse.hiss, fuse.red], swell: false, judgeAt: null,
+        boom: null, boomAt: 0, over: false,
+      };
+    },
+    spawn: (index, _count, { first }, before, { name }) => ({ name, has: index === first, shield: !before?.out, out: !!before?.out }),
+    leave(world, playerId, { t }) {
+      const { map, bodies } = world;
+      const { has, out } = bodies[playerId]!;
+      // Whoever stood next to them takes over a bomb that was theirs or on its way to them.
+      const heir = neighbour(bodies, playerId, 'right')?.id;
+      const theirs = has || map.flight?.to === playerId;
+      delete bodies[playerId];
+      if (map.cameFrom === playerId) map.cameFrom = null;
+      if (out) return;
+      if (alive(world).length < 2) {
+        if (!map.boom) Object.assign(map, { flight: null, over: true });
+      } else if (theirs) hold(world, heir!, null, Math.max(0, t));
+    },
+    physics: {
+      stepMs: STEP_MS,
+      step(world, t) {
+        const { map } = world;
+        const now = t + STEP_MS;
+        if (map.boom && now >= map.boomAt + BOOM_MS) map.over = true;
+        if (!playing(world, t)) return;
+        map.heat = now >= map.heatAt[1] ? 2 : now >= map.heatAt[0] ? 1 : 0;
+        const holder = holderOf(world);
+        if (!map.swell && now >= map.blowAt) {
+          map.swell = true;
+          // A bomb in the air goes off where it comes down; a held one waits for a pass still on its way.
+          if (holder) map.judgeAt = now + LAG_MS;
         }
-        return;
-      }
-      case 'fuse':
-        s.swell = true;
-        // A bomb in the air goes off where it comes down; a held one waits for a pass still on its way.
-        if (s.holder) ctx.setTimer('judge', LAG_MS);
-        return;
-      case 'judge':
-        if (s.holder) explode(s, ctx, s.holder);
-        return;
-      case 'next':
-        if (alive(s).length < 2) finish(s, ctx);
-        else startRound(s, ctx, NEXT_READY_MS);
-        return;
-      case 'end':
-        ctx.end(scores(s));
-        return;
+        if (map.flight) {
+          if (now >= map.flight.landAt) land(world, map.flight, now);
+        } else if (map.judgeAt !== null) {
+          if (now >= map.judgeAt) explode(world, holder!, now);
+        } else if (map.queued && now >= map.heldAt + HOLD_MS) pass(world, holder!, map.queued, now);
+      },
+    },
+  })
+  .round({
+    count: 7,
+    decided: (world) => alive(world).length < 2,
+    readyMs: (round) => (round === 1 ? READY_MS : NEXT_READY_MS),
+    playMs: PLAY_MS,
+    outroMs: BOOM_MS,
+    lateMs: LAG_MS,
+    // One point for every player outlasted.
+    score: ({ out }, { map }) => (map.boom && !out ? 1 : 0),
+    over: ({ map }) => map.over,
+  })
+  .control('pass', swipe('Swipe to pass'), (body, dir, world, { t, madeAt }) => {
+    const { map } = world;
+    if (!playing(world, t) || !body.has || (dir !== 'left' && dir !== 'right')) return;
+    const freeAt = map.heldAt + HOLD_MS;
+    // Once the fuse is out, only a pass made before that, by a holder who was free to pass, still goes.
+    if (map.swell && (madeAt > map.blowAt || freeAt > map.blowAt)) return;
+    if (t < freeAt) map.queued = dir;
+    else pass(world, holderOf(world)!, dir, t);
+  })
+  .control('shield', tap('Tap to deflect'), (body, _tap, world, { t, madeAt }) => {
+    const { map, bodies } = world;
+    if (!playing(world, t) || !body.shield) return;
+    if (map.flight && bodies[map.flight.to] === body && !map.guard) {
+      map.guard = true;
+      body.shield = false;
+    } else if (body.has && map.cameFrom && madeAt <= map.heldAt + CATCH_MS && (!map.swell || madeAt <= Math.max(map.blowAt, map.heldAt))) {
+      // The tap was made as the bomb arrived and reached the server just after the catch.
+      body.shield = false;
+      fly(world, holderOf(world)!, map.cameFrom, FLIGHT_MS, true, t);
     }
-  },
-
-  onLeave(s, ctx, playerId) {
-    if (s.phase === 'done') return;
-    const wasOut = s.out.includes(playerId);
-    // Whoever stood next to them takes over a bomb that was theirs or on its way to them.
-    const heir = wasOut ? null : neighbour(s.seats, s.out, playerId, 'right')?.id ?? null;
-    s.seats = s.seats.filter((id) => id !== playerId);
-    s.out = s.out.filter((id) => id !== playerId);
-    delete s.names[playerId];
-    delete s.shields[playerId];
-    if (s.cameFrom === playerId) s.cameFrom = null;
-    if (wasOut) return;
-    if (alive(s).length < 2) {
-      if (s.phase !== 'boom') finish(s, ctx);
-      return;
-    }
-    if (s.phase === 'ready') {
-      if (s.holder === playerId) s.holder = heir;
-    } else if (s.phase === 'play' && (s.holder === playerId || s.flight?.to === playerId)) {
-      ctx.clearTimer('land');
-      hold(s, ctx, heir!, null);
-      if (s.swell) ctx.setTimer('judge', LAG_MS);
-    }
-  },
-
-  tvView: (s) => ({
-    phase: s.phase,
-    round: s.round,
-    startsAt: s.startsAt,
-    seats: s.seats,
-    out: s.out,
-    shields: s.shields,
-    holder: s.holder,
-    freeAt: s.freeAt,
-    flight: s.flight,
-    guard: s.guard,
-    heat: s.heat,
-    swell: s.swell,
-    boom: s.boom,
-    winner: s.winner,
-  }),
-
-  padView: (s, playerId) => {
-    const standing = s.seats.includes(playerId) && !s.out.includes(playerId);
-    const name = (dir: Dir) => (standing ? s.names[neighbour(s.seats, s.out, playerId, dir)?.id ?? ''] ?? null : null);
-    return {
-      phase: s.phase,
-      round: s.round,
-      startsAt: s.startsAt,
-      /** What the bomb is to this player right now. */
-      role: !standing ? ('out' as const) : s.holder === playerId ? ('holder' as const) : s.flight?.to === playerId ? ('incoming' as const) : ('safe' as const),
-      left: name('left'),
-      right: name('right'),
-      shield: s.shields[playerId] ?? false,
-      shieldUp: s.guard && s.flight?.to === playerId,
-      freeAt: s.freeAt,
-      queued: s.holder === playerId ? s.queued : null,
-      heat: s.heat,
-      swell: s.swell,
-      /** Where the bomb is, for players it is not with. */
-      with: s.names[s.holder ?? s.flight?.to ?? ''] ?? null,
-      boom: s.boom === null ? null : s.boom === playerId ? ('me' as const) : s.names[s.boom] ?? null,
-      won: s.winner === playerId,
-      standing: alive(s).length,
-    };
-  },
-});
+  })
+  .seats({ in: ['pass', 'shield'], out: [] })
+  .build({
+    tv(world, { round, startsAt, t }) {
+      const { map, bodies } = world;
+      const standing = alive(world);
+      const done = map.over && standing.length < 2;
+      return {
+        phase: (done ? 'done' : map.boom ? 'boom' : t > 0 ? 'play' : 'ready') as Phase,
+        round,
+        startsAt,
+        seats: Object.keys(bodies),
+        out: Object.keys(bodies).filter((id) => bodies[id]!.out),
+        shields: Object.fromEntries(standing.map((id) => [id, bodies[id]!.shield])),
+        holder: done ? null : holderOf(world),
+        flight: map.flight && { ...map.flight, startAt: startsAt + map.flight.startAt, landAt: startsAt + map.flight.landAt },
+        guard: map.guard,
+        heat: map.heat,
+        swell: map.swell,
+        boom: map.boom,
+        winner: done ? (standing[0] ?? null) : null,
+      };
+    },
+    phone(body, world) {
+      const { map, bodies } = world;
+      const id = Object.keys(bodies).find((id) => bodies[id] === body)!;
+      const name = (dir: Dir) => bodies[neighbour(bodies, id, dir)?.id ?? '']?.name ?? '';
+      const incoming = map.flight?.to === id;
+      const [big, note] =
+        map.boom === id ? ['Boom!', 'You are out']
+        : body.out ? ['Out', 'Watch the TV']
+        : map.boom ? ['Phew!', undefined]
+        : body.has ? [map.queued ? 'Passing…' : 'Pass it!', `← ${name('left')} · ${name('right')} →`]
+        : incoming && map.guard ? ['Shield up!', undefined]
+        : incoming ? ['Incoming!', body.shield ? 'Tap to deflect it' : 'Your shield is used']
+        : ['Safe', body.shield ? 'Shield ready' : 'Your shield is used'];
+      const last = alive(world).length < 2;
+      return {
+        big,
+        note,
+        outcome: last && map.over ? (body.out ? 'Game over' : 'You survived!') : big,
+        outcomeNote: last && map.over ? '' : (note ?? ''),
+        seat: body.out ? 'out' : 'in',
+        buzz: body.has || incoming || map.boom === id,
+      };
+    },
+  });
