@@ -150,23 +150,24 @@
 .sg-pad { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 0.8rem; }
 .sg-pad--center { align-items: center; text-align: center; }
 .sg-pad__status { font-size: 1.35rem; font-weight: 800; text-align: center; color: var(--text-muted); font-variant-numeric: tabular-nums; }
-.sg-pad__status--go, .sg-pad__status b { color: var(--player); }
+/* The phone's background is the player's colour, so what stands out is written in --text, never in --player. */
+.sg-pad__status--go, .sg-pad__status b { color: var(--text); }
 .sg-pad__status b { font-weight: 900; text-transform: uppercase; }
 .sg-pad__hint { font-size: 1.05rem; text-align: center; color: var(--text-muted); min-height: 1.3em; }
 .sg-pad__hint--close { color: var(--accent); font-weight: 800; }
 .sg-pad__word { font-size: 1.7rem; text-align: center; }
 .sg-pad__big { font-size: 2.6rem; font-weight: 900; text-transform: uppercase; line-height: 1.1; }
-.sg-pad__gain { font-size: 3.4rem; font-weight: 900; line-height: 1; color: var(--player); font-variant-numeric: tabular-nums; }
+.sg-pad__gain { font-size: 3.4rem; font-weight: 900; line-height: 1; color: var(--text); font-variant-numeric: tabular-nums; }
 
 .sg-pick {
-  padding: 2.2rem 1rem 1.2rem; border-radius: var(--radius); border: 2px solid var(--player); background: var(--surface);
+  padding: 2.2rem 1rem 1.2rem; border-radius: var(--radius); border: 2px solid var(--text); background: var(--surface);
   display: flex; flex-direction: column; align-items: center; gap: 1rem;
   touch-action: none; user-select: none; -webkit-user-select: none;
 }
 .sg-pick__word { font-size: 2.4rem; font-weight: 900; text-transform: uppercase; text-align: center; line-height: 1.1; }
 .sg-pick__dots { display: flex; gap: 0.6rem; }
 .sg-dot { width: 0.7rem; height: 0.7rem; border-radius: 50%; background: var(--border); }
-.sg-dot--on { background: var(--player); }
+.sg-dot--on { background: var(--text); }
 
 .sg-paper {
   width: 100%; aspect-ratio: 1; background: #fff; border-radius: 1rem; overflow: hidden;
