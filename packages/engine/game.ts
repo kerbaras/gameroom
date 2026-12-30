@@ -407,6 +407,7 @@ class Builder<Level, Body> {
       },
 
       scores: (s, ctx) => scoresOf(s, round.kept && ((body, world) => round.kept!(body, world, ctx.now() - s.startsAt))),
+      outlast: !!round.kept,
       tvView: (s) => views.tv(s.world, clockOf(s), scoresOf(s)),
       padView(s, playerId) {
         const { holds, made, startsAt, finishAt } = s;

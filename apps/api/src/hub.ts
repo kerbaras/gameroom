@@ -181,7 +181,7 @@ export class Hub {
           this.games.delete(code);
           room.phase = 'results';
           room.results = { ...left, ...scores };
-          room.quit = Object.keys(left);
+          room.quit = def.outlast ? Object.keys(left) : [];
           this.log(`${def.id} ended in room ${code}`);
           this.broadcast(room);
         },

@@ -56,7 +56,7 @@ export interface Room {
   results: Record<string, number> | null;
   /** The seats lost by players of the running game or of the one in `results`. */
   leavers: Seat[];
-  /** Ids of the players in `results` who left before the game ended. */
+  /** Ids of the players in `results` who left a game won by staying to the end. */
   quit: string[];
   tvConnected: boolean;
   tvDisconnectedAt: number | null;

@@ -202,6 +202,7 @@ export class TableBuilder<Table, Phase extends string> {
       },
 
       scores: scoresBy(tableDef.kept ?? tableDef.score),
+      outlast: !!tableDef.kept,
       tvView: (s) => views.tv(s.table, clockOf(s)),
       padView: (s, playerId) => {
         const phone = views.phone(s.table, playerId, clockOf(s));

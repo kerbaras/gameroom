@@ -465,8 +465,8 @@ describe('Hub', () => {
   describe('the results', () => {
     afterEach(() => vi.useRealTimers());
 
-    /** Ann, Bob and Cy play Count Up; Bob taps into the lead. */
-    function played(seatGraceMs = SEAT_GRACE_MS) {
+    /** Ann, Bob and Cy play Count Up, or another game; Bob taps into the lead. */
+    function played(seatGraceMs = SEAT_GRACE_MS, gameId = 'count-up') {
       vi.useFakeTimers();
       const store = new RoomStore({ seatGraceMs });
       const hub = new Hub(store);
@@ -478,7 +478,7 @@ describe('Hub', () => {
         hub.handle(phone.conn, { t: 'pad.hello', d: { code, name } });
         return phone;
       });
-      hub.handle(ann!.conn, { t: 'menu', d: { action: 'start', gameId: 'count-up' } });
+      hub.handle(ann!.conn, { t: 'menu', d: { action: 'start', gameId } });
       vi.advanceTimersByTime(LOAD_CAP_MS + 4_000);
       hub.handle(bob!.conn, { t: 'input', d: { control: 'tap', value: 3, at: Date.now() }, n: 1 });
       return { hub, tv, ann: ann!, bob: bob!, bobId: bob!.last('welcome')!.d.playerId! };
@@ -496,8 +496,18 @@ describe('Hub', () => {
       expect(tv.last('room')!.d.players.map((p) => p.name)).toEqual(['Ann', 'Cy']);
 
       vi.advanceTimersByTime(60_000);
-      expect(tv.last('room')!.d).toMatchObject({ phase: 'results', results: { [bobId]: 3 }, quit: [bobId] });
+      expect(tv.last('room')!.d).toMatchObject({ phase: 'results', results: { [bobId]: 3 }, quit: [] });
       expect(ranked(tv)).toEqual([['Ann', 0], ['Cy', 0], ['Bob', 3]]);
+    });
+
+    it('name who left a game won by staying to the end', () => {
+      const { hub, tv, bob, bobId } = played(2_000, 'liars-dice');
+      hub.disconnected(bob.conn);
+      vi.advanceTimersByTime(2_000);
+      hub.sweep();
+      // Nobody bids, so each turn runs out of time until one player is out of dice.
+      for (let i = 0; i < 100 && tv.last('room')!.d.phase !== 'results'; i++) vi.advanceTimersByTime(60_000);
+      expect(tv.last('room')!.d).toMatchObject({ phase: 'results', results: { [bobId]: 0 }, quit: [bobId] });
     });
 
     it('keep a player whose seat expires once the game is over', () => {

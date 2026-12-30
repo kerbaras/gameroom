@@ -1,6 +1,6 @@
 /**
  * A player's place in the results: one more than the number of players who scored higher, so equal scores share a
- * place. `quit` are the players who left before the game ended: on the same score they come after those who stayed.
+ * place. `quit` are the players who left a game won by staying to the end: on the same score they come after those who stayed.
  */
 export function placeOf(scores: Record<string, number>, playerId: string, quit: readonly string[] = []): number {
   const score = scores[playerId] ?? -Infinity;
