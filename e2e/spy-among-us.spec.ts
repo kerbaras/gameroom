@@ -3,15 +3,18 @@ import { buttonCount, chooseGame, gesture, openPhone, openTv } from './harness';
 
 const NAMES = ['Ann', 'Bob', 'Cleo'];
 
+const cardOn = (phone: Page) => phone.getByRole('button', { name: 'Hold to peek' });
+const saidOn = (phone: Page) => phone.getByRole('button', { name: 'I said my clue' });
+
 /** Presses the secret card, reads it, and lets go: the card only shows while a finger is on it. */
 async function peek(phone: Page): Promise<string> {
-  const card = phone.getByTestId('spy-card');
+  const card = cardOn(phone);
   const box = (await card.boundingBox())!;
   const at = { pointerId: 1, pointerType: 'touch', isPrimary: true, bubbles: true, clientX: box.x + box.width / 2, clientY: box.y + box.height / 2 };
   await card.dispatchEvent('pointerdown', at);
-  const secret = await phone.getByTestId('spy-secret').innerText();
+  const secret = await phone.getByTestId('controller-secret').locator('b').innerText();
   await card.dispatchEvent('pointerup', at);
-  await expect(phone.getByTestId('spy-secret')).toHaveCount(0);
+  await expect(phone.getByTestId('controller-secret')).toHaveCount(0);
   return secret;
 }
 
@@ -47,26 +50,26 @@ test('three phones find the spy by voice and vote, through three rounds to the r
     expect(secrets[crew[1]!]).toBe(word);
     await expect(tv.locator('body')).not.toContainText(word);
 
-    // Each player in turn is called on the TV and ends their turn from the phone: by button, or by swiping up.
+    // Each player in turn is called on the TV and ends their turn from the phone: by a tap beside their card.
     for (let turn = 0; turn < 3; turn++) {
       await expect(tv.getByTestId('spy-call')).toContainText('say one clue');
       const called = (await tv.getByTestId('spy-call').innerText()).split(',')[0]!;
       const phone = phones[NAMES.indexOf(called)]!;
-      await expect(phone.getByTestId('spy-pad-status')).toContainText('Your turn');
+      await expect(phone.getByText('Your turn!')).toBeVisible();
       expect(await buttonCount(phone)).toBeLessThanOrEqual(2);
-      if (turn === 0) await gesture(phone.getByTestId('spy-card'), 'up');
-      else await phone.getByRole('button', { name: 'I said my clue' }).tap();
+      // Everyone can look at their card again; only the speaker can end the turn.
+      for (const other of phones) await expect(saidOn(other)).toHaveCount(other === phone ? 1 : 0);
+      if (turn === 0) expect(await peek(phone)).toBe(secrets[NAMES.indexOf(called)]);
+      await gesture(saidOn(phone));
       await expect(tv.getByTestId('spy-call')).not.toContainText(`${called},`);
     }
 
     await expect(tv.getByTestId('spy-call')).toHaveText('Who is the spy?');
     await expect(tv.locator('body')).not.toContainText(word);
     const accuse = async (voter: number, suspect: number) => {
-      const card = phones[voter]!.getByTestId('spy-pick');
+      const card = phones[voter]!.getByTestId('gesture');
       await swipeTo(card, NAMES[suspect]!);
-      expect(await buttonCount(phones[voter]!)).toBeLessThanOrEqual(2);
-      if (voter === crew[0]) await gesture(card, 'up');
-      else await phones[voter]!.getByRole('button', { name: `Accuse ${NAMES[suspect]}` }).tap();
+      await gesture(card, 'up');
     };
 
     if (round === 2) {
@@ -75,7 +78,7 @@ test('three phones find the spy by voice and vote, through three rounds to the r
       await accuse(crew[1]!, crew[0]!);
       await accuse(spy, crew[0]!);
       await expect(tv.getByTestId('spy-call')).toHaveText(`${NAMES[spy]} got away!`);
-      await expect(phones[spy]!.getByTestId('spy-pad-result')).toContainText('+4');
+      await expect(phones[spy]!.getByTestId('controller-big')).toHaveText('+4');
     } else {
       await accuse(crew[0]!, spy);
       await accuse(crew[1]!, spy);
@@ -84,12 +87,12 @@ test('three phones find the spy by voice and vote, through three rounds to the r
       await expect(tv.locator('.spy__seat[data-spy]')).toContainText(NAMES[spy]!);
       // The caught spy gets one guess; in round 1 it is the right one.
       await expect(phones[spy]!.getByText('What was the word?')).toBeVisible();
-      const card = phones[spy]!.getByTestId('spy-pick');
+      const card = phones[spy]!.getByTestId('gesture');
       if (round === 1) await swipeTo(card, word);
-      await phones[spy]!.getByRole('button', { name: /^Guess / }).tap();
+      await gesture(phones[spy]!.getByTestId('gesture'), 'up');
       await expect(tv.getByTestId('spy-call')).toHaveText(`${NAMES[spy]} was the spy!`);
-      await expect(phones[crew[0]!]!.getByTestId('spy-pad-result')).toContainText('+2');
-      if (round === 1) await expect(phones[spy]!.getByTestId('spy-pad-result')).toContainText('+2');
+      await expect(phones[crew[0]!]!.getByTestId('controller-big')).toHaveText('+2');
+      if (round === 1) await expect(phones[spy]!.getByTestId('controller-big')).toHaveText('+2');
     }
     await expect(tv.getByTestId('spy-word')).toContainText(word);
   }
@@ -140,10 +143,10 @@ test('the TV shows every call in full when the names are as long as they come', 
   await expect(call).toHaveText('Who is the spy?');
   for (const [voter, phone] of phones.entries()) {
     const suspect = names[voter === spy ? (spy + 1) % 3 : spy]!;
-    await swipeTo(phone.getByTestId('spy-pick'), suspect);
-    await phone.getByRole('button', { name: `Accuse ${suspect}` }).tap();
+    await swipeTo(phone.getByTestId('gesture'), suspect);
+    await gesture(phone.getByTestId('gesture'), 'up');
   }
   await expectWholeCall(`${names[spy]} is the spy!`);
-  await phones[spy]!.getByRole('button', { name: /^Guess / }).tap();
+  await gesture(phones[spy]!.getByTestId('gesture'), 'up');
   await expectWholeCall(`${names[spy]} was the spy!`);
 });

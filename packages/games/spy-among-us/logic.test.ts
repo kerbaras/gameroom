@@ -102,6 +102,7 @@ describe('spy among us', () => {
   it('pays the crew who spotted a caught spy, and the spy for naming the word', () => {
     playGame(spyAmongUs, 4, (g) => {
       const spy = spyOf(g);
+      const crew = crewOf(g);
       const word = wordOf(g);
       toVote(g);
       voteOut(g, spy);
@@ -110,8 +111,8 @@ describe('spy among us', () => {
       expect(g.tv().word).toBeNull();
       expect(g.pad(spy).options!.map(({ id }) => id)).toContain(word);
       expect(g.pad(spy).options).toHaveLength(4);
-      for (const i of crewOf(g)) expect(g.pad(i).options).toBeUndefined();
-      send(g, crewOf(g)[0]!, 'guess', word);
+      for (const i of crew) expect(g.pad(i).options).toBeUndefined();
+      send(g, crew[0]!, 'guess', word);
       expect(g.tv().phase).toBe('guess');
       send(g, spy, 'guess', word);
       expect(g.tv().phase).toBe('reveal');
