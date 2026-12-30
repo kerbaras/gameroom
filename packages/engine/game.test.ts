@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { playGame } from './testing';
 import { Controller } from './Controller';
-import { blow, game, hold, mash, MAX_BATCH, peek, shake, steer, swipe, tap, walk, type PhoneView } from '.';
+import { blow, fling, game, hold, mash, MAX_BATCH, peek, shake, steer, swipe, tap, walk, type PhoneView } from '.';
 import { LATE_MS } from './game';
 import type { Control } from './controls';
 
@@ -476,6 +476,26 @@ describe('a game of effort', () => {
       g.advance(100);
     });
     expect(played.scores).toEqual({ p1: 12 });
+  });
+
+  it('tells a phone how many of its throws arrived, the ones the game turned down too', () => {
+    const lane = game({ id: 'lane', name: 'Lane', blurb: '', players: [1, 8] })
+      .world({ spawn: () => ({ balls: 0 }) })
+      .round({ readyMs: 1_000, playMs: 5_000, outroMs: 500, score: (body) => body.balls })
+      .control('bowl', fling('Swing', 'Flick'), (body) => {
+        if (!body.balls) body.balls++;
+      })
+      .build({ tv: ({ bodies }) => bodies });
+    playGame(lane, 1, (g) => {
+      g.advance(1_000);
+      const bowl = () => g.input(0, { control: 'bowl', value: { power: 0.5, aim: 0 }, at: g.now() });
+      expect(g.pad(0).made).toEqual({});
+      bowl();
+      expect(g.pad(0).made).toEqual({ bowl: 1 });
+      bowl();
+      expect(g.tv()).toEqual({ p1: { balls: 1 } });
+      expect(g.pad(0).made).toEqual({ bowl: 2 });
+    });
   });
 
   it('counts no more than the hardest shake could make, and takes only whole batches', () => {

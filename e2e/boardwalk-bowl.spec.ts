@@ -1,5 +1,5 @@
-import { expect, type Page } from '@playwright/test';
-import { buttonCount, chooseGame, expectSeats, gesture, openPhone, openTv, test } from './harness';
+import { expect, type Browser, type Page } from '@playwright/test';
+import { PHONE, buttonCount, chooseGame, expectSeats, gesture, openPhone, openTv, test } from './harness';
 
 /**
  * Bowls by motion: a thumb goes down, the gyroscope reports a swing of `dps` degrees a second that
@@ -33,6 +33,30 @@ async function flick(phone: Page, dx: number) {
   }
   await pad.dispatchEvent('pointerup', { ...touch, clientX: 195 + dx, clientY: 300 });
 }
+
+/** Joins on a phone whose every message, either way, takes `ms` to arrive, and which notes each buzz it gives. */
+async function laggyPhone(browser: Browser, joinUrl: string, name: string, ms: number) {
+  const context = await browser.newContext(PHONE);
+  await context.addInitScript(() => {
+    const buzzes: unknown[] = [];
+    Object.assign(window, { buzzes });
+    Object.assign(DeviceMotionEvent, { requestPermission: () => Promise.resolve('granted') });
+    navigator.vibrate = (pattern) => buzzes.push(pattern) > 0;
+  });
+  const phone = await context.newPage();
+  await phone.routeWebSocket(/./, (route) => {
+    const server = route.connectToServer();
+    route.onMessage((message) => void setTimeout(() => server.send(message), ms));
+    server.onMessage((message) => void setTimeout(() => route.send(message), ms));
+  });
+  await phone.goto(joinUrl);
+  await phone.getByLabel('Your name').fill(name);
+  await phone.getByRole('button', { name: 'Join' }).tap();
+  return phone;
+}
+
+/** How many throws the phone has buzzed for: a throw is one short buzz, a swing too soft to count is two. */
+const throwBuzzes = (phone: Page) => phone.evaluate(() => (window as unknown as { buzzes: unknown[] }).buzzes.filter((buzz) => buzz === 30).length);
 
 const lane = (tv: Page, seat: number) => tv.getByTestId('bwl-lane').nth(seat);
 const score = (tv: Page, seat: number) => lane(tv, seat).getAttribute('data-score').then(Number);
@@ -116,4 +140,31 @@ test('Boardwalk Bowl: a swing of the phone bowls, a phone without motion flicks,
 
   await expect(tv.getByTestId('results')).toBeVisible({ timeout: 15_000 });
   await expect(tv.getByTestId('results')).toContainText('Ann');
+});
+
+test('Boardwalk Bowl: on a slow link a second throw made before the first is answered neither buzzes nor bowls', async ({ browser }) => {
+  test.setTimeout(60_000);
+  const { tv, joinUrl } = await openTv(browser);
+  const ann = await laggyPhone(browser, joinUrl, 'Ann', 200);
+  await expectSeats(tv, ['Ann']);
+  await chooseGame(ann, 'Boardwalk Bowl');
+  await gesture(ann.getByTestId('gesture'));
+  const pad = ann.getByTestId('gesture');
+  const box = lane(tv, 0).getByTestId('bwl-box').first();
+  await expect(ann.getByText('Hold, swing, let go!')).toBeVisible({ timeout: 8_000 });
+  const before = await throwBuzzes(ann);
+
+  // Two flicks down the middle, the second before the phone can have heard that the first is rolling.
+  await flick(ann, 0);
+  await flick(ann, 0);
+  await expect(ann.getByText('Watch the TV')).toBeVisible();
+  await expect(pad).toHaveAttribute('data-state', 'open', { timeout: 15_000 });
+  // The hand felt one throw, and one ball is on the sheet.
+  expect(await throwBuzzes(ann) - before).toBe(1);
+  await expect(box).toHaveText(/^[1-9]$/);
+
+  // The lane is set again: the next throw is the second ball.
+  await flick(ann, 0);
+  await expect(box).toHaveText(/^[1-9][-1-9/]$/, { timeout: 15_000 });
+  expect(await throwBuzzes(ann) - before).toBe(2);
 });
