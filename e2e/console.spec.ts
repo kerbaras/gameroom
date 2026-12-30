@@ -235,21 +235,22 @@ test('Go Go Freeze is played by holding on green, and touching on red sends the 
       .evaluate((el) => Number((el as HTMLElement).style.getPropertyValue('--ggf-at')));
   const annPad = ann.getByTestId('gesture');
   const bobPad = bob.getByTestId('gesture');
+  const race = tv.locator('.ggf');
 
   // Ann holds while it is green and lets go on the amber warning: she moves and is not caught.
-  await expect(annPad).toHaveAttribute('data-state', 'green', { timeout: 8_000 });
+  await expect(race).toHaveAttribute('data-light', 'green', { timeout: 8_000 });
   await annPad.dispatchEvent('pointerdown', finger);
   await expect.poll(() => metres(0)).toBeGreaterThan(0);
-  await expect(annPad).toHaveAttribute('data-state', 'amber', { timeout: 8_000 });
+  await expect(race).toHaveAttribute('data-light', 'amber', { timeout: 8_000 });
   await annPad.dispatchEvent('pointerup', finger);
-  await expect(annPad).toHaveAttribute('data-state', 'red');
+  await expect(race).toHaveAttribute('data-light', 'red');
   const reached = await metres(0);
   expect(reached).toBeGreaterThan(0);
 
   // Bob touches on red: caught, and still at the start.
   await bob.waitForTimeout(500);
   await bobPad.dispatchEvent('pointerdown', finger);
-  await expect(bobPad).toHaveAttribute('data-state', 'caught');
+  await expect(bob.getByTestId('controller-big')).toHaveText('Caught!');
   await bobPad.dispatchEvent('pointerup', finger);
   await expect(tv.locator('.ggf__oops')).toHaveCount(1);
   expect(await metres(1)).toBe(0);
@@ -261,10 +262,10 @@ test('a screen reader activating the Go Go Freeze surface does not leave the run
   await chooseGame(ann, 'Go Go Freeze');
   await gesture(ann.getByTestId('gesture'));
   const pad = ann.getByTestId('gesture');
-  await expect(pad).toHaveAttribute('data-state', 'green', { timeout: 8_000 });
+  await expect(tv.locator('.ggf')).toHaveAttribute('data-light', 'green', { timeout: 8_000 });
   // Assistive technology activates with a click that no pointer made: a press and its release together.
   await pad.evaluate((el) => (el as HTMLElement).click());
-  await expect(pad).toContainText('Hold anywhere to run.');
+  await expect(pad).toHaveAttribute('data-state', 'off');
   await expect(tv.locator('.ggf__runner').first()).not.toHaveAttribute('data-pose', 'run');
 });
 
