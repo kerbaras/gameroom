@@ -96,7 +96,7 @@ describe('Toybox Tussle', () => {
 
   it('turns the card and its spot on the phone just as the server will', () => {
     play(3, (g) => {
-      for (let n = 0; n < 12; n++) {
+      for (let n = 0; n < 12 && g.tv().phase === 'play'; n++) {
         const player = turn(g);
         for (const dir of [...scene(g, player).cards.flatMap(() => ['down', 'down', 'up', 'right'] as const), 'left'] as const) {
           const told = g.pad(player);
