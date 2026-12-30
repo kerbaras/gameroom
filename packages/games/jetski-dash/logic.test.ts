@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { playGame } from '../../engine/testing';
-import { ABREAST_MS, APART, buildCourse, HULL, KINDS, LANE_PX, MAX_BEHIND_MS, jetskiDash, METRES_PER_MS, ROWS, RUN_MS, SLOTS, slotX, SPIN_MS, STALE_MS, STEP_MS, stepRace, type Mark, type Rider } from './logic';
+import { across, ABREAST_MS, APART, buildCourse, HULL, KINDS, LANE_PX, MAX_BEHIND_MS, jetskiDash, METRES_PER_MS, ROWS, RUN_MS, SLOTS, slotX, SPIN_MS, STALE_MS, STEP_MS, stepRace, type Mark, type Rider } from './logic';
 
 interface TvView {
   startsAt: number;
@@ -52,9 +52,9 @@ function raceWith(seed: number, lagMs: number, players = 2) {
   );
 }
 
-/** A full race of eight, each steering for the nearest open water with no thought for the others: the tightest the bay gets. */
+/** A full race of eight, each steering for the nearest open water with no thought for the others: as crowded as the bay gets. */
 function crowdedRace(seed: number, lagMs: number) {
-  const seen = { gapShort: 0, offBank: 0, longestOnBank: 0, swaps: 0, reach: [] as number[], hits: [] as number[] };
+  const seen = { offBank: 0, hidden: 0, longestHidden: 0, hits: [] as number[] };
   const game = playGame(
     jetskiDash,
     8,
@@ -62,32 +62,26 @@ function crowdedRace(seed: number, lagMs: number) {
       const g = played as unknown as Game;
       g.advance(READY);
       const pilots = g.players.map((_, i) => autopilot({ ...g, advance: () => {} } as Game, i, 100, lagMs));
-      const onBank = g.players.map(() => 0);
-      const [lo, hi] = [g.players.map(() => 1), g.players.map(() => 0)];
-      let order = '';
+      const course = buildCourse(g.tv().seed);
+      const hiddenFor = g.players.map(() => 0);
       while (g.scores === null && g.now() < 1_000_000 + READY + RUN_MS * 3) {
         pilots.forEach((pilot) => pilot());
         // Step by step, so nothing between two views is missed.
         for (let ms = 0; ms < 100 && g.scores === null; ms += STEP_MS) {
           g.advance(STEP_MS);
           const riders = g.players.map((p) => g.tv().riders[p.id]!);
-          riders.forEach((f, i) => {
-            if (f.x < 0.045 || f.x > 0.955) seen.offBank++;
-            onBank[i] = f.x <= 0.045 || f.x >= 0.955 ? onBank[i]! + STEP_MS : 0;
-            seen.longestOnBank = Math.max(seen.longestOnBank, onBank[i]!);
-            lo[i] = Math.min(lo[i]!, f.x);
-            hi[i] = Math.max(hi[i]!, f.x);
-            for (const o of riders.slice(i + 1)) {
-              if (Math.abs(f.x - o.x) < APART * (1 - Math.abs(f.d - o.d) / ABREAST_MS) - 1e-9) seen.gapShort++;
-            }
+          const drawn = across(riders, course);
+          drawn.forEach((x, i) => {
+            if (x < 0.045 - 1e-9 || x > 0.955 + 1e-9) seen.offBank++;
+            // Hidden: another rider level with this one and drawn over all but a sliver of it.
+            const hidden = drawn.some((o, k) => k > i && Math.abs(o - x) < 0.02 && Math.abs(riders[k]!.d - riders[i]!.d) < 100);
+            hiddenFor[i] = hidden ? hiddenFor[i]! + STEP_MS : 0;
+            if (hidden) seen.hidden += STEP_MS;
+            seen.longestHidden = Math.max(seen.longestHidden, hiddenFor[i]!);
           });
-          const now = riders.map((f, i) => [f.x, i] as const).sort((a, b) => a[0] - b[0]).map(([, i]) => i).join('');
-          if (order && now !== order) seen.swaps++;
-          order = now;
           seen.hits = riders.map((f) => f.hits);
         }
       }
-      seen.reach = hi.map((x, i) => x - lo[i]!);
     },
     { seed },
   );
@@ -204,49 +198,61 @@ describe('Jetski Dash', () => {
     }
   });
 
-  it('riders side by side keep apart, so each is hit where it is and none hides another', () => {
-    const rider = (x: number, steer: number, d = 0): Rider => ({ x, v: 0, steer, steerAt: 1, heard: 0, d, next: 0, spinUntil: -1, hits: 0 });
-    const run = (riders: Rider[], course: Mark[] = [], steps = 150) => {
-      for (let t = 0; t < steps * STEP_MS; t += STEP_MS) stepRace(riders, course, t);
-      return riders;
-    };
-    // Everyone holds right into the same bank: they queue up from it instead of piling into one spot.
-    const queue = run([0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9].map((x) => rider(x, 1))).map((f) => f.x);
-    queue.forEach((x, i) => expect(x).toBeCloseTo(0.955 - (7 - i) * APART, 9));
-    // Two who steer into each other meet in the middle and give way equally.
-    const [left, right] = run([rider(0.3, 1), rider(0.7, -1)]);
-    expect(right!.x - left!.x).toBeCloseTo(APART, 9);
-    expect((left!.x + right!.x) / 2).toBeCloseTo(0.5, 9);
-    // One who steers into a rider going straight shoulders them along.
-    const [pusher, pushed] = run([rider(0.3, 1), rider(0.5, 0)], [], 60);
-    expect(pushed!.x).toBeGreaterThan(0.55);
-    expect(pushed!.x - pusher!.x).toBeCloseTo(APART, 9);
-    // Riders far enough apart along the course are not side by side: they cross freely.
-    const [behind, front] = run([rider(0.3, 1), rider(0.955, 0, ABREAST_MS)]);
-    expect(behind!.x).toBe(front!.x);
-    // An obstacle on the bank everyone is steering for: those held clear of it by the queue ride on, those on it are hit.
-    const mark: Mark = { at: 150 * STEP_MS, x: 0.955, r: 15 / LANE_PX, kind: 3 };
-    const [inner, middle, outer] = run([rider(0.5, 1), rider(0.7, 1), rider(0.955, 1)], [mark], 151);
-    expect(inner!.x).toBeCloseTo(0.955 - 2 * APART, 9);
-    expect(Math.abs(inner!.x - mark.x)).toBeGreaterThan(mark.r + HULL);
-    expect([inner!.hits, middle!.hits, outer!.hits]).toEqual([0, 1, 1]);
+  it('riders on the same water sit side by side, so none hides another, and each is hit where that leaves them', () => {
+    const rider = (x: number, steer = 0, d = 0): Rider => ({ x, v: 0, steer, steerAt: 1, heard: 0, d, next: 0, spinUntil: -1, hits: 0 });
+    // Everyone holds right into the same bank: they sit in a row from it instead of in one spot.
+    const queue = [0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9].map((x) => rider(x, 1));
+    for (let t = 0; t < 150 * STEP_MS; t += STEP_MS) stepRace(queue, [], t);
+    expect(queue.map((f) => f.x)).toEqual(queue.map(() => 0.955));
+    across(queue, []).forEach((x, i) => expect(x).toBeCloseTo(0.955 - (7 - i) * APART, 9));
+    // Two on one line give way equally; two far enough apart along the course are not side by side.
+    const [left, right] = across([rider(0.5), rider(0.5)], []);
+    expect(left! + right!).toBeCloseTo(1, 9);
+    expect(right! - left!).toBeCloseTo(APART, 9);
+    expect(across([rider(0.5), rider(0.5, 0, ABREAST_MS)], [])).toEqual([0.5, 0.5]);
+    // One steering through another slides across them: no jump from one side to the other.
+    const [passer, passed] = [rider(0.3, 1), rider(0.5)];
+    let [was, sharpest, sides] = [across([passer, passed], []), 0, ''];
+    for (let t = 0; t < 60 * STEP_MS; t += STEP_MS) {
+      stepRace([passer, passed], [], t);
+      const now = across([passer, passed], []);
+      sharpest = Math.max(sharpest, Math.abs(now[1]! - was[1]!));
+      sides += now[0]! < now[1]! ? 'L' : 'R';
+      was = now;
+    }
+    expect(sides).toMatch(/^L+R+$/);
+    expect(sharpest).toBeLessThan(0.05);
+    expect(passed.x).toBe(0.5);
+
+    // Eight on one line through the narrowest gap a row can leave: 20 px of water for the middle of a hull.
+    const gap = 20 / LANE_PX;
+    const marks = [0.5 - gap / 2 - HULL - 0.05, 0.5 + gap / 2 + HULL + 0.05].map((x): Mark => ({ at: 2_000, x, r: 0.05, kind: 0 }));
+    const drawnAt = (line: number, d: number) => across(Array.from({ length: 8 }, () => rider(line, 0, d)), marks);
+    // Well before it they have the water to themselves, and at it they have drawn in to fit, still in a row.
+    expect(drawnAt(0.5, 0)[7]! - drawnAt(0.5, 0)[0]!).toBeCloseTo(7 * APART, 9);
+    const squeezed = drawnAt(0.5, 2_000);
+    expect(squeezed[0]).toBeGreaterThan(0.5 - gap / 2);
+    expect(squeezed[7]).toBeLessThan(0.5 + gap / 2);
+    squeezed.slice(1).forEach((x, i) => expect(x - squeezed[i]!).toBeGreaterThan(gap / 8));
+    // The pack gets through whatever one rider on that line gets through, and is hit by whatever hits that rider.
+    for (const line of [0.5, 0.5 - gap / 2 + 0.001, 0.5 + gap / 2 - 0.001, 0.5 - gap / 2 - 0.001, 0.35, 0.62]) {
+      const pack = Array.from({ length: 8 }, () => rider(line));
+      const alone = [rider(line)];
+      for (let t = 0; t < 110 * STEP_MS; t += STEP_MS) [pack, alone].forEach((riders) => stepRace(riders, marks, t));
+      expect(pack.map((f) => f.hits)).toEqual(pack.map(() => alone[0]!.hits));
+    }
   });
 
-  it('a full bay of eight stays a race, with and without lag: nobody held on a bank, stuck in place or out of the results', () => {
+  it('a full bay of eight costs nobody a hit for being crowded, and nobody is left hidden, with and without lag', () => {
     for (const lagMs of [0, 250]) {
       for (const seed of [1, 7, 42, 99, 1234]) {
         const { game, seen } = crowdedRace(seed, lagMs);
-        // Everyone stays in the water and clear of each other at every step of the race.
-        expect([seen.offBank, seen.gapShort]).toEqual([0, 0]);
-        // Nobody is pinned: no one sits on a bank for long, everyone gets across a good part of the bay, and riders keep changing places across it.
-        expect(seen.longestOnBank).toBeLessThan(6_000);
-        expect(Math.min(...seen.reach)).toBeGreaterThan(0.25);
-        expect(seen.swaps).toBeGreaterThan(50);
-        // A crowd costs hits, but nobody spends the race spinning: under half the rows, and all eight finish with the pack.
-        expect(Math.max(...seen.hits)).toBeLessThan(ROWS / 2);
-        const scores = Object.values(game.scores!);
-        expect(scores).toHaveLength(8);
-        expect(Math.min(...scores)).toBeGreaterThanOrEqual(Math.round((RUN_MS - MAX_BEHIND_MS) * METRES_PER_MS * 10) / 10);
+        // With nothing late, a crowd costs nobody a hit: these riders take none racing alone either.
+        if (lagMs === 0) expect(seen.hits).toEqual(seen.hits.map(() => 0));
+        // Everyone stays in the water, and nobody is drawn under another for longer than it takes to pass a tight row.
+        expect(seen.offBank).toBe(0);
+        expect(seen.longestHidden).toBeLessThan(1_000);
+        expect(Object.values(game.scores!)).toHaveLength(8);
       }
     }
   });

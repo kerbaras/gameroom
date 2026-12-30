@@ -255,9 +255,10 @@ export function createScene(canvas: HTMLCanvasElement) {
         });
       }
 
-      // Riders keep apart in the race itself, so each is drawn where it is hit and nobody is hidden.
+      // Riders sit side by side in the race itself, so each is drawn where it is hit and nobody is hidden.
       const shown = acrossIn(
         riders.map(([, f]) => f),
+        course,
         stepped,
         Math.min(rest, STEP_MS),
       );
