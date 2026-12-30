@@ -135,3 +135,5 @@
 .ltc-pad__pedal--down { translate: 0 0.4rem; box-shadow: 0 0.1rem 0 #1b0d3c; filter: brightness(0.9); }
 .ltc-pad__pedal[aria-disabled] { opacity: 0.55; }
 @keyframes ltc-pad-swap { to { scale: 1.2; rotate: -3deg; } }
+.ltc-pad__pedal { position: relative; }
+.ltc-pad__pedal .ltc-pad__cue { position: absolute; top: 38%; left: 50%; width: 6rem; translate: -50% -50%; }
