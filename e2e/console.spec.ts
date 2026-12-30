@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { GAMES } from '@tapup/games';
-import { PHONE, buttonCount, chooseGame, endGame, expectSeats, gesture, openPhone, openTv } from './harness';
+import { PHONE, buttonCount, buttons, chooseGame, endGame, expectSeats, gesture, openPhone, openTv } from './harness';
 
 // The first two games on the home screen, whichever they are: the menu grows with every game added.
 const [FIRST, SECOND] = GAMES as [(typeof GAMES)[number], (typeof GAMES)[number]];
@@ -49,7 +49,7 @@ test('the host swipes through the home screen, a game takes the whole TV, and Ho
   expect(await stage.evaluate((el) => [el.clientWidth, el.clientHeight])).toEqual([1280, 720]);
   // The console names the game over the stage, at TV size.
   expect(await tv.locator('.launch__title').evaluate((el) => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThan(80);
-  expect(await buttonCount(ann)).toBe(1); // End game
+  await expect(buttons(ann)).toHaveCount(1); // End game
   expect(await buttonCount(bob)).toBe(0);
 
   await expect(tv.getByTestId('results')).toBeVisible({ timeout: 25_000 });
@@ -224,7 +224,7 @@ test('Go Go Freeze is played by holding on green, and touching on red sends the 
   await chooseGame(ann, 'Go Go Freeze');
   await gesture(ann.getByTestId('gesture'));
   await expect(tv.getByTestId('stage')).toHaveAttribute('data-game', 'go-go-freeze');
-  expect(await buttonCount(ann)).toBe(1); // End game
+  await expect(buttons(ann)).toHaveCount(1); // End game
   expect(await buttonCount(bob)).toBe(0);
 
   const finger = { pointerId: 1, pointerType: 'touch', isPrimary: true, bubbles: true };
