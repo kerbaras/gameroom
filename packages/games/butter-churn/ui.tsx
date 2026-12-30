@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import type { GameUi } from '../../engine/game-sdk';
+import type { Player } from '../../shared/protocol';
 import type { Action } from '../../engine/avatar';
 import { AvatarSprite } from '../../engine/client/avatar';
 import { useTicker } from '../../engine/client/clock';
 import { GestureSurface, SHAKE_MIN, useMotionAccess, useShake } from '../../engine/client/gestures';
-import { Crown, Jar } from './art';
+import { CueSprite, EffectSprite, PropSprite } from '../../engine/client/sprites';
+import { Animal, Churn } from './art';
 import './butter-churn.css';
 
 interface TvView {
@@ -22,9 +24,9 @@ type Input = { grams: number };
 
 const SEND_EVERY_MS = 150;
 const MAX_BATCH = 60;
-/** A jar this full of butter is drawn full. */
-const FULL_JAR = 500;
-/** Grams a second at which a jar is drawn churning, then wild. */
+/** The grams at which a churn is drawn heaped full. */
+const FULL_CHURN = 500;
+/** Grams a second at which a churn is drawn going wild. */
 const WILD_RATE = 14;
 const RATE_WINDOW_MS = 700;
 
@@ -47,6 +49,38 @@ function useRates(butter: Record<string, number>, t: number): Record<string, num
   );
 }
 
+type Pace = 'calm' | 'churning' | 'wild';
+
+/** Cream flying out of a churn: the same one-shot over and over for as long as it is mounted. */
+function Spray({ pace }: { pace: Exclude<Pace, 'calm'> }) {
+  const [round, setRound] = useState(0);
+  return <EffectSprite key={round} className="bc__spray" name={pace === 'wild' ? 'splash' : 'foam'} onDone={() => setRound((n) => n + 1)} />;
+}
+
+function Churner({ player, grams, pace, action, leads, won }: { player: Player; grams: number; pace: Pace; action: Action; leads: boolean; won: boolean }) {
+  return (
+    <li className={`bc__seat bc__seat--${pace}`} style={{ '--player': player.color } as CSSProperties} data-testid="bc-seat" data-grams={grams}>
+      <span className="bc__pair">
+        <span className="bc__score">
+          <span className="bc__trophy" data-on={leads}>
+            <PropSprite name="trophy" play={leads} />
+          </span>
+          <span className="bc__grams">{grams} g</span>
+        </span>
+        <AvatarSprite className="bc__avatar" avatar={player.avatar} action={action} play label={player.name} />
+        <span className="bc__barrel">
+          {pace !== 'calm' && <Spray pace={pace} />}
+          <Churn butter={grams / FULL_CHURN} />
+        </span>
+        {won && <EffectSprite className="bc__confetti" name="confetti" />}
+      </span>
+      <span className="bc__name">
+        {player.glyph} {player.name}
+      </span>
+    </li>
+  );
+}
+
 export const butterChurnUi: GameUi<Input, TvView, PadView> = {
   Tv({ view, players, now }) {
     useTicker();
@@ -58,7 +92,15 @@ export const butterChurnUi: GameUi<Input, TvView, PadView> = {
     const best = Math.max(0, ...Object.values(view.butter));
     const headline = waiting ? 'Get ready to shake!' : over ? 'Butter’s ready!' : 'Shake! Shake! Shake!';
     return (
-      <div className="bc" data-state={waiting ? 'ready' : over ? 'over' : 'churning'}>
+      <div
+        className="bc"
+        style={{ '--seats': churners.length, '--odd': churners.length % 2 } as CSSProperties}
+        data-state={waiting ? 'ready' : over ? 'over' : 'churning'}
+      >
+        <Animal name="bluebird" className="bc__animal--bird" />
+        <Animal name="tabby" className="bc__animal--tabby" />
+        <Animal name="chick" className="bc__animal--chick" />
+        <Animal name="chick" className="bc__animal--chick-far" />
         <h1 className="bc__logo">
           <span>Butter</span> <span>Churn</span>
         </h1>
@@ -66,36 +108,14 @@ export const butterChurnUi: GameUi<Input, TvView, PadView> = {
           {waiting ? secondsLeft(view.startsAt, t) : secondsLeft(view.endsAt, t)}
         </p>
         <p className="bc__headline">{headline}</p>
-        <ul className="bc__table" style={{ '--seats': churners.length } as CSSProperties}>
+        <ul className="bc__table">
           {churners.map((p) => {
             const grams = view.butter[p.id]!;
             const rate = over ? 0 : (rates[p.id] ?? 0);
             const leads = best > 0 && grams === best;
-            const pace = rate >= WILD_RATE ? 'wild' : rate > 0 ? 'churning' : 'calm';
+            const pace: Pace = rate >= WILD_RATE ? 'wild' : rate > 0 ? 'churning' : 'calm';
             const action: Action = waiting ? 'ready' : over ? (leads ? 'win' : 'lose') : rate > 0 ? 'shake' : 'idle';
-            return (
-              <li
-                key={p.id}
-                className={`bc__seat bc__seat--${pace}`}
-                style={{ '--player': p.color } as CSSProperties}
-                data-testid="bc-seat"
-                data-grams={grams}
-              >
-                <span className="bc__pair">
-                  <span className="bc__score">
-                    <Crown on={leads} />
-                    <span className="bc__grams">{grams} g</span>
-                  </span>
-                  <AvatarSprite className="bc__avatar" avatar={p.avatar} action={action} play label={p.name} />
-                  <span className="bc__jar">
-                    <Jar butter={grams / FULL_JAR} />
-                  </span>
-                </span>
-                <span className="bc__name">
-                  {p.glyph} {p.name}
-                </span>
-              </li>
-            );
+            return <Churner key={p.id} player={p} grams={grams} pace={pace} action={action} leads={leads} won={over && leads} />;
           })}
         </ul>
       </div>
@@ -151,6 +171,7 @@ export const butterChurnUi: GameUi<Input, TvView, PadView> = {
         <span className="bc-pad__big" data-testid="bc-grams">
           {waiting ? secondsLeft(view.startsAt, t) : `${local} g`}
         </span>
+        {!over && <CueSprite name={canShake ? 'shake' : 'swipeUp'} className="bc-pad__cue" />}
         <span className="bc-pad__hint">{hint}</span>
         {/* Motion can read as granted on a device with no sensor, so the fallback is always named. */}
         {churning && canShake && <span className="bc-pad__alt">Swiping or tapping churns too</span>}
