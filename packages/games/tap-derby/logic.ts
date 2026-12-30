@@ -15,14 +15,17 @@ export interface Horse {
   taps: number;
   /** 1-based finishing place, 0 while still running. */
   place: number;
+  /** True while the rider's phone is gone; a tap from it clears this. */
+  away?: boolean;
 }
 type Field = Record<string, Horse>;
 
 const homeOf = (horses: Field) => Object.values(horses).filter(({ place }) => place > 0);
 
+/** Ends the race once nobody who could still ride is short of the line: a rider whose phone is gone is not waited for. */
 function closeIfAllHome(horses: Field, ctx: EngineCtx): void {
-  const home = homeOf(horses).length;
-  if (home > 0 && home === Object.keys(horses).length) ctx.finishIn(PHOTO_MS);
+  const riding = Object.values(horses).filter(({ place, away }) => !place && !away);
+  if (homeOf(horses).length > 0 && riding.length === 0) ctx.finishIn(PHOTO_MS);
 }
 
 /** A finisher's place, or for the rest their place by distance behind them; equal distances share a place. */
@@ -40,6 +43,9 @@ export const tapDerby = game({
 })
   .world({
     spawn: (): Horse => ({ taps: 0, place: 0 }),
+    away(horse) {
+      horse.away = true;
+    },
     leave({ bodies }, id, ctx) {
       // A horse that is home keeps its place on the podium.
       if (!bodies[id] || bodies[id].place) return;
@@ -51,10 +57,13 @@ export const tapDerby = game({
     readyMs: READY_MS,
     playMs: MAX_RACE_MS,
     outroMs: 0,
-    score: (horse, { bodies }) => Object.keys(bodies).length + 1 - placeOf(horse, bodies),
+    // A race nobody rode has no winner.
+    score: (horse, { bodies }) =>
+      Object.values(bodies).some(({ taps }) => taps > 0) ? Object.keys(bodies).length + 1 - placeOf(horse, bodies) : 0,
   })
   .control('gallop', mash('Tap to gallop', { perSecond: 20, orShake: true }), (horse, taps, { bodies }, ctx) => {
     if (horse.place) return;
+    delete horse.away;
     horse.taps = Math.min(GOAL, horse.taps + taps);
     if (horse.taps < GOAL) return;
     horse.place = homeOf(bodies).length + 1;
