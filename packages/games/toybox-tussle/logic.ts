@@ -4,6 +4,8 @@ import { game, swipe, tap, type SwipeDir } from '@tapup/engine';
 export const TURN_MS = 30_000;
 /** The finished board stays on the TV this long before the results. */
 export const DONE_MS = 4_000;
+/** A Tabby keeps the turn, and a hurried second tap is not a second move. */
+export const DOUBLE_TAP_MS = 500;
 export const HAND_START = 3;
 export const HAND_MAX = 5;
 export const DRAW = 2;
@@ -69,6 +71,18 @@ interface Piece {
 /** What the player whose turn it is holds over the mat: the bag, or a toy and the spot it points at (none when the toy has nowhere to go). */
 type Aim = 'bag' | { toy: number; node: number | null };
 
+/** What one phone draws of its player's own toys. */
+export interface ToyHand {
+  team: Team;
+  /** The different cards in the hand, and the bag while the player may draw. */
+  cards: Array<{ card: number | 'bag'; copies: number }>;
+  /** The card held over the mat; null while the player waits. */
+  held: number | 'bag' | null;
+  node: number | null;
+  /** The aimed spot for a screen reader: which of how many, and the toy on it. */
+  spot: { at: number; of: number; box: boolean; top: Piece | null } | null;
+}
+
 interface Table {
   /** The toy on top of each node; the two toy boxes stay null. */
   spots: Array<Piece | null>;
@@ -85,6 +99,8 @@ interface Table {
   aim: Aim;
   /** How this turn ended: the turn passes on, or a Tabby plays again. Null while its player has yet to move. */
   moved: 'on' | 'again' | null;
+  /** When a player who plays again made the move that let them. */
+  again: number | null;
   /** What just happened, for the TV to say. */
   last: { by: string; kind: 'draw' | 'place' | 'cover' | 'pass'; toy?: number; covered?: number; node?: number; stars?: number } | null;
   /** Turns in a row that ran out with nothing to draw; a room that has stopped playing ends on stars. */
@@ -259,6 +275,7 @@ export const toyboxTussle = game({
         hands: Object.fromEntries(players.map((p) => [p.id, []])),
         aim: 'bag',
         moved: null,
+        again: null,
         last: null,
         passes: 0,
         winner: null,
@@ -321,11 +338,16 @@ export const toyboxTussle = game({
     if (dir === 'left' || dir === 'right') hold(s, stepped(cardsOf(s, playerId), aim === 'bag' ? aim : aim.toy, dir === 'right' ? 1 : -1));
     else if (aim !== 'bag' && aim.node !== null) s.aim = { ...aim, node: stepped(spotsFor(s, aim.toy), aim.node, dir === 'down' ? 1 : -1) };
   })
-  .control('drop', tap('Tap to drop it', { careful: true }), (s, playerId, _tap, { rng, fx }) => {
+  .control('drop', tap('Tap to drop it', { careful: true }), (s, playerId, _tap, { rng, fx, madeAt }) => {
+    if (s.again !== null && madeAt - s.again < DOUBLE_TAP_MS) return;
     const { aim } = s;
-    if (aim === 'bag') return draw(s, playerId, rng);
+    if (aim === 'bag') {
+      s.again = null;
+      return draw(s, playerId, rng);
+    }
     if (aim.node === null) return;
     place(s, playerId, aim.toy, aim.node, rng);
+    s.again = s.moved === 'again' ? madeAt : null;
     if (s.ending === 'box') fx('all', 'win', { team: s.team });
     else fx('all', s.last!.kind, { node: aim.node });
   })
@@ -354,6 +376,22 @@ export const toyboxTussle = game({
       };
     },
     phone(s, playerId, { phase }) {
-      return { note: phase === 'done' ? 'Watch the TV' : current(s) === playerId ? 'Your turn' : 'Wait for your turn' };
+      if (phase === 'done') return { note: 'Watch the TV' };
+      if (current(s) !== playerId) return { note: 'Wait for your turn' };
+      return s.aim !== 'bag' && s.aim.node === null ? { note: 'Nowhere to drop this one', buzz: true } : { note: 'Your turn', buzz: true };
+    },
+    scene(s, playerId, { phase }): ToyHand {
+      const team = teamOf(s, playerId)!;
+      const hand = s.hands[playerId]!;
+      const held = phase === 'turn' && current(s) === playerId ? s.aim : null;
+      const spots = held && held !== 'bag' ? spotsFor(s, held.toy) : [];
+      const node = held && held !== 'bag' ? held.node : null;
+      return {
+        team,
+        cards: (held ? cardsOf(s, playerId) : [...new Set(hand)]).map((card) => ({ card, copies: hand.filter((toy) => toy === card).length })),
+        held: held && (held === 'bag' ? held : held.toy),
+        node,
+        spot: node === null ? null : { at: spots.indexOf(node) + 1, of: spots.length, box: HOME.includes(node), top: s.spots[node] ?? null },
+      };
     },
   });

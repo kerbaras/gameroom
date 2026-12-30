@@ -241,6 +241,16 @@ describe('a game with a table', () => {
     });
   });
 
+  it('gives each phone its own scene to draw', () => {
+    const hands = game({ id: 'hands', name: 'Hands', blurb: '', players: [2, 2] })
+      .table({ deal: () => ({ p1: 3, p2: 5 }) as Record<string, number>, score: () => 0 })
+      .phases({ play: { ms: 1_000, controls: ['go'], acts: () => ['p1'], next: () => 'results' } })
+      .control('go', tap('Go'), () => {})
+      .build({ tv: () => null, phone: () => ({}), scene: (table, playerId) => ({ toy: table[playerId] }) });
+    expect(hands.scene).toBe(true);
+    playGame(hands, 2, (g) => expect([g.pad(0).scene, g.pad(1).scene]).toEqual([{ toy: 3 }, { toy: 5 }]));
+  });
+
   it('lets a player with nothing to do look through options, and choose none', () => {
     const cards = game({ id: 'cards', name: 'Cards', blurb: '', players: [2, 2] })
       .table({ deal: () => ({ played: '' }), score: () => 0 })
