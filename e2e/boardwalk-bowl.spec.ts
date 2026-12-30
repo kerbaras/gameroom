@@ -103,6 +103,8 @@ test('Boardwalk Bowl: a swing of the phone bowls, a phone without motion flicks,
   for (let bonus = 0; bonus < 2; bonus++) {
     await open(ann);
     await swing(ann, 480, 12);
+    // Until the lane has her ball, the phone still looks open.
+    await expect(ann.getByText('Watch the TV')).toBeVisible();
   }
   await expect(tv.getByText('Final scores!')).toBeVisible({ timeout: 15_000 });
   await expect.poll(() => score(tv, 0)).toBe(150);

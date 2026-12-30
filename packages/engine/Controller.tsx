@@ -7,12 +7,13 @@ import { CueSprite } from './client/sprites';
 import { AimSurface } from './Aim';
 import { FlingSurface } from './Fling';
 import { PickSurface } from './Pick';
+import { WriteSurface } from './Write';
 import { MAX_BATCH, areasOf, type Control, type ControlInput, type Controls, type SteerAxis, type SwipeDir } from './controls';
 import type { PhoneView, Secret } from './game';
 import type { GameUi, SceneProps } from './game-sdk';
 import './controller.css';
 
-const CUES = { hold: 'hold', tap: 'tap', mash: 'tap', shake: 'shake', blow: 'blow', steer: 'hold', pick: 'swipeUp', peek: 'hold', aim: 'swipeUp', fling: 'swipeUp' } as const;
+const CUES = { hold: 'hold', tap: 'tap', mash: 'tap', shake: 'shake', blow: 'blow', steer: 'hold', pick: 'swipeUp', peek: 'hold', aim: 'swipeUp', fling: 'swipeUp', write: 'tap' } as const;
 const SWIPE_CUES = { left: 'swipeLeft', up: 'swipeUp', right: 'swipeRight', down: 'swipeDown' } as const;
 const SEND_EVERY_MS = 150;
 
@@ -118,7 +119,7 @@ export function Controller({ controls, view: told, send, now, Scene, ahead }: Pr
   // Two areas with nothing but a cue on each could be told apart only by trying them.
   const labelled = areasOf(all.map(([, control]) => control)) > 1;
   return (
-    <div className={`controller${all.length ? '' : ' controller--idle'}${view.hand ? ' controller--hand' : ''}${Scene && view.scene ? ' controller--scene' : ''}${signal && !over ? (go ? ' controller--go' : ' controller--wait') : ''}`}>
+    <div className={`controller${all.length ? '' : ' controller--idle'}${view.hand ? ' controller--hand' : ''}${all.some(([, { kind }]) => kind === 'write') ? ' controller--write' : ''}${Scene && view.scene ? ' controller--scene' : ''}${signal && !over ? (go ? ' controller--go' : ' controller--wait') : ''}`}>
       <div className="controller__status" hidden={pictureOnly}>
         {view.hand && (
           <p className="controller__hand" data-testid="controller-hand" aria-label="Your dice">
@@ -170,6 +171,8 @@ export function Controller({ controls, view: told, send, now, Scene, ahead }: Pr
           <AimSurface key={name} label={control.label} from={view.aim} disabled={over} send={sendAs(name)} />
         ) : control.kind === 'fling' ? (
           <FlingSurface key={name} label={control.label} flick={control.flick} disabled={over || waiting} send={sendAs(name)} />
+        ) : control.kind === 'write' ? (
+          <WriteSurface key={name} label={control.label} max={control.max} share={control.share} back={view.back} turn={view.turn} disabled={over} send={sendAs(name)} />
         ) : (
           <Surface
             key={name}

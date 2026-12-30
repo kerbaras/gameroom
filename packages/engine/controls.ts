@@ -19,7 +19,8 @@ export type Control =
   | { kind: 'pick'; label: string }
   | { kind: 'peek'; label: string }
   | { kind: 'aim'; label: string }
-  | { kind: 'fling'; label: string; flick: string };
+  | { kind: 'fling'; label: string; flick: string }
+  | ({ kind: 'write'; label: string } & WriteOptions);
 
 /** One of the things to choose from with a `pick`. */
 export interface PickOption {
@@ -59,6 +60,13 @@ export interface ShakeOptions {
   shows?: { full: number };
 }
 
+export interface WriteOptions {
+  /** The longest text it takes. */
+  max: number;
+  /** The game also hears of the text as it is typed, with `done` false, so the TV can show it. */
+  share?: boolean;
+}
+
 export type SwipeDir = 'left' | 'right' | 'up' | 'down';
 
 /** Which way a drag points, in degrees from right (0) over up (90) to left (180), and how long it is. */
@@ -71,6 +79,11 @@ export interface Aim {
 export interface Fling {
   power: number;
   aim: number;
+}
+export interface Written {
+  text: string;
+  /** Sent, and not still being typed. */
+  done: boolean;
 }
 export const MIN_POWER = 10;
 export const MAX_POWER = 100;
@@ -88,6 +101,7 @@ export interface ControlValues {
   peek: true;
   aim: Aim & { fire: boolean };
   fling: Fling;
+  write: Written;
 }
 
 /** On while a finger is down. On a phone with two controls `label` shows when it is up and `held` while it is down; alone it shows only the cue. With `charge`, a bar fills as it goes on. */
@@ -121,6 +135,9 @@ export const aim = (label: string) => ({ kind: 'aim', label }) as const;
 /** Hold a thumb down, swing the phone and let go. `flick` names it on a phone that cannot feel a swing; a flick up works on any. */
 export const fling = (label: string, flick: string) => ({ kind: 'fling', label, flick }) as const;
 
+/** A line of text from the phone's keyboard. For a game with a table. */
+export const write = (label: string, options: WriteOptions) => ({ kind: 'write', label, ...options }) as const;
+
 export type Controls = Readonly<Record<string, Control>>;
 
 /** A phone is played without looking at it, which stops working past two controls. */
@@ -136,7 +153,7 @@ export const areasOf = (controls: Control[]): number => {
 export interface ControlInput {
   control: string;
   /** The `id` of the option for a pick. */
-  value: boolean | string | number | (Aim & { fire: boolean }) | Fling;
+  value: boolean | string | number | (Aim & { fire: boolean }) | Fling | Written;
   at: number;
   /** The phase it was made in, for a game with a table. */
   turn?: number;
@@ -159,12 +176,13 @@ const VALUES = {
   peek: z.literal(true),
   aim: z.object({ angle: z.number().int().min(0).max(180), power: z.number().int().min(MIN_POWER).max(MAX_POWER), fire: z.boolean() }),
   fling: z.object({ power: z.number().min(0).max(1), aim: z.number().min(-1).max(1) }),
+  write: z.object({ text: z.string(), done: z.boolean() }),
 };
 
 /** Accepts only the inputs these controls can send. */
 export function controlInput(controls: Controls): z.ZodType<ControlInput> {
   const at = z.number().int().nonnegative();
   return z.union(
-    Object.entries(controls).map(([name, { kind }]) => z.object({ control: z.literal(name), value: VALUES[kind], at, turn: z.number().int().optional() })),
+    Object.entries(controls).map(([name, control]) => z.object({ control: z.literal(name), value: control.kind === 'write' ? VALUES.write.extend({ text: z.string().max(control.max) }) : VALUES[control.kind], at, turn: z.number().int().optional() })),
   );
 }

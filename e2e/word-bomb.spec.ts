@@ -56,8 +56,8 @@ test('each player stands under the bomb as the avatar they built, through to the
       const prompt = (await tv.getByTestId('wb-prompt').innerText()).toLowerCase();
       const word = [...WORDS].find((w) => w.includes(prompt) && !used.has(w))!;
       used.add(word);
-      await expect(phones[0]!.locator('.wb-pad')).toHaveAttribute('data-state', 'mine');
-      const field = phones[0]!.getByTestId('wb-pad-field');
+      await expect(phones[0]!.getByTestId('controller-big')).toHaveText(prompt.toUpperCase());
+      const field = phones[0]!.getByTestId('controller-field');
       await field.fill(word);
       await field.press('Enter');
       await expect(seat(0)).not.toHaveAttribute('data-pose', 'turn');

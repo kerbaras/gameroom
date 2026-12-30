@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
+import type { ControlInput, PhoneView } from '@tapup/engine';
 import { playGame } from '@tapup/engine/testing';
 import {
   BOOM_MS,
@@ -18,9 +19,7 @@ import { EASY, HARD } from './prompts';
 import { WORDS } from './words';
 
 type TvView = ReturnType<typeof wordBomb.tvView>;
-type PadView = ReturnType<typeof wordBomb.padView>;
-type Input = Parameters<typeof wordBomb.onInput>[3];
-type Game = Parameters<Parameters<typeof playGame<unknown, Input, TvView, PadView>>[2]>[0];
+type Game = Parameters<Parameters<typeof playGame<unknown, ControlInput, TvView, PhoneView>>[2]>[0];
 
 const played = new WeakMap<Game, Set<string>>();
 
@@ -40,10 +39,13 @@ function wordFor(g: Game): string {
   throw new Error(`no word for ${g.tv().prompt}`);
 }
 
+const sends = (g: Game, player: number, text: string, turn = g.pad(player).turn, done = true) =>
+  g.input(player, { control: 'word', value: { text, done }, at: g.now(), turn });
+
 /** The holder lands a word. Returns the word. */
 function land(g: Game): string {
   const word = wordFor(g);
-  g.input(holder(g), { turn: g.tv().turnNo, word });
+  sends(g, holder(g), word);
   return word;
 }
 
@@ -67,8 +69,8 @@ describe('Word Bomb', () => {
         expect(tv.fuseMs).toBe(FUSE_START_MS);
         expect(tv.deadline).toBe(g.now() + FUSE_START_MS);
         expect(tv.players).toEqual(g.players.map((p) => ({ id: p.id, lives: livesFor(count), words: 0 })));
-        expect(g.pad(0)).toMatchObject({ myTurn: true, prompt: tv.prompt, lives: livesFor(count), words: 0 });
-        expect(g.pad(1)).toMatchObject({ myTurn: false, holderName: 'P1' });
+        expect(g.pad(0)).toMatchObject({ done: false, big: tv.prompt.toUpperCase(), use: ['word'] });
+        expect(g.pad(1)).toMatchObject({ done: true, note: 'P1 has the bomb', use: ['word'] });
       });
     }
   });
@@ -93,20 +95,19 @@ describe('Word Bomb', () => {
       const word = land(g);
       const tv = g.tv();
       expect(tv.turn).toBe('p2');
-      expect(tv.turnNo).toBe(2);
       expect(tv.prompt).not.toBe(first);
       expect(tv.deadline).toBe(g.now() + FUSE_START_MS);
       expect(tv.last).toEqual({ playerId: 'p1', word });
       expect(tv.players[0]).toEqual({ id: 'p1', lives: 3, words: 1 });
-      expect(g.pad(1)).toMatchObject({ myTurn: true, lastName: 'Ann' });
-      expect(g.pad(0)).toMatchObject({ myTurn: false, words: 1, holderName: 'Bob' });
+      expect(g.pad(1)).toMatchObject({ done: false, big: tv.prompt.toUpperCase() });
+      expect(g.pad(0)).toMatchObject({ done: true, note: 'Bob has the bomb' });
     });
   });
 
   it('reads what a phone keyboard sends: capitals, spaces and punctuation are ignored', () => {
     playGame(wordBomb, 2, (g) => {
       const word = wordFor(g);
-      g.input(0, { turn: 1, word: ` ${word[0]!.toUpperCase()}${word.slice(1)}. ` });
+      sends(g, 0, ` ${word[0]!.toUpperCase()}${word.slice(1)}. `);
       expect(g.tv().last).toEqual({ playerId: 'p1', word });
     });
   });
@@ -117,20 +118,29 @@ describe('Word Bomb', () => {
       const other = EASY.find((p) => !p.includes(prompt[0]!) && !p.includes(prompt[1]!))!;
       const without = [...WORDS].find((w) => !w.includes(prompt) && w.includes(other))!;
 
-      g.input(0, { turn: 1, word: prompt.slice(0, 2) });
-      expect(g.pad(0).reject).toEqual({ word: prompt.slice(0, 2), reason: 'short', n: 1 });
-      g.input(0, { turn: 1, word: without });
-      expect(g.pad(0).reject).toEqual({ word: without, reason: 'missing', n: 2 });
-      g.input(0, { turn: 1, word: `${prompt}qqzx` });
-      expect(g.pad(0).reject).toEqual({ word: `${prompt}qqzx`, reason: 'unknown', n: 3 });
+      sends(g, 0, prompt.slice(0, 2));
+      expect(g.tv().reject).toEqual({ word: prompt.slice(0, 2), reason: 'short', n: 1 });
+      expect(g.pad(0)).toMatchObject({ note: `Too short: ${prompt.slice(0, 2)}`, back: { n: 1, text: prompt.slice(0, 2) } });
+      sends(g, 0, without);
+      expect(g.tv().reject).toEqual({ word: without, reason: 'missing', n: 2 });
+      sends(g, 0, `${prompt}qqzx`);
+      expect(g.tv().reject).toEqual({ word: `${prompt}qqzx`, reason: 'unknown', n: 3 });
 
-      expect(g.tv().reject).toEqual(g.pad(0).reject);
-      expect(g.pad(1).reject).toBeNull();
-      expect(g.tv()).toMatchObject({ turn: 'p1', turnNo: 1, prompt, deadline, last: null });
+      expect(g.pad(0)).toMatchObject({ note: `Not in the dictionary: ${prompt}qqzx`, back: { n: 3, text: `${prompt}qqzx` } });
+      expect(g.pad(1).back).toBeUndefined();
+      expect(g.tv()).toMatchObject({ turn: 'p1', prompt, deadline, last: null });
       expect(g.tv().players[0]!.words).toBe(0);
 
       land(g);
       expect(g.tv().reject).toBeNull();
+    });
+  });
+
+  it('gives a word it turned down back as it was typed', () => {
+    playGame(wordBomb, 2, (g) => {
+      sends(g, 0, 'Zzqxé-');
+      expect(g.pad(0).back).toEqual({ n: 1, text: 'Zzqxé-' });
+      expect(g.tv().reject).toEqual({ word: 'zzqx', reason: 'missing', n: 1 });
     });
   });
 
@@ -141,8 +151,8 @@ describe('Word Bomb', () => {
         const again = landed.find((w) => w.includes(g.tv().prompt));
         if (again) {
           const p = holder(g);
-          g.input(p, { turn: g.tv().turnNo, word: again });
-          expect(g.pad(p).reject).toMatchObject({ word: again, reason: 'used' });
+          sends(g, p, again);
+          expect(g.tv().reject).toMatchObject({ word: again, reason: 'used' });
           return;
         }
         landed.push(land(g));
@@ -154,27 +164,27 @@ describe('Word Bomb', () => {
   it('ignores words from anyone but the holder and words sent for an earlier turn', () => {
     playGame(wordBomb, 3, (g) => {
       const word = wordFor(g);
-      g.input(1, { turn: 1, word });
-      g.input(0, { turn: 0, word });
-      g.rawInput(0, { turn: 1 });
-      g.rawInput(0, { turn: 1, word: 'x'.repeat(100) });
-      expect(g.tv()).toMatchObject({ turn: 'p1', turnNo: 1, last: null, reject: null });
+      sends(g, 1, word);
+      sends(g, 0, word, 0);
+      g.rawInput(0, { control: 'word', at: 0, turn: 1 });
+      g.rawInput(0, { control: 'word', value: { text: 'x'.repeat(100), done: true }, at: 0, turn: 1 });
+      expect(g.tv()).toMatchObject({ turn: 'p1', last: null, reject: null });
 
-      g.input(0, { turn: 1, word });
+      sends(g, 0, word);
       // Ann's phone sends the word again before it sees the new turn: it must not be judged against Bob's letters.
-      g.input(0, { turn: 1, word });
-      g.input(1, { turn: 1, word: wordFor(g) });
-      expect(g.tv()).toMatchObject({ turn: 'p2', turnNo: 2, reject: null });
+      sends(g, 0, word, 1);
+      sends(g, 1, wordFor(g), 1);
+      expect(g.tv()).toMatchObject({ turn: 'p2', reject: null });
       expect(g.tv().last).toEqual({ playerId: 'p1', word });
     });
   });
 
   it('shows the TV what the holder is typing, and nobody else', () => {
     playGame(wordBomb, 2, (g) => {
-      g.input(0, { turn: 1, typing: 'Tra' });
+      sends(g, 0, 'Tra', 1, false);
       expect(g.tv().typing).toBe('tra');
       expect(g.pad(1)).not.toHaveProperty('typing');
-      g.input(1, { turn: 1, typing: 'nope' });
+      sends(g, 1, 'nope', 1, false);
       expect(g.tv().typing).toBe('tra');
       land(g);
       expect(g.tv().typing).toBe('');
@@ -198,14 +208,14 @@ describe('Word Bomb', () => {
       expect(g.tv()).toMatchObject({ phase: 'boom', turn: null, boom: { playerId: 'p1', out: false } });
       expect(g.tv().players[0]!.lives).toBe(2);
       expect(g.tv().deadline).toBe(g.now() + BOOM_MS);
-      expect(g.pad(0)).toMatchObject({ boomMine: true, lives: 2 });
-      expect(g.pad(1)).toMatchObject({ boomMine: false, holderName: 'P1' });
+      expect(g.pad(0)).toMatchObject({ note: 'Watch the TV', use: ['word'] });
+      expect(g.pad(1)).toMatchObject({ note: 'Watch the TV' });
 
-      g.input(0, { turn: 1, word });
+      sends(g, 0, word);
       expect(g.tv().players[0]!.words).toBe(0);
 
       g.advance(BOOM_MS);
-      expect(g.tv()).toMatchObject({ phase: 'turn', turn: 'p2', turnNo: 2, boom: null });
+      expect(g.tv()).toMatchObject({ phase: 'turn', turn: 'p2', boom: null });
       expect(g.tv().deadline).toBe(g.now() + FUSE_START_MS);
     });
   });
@@ -237,7 +247,7 @@ describe('Word Bomb', () => {
         land(g); // Ann
       }
       expect(g.tv().players[1]).toEqual({ id: 'p2', lives: 0, words: 0 });
-      expect(g.pad(1)).toMatchObject({ lives: 0, myTurn: false });
+      expect(g.pad(1)).toMatchObject({ done: true, use: [] });
       // Bob is out: the bomb goes from Ann straight to Cy.
       expect(g.tv().turn).toBe('p3');
       land(g);
@@ -249,8 +259,8 @@ describe('Word Bomb', () => {
         if (i < 2) land(g);
       }
       expect(g.tv()).toMatchObject({ phase: 'done', winner: 'p3', turn: null, boom: { playerId: 'p1', out: true } });
-      expect(g.pad(2)).toMatchObject({ won: true, winnerName: 'Cy' });
-      expect(g.pad(0)).toMatchObject({ won: false, winnerName: 'Cy', boomMine: true });
+      expect(g.pad(2)).toMatchObject({ note: 'Watch the TV', use: [] });
+      expect(g.pad(0)).toMatchObject({ note: 'Watch the TV' });
       expect(g.scores).toBeNull();
       g.advance(DONE_MS);
     });
@@ -276,7 +286,7 @@ describe('Word Bomb', () => {
       land(g);
       g.advance(5_000);
       g.leave(1);
-      expect(g.tv()).toMatchObject({ phase: 'turn', turn: 'p3', turnNo: 3 });
+      expect(g.tv()).toMatchObject({ phase: 'turn', turn: 'p3' });
       expect(g.tv().deadline).toBe(g.now() + FUSE_START_MS);
       expect(g.tv().players.map((p) => p.id)).toEqual(['p1', 'p3']);
       land(g);
@@ -288,11 +298,11 @@ describe('Word Bomb', () => {
     playGame(wordBomb, 4, (g) => {
       land(g);
       land(g);
-      const { deadline, turnNo } = g.tv();
+      const { deadline } = g.tv();
       g.leave(0);
-      expect(g.tv()).toMatchObject({ turn: 'p3', turnNo, deadline });
+      expect(g.tv()).toMatchObject({ turn: 'p3', deadline });
       g.leave(3);
-      expect(g.tv()).toMatchObject({ turn: 'p3', turnNo, deadline });
+      expect(g.tv()).toMatchObject({ turn: 'p3', deadline });
       land(g);
       expect(g.tv().turn).toBe('p2');
     });
@@ -319,5 +329,17 @@ describe('Word Bomb', () => {
       g.advance(DONE_MS);
     });
     expect(game.scores).toEqual({ p1: 1 + WIN_BONUS });
+    expect(game.left).toEqual({ p2: 0, p3: 0 });
+  });
+
+  it('ranks a player who left with the words they had', () => {
+    const game = playGame(wordBomb, 3, (g) => {
+      land(g);
+      g.leave(0);
+      g.leave(1);
+      g.advance(DONE_MS);
+    });
+    expect(game.scores).toEqual({ p3: WIN_BONUS });
+    expect(game.left).toEqual({ p1: 1, p2: 0 });
   });
 });
