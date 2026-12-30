@@ -1,5 +1,5 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
-import { PHONE, chooseGame, expectSeats, gesture, openPhone, openTv, type Transport } from './harness';
+import { PHONE, chooseGame, expectSeats, gesture, hold, openPhone, openTv, type Transport } from './harness';
 
 for (const transport of ['ws', 'sse'] satisfies Transport[]) {
   test.describe(`lobby over ${transport}`, () => {
@@ -127,7 +127,7 @@ test('the host starts Count Up with two phones, it is scored, and the room retur
   await expect(ann.getByRole('heading', { name: 'You won!' })).toBeVisible();
   await expect(bob.getByRole('heading', { name: 'You came 2nd' })).toBeVisible();
 
-  await ann.getByRole('button', { name: 'Home' }).click();
+  await hold(ann.getByRole('button', { name: 'Home' }));
   await expect(tv.getByTestId('qr')).toBeVisible();
   await expect(tv.getByTestId('seat')).toHaveCount(2);
 });
