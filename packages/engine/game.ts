@@ -3,6 +3,8 @@ import { controlInput, MAX_BATCH, MAX_CONTROLS, type Control, type ControlInput,
 
 /** How often the TV and the phones get a new view while the world moves. */
 const VIEW_MS = 100;
+/** How far back a phone may date what it sent, so what was done in time still counts when a slow link delivers it late. */
+export const LATE_MS = 600;
 
 /** The place a round is played in, and what each player is there. */
 export interface World<Level, Body> {
@@ -15,30 +17,36 @@ export interface World<Level, Body> {
 export interface EngineCtx extends Ctx {
   /** Ms since the round started; negative during the countdown. */
   t: number;
+  /** When the phone made this input, on the same clock as `t` and at most `LATE_MS` before it. */
+  madeAt: number;
   /** Ends play `ms` from now instead of when it was going to end. */
   finishIn(ms: number): void;
 }
 
 export interface WorldDef<Level, Body> {
-  /** Makes the round's map, for a game that has one. Draw every random number from `rng`, so a seed always gives the same map. */
+  /** Makes a round's map, for a game that has one. Draw every random number from `rng`, so a seed always gives the same map. */
   map?(rng: () => number): Level;
-  /** Puts player `index` of `count` into the world. */
-  spawn(index: number, count: number): Body;
+  /** Puts player `index` of `count` into the world, at the start of each round. */
+  spawn(index: number, count: number, map: Level): Body;
   /** A player left for good. Without it their body is taken out of the world. */
   leave?(world: World<Level, Body>, playerId: string, ctx: EngineCtx): void;
   /** For a world that moves by itself; without it only the players' controls change anything. */
   physics?: {
     stepMs: number;
+    /** How often the screens get a new view, for a world too quick for the usual 100 ms. */
+    viewMs?: number;
     /** Moves the world from `t` to `t + stepMs`, in ms since the round started. */
     step(world: World<Level, Body>, t: number): void;
   };
 }
 
 export interface RoundDef<Level, Body> {
+  /** How many rounds are played, each in a new world; a player's scores add up. One without it. */
+  count?: number;
   /** The countdown before anything moves. */
   readyMs: number;
   playMs: number;
-  /** The world keeps moving this long after play ends, before the results. */
+  /** The world keeps moving this long after play ends, before the next round or the results. */
   outroMs: number;
   score(body: Body, world: World<Level, Body>): number;
   /** Ends play as soon as this is true after a step or a leave, instead of at `playMs`. */
@@ -66,6 +74,8 @@ export interface Clock {
   endsAt: number;
   /** Ms of the round simulated so far; a multiple of the physics step. */
   t: number;
+  /** From 1. */
+  round: number;
 }
 
 /** The view of every phone whose game leaves its screen to the engine. */
@@ -76,6 +86,8 @@ export interface PhoneView extends PhoneText {
   held: string[];
   /** How much of each mash, shake and blow the server has counted. */
   made: Record<string, number>;
+  /** Another round follows this one. */
+  more: boolean;
 }
 
 interface State<Level, Body> extends Clock {
@@ -84,6 +96,8 @@ interface State<Level, Body> extends Clock {
   holds: Record<string, Record<string, { down: boolean; at: number }>>;
   /** By player, then control: how much of a mash, a shake or a blow has counted. */
   made: Record<string, Record<string, number>>;
+  /** By player: what the rounds before this one scored. */
+  banked: Record<string, number>;
 }
 
 type Handler<Level, Body> = (body: Body, value: never, world: World<Level, Body>, ctx: EngineCtx) => void;
@@ -145,7 +159,8 @@ class Builder<Level, Body> {
   }
 
   build<TvV>(views: {
-    tv(world: World<Level, Body>, clock: Clock): TvV;
+    /** `scores` are by player id, this round's included. */
+    tv(world: World<Level, Body>, clock: Clock, scores: Record<string, number>): TvV;
     phone?(body: Body, world: World<Level, Body>, clock: Clock): PhoneText;
   }): GameDef<State<Level, Body>, ControlInput, TvV, PhoneView> & { controls: Controls } {
     const { id, name, blurb, players: [minPlayers, maxPlayers] } = this.info;
@@ -153,9 +168,34 @@ class Builder<Level, Body> {
     const { physics } = worldDef;
     if (!Object.keys(controls).length) throw new Error(`${id}: a game needs a control`);
 
-    const engineCtx = (s: State<Level, Body>, ctx: Ctx): EngineCtx => ({
+    const rounds = round.count ?? 1;
+    const viewMs = physics?.viewMs ?? VIEW_MS;
+    const clockOf = ({ startsAt, finishAt, endsAt, t, round }: State<Level, Body>): Clock => ({ startsAt, finishAt, endsAt, t, round });
+    const scoresOf = ({ world, banked }: State<Level, Body>) =>
+      Object.fromEntries(Object.entries(world.bodies).map(([p, body]) => [p, (banked[p] ?? 0) + round.score(body, world)]));
+    const more = (s: State<Level, Body>) => s.round < rounds && Object.keys(s.holds).length >= minPlayers;
+
+    const startRound = (ctx: Ctx, players: string[], number: number, banked: Record<string, number>): State<Level, Body> => {
+      const startsAt = ctx.now() + round.readyMs;
+      if (physics) ctx.setTimer('view', round.readyMs + viewMs);
+      const map = worldDef.map?.(ctx.rng) as Level;
+      return {
+        startsAt,
+        finishAt: startsAt + round.playMs,
+        endsAt: ctx.setTimer('end', round.readyMs + round.playMs + round.outroMs),
+        t: 0,
+        round: number,
+        world: { map, bodies: Object.fromEntries(players.map((p, i) => [p, worldDef.spawn(i, players.length, map)])) },
+        holds: Object.fromEntries(players.map((p) => [p, {}])),
+        made: Object.fromEntries(players.map((p) => [p, {}])),
+        banked,
+      };
+    };
+
+    const engineCtx = (s: State<Level, Body>, ctx: Ctx, at = ctx.now()): EngineCtx => ({
       ...ctx,
       t: ctx.now() - s.startsAt,
+      madeAt: Math.max(at, ctx.now() - LATE_MS) - s.startsAt,
       finishIn(ms) {
         s.finishAt = ctx.now() + ms;
         s.endsAt = ctx.setTimer('end', ms + round.outroMs);
@@ -171,9 +211,9 @@ class Builder<Level, Body> {
       for (; s.t + stepMs <= until; s.t += stepMs) step(s.world, s.t);
       finishIfOver(s, ctx);
     };
-    const apply = (s: State<Level, Body>, ctx: Ctx, playerId: string, control: string, value: unknown) => {
+    const apply = (s: State<Level, Body>, ctx: Ctx, playerId: string, control: string, value: unknown, at?: number) => {
       const body = s.world.bodies[playerId];
-      if (body) handlers[control]!(body, value as never, s.world, engineCtx(s, ctx));
+      if (body) handlers[control]!(body, value as never, s.world, engineCtx(s, ctx, at));
     };
     /** How much of a batch counts: none before the start, and never more than a person could have made by now. */
     const counted = (s: State<Level, Body>, ctx: Ctx, playerId: string, name: string, batch: number) => {
@@ -194,31 +234,18 @@ class Builder<Level, Body> {
       maxPlayers,
       input: controlInput(controls),
 
-      init(ctx, players) {
-        const startsAt = ctx.now() + round.readyMs;
-        if (physics) ctx.setTimer('view', round.readyMs + VIEW_MS);
-        return {
-          startsAt,
-          finishAt: startsAt + round.playMs,
-          endsAt: ctx.setTimer('end', round.readyMs + round.playMs + round.outroMs),
-          t: 0,
-          world: {
-            map: worldDef.map?.(ctx.rng) as Level,
-            bodies: Object.fromEntries(players.map((p, i) => [p.id, worldDef.spawn(i, players.length)])),
-          },
-          holds: Object.fromEntries(players.map((p) => [p.id, {}])),
-          made: Object.fromEntries(players.map((p) => [p.id, {}])),
-        };
-      },
+      init: (ctx, players) => startRound(ctx, players.map((p) => p.id), 1, {}),
 
       onInput(s, ctx, playerId, { control, value, at }) {
         const holds = s.holds[playerId];
         if (!holds) return;
         const { kind } = controls[control]!;
+        // A phone's idea of the server's clock is only nearly right; ahead of it would be the future.
+        const when = Math.min(at, ctx.now());
         if (kind === 'hold' || kind === 'steer') {
           // Inputs can overtake each other on the way, so a press must not undo the release that followed it.
           if (at <= (holds[control]?.at ?? -1)) return;
-          holds[control] = { down: !!value, at };
+          holds[control] = { down: !!value, at: when };
         } else if (typeof value === 'number') {
           value = counted(s, ctx, playerId, control, value);
           if (!value) return;
@@ -226,13 +253,14 @@ class Builder<Level, Body> {
           made[control] = (made[control] ?? 0) + value;
         }
         advance(s, ctx);
-        apply(s, ctx, playerId, control, value);
+        apply(s, ctx, playerId, control, value, when);
       },
 
       onTimer(s, ctx, timer) {
         advance(s, ctx);
-        if (timer === 'view') ctx.setTimer('view', VIEW_MS);
-        else ctx.end(Object.fromEntries(Object.entries(s.world.bodies).map(([p, body]) => [p, round.score(body, s.world)])));
+        if (timer === 'view') ctx.setTimer('view', viewMs);
+        else if (more(s)) Object.assign(s, startRound(ctx, Object.keys(s.holds), s.round + 1, scoresOf(s)));
+        else ctx.end(scoresOf(s));
       },
 
       onConnection(s, ctx, playerId, connected) {
@@ -254,11 +282,12 @@ class Builder<Level, Body> {
         finishIfOver(s, ctx);
       },
 
-      tvView: ({ world, startsAt, finishAt, endsAt, t }) => views.tv(world, { startsAt, finishAt, endsAt, t }),
-      padView({ world, holds, made, startsAt, finishAt, endsAt, t }, playerId) {
+      tvView: (s) => views.tv(s.world, clockOf(s), scoresOf(s)),
+      padView(s, playerId) {
+        const { world, holds, made, startsAt, finishAt } = s;
         const body = world.bodies[playerId];
         const held = Object.entries(holds[playerId] ?? {}).flatMap(([control, { down }]) => (down ? [control] : []));
-        return { startsAt, finishAt, held, made: made[playerId] ?? {}, ...(body && views.phone?.(body, world, { startsAt, finishAt, endsAt, t })) };
+        return { startsAt, finishAt, held, made: made[playerId] ?? {}, more: more(s), ...(body && views.phone?.(body, world, clockOf(s))) };
       },
     });
     return { ...def, controls };

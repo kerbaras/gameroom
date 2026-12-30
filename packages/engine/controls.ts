@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 /** What a player can do on the phone. The game says what a control means; the engine draws it and carries its input. */
 export type Control =
-  | { kind: 'hold'; label: string; held: string }
+  | { kind: 'hold'; label: string; held: string; chargeMs?: number }
   | { kind: 'tap'; label: string }
   | { kind: 'swipe'; label: string }
   | ({ kind: 'mash'; label: string } & MashOptions)
@@ -53,8 +53,8 @@ export interface ControlValues {
   steer: number;
 }
 
-/** On while a finger is down. `label` shows when it is up, `held` while it is down. */
-export const hold = (label: string, held: string) => ({ kind: 'hold', label, held }) as const;
+/** On while a finger is down. `label` shows when it is up, `held` while it is down. With `chargeMs`, a bar fills over that long. */
+export const hold = (label: string, held: string, chargeMs?: number) => ({ kind: 'hold', label, held, chargeMs }) as const;
 /** Once for every touch, the moment the finger lands. */
 export const tap = (label: string) => ({ kind: 'tap', label }) as const;
 /** Once for every stroke, with its direction. */

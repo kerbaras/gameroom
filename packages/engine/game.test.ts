@@ -94,7 +94,7 @@ describe('the engine', () => {
     });
 
     it('draws which way it steers, with the prompt only before the start', () => {
-      const view: PhoneView = { startsAt: 1_000, finishAt: 9_000, held: [], made: {} };
+      const view: PhoneView = { startsAt: 1_000, finishAt: 9_000, held: [], made: {}, more: false };
       const phone = (now: number) => renderToStaticMarkup(createElement(Controller, { controls: steered.controls, view, send: () => {}, now: () => now }));
       expect(phone(0)).toContain('<span>Hold a side</span>');
       expect(phone(2_000)).not.toContain('<span>Hold a side</span>');
@@ -187,7 +187,7 @@ describe('a game of effort', () => {
 
 describe('the phone', () => {
   const draw = (controls: object, now: number, more: Partial<PhoneView> = {}) => {
-    const view: PhoneView = { startsAt: 1_000, finishAt: 5_000, held: [], made: { c: 50 }, big: '7', ...more };
+    const view: PhoneView = { startsAt: 1_000, finishAt: 5_000, held: [], made: { c: 50 }, more: false, big: '7', ...more };
     return renderToStaticMarkup(createElement(Controller, { controls: controls as never, view, send: () => {}, now: () => now }));
   };
   const labels = (html: string) => [...html.matchAll(/aria-label="([^"]+)"/g)].map((m) => m[1]);

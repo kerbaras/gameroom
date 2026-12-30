@@ -52,7 +52,7 @@ export function Controller({ controls, view, send, now }: Props) {
             {big}
           </p>
         )}
-        <p className="controller__note">{finished ? 'Finish!' : !waiting && view.note}</p>
+        <p className="controller__note">{finished ? (view.more ? 'Round over' : 'Finish!') : !waiting && view.note}</p>
       </div>
       <div className="controller__controls">
         {Object.entries(controls).map(([name, control]) => (
@@ -63,10 +63,11 @@ export function Controller({ controls, view, send, now }: Props) {
             made={view.made[name] ?? 0}
             fill={view.fill}
             waiting={waiting}
+            startsIn={view.startsAt - t}
             disabled={over}
             send={(value) => {
-              // The phone's own clock orders its inputs, whenever each one arrives; no two share a time.
-              lastAt.current = Math.max(Date.now(), lastAt.current + 1);
+              // The server's clock, as this phone knows it, says when each input was made; no two share a time.
+              lastAt.current = Math.max(Math.round(now()), lastAt.current + 1);
               send({ control: name, value, at: lastAt.current });
             }}
           />
@@ -76,12 +77,14 @@ export function Controller({ controls, view, send, now }: Props) {
   );
 }
 
-function Surface({ control, stuck, made, fill, waiting, disabled: over, send }: {
+function Surface({ control, stuck, made, fill, waiting, startsIn, disabled: over, send }: {
   control: Control;
   stuck: boolean;
   made: number;
   fill?: number;
   waiting: boolean;
+  /** Ms until the round starts; negative after that. */
+  startsIn: number;
   disabled: boolean;
   send: (value: ControlInput['value']) => void;
 }) {
@@ -118,6 +121,7 @@ function Surface({ control, stuck, made, fill, waiting, disabled: over, send }: 
   }, []);
   const steering = useSteer(kind === 'steer' ? control.axis : null, disabled, send);
   const lastHold = useRef(false);
+  const chargeFrom = useRef(0);
   const press = (on: boolean) => {
     setDown(on);
     if (effort) {
@@ -129,10 +133,17 @@ function Surface({ control, stuck, made, fill, waiting, disabled: over, send }: 
     // Every finger on the surface presses it; the control changes once.
     if (kind === 'hold' && on !== lastHold.current) {
       lastHold.current = on;
+      // A finger that is down before the start charges from the start.
+      if (on) chargeFrom.current = performance.now() + Math.max(0, startsIn);
       send(on);
     }
   };
   const on = down && !disabled;
+  const chargeMs = kind === 'hold' ? control.chargeMs : undefined;
+  const charge = chargeMs && on ? Math.min(1, Math.max(0, performance.now() - chargeFrom.current) / chargeMs) : 0;
+  useEffect(() => {
+    if (charge === 1) navigator.vibrate?.(60);
+  }, [charge === 1]);
   const bySwipe = kind === 'shake' && !canShake;
   const byTap = kind === 'blow' && !hears;
   /** What to do on this phone, by what it can feel and hear. */
@@ -168,6 +179,7 @@ function Surface({ control, stuck, made, fill, waiting, disabled: over, send }: 
     >
       {kind === 'shake' && !waiting && <Total shows={control.shows} total={total} />}
       {fill !== undefined && !waiting && <Bar fill={fill} />}
+      {chargeMs && !over && <Bar fill={charge} />}
       {!over && (
         <span className="controller__cues">
           <CueSprite name={bySwipe ? 'swipeUp' : byTap ? 'tap' : steering.leaning ? 'tilt' : CUES[kind]} className="controller__cue" />
