@@ -134,5 +134,4 @@ export const updraft = game({
   })
   .build({
     tv: ({ map, bodies }, { startsAt, endsAt, t }) => ({ startsAt, endsAt, runMs: RUN_MS, t, course: map, flyers: bodies }),
-    phone: ({ score, streak }) => ({ big: String(score), note: streak > 1 ? `${streak} gates in a row!` : undefined }),
   });

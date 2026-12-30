@@ -106,6 +106,34 @@ describe('Reaction Duel', () => {
     expect(game.scores).toEqual({ p1: 10, p2: 5, p3: 0 });
   });
 
+  it('does not call a tie that paid nobody the fastest', () => {
+    playGame(reactionDuel, 3, (g) => {
+      toGreen(g, 400);
+      for (const player of [0, 1, 2]) tap(g, player, 300);
+      expect(g.tv()).toMatchObject({ phase: 'reveal', points: { p1: 0, p2: 0, p3: 0 } });
+      expect(g.pad(0)).toMatchObject({ big: '300 ms', note: 'Tie! +0' });
+    });
+    playGame(reactionDuel, 3, (g) => {
+      toGreen(g, 600);
+      tap(g, 0, 300);
+      tap(g, 1, 300);
+      tap(g, 2, 500);
+      expect(g.pad(0)).toMatchObject({ big: '300 ms', note: 'Fastest! +1' });
+    });
+  });
+
+  it('ends at once when one player is left with nobody to race', () => {
+    const game = playGame(reactionDuel, 2, (g) => {
+      toGreen(g, 300);
+      tap(g, 0, 250);
+      g.advance(4_500);
+      expect(g.tv().totals).toEqual({ p1: 1, p2: 0 });
+      g.leave(1);
+      expect(g.scores).toEqual({ p1: 1 });
+    });
+    expect(game.scores).toEqual({ p1: 1 });
+  });
+
   it('does not wait on a player who left', () => {
     const game = playGame(reactionDuel, 3, (g) => {
       toGreen(g, 300);

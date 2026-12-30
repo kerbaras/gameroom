@@ -36,4 +36,19 @@ describe('useClipFrame', () => {
 
     expect(heard.filter((entry) => entry.startsWith('stun'))).toEqual(['stun 0']);
   });
+
+  it('plays from the frame it is given, and round to the first', async () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: false }));
+    const idle: Clip = { name: 'idle', loop: true, frames: Array.from({ length: 3 }, () => ({ ms: 20 })) };
+    const heard: number[] = [];
+    function Sprite() {
+      useClipFrame(idle, true, (frame) => heard.push(frame), undefined, 2);
+      return null;
+    }
+    const root = createRoot(document.createElement('div'));
+    root.render(createElement(Sprite));
+    await vi.waitFor(() => expect(heard.length).toBeGreaterThan(3));
+    root.unmount();
+    expect(heard.slice(0, 4)).toEqual([2, 0, 1, 2]);
+  });
 });

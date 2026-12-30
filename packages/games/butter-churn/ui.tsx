@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import type { GameUi } from '@tapup/engine/game-sdk';
 import type { Player } from '@tapup/shared/protocol';
 import type { Action } from '@tapup/engine/avatar';
@@ -7,37 +7,34 @@ import { useTicker } from '@tapup/engine/client/clock';
 import { EffectSprite, PropSprite } from '@tapup/engine/client/sprites';
 import { effectClips } from '@tapup/engine/sprites';
 import { Animal, Churn } from './art';
+import { paceOf, RATE_WINDOW_MS, type Pace, type Sample } from './pace';
 import './butter-churn.css';
 
 interface TvView {
   startsAt: number;
   endsAt: number;
+  /** From here the scores are final. */
+  weighedAt: number;
   butter: Record<string, number>;
 }
 
 /** The grams at which a churn is drawn heaped full. */
 const FULL_CHURN = 500;
-/** Grams a second at which a churn is drawn going wild. */
-const WILD_RATE = 14;
-const RATE_WINDOW_MS = 700;
 
 const secondsLeft = (until: number, now: number) => Math.max(0, Math.ceil((until - now) / 1000));
 
-/** Grams a second each player made over the last moment, from the views as they arrived. */
-function useRates(butter: Record<string, number>, t: number): Record<string, number> {
-  const seen = useRef<Array<{ t: number; butter: Record<string, number> }>>([]);
+/** How hard each player churns, from the views as they arrived. */
+function usePaces(butter: Record<string, number>, t: number): Record<string, Pace> {
+  const seen = useRef<Sample[]>([]);
+  const drawn = useRef<Record<string, Pace>>({});
+  const samples = [...seen.current.filter((sample) => t - sample.t <= RATE_WINDOW_MS), { t, butter }];
+  const paces = Object.fromEntries(Object.keys(butter).map((id) => [id, paceOf(samples, id, drawn.current[id] ?? 'calm')]));
   useEffect(() => {
-    seen.current.push({ t, butter });
-    while (seen.current.length > 1 && t - seen.current[0]!.t > RATE_WINDOW_MS) seen.current.shift();
+    seen.current = samples;
+    drawn.current = paces;
   });
-  const then = seen.current[0];
-  if (!then || t <= then.t) return {};
-  return Object.fromEntries(
-    Object.entries(butter).map(([id, grams]) => [id, ((grams - (then.butter[id] ?? grams)) * 1000) / (t - then.t)]),
-  );
+  return paces;
 }
-
-type Pace = 'calm' | 'churning' | 'wild';
 
 /** Cream flying out of a churn: the same one-shot over and over for as long as it is mounted. */
 function Spray({ pace }: { pace: Exclude<Pace, 'calm'> }) {
@@ -52,9 +49,40 @@ function Spray({ pace }: { pace: Exclude<Pace, 'calm'> }) {
   return <EffectSprite key={`${name}${round}`} className="bc__spray" name={name} />;
 }
 
-function Churner({ player, grams, pace, action, leads, won }: { player: Player; grams: number; pace: Pace; action: Action; leads: boolean; won: boolean }) {
+/** A name, never cut: one too wide for its tag is set smaller until it fits. */
+function NameTag({ name }: { name: string }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const fit = () => {
+      // Glyph widths round to whole pixels, so text does not shrink exactly with its size: measure again.
+      let scale = 1;
+      for (let pass = 0; pass < 4; pass++) {
+        el.style.setProperty('--fit', String(scale));
+        if (el.scrollWidth <= el.clientWidth) break;
+        scale *= (0.99 * el.clientWidth) / el.scrollWidth;
+      }
+    };
+    // The tag's room follows its seat, which is sized by the TV; the name's width follows its font.
+    const watcher = new ResizeObserver(fit);
+    watcher.observe(el.parentElement!);
+    document.fonts.addEventListener('loadingdone', fit);
+    return () => {
+      watcher.disconnect();
+      document.fonts.removeEventListener('loadingdone', fit);
+    };
+  }, [name]);
   return (
-    <li className={`bc__seat bc__seat--${pace}`} style={{ '--player': player.color } as CSSProperties} data-testid="bc-seat" data-grams={grams}>
+    <span className="bc__name" ref={ref}>
+      {name}
+    </span>
+  );
+}
+
+function Churner({ player, fromEnd, grams, pace, action, leads, won }: { player: Player; fromEnd: number; grams: number; pace: Pace; action: Action; leads: boolean; won: boolean }) {
+  return (
+    <li className={`bc__seat bc__seat--${pace}`} style={{ '--player': player.color, '--from-end': fromEnd } as CSSProperties} data-testid="bc-seat" data-grams={grams}>
       <span className="bc__pair">
         <span className="bc__score">
           <span className="bc__trophy" data-on={leads}>
@@ -69,9 +97,7 @@ function Churner({ player, grams, pace, action, leads, won }: { player: Player; 
         </span>
         {won && <EffectSprite className="bc__confetti" name="confetti" />}
       </span>
-      <span className="bc__name">
-        {player.glyph} {player.name}
-      </span>
+      <NameTag name={`${player.glyph} ${player.name}`} />
     </li>
   );
 }
@@ -82,13 +108,15 @@ export const butterChurnUi: GameUi<never, TvView> = {
     const t = now();
     const waiting = t < view.startsAt;
     const over = t >= view.endsAt;
-    const rates = useRates(view.butter, t);
+    const weighed = t >= view.weighedAt;
+    const paces = usePaces(view.butter, t);
     const churners = players.filter((p) => p.id in view.butter);
     const best = Math.max(0, ...Object.values(view.butter));
-    const headline = waiting ? 'Get ready to shake!' : over ? 'Butter’s ready!' : 'Shake! Shake! Shake!';
+    const headline = waiting ? 'Get ready to shake!' : weighed ? 'Butter’s ready!' : over ? 'Weighing the butter…' : 'Shake! Shake! Shake!';
     return (
       <div
         className="bc"
+        data-crowded={churners.length > 4}
         style={{ '--seats': churners.length, '--odd': churners.length % 2 } as CSSProperties}
         data-state={waiting ? 'ready' : over ? 'over' : 'churning'}
       >
@@ -104,13 +132,12 @@ export const butterChurnUi: GameUi<never, TvView> = {
         </p>
         <p className="bc__headline">{headline}</p>
         <ul className="bc__table">
-          {churners.map((p) => {
+          {churners.map((p, i) => {
             const grams = view.butter[p.id]!;
-            const rate = over ? 0 : (rates[p.id] ?? 0);
-            const leads = best > 0 && grams === best;
-            const pace: Pace = rate >= WILD_RATE ? 'wild' : rate > 0 ? 'churning' : 'calm';
-            const action: Action = waiting ? 'ready' : over ? (leads ? 'win' : 'lose') : rate > 0 ? 'shake' : 'idle';
-            return <Churner key={p.id} player={p} grams={grams} pace={pace} action={action} leads={leads} won={over && leads} />;
+            const pace = over ? 'calm' : paces[p.id]!;
+            const leads = best > 0 && grams === best && (!over || weighed);
+            const action: Action = waiting ? 'ready' : weighed ? (leads ? 'win' : 'lose') : pace !== 'calm' ? 'shake' : 'idle';
+            return <Churner key={p.id} player={p} fromEnd={Math.min(i, churners.length - 1 - i)} grams={grams} pace={pace} action={action} leads={leads} won={weighed && leads} />;
           })}
         </ul>
       </div>

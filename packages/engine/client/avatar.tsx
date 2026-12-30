@@ -101,10 +101,18 @@ export const AvatarSprite = memo(function AvatarSprite({
 }) {
   const { animal, color, outfit, accessory } = avatar;
   const clip: { loop: boolean; frames: { ms: number; event?: string }[] } = clips[action];
-  const playing = useClipFrame(clip, play, (entered) => {
-    const event = clip.frames[entered]!.event;
-    if (event && onEvent) onEvent(event, character(avatar, action, entered).sockets);
-  });
+  // Everyone in a room has a colour of their own, so no two of them stand there breathing and blinking as one.
+  const start = action === 'idle' ? (color * 3) % clip.frames.length : 0;
+  const playing = useClipFrame(
+    clip,
+    play,
+    (entered) => {
+      const event = clip.frames[entered]!.event;
+      if (event && onEvent) onEvent(event, character(avatar, action, entered).sockets);
+    },
+    undefined,
+    start,
+  );
   const shown = (play ? playing : frame) % clip.frames.length;
   const away = useSyncExternalStore(watchAway, () => awayColors.has(color));
   const [art, at] = useMemo(() => {

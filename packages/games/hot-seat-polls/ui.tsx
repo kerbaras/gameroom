@@ -1,4 +1,4 @@
-import type { CSSProperties } from 'react';
+import { useLayoutEffect, useRef, type CSSProperties } from 'react';
 import type { GameUi } from '@tapup/engine/game-sdk';
 import { useTicker } from '@tapup/engine/client/clock';
 import type { hotSeatPolls } from './logic';
@@ -15,10 +15,41 @@ const list = (names: string[]) =>
 
 const player = (color: string) => ({ '--player': color }) as CSSProperties;
 
+/** A player's name on their podium, never cut: one too wide for it is set smaller until it fits. */
+function PodiumName({ name }: { name: string }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const fit = () => {
+      // Glyph widths round to whole pixels, so text does not shrink exactly with its size: measure again.
+      let scale = 1;
+      for (let pass = 0; pass < 3; pass++) {
+        el.style.setProperty('--fit', String(scale));
+        if (el.scrollWidth <= el.clientWidth) break;
+        scale *= el.clientWidth / el.scrollWidth;
+      }
+    };
+    // The podium's room follows its seat, which is sized by the TV and the number of players; the name's width follows its font.
+    const watcher = new ResizeObserver(fit);
+    watcher.observe(el.parentElement!);
+    document.fonts.addEventListener('loadingdone', fit);
+    return () => {
+      watcher.disconnect();
+      document.fonts.removeEventListener('loadingdone', fit);
+    };
+  }, [name]);
+  return (
+    <span className="hs-seat__name" ref={ref}>
+      {name}
+    </span>
+  );
+}
+
 export const hotSeatPollsUi: GameUi<never, TvView> = {
-  Tv({ view, players, now }) {
+  Tv({ view, now }) {
     useTicker(250);
-    const playing = players.filter((p) => p.id in view.scores);
+    const playing = view.stage;
     const tally = view.tally;
     const left = secondsLeft(view.deadline, now());
     // The trophy stands on the podium of whoever leads alone.
@@ -116,7 +147,7 @@ export const hotSeatPollsUi: GameUi<never, TvView> = {
                 ) : null}
                 <span className="hs-seat__podium">
                   {leads && view.scores[p.id] === best ? <PropSprite name="trophy" className="hs-seat__trophy" play={hot} /> : null}
-                  <span className="hs-seat__name">{p.name}</span>
+                  <PodiumName name={p.name} />
                   <span className="hs-seat__score" data-testid="hs-score">
                     {view.scores[p.id]} pt
                   </span>
