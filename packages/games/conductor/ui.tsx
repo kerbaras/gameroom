@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import type { GameUi } from '@tapup/engine/game-sdk';
+import type { ControlInput, PhoneView } from '@tapup/engine';
+import type { GameUi, SceneProps } from '@tapup/engine/game-sdk';
 import type { Player } from '@tapup/shared/protocol';
 import { AvatarSprite } from '@tapup/engine/client/avatar';
-import { GestureSurface, type Press } from '@tapup/engine/client/gestures';
 import { CueSprite, EffectSprite, PropSprite } from '@tapup/engine/client/sprites';
 import { Pixels } from './art';
 import { Band } from './audio';
-import { MAX_SCORE, OK_MS, gradeOf, type Grade, type Input, type PadView, type TvView } from './logic';
+import { MAX_SCORE, OK_MS, cueFor, gradeOf, type Grade, type Part, type TvView } from './logic';
 import { INSTRUMENTS, INSTRUMENT_NAMES, buildChart, chordAt, sectionAt, type Chart, type Cue, type Instrument, type Section } from './song';
 import './conductor.css';
 
@@ -130,11 +130,11 @@ function useBandSound(view: TvView, chart: Chart, now: () => number): boolean {
       }
       chart.parts.forEach((cues, slot) => {
         const seat = lineup[slot]!;
-        const mine = grades[seat.id] ?? '';
+        const mine = (seat.id && grades[seat.id]) ?? '';
         for (; next[slot]! < cues.length && cues[next[slot]!]!.t < to; next[slot]!++) {
           const i = next[slot]!;
           const cue = cues[i]!;
-          if (!sound || seat.gone || cue.t < from) continue;
+          if (!sound || !seat.id || cue.t < from) continue;
           // The last two cues the TV should have heard about by now: both dropped means the player has lost the beat.
           let j = i - 1;
           while (j >= 0 && cues[j]!.t > t - QUIET_MS) j--;
@@ -159,16 +159,16 @@ function Tv({ view, players, now }: { view: TvView; players: Player[]; now: () =
   const chart = useMemo(() => buildChart(view.song, view.lineup.map((seat) => seat.instrument)), [view.song, view.lineup.length]);
   const t = useSongTime(view.startsAt, now);
   const muted = useBandSound(view, chart, now);
-  const encore = view.phase === 'encore';
+  const encore = view.startsAt + t >= view.finishAt;
   const section = sectionAt(chart, Math.max(0, t));
   const count = countIn(chart, t);
   const byId = new Map(players.map((p) => [p.id, p]));
   const who = (slot: number) => {
-    const name = byId.get(view.lineup[slot]!.id)?.name ?? INSTRUMENT_NAMES[INSTRUMENTS[view.lineup[slot]!.instrument]!];
+    const name = byId.get(view.lineup[slot]!.id ?? '')?.name ?? INSTRUMENT_NAMES[INSTRUMENTS[view.lineup[slot]!.instrument]!];
     return `${name}${name.endsWith('s') ? '’' : '’s'}`;
   };
-  const playing = view.lineup.filter((seat) => !seat.gone);
-  const average = playing.length ? playing.reduce((sum, seat) => sum + (view.scores[seat.id] ?? 0), 0) / playing.length / MAX_SCORE : 0;
+  const scores = Object.values(view.scores);
+  const average = scores.length ? scores.reduce((sum, score) => sum + score, 0) / scores.length / MAX_SCORE : 0;
   const verdict = average >= 0.8 ? 'Standing ovation!' : average >= 0.5 ? 'What a gig!' : 'Tough crowd…';
   const beat = t >= 0 && !encore ? Math.floor(t / chart.beatMs) : -1;
   const stars = Math.round(view.hype * 5);
@@ -196,18 +196,19 @@ function Tv({ view, players, now }: { view: TvView; players: Player[]; now: () =
 
       <div className="cnd__stage" style={{ '--cnd-lanes': view.lineup.length } as CSSProperties}>
         {view.lineup.map((seat, slot) => {
-          const player = byId.get(seat.id);
+          const id = seat.id ?? '';
+          const player = byId.get(id);
           const instrument = INSTRUMENTS[seat.instrument]!;
-          const grades = view.grades[seat.id] ?? '';
+          const grades = view.grades[id] ?? '';
           const last = lastJudged(grades);
           const grade = last >= 0 ? (grades[last] as Grade) : null;
-          const streak = view.streak[seat.id] ?? 0;
+          const streak = view.streak[id] ?? 0;
           const solo = !encore && t >= 0 && section.kind === 'solo' && section.solo === slot;
           const backing = !encore && t >= 0 && section.kind === 'solo' && section.solo !== slot;
-          const away = seat.gone || !player;
+          const away = !player;
           return (
             <section
-              key={seat.id}
+              key={slot}
               className="cnd-seat"
               data-solo={solo || undefined}
               data-backing={backing || undefined}
@@ -226,7 +227,7 @@ function Tv({ view, players, now }: { view: TvView; players: Player[]; now: () =
               </div>
               {encore && !away && <EffectSprite key={`confetti${Math.floor(t / 900)}`} name="confetti" className="cnd-seat__confetti" />}
               <div className="cnd-seat__player" data-beat={beat >= 0 ? beat % 2 : undefined}>
-                {player && !seat.gone && (
+                {player && (
                   <AvatarSprite
                     avatar={player.avatar}
                     action={encore ? 'win' : streak >= 4 ? 'dance' : 'idle'}
@@ -240,7 +241,7 @@ function Tv({ view, players, now }: { view: TvView; players: Player[]; now: () =
               </div>
               <p className="cnd-seat__name">
                 <span>{player?.name ?? '—'}</span>
-                <small>{encore ? `${Math.round((view.scores[seat.id] ?? 0) / 10)}%` : streak >= 4 ? `${streak} in a row` : INSTRUMENT_NAMES[instrument]}</small>
+                <small>{encore ? `${Math.round((view.scores[id] ?? 0) / 10)}%` : streak >= 4 ? `${streak} in a row` : INSTRUMENT_NAMES[instrument]}</small>
               </p>
             </section>
           );
@@ -254,74 +255,46 @@ function Tv({ view, players, now }: { view: TvView; players: Player[]; now: () =
   );
 }
 
-function Pad({ view, me, send, now }: { view: PadView; me: Player; send: (input: Input) => void; now: () => number }) {
-  const chart = useMemo(() => buildChart(view.song, view.instruments), [view.song, view.instruments.length]);
-  const t = useSongTime(view.startsAt, now);
-  const cues = chart.parts[view.slot] ?? [];
-  const instrument = INSTRUMENTS[view.instruments[view.slot] ?? 0]!;
-  // Taps this phone has judged that the server has not shown back yet: the phone answers a thumb at once.
-  const [mine, setMine] = useState<Record<number, Grade>>({});
-  const [call, setCall] = useState<{ n: number; grade: Grade | 'stray' } | null>(null);
+/** The instrument, which answers a thumb at once: a phone cannot wait for the server to play its note. */
+function Scene({ scene, now, press }: SceneProps<Part>) {
+  const { cues, instrument, lengthMs } = useMemo(() => {
+    const chart = buildChart(scene.song, scene.instruments);
+    return { cues: chart.parts[scene.slot]!, instrument: INSTRUMENTS[scene.instruments[scene.slot]!]!, lengthMs: chart.lengthMs };
+  }, [scene.song, scene.slot, scene.instruments.length]);
+  // Taps this phone has judged that the server may not have shown back yet.
+  const mine = useRef<Record<number, Grade>>({});
+  const [call, setCall] = useState<{ at: number; grade: Grade | 'stray' } | null>(null);
   const band = useRef<Band | null>(null);
   useEffect(() => () => band.current?.close(), []);
 
-  const grades = useMemo(() => {
-    let merged = '';
-    for (let i = 0; i < view.grades.length; i++) merged += view.grades[i] === '.' ? (mine[i] ?? '.') : view.grades[i];
-    return merged;
-  }, [view.grades, mine]);
-
-  const encore = view.phase === 'encore';
-  const section = sectionAt(chart, Math.max(0, t));
-  const solo = t >= 0 && section.kind === 'solo' && section.solo === view.slot;
-  const playing = view.slot >= 0 && !encore;
-
-  const tap = (press: Press) => {
+  useEffect(() => {
+    if (!press) return;
     // The phone's speaker stays silent until a finger has touched the page, so the first tap wakes it.
     band.current ??= new Band();
     void band.current.ctx.resume();
-    // The moment the finger landed, on the song's clock.
-    const at = now() - (performance.now() - press.at) - view.startsAt;
-    if (at < -OK_MS || at > chart.lengthMs + OK_MS) return;
-    let best = -1;
-    for (let i = 0; i < cues.length; i++) {
-      const off = Math.abs(cues[i]!.t - at);
-      if (off > OK_MS || grades[i] !== '.') continue;
-      if (best < 0 || off < Math.abs(cues[best]!.t - at)) best = i;
-    }
-    const n = (call?.n ?? 0) + 1;
-    if (best < 0) {
-      send({ stray: true });
-      setCall({ n, grade: 'stray' });
+    const at = press.at - scene.startsAt;
+    if (at < -OK_MS || at > lengthMs + OK_MS) return;
+    const i = cueFor(cues, [...scene.grades].map((grade, i) => (grade === '.' ? (mine.current[i] ?? '.') : grade)).join(''), at);
+    if (i === undefined) {
+      setCall({ at, grade: 'stray' });
       band.current.tick(false);
       navigator.vibrate?.([30, 40, 30]);
       return;
     }
-    const off = Math.round(at - cues[best]!.t);
-    const grade = gradeOf(off)!;
-    send({ i: best, off });
-    setMine((old) => ({ ...old, [best]: grade }));
-    setCall({ n, grade });
-    band.current.note(instrument, cues[best]!.n, band.current.at(0));
+    const grade = gradeOf(at - cues[i]!.t)!;
+    mine.current[i] = grade;
+    setCall({ at, grade });
+    band.current.note(instrument, cues[i]!.n, band.current.at(0));
     navigator.vibrate?.(grade === 'p' ? 25 : 12);
-  };
+  }, [press]);
 
   return (
-    <GestureSurface
-      className="cnd-pad"
-      onPress={tap}
-      disabled={!playing}
-      data-testid="conductor-pad"
-      data-state={encore ? 'encore' : solo ? 'solo' : t < 0 ? 'ready' : 'play'}
-      aria-label={`Tap to play the ${INSTRUMENT_NAMES[instrument].toLowerCase()}`}
-      style={{ color: me.color }}
-    >
-      {/* Eyes stay on the TV: the phone shows its instrument and answers a tap with a buzz and a flash, nothing to read. */}
-      {view.slot >= 0 && <InstrumentArt instrument={instrument} className="cnd-pad__instrument" />}
-      {playing && t < 0 && <CueSprite name="tap" className="cnd-pad__cue" />}
-      {call && playing && <i key={call.n} className="cnd-pad__flash" data-grade={call.grade} />}
-    </GestureSurface>
+    <div className="cnd-pad" role="img" aria-label={INSTRUMENT_NAMES[instrument]}>
+      <InstrumentArt instrument={instrument} className="cnd-pad__instrument" />
+      {now() < scene.startsAt && <CueSprite name="tap" className="cnd-pad__cue" />}
+      {call && <i key={call.at} className="cnd-pad__flash" data-grade={call.grade} />}
+    </div>
   );
 }
 
-export const conductorUi: GameUi<Input, TvView, PadView> = { Tv, Pad };
+export const conductorUi: GameUi<ControlInput, TvView, PhoneView> = { Tv, Scene };
