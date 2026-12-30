@@ -3,6 +3,7 @@ import type { ControlInput, PhoneView, SwipeDir } from '@tapup/engine';
 import { playGame, type Played } from '@tapup/engine/testing';
 import { BID_MS, REVEAL_MS, ROUNDS, STEP, TIP_SPREAD, WALLET, WORTH_MS, auctionHouse } from './logic';
 import { LOTS } from './lots';
+import { auctionHouseUi } from './ui';
 
 type Game = Played<ControlInput, ReturnType<typeof auctionHouse.tvView>, PhoneView>;
 
@@ -119,6 +120,17 @@ describe('auction house', () => {
       swipe(g, 0, 'right');
       swipe(g, 0, 'up');
       expect(g.pad(0)).toMatchObject({ big: `$${WALLET - STEP}`, note: 'Locked in', use: [] });
+    });
+  });
+
+  it('moves the bid on the phone just as the server will', () => {
+    playGame(auctionHouse, 2, (g) => {
+      const dirs: SwipeDir[] = ['down', ...Array<SwipeDir>(WALLET / STEP + 2).fill('up'), 'left', 'down', 'right'];
+      for (const dir of dirs) {
+        const told = g.pad(0);
+        swipe(g, 0, dir);
+        expect(auctionHouseUi.ahead!(told, 'bid', dir).big).toBe(g.pad(0).big);
+      }
     });
   });
 

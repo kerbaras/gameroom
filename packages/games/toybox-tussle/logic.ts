@@ -71,6 +71,18 @@ interface Piece {
 /** What the player whose turn it is holds over the mat: the bag, or a toy and the spot it points at (none when the toy has nowhere to go). */
 type Aim = 'bag' | { toy: number; node: number | null };
 
+/** A card the player may hold, the spots it may go with the toy on each, and the spot it points at first. */
+interface Choice {
+  card: number | 'bag';
+  spots: Array<{ node: number; top: Piece | null }>;
+  first: number | null;
+}
+/** What a phone needs to turn its card before the server has answered. */
+export interface AimAhead {
+  choices: Choice[];
+  aim: Aim;
+}
+
 /** What one phone draws of its player's own toys. */
 export interface ToyHand {
   team: Team;
@@ -207,21 +219,37 @@ function claimPatches(s: Table, team: Team): number {
 /** The cards a player goes through: copies of a toy share one, and the bag is the last whenever it can be drawn from. */
 const cardsOf = (s: Table, playerId: string): Array<number | 'bag'> => [...new Set(s.hands[playerId]), ...(canDraw(s, playerId) ? (['bag'] as const) : [])];
 
-/** Where a toy may go, top to bottom the way the TV shows it. */
-const spotsFor = (s: Table, toy: number): number[] => targets(s, s.team, toy).sort((a, b) => NODES[a]![1] - NODES[b]![1] || NODES[a]![0] - NODES[b]![0]);
-
-/** Holds a card over the mat, at the spot closest to the other toy box. */
-function hold(s: Table, card: number | 'bag'): void {
-  if (card === 'bag') {
-    s.aim = card;
-    return;
-  }
+/** The cards a player goes through and where each may go: top to bottom the way the TV shows it, starting at the spot closest to the other toy box. */
+function choicesOf(s: Table, playerId: string): Choice[] {
   const [x, y] = NODES[HOME[other(s.team)]]!;
   const reach = (n: number) => Math.hypot(NODES[n]![0] - x, NODES[n]![1] - y);
-  s.aim = { toy: card, node: spotsFor(s, card).reduce<number | null>((best, n) => (best === null || reach(n) < reach(best) ? n : best), null) };
+  return cardsOf(s, playerId).map((card) => {
+    const nodes = card === 'bag' ? [] : targets(s, s.team, card).sort((a, b) => NODES[a]![1] - NODES[b]![1] || NODES[a]![0] - NODES[b]![0]);
+    const first = nodes.reduce<number | null>((best, n) => (best === null || reach(n) < reach(best) ? n : best), null);
+    return { card, spots: nodes.map((node) => ({ node, top: s.spots[node] ?? null })), first };
+  });
 }
 
+const holding = ({ card, first }: Choice): Aim => (card === 'bag' ? card : { toy: card, node: first });
+const chosen = (choices: Choice[], aim: Aim) => choices.find(({ card }) => card === (aim === 'bag' ? aim : aim.toy))!;
 const stepped = <T>(items: T[], from: T, by: number): T => items[(items.indexOf(from) + by + items.length) % items.length]!;
+
+/** The aim after one swipe: across for another card, up or down for another spot. */
+export function turnAim({ choices, aim }: AimAhead, dir: SwipeDir): Aim {
+  const choice = chosen(choices, aim);
+  if (dir === 'left' || dir === 'right') return holding(stepped(choices, choice, dir === 'right' ? 1 : -1));
+  if (aim === 'bag' || aim.node === null) return aim;
+  return { ...aim, node: stepped(choice.spots.map(({ node }) => node), aim.node, dir === 'down' ? 1 : -1) };
+}
+
+/** What the phone says and draws of the aim. */
+export const aimNote = (aim: Aim) => (aim !== 'bag' && aim.node === null ? 'Nowhere to drop this one' : 'Your turn');
+export function aimScene({ choices, aim }: AimAhead): Pick<ToyHand, 'held' | 'node' | 'spot'> {
+  if (aim === 'bag') return { held: aim, node: null, spot: null };
+  const { spots } = chosen(choices, aim);
+  const at = spots.findIndex(({ node }) => node === aim.node);
+  return { held: aim.toy, node: aim.node, spot: at < 0 ? null : { at: at + 1, of: spots.length, box: HOME.includes(spots[at]!.node), top: spots[at]!.top } };
+}
 
 function place(s: Table, playerId: string, toy: number, node: number, rng: () => number): void {
   const { team } = s;
@@ -312,8 +340,8 @@ export const toyboxTussle = game({
       start(s) {
         s.moved = null;
         // It opens on a card that can be played, so a tap with no swipe always does something.
-        const cards = cardsOf(s, current(s)!);
-        hold(s, cards.find((card) => card === 'bag' || targets(s, s.team, card).length) ?? cards[0]!);
+        const choices = choicesOf(s, current(s)!);
+        s.aim = holding(choices.find(({ card, spots }) => card === 'bag' || spots.length) ?? choices[0]!);
       },
       acts: (s) => (s.moved || s.ending ? [] : [current(s)!]),
       end(s, { rng }) {
@@ -334,9 +362,7 @@ export const toyboxTussle = game({
     done: { ms: DONE_MS, next: () => 'results' },
   })
   .control('aim', swipe('Swipe to pick a toy or a spot'), (s, playerId, dir: SwipeDir) => {
-    const { aim } = s;
-    if (dir === 'left' || dir === 'right') hold(s, stepped(cardsOf(s, playerId), aim === 'bag' ? aim : aim.toy, dir === 'right' ? 1 : -1));
-    else if (aim !== 'bag' && aim.node !== null) s.aim = { ...aim, node: stepped(spotsFor(s, aim.toy), aim.node, dir === 'down' ? 1 : -1) };
+    s.aim = turnAim({ choices: choicesOf(s, playerId), aim: s.aim }, dir);
   })
   .control('drop', tap('Tap to drop it', { careful: true }), (s, playerId, _tap, { rng, fx, madeAt }) => {
     if (s.again !== null && madeAt - s.again < DOUBLE_TAP_MS) return;
@@ -378,20 +404,18 @@ export const toyboxTussle = game({
     phone(s, playerId, { phase }) {
       if (phase === 'done') return { note: 'Watch the TV' };
       if (current(s) !== playerId) return { note: 'Wait for your turn' };
-      return s.aim !== 'bag' && s.aim.node === null ? { note: 'Nowhere to drop this one', buzz: true } : { note: 'Your turn', buzz: true };
+      const ahead: AimAhead = { choices: choicesOf(s, playerId), aim: s.aim };
+      return { note: aimNote(s.aim), buzz: true, ahead };
     },
     scene(s, playerId, { phase }): ToyHand {
       const team = teamOf(s, playerId)!;
       const hand = s.hands[playerId]!;
-      const held = phase === 'turn' && current(s) === playerId ? s.aim : null;
-      const spots = held && held !== 'bag' ? spotsFor(s, held.toy) : [];
-      const node = held && held !== 'bag' ? held.node : null;
-      return {
-        team,
-        cards: (held ? cardsOf(s, playerId) : [...new Set(hand)]).map((card) => ({ card, copies: hand.filter((toy) => toy === card).length })),
-        held: held && (held === 'bag' ? held : held.toy),
-        node,
-        spot: node === null ? null : { at: spots.indexOf(node) + 1, of: spots.length, box: HOME.includes(node), top: s.spots[node] ?? null },
-      };
+      const copies = (card: number | 'bag') => hand.filter((toy) => toy === card).length;
+      if (phase === 'done' || current(s) !== playerId) {
+        return { team, cards: [...new Set(hand)].map((card) => ({ card, copies: copies(card) })), held: null, node: null, spot: null };
+      }
+      const choices = choicesOf(s, playerId);
+      return { team, cards: choices.map(({ card }) => ({ card, copies: copies(card) })), ...aimScene({ choices, aim: s.aim }) };
     },
+    ahead: true,
   });

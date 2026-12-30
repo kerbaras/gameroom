@@ -3,6 +3,7 @@ import { avatarFor } from '@tapup/engine/avatar';
 import type { Ctx } from '@tapup/engine/game-sdk';
 import { playGame } from '@tapup/engine/testing';
 import { DONE_MS, DOUBLE_TAP_MS, HAND_MAX, HAND_START, HOME, STARS_TO_WIN, TOYS, TURN_MS, toyboxTussle, type ToyHand } from './logic';
+import { toyboxTussleUi } from './ui';
 
 type Input = Parameters<typeof toyboxTussle.onInput>[3];
 type Tv = ReturnType<typeof toyboxTussle.tvView>;
@@ -90,6 +91,21 @@ describe('Toybox Tussle', () => {
       expect(g.tv().held).toBe('bag');
       swipe(g, 0, 'right');
       expect(g.tv()).toMatchObject({ held: cards[0]!.card, cursor: 3 });
+    });
+  });
+
+  it('turns the card and its spot on the phone just as the server will', () => {
+    play(3, (g) => {
+      for (let n = 0; n < 12; n++) {
+        const player = turn(g);
+        for (const dir of [...scene(g, player).cards.flatMap(() => ['down', 'down', 'up', 'right'] as const), 'left'] as const) {
+          const told = g.pad(player);
+          swipe(g, player, dir);
+          const { note, scene, ahead } = toyboxTussleUi.ahead!(told, 'aim', dir);
+          expect(g.pad(player)).toMatchObject({ note, scene, ahead });
+        }
+        step(g);
+      }
     });
   });
 

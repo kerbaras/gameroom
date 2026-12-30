@@ -73,6 +73,10 @@ export function verdict(paid: number, worth: number): { kind: 'over' | 'bargain'
   return { kind: 'fair', text: 'Paid a fair price' };
 }
 
+/** The bid one swipe up or down from `amount`, no more than the player can pay. */
+export const bidStep = (amount: number, dir: 'up' | 'down', cash: number) => clamp(amount + (dir === 'up' ? STEP : -STEP), 0, cash - (cash % STEP));
+export const bidText = (amount: number) => (amount > 0 ? `$${amount}` : 'Pass');
+
 export const auctionHouse = game({
   id: 'auction-house',
   name: 'Auction House',
@@ -148,7 +152,7 @@ export const auctionHouse = game({
     if (dir === 'left') return;
     if (dir === 'right') bid.locked = true;
     else {
-      const amount = clamp(bid.amount + (dir === 'up' ? STEP : -STEP), 0, cash[playerId]! - (cash[playerId]! % STEP));
+      const amount = bidStep(bid.amount, dir, cash[playerId]!);
       if (amount === bid.amount) return;
       bid.amount = amount;
     }
@@ -185,7 +189,7 @@ export const auctionHouse = game({
         return { big: `$${sale.worth}`, note: sale.winner === null ? 'Nobody bid' : `Sold for $${sale.paid}` };
       }
       const { amount, locked } = bids[playerId]!;
-      const big = amount > 0 ? `$${amount}` : 'Pass';
-      return { big, note: locked ? 'Locked in' : `Secret tip: worth about $${tips[playerId]}. You have $${cash[playerId]}` };
+      return { big: bidText(amount), ahead: locked ? undefined : { amount, cash: cash[playerId]! }, note: locked ? 'Locked in' : `Secret tip: worth about $${tips[playerId]}. You have $${cash[playerId]}` };
     },
+    ahead: true,
   });

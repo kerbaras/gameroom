@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react';
+import type { SwipeDir } from '@tapup/engine';
 import type { GameUi, Player } from '@tapup/engine/game-sdk';
 import type { Action } from '@tapup/engine/avatar';
 import { AvatarSprite } from '@tapup/engine/client/avatar';
@@ -6,7 +7,7 @@ import { useTicker } from '@tapup/engine/client/clock';
 import { Die } from '@tapup/engine/client/die';
 import { EffectSprite, PropSprite } from '@tapup/engine/client/sprites';
 import type { Effect } from '@tapup/engine/sprites';
-import { WILD, countFace, type Bid, type liarsDice } from './logic';
+import { WILD, countFace, dialText, turnDial, type Bid, type DialAhead, type liarsDice } from './logic';
 import './liars-dice.css';
 
 type TvView = ReturnType<typeof liarsDice.tvView>;
@@ -142,5 +143,14 @@ export const liarsDiceUi: GameUi<never, TvView> = {
         </ul>
       </div>
     );
+  },
+
+  ahead(view, control, value) {
+    if (!view.ahead) return view;
+    // The bid is made: the dial no longer turns.
+    if (control !== 'dial') return { ...view, ahead: undefined };
+    const { dial, over, total } = view.ahead as DialAhead;
+    const next = turnDial(dial, value as SwipeDir, over, total);
+    return { ...view, ...dialText(next), ahead: { dial: next, over, total } };
   },
 };

@@ -1,10 +1,10 @@
 import { useState, type CSSProperties } from 'react';
-import type { ControlInput } from '@tapup/engine';
+import type { ControlInput, SwipeDir } from '@tapup/engine';
 import type { GameUi, SceneProps } from '@tapup/engine/game-sdk';
 import { AvatarSprite } from '@tapup/engine/client/avatar';
 import { useTicker } from '@tapup/engine/client/clock';
 import { CueSprite, EffectSprite, PropSprite } from '@tapup/engine/client/sprites';
-import { DRAW, HOME, NODES, PATCHES, STARS_TO_WIN, TOYS, type Team, type ToyHand, type toyboxTussle } from './logic';
+import { DRAW, HOME, NODES, PATCHES, STARS_TO_WIN, TOYS, aimNote, aimScene, turnAim, type AimAhead, type Team, type ToyHand, type toyboxTussle } from './logic';
 import { Unit, type UnitClip } from './unit';
 import './toybox-tussle.css';
 
@@ -283,5 +283,14 @@ export const toyboxTussleUi: GameUi<ControlInput, TvView> = {
         <p className="tt-pad__say" role="status">{`${cardName(held, cards[at]!.copies)}, card ${at + 1} of ${cards.length}. ${aimText(scene)}`}</p>
       </div>
     );
+  },
+
+  ahead(view, control, value) {
+    if (!view.ahead) return view;
+    // The card is dropped: it no longer turns.
+    if (control !== 'aim') return { ...view, ahead: undefined };
+    const { choices, aim } = view.ahead as AimAhead;
+    const next = { choices, aim: turnAim({ choices, aim }, value as SwipeDir) };
+    return { ...view, note: aimNote(next.aim), scene: { ...(view.scene as ToyHand), ...aimScene(next) }, ahead: next };
   },
 };
