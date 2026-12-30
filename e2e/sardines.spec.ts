@@ -51,3 +51,33 @@ test('Sardines: the hider hides on their phone, seekers walk the dark TV, and fi
   // Nobody leaves the lamp in the next rounds, so they end as soon as the lights come on.
   await expect(tv.getByTestId('results')).toBeVisible({ timeout: 90_000 });
 });
+
+test('Sardines: with eight players the score row keeps every short name whole', async ({ browser }) => {
+  test.setTimeout(60_000);
+  const { tv, joinUrl } = await openTv(browser);
+  const short = ['Bo', 'Ann', 'Zed', 'Dmitri', 'Max'];
+  const names = ['WWWWWWWWWWWW', ...short, 'Guadalupe_99', 'Christopher'];
+  const phones: Page[] = [];
+  for (const name of names) phones.push(await openPhone(browser, joinUrl, name, undefined, true));
+  await expectSeats(tv, names);
+
+  await chooseGame(phones[0]!, 'Sardines');
+  await gesture(phones[0]!.getByTestId('gesture'));
+  await expect(tv.getByTestId('sd-player')).toHaveCount(8);
+
+  const shown = await tv.locator('.sd__name').evaluateAll((els) =>
+    els.map((el) => ({ name: el.textContent, width: el.clientWidth, needs: el.scrollWidth })),
+  );
+  // A name that is cut needs more room than it has; one squeezed out entirely has no width at all.
+  const whole = shown.filter((n) => n.width > 0 && n.needs <= n.width).map((n) => n.name);
+  expect(whole).toEqual(expect.arrayContaining(short));
+  // No name is squeezed down to nothing, however long the others are.
+  for (const n of shown) expect(n.width, n.name!).toBeGreaterThan(0);
+
+  // The row still ends before the clock.
+  const row = (await tv.locator('.sd__board').boundingBox())!;
+  const last = (await tv.getByTestId('sd-player').last().boundingBox())!;
+  const clock = (await tv.getByTestId('sd-clock').boundingBox())!;
+  expect(last.x + last.width).toBeLessThanOrEqual(row.x + row.width + 1);
+  expect(last.x + last.width).toBeLessThan(clock.x);
+});

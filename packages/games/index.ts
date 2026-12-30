@@ -1,4 +1,4 @@
-import type { GameDef } from '../engine/game-sdk';
+import type { GameDef } from '@tapup/engine/game-sdk';
 import { bluffIt } from './bluff-it/logic';
 import { bumperBuddies } from './bumper-buddies/logic';
 import { boardwalkBowl } from './boardwalk-bowl/logic';
