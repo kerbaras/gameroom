@@ -50,7 +50,7 @@ const turns = defineGame({
   padView: () => null,
 });
 
-test('a game is told when a phone drops and comes back, and can ask who is connected', () => {
+test('a game is told when a phone drops, comes back or is replaced, and can ask who is connected', () => {
   playGame(turns, ['Ann', 'Bob', 'Cy'], (g) => {
     g.connection(0, false);
     expect(g.tv().seen).toEqual(['p1 away']);
@@ -62,8 +62,10 @@ test('a game is told when a phone drops and comes back, and can ask who is conne
     expect(g.tv().turn).toBe('p3');
 
     g.connection(0, true);
-    g.connection(0, true);
+    g.connection(1, false);
     expect(g.tv().seen).toEqual(['p1 away', 'p2 away', 'p1 back']);
+    g.connection(0, true);
+    expect(g.tv().seen).toEqual(['p1 away', 'p2 away', 'p1 back', 'p1 back']);
     g.connection(2, false);
     g.advance(0);
     expect(g.tv().turn).toBe('p1');

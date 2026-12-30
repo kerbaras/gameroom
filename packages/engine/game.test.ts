@@ -60,6 +60,16 @@ describe('the engine', () => {
     });
   });
 
+  it('hears a tab that takes over the seat of one whose clock ran ahead', () => {
+    playGame(twoControls, 1, (g) => {
+      g.input(0, run(true, g.now() + 300));
+      g.connection(0, true);
+      g.advance(10);
+      g.input(0, run(false, g.now()));
+      expect(g.pad(0).held).toEqual([]);
+    });
+  });
+
   it('gives the same map for the same seed and another for another', () => {
     const mapOf = (seed: number) => {
       let length = 0;
