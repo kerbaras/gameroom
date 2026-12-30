@@ -161,7 +161,7 @@ export const goGoFreeze = game({
     playMs: MAX_RACE_MS,
     outroMs: PHOTO_MS,
     score(r, { map, bodies }) {
-      // A race in which nobody left the start line has no winner.
+      // A race that ends with every runner on the start line has no winner, whether they never ran or were sent back.
       if (Object.values(bodies).every((o) => o.pos <= 0)) return 0;
       const place = placings(Object.fromEntries(Object.entries(bodies).map(([id, o]) => [id, o.pos])), map.finished);
       return Object.keys(bodies).length + 1 - place[Object.keys(bodies).find((id) => bodies[id] === r)!]!;
