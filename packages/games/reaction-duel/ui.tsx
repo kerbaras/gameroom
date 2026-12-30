@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { GameUi, Player } from '../../engine/game-sdk';
-import { AvatarSprite, socketPosition, type Attachment } from '../../engine/client/avatar';
+import { AvatarSprite, socketPosition } from '../../engine/client/avatar';
 import { CueSprite, EffectSprite, PropSprite, useEffects } from '../../engine/client/sprites';
 import { useTicker } from '../../engine/client/clock';
 import { WINDOW_MS, type reactionDuel, type Result } from './logic';
@@ -42,15 +42,12 @@ function useArrived(round: number, reveal: boolean): boolean {
   return reveal && arrived === round;
 }
 
-/** The round's winner lifts the cup. */
-const CUP: Attachment[] = [{ prop: 'trophy', socket: 'pawB' }];
-
 type Run = 'ready' | 'stun' | 'sleep' | 'runRight' | 'win' | 'idle';
 
 /**
  * A player on the track or on their own phone, with the kit's effects on them: an alert when the light turns green,
- * dust under their feet as they run, stars when they jumped the light, Zs when they never tapped and confetti for
- * the winner.
+ * dust under their feet as they run, stars when they jumped the light, Zs when they never tapped, and a cup and confetti
+ * for the winner.
  */
 function Runner({ player, action, alert }: { player: Player; action: Run; alert: boolean }) {
   const dust = useEffects<{ x: number; y: number }>();
@@ -61,7 +58,6 @@ function Runner({ player, action, alert }: { player: Player; action: Run; alert:
         avatar={player.avatar}
         action={action}
         play
-        attach={action === 'win' ? CUP : undefined}
         label={player.name}
         onEvent={(event, at) => {
           if (event === 'stepL' || event === 'stepR') dust.start('dust', socketPosition(event === 'stepL' ? at.footB : at.footA));
@@ -75,6 +71,7 @@ function Runner({ player, action, alert }: { player: Player; action: Run; alert:
       {alert && <EffectSprite name="alert" className="rd__over" />}
       {action === 'stun' && <EffectSprite name="stun" className="rd__over" />}
       {action === 'sleep' && <EffectSprite name="sleep" className="rd__over" />}
+      {action === 'win' && <PropSprite name="trophy" play className="rd__over" />}
       {action === 'win' && <EffectSprite name="confetti" className="rd__burst" />}
     </>
   );
