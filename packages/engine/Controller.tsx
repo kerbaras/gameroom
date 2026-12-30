@@ -26,6 +26,21 @@ const STEER_REPEAT_MS = 500;
 /** One to three by how hard the jolt was. */
 const countOf = (force: number) => Math.max(1, Math.min(3, Math.floor(force / SHAKE_MIN)));
 
+/**
+ * How many ms after `at` this screen turned to the signal, undefined before it has. A busy phone turns late, and a page
+ * opened after `at` has only its own wait to answer for.
+ */
+function useSignal(at: number | undefined, now: () => number): number | undefined {
+  const [shown, setShown] = useState<{ at: number; late: number }>();
+  useEffect(() => {
+    if (at === undefined) return;
+    const from = Math.max(at, now());
+    const id = window.setTimeout(() => setShown({ at, late: now() - from }), at - now());
+    return () => clearTimeout(id);
+  }, [at]);
+  return shown && shown.at === at ? shown.late : undefined;
+}
+
 interface Props {
   controls: Controls;
   view: PhoneView;
@@ -41,7 +56,8 @@ interface Props {
  */
 export function Controller({ controls, view, send, now, Scene }: Props) {
   const { beatMs, signal } = view;
-  useTicker(signal ? 16 : beatMs ? 33 : undefined);
+  useTicker(beatMs ? 33 : undefined);
+  const late = useSignal(signal?.at, now);
   const lastAt = useRef(0);
   const [shown, show] = useState<string>();
   const t = now();
@@ -49,7 +65,7 @@ export function Controller({ controls, view, send, now, Scene }: Props) {
   const finished = t >= view.finishAt;
   const missed = !!signal && t > signal.until;
   const over = finished || !!view.done || missed;
-  const go = !!signal && t >= signal.at && !over;
+  const go = late !== undefined && !over;
   const buzz = !!view.buzz && !over;
   useEffect(() => {
     if (buzz) navigator.vibrate?.([40, 60, 40]);
@@ -61,7 +77,10 @@ export function Controller({ controls, view, send, now, Scene }: Props) {
   }, [beat]);
   const sendAs = (name: string) => (value: ControlInput['value'], madeAt = performance.now()) => {
     // The server's clock, as this phone knows it, says when each input was made, not when a busy phone got to it; no two share a time.
-    lastAt.current = Math.max(Math.round(now() - Math.max(0, performance.now() - madeAt)), lastAt.current + 1);
+    // To a player the signal comes when this screen shows it: an answer is timed from there, and anything sooner is too soon.
+    const made = now() - Math.max(0, performance.now() - madeAt);
+    const at = !signal ? made : go ? made - late : Math.min(made, signal.at - 1);
+    lastAt.current = Math.max(Math.round(at), lastAt.current + 1);
     send({ control: name, value, at: lastAt.current, turn: view.turn });
   };
   const all = Object.entries(controls).filter(([name]) => view.use?.includes(name) ?? true);
@@ -91,7 +110,7 @@ export function Controller({ controls, view, send, now, Scene }: Props) {
             {view.die && <Die value={view.die} />}
           </p>
         )}
-        <p className="controller__note">{finished ? (view.outcomeNote ?? (view.more ? 'Round over' : 'Finish!')) : !waiting && (missed ? signal.missed : go ? signal.note : view.note)}</p>
+        <p className="controller__note" role={signal && 'status'}>{finished ? (view.outcomeNote ?? (view.more ? 'Round over' : 'Finish!')) : !waiting && (missed ? signal.missed : go ? signal!.note : view.note)}</p>
       </div>
       {Scene && !!view.scene && (
         <div className="controller__scene" data-testid="controller-scene">
