@@ -245,6 +245,22 @@ describe("Liar's Dice", () => {
     });
   });
 
+  it('never ranks a player who left above the ones still in, whatever dice they left with', () => {
+    let loser = '';
+    const game = playGame(liarsDice, 3, (g) => {
+      const a = turn(g);
+      loser = g.players[a]!.id;
+      bid(g, a, 12, 6);
+      liar(g, (a + 1) % 3);
+      g.advance(REVEAL_MS);
+      g.leave((a + 1) % 3);
+      g.leave((a + 2) % 3);
+    });
+    // Both left with every die they were dealt, the one who stayed is a die down.
+    expect(Object.values(game.left!)).toEqual([0, 0]);
+    expect(game.scores).toEqual({ [loser]: diceFor(3) - 1 });
+  });
+
   it('ends at once when only one player is left', () => {
     const game = playGame(liarsDice, 2, (g) => g.leave(0));
     expect(game.scores).toEqual({ p2: 5 });

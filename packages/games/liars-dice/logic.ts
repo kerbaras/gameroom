@@ -176,6 +176,8 @@ export const liarsDice = game({
       over: null,
     }),
     score: ({ counts }, playerId) => counts[playerId]!,
+    // Dice only ever go down, so the dice a player walks away with are not a score: the last ones in outrank them.
+    kept: () => 0,
     leave(table, playerId, phase) {
       const seat = table.order.indexOf(playerId);
       const acting = inTurn(table);

@@ -60,6 +60,11 @@ export interface RoundDef<Level, Body> {
   /** How far back a phone may date its input, when waiting longer than `LATE_MS` for one spoils nothing. */
   lateMs?: number;
   score(body: Body, world: World<Level, Body>): number;
+  /**
+   * What this round is worth in the results to a player who leaves during it, for a round whose score means nothing
+   * until it is over: a race, a round a team takes. `t` is how many ms into the round they left. Their `score` without it.
+   */
+  kept?(body: Body, world: World<Level, Body>, t: number): number;
   /** Ends play as soon as this is true after a step or a leave, instead of at `playMs`. */
   over?(world: World<Level, Body>): boolean;
 }
@@ -270,8 +275,8 @@ class Builder<Level, Body> {
     const rounds = round.count ?? 1;
     const viewMs = physics?.viewMs ?? VIEW_MS;
     const clockOf = ({ startsAt, finishAt, endsAt, t, round }: State<Level, Body>): Clock => ({ startsAt, finishAt, endsAt, t, round });
-    const scoresOf = ({ world, banked }: State<Level, Body>) =>
-      Object.fromEntries(Object.entries(world.bodies).map(([p, body]) => [p, (banked[p] ?? 0) + round.score(body, world)]));
+    const scoresOf = ({ world, banked }: State<Level, Body>, score = round.score) =>
+      Object.fromEntries(Object.entries(world.bodies).map(([p, body]) => [p, (banked[p] ?? 0) + score(body, world)]));
     const more = (s: State<Level, Body>) =>
       s.round < rounds && Object.keys(s.holds).length >= minPlayers && !round.decided?.(s.world, scoresOf(s));
 
@@ -420,7 +425,7 @@ class Builder<Level, Body> {
         finishIfOver(s, ctx);
       },
 
-      scores: scoresOf,
+      scores: (s, ctx) => scoresOf(s, round.kept && ((body, world) => round.kept!(body, world, ctx.now() - s.startsAt))),
       tvView: (s) => views.tv(s.world, clockOf(s), scoresOf(s)),
       padView(s, playerId) {
         const { holds, made, startsAt, finishAt } = s;
