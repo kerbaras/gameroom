@@ -98,7 +98,7 @@
 
 /* Who is up: the speaker steps forward under a speech bubble; the rest wait. */
 .spy[data-phase='clues'] .spy__seat:not([data-speaking]) { filter: brightness(0.72); }
-.spy__seat[data-speaking] { transform: translateY(calc(-1 * var(--u))) scale(1.18); z-index: 1; }
+.spy__seat[data-speaking] { transform: translateY(calc(-1 * var(--u))) scale(1.14); z-index: 1; }
 .spy__bubble {
   width: calc(0.42 * var(--seat)); height: calc(0.3 * var(--seat)); margin-bottom: calc(0.08 * var(--seat));
   background: #fff; border: var(--line) solid var(--spy-ink); border-radius: 45%; position: relative;
@@ -114,7 +114,7 @@
 .spy[data-phase='vote'] .spy__seat:not([data-done]) .spy__avatar, .spy[data-phase='deal'] .spy__seat:not([data-done]) .spy__avatar { opacity: 0.8; }
 
 /* The spy, once known. */
-.spy__seat[data-spy] { transform: translateY(calc(-1 * var(--u))) scale(1.18); z-index: 1; }
+.spy__seat[data-spy] { transform: translateY(calc(-1 * var(--u))) scale(1.14); z-index: 1; }
 .spy__seat[data-spy] .spy__name { background: var(--spy-hot); color: #fff; }
 .spy__fx {
   position: absolute; left: 50%; bottom: calc(-0.75 * var(--seat)); width: calc(0.9 * var(--seat)); height: calc(0.9 * var(--seat)); margin-left: calc(-0.45 * var(--seat));
