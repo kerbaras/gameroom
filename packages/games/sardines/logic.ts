@@ -61,7 +61,6 @@ interface Level {
   home: Spot;
   /** Who hides this round and who still will, by their place in the order they joined. */
   turns: number[];
-  rounds: number;
   /** Seekers who squeezed in, first first. */
   found: string[];
   /** The lights are on: everyone is in, or the time is up. */
@@ -170,7 +169,7 @@ export const sardines = game({
       const left = before ? Object.values(before.bodies).flatMap(({ waits }, i) => (waits ? [i] : [])) : Array.from({ length: players }, (_, i) => i);
       const turns: number[] = [];
       while (left.length && turns.length < MAX_ROUNDS) turns.push(...left.splice(Math.floor(rng() * left.length), 1));
-      return { grid, home: pick(rooms, rng), turns, rounds: before?.map.rounds ?? Math.min(MAX_ROUNDS, players), found: [], done: false };
+      return { grid, home: pick(rooms, rng), turns, found: [], done: false };
     },
     spawn: (index, _count, { home: { x, y }, turns }, _before, { avatar, color }) => ({
       x, y, fromX: x, fromY: y, movedAt: 0, dir: null, want: null,
@@ -231,7 +230,8 @@ export const sardines = game({
         !!spot && (phase === 'reveal' || (phase === 'seek' && lights.some((id) => Math.hypot(bodies[id]!.x - spot.x, bodies[id]!.y - spot.y) <= LIGHT)));
       return {
         round: clock.round - 1,
-        rounds: map.rounds,
+        /** The rounds played so far and one for each player still to hide, so one who leaves takes theirs off the count. */
+        rounds: clock.round + Object.values(bodies).filter(({ waits }) => waits).length,
         phase,
         endsAt: phase === 'hide' ? clock.startsAt + HIDE_MS : clock.finishAt,
         grid: map.grid,
