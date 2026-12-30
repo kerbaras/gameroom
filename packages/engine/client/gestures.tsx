@@ -303,7 +303,8 @@ function recallMotion(): void {
   if (access !== 'unknown' || recalled) return;
   recalled = true;
   (DeviceMotionEvent as Askable).requestPermission!().then(
-    (answer) => access === 'unknown' && settle(answer === 'granted' ? 'granted' : 'denied'),
+    // Only a yes is taken from an answer no tap asked for: anything else leaves the next tap to ask.
+    (answer) => access === 'unknown' && answer === 'granted' && settle('granted'),
     () => {},
   );
 }
