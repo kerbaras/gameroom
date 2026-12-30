@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { COLS, PARSED } from './levels';
-import { THEMES, TILE, dress, groundMask, waterMask } from './kit';
+import { MARGIN, THEMES, TILE, dress, groundMask, solidAt, waterAt, waterMask } from './kit';
 
 describe('Peak Pals on the sprite kit', () => {
   it('picks each ground tile from the ground around it', () => {
@@ -12,6 +12,17 @@ describe('Peak Pals on the sprite kit', () => {
     // The floor runs off both sides of the screen and down past the bottom of it.
     expect(groundMask(map, 0, 11)).toBe(2 | 4 | 8);
     expect(groundMask(map, COLS - 1, 12)).toBe(1 | 2 | 4 | 8);
+  });
+
+  it('carries on past each side wall with what the level ends in', () => {
+    // The first level's floor, and the open air over it.
+    expect(solidAt(PARSED[0]!, -MARGIN, 11)).toBe(true);
+    expect(solidAt(PARSED[0]!, -MARGIN, 10)).toBe(false);
+    expect(groundMask(PARSED[0]!, -MARGIN, 11)).toBe(groundMask(PARSED[0]!, 0, 11));
+    // The third level ends in water on the left and a cliff on the right.
+    expect(waterAt(PARSED[2]!, -MARGIN, 12)).toBe(true);
+    expect(solidAt(PARSED[2]!, -MARGIN, 12)).toBe(false);
+    expect(solidAt(PARSED[2]!, COLS - 1 + MARGIN, 8)).toBe(true);
   });
 
   it('gives water a surface only where it is open to the air', () => {

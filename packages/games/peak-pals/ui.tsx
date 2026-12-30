@@ -8,7 +8,7 @@ import { GestureSurface } from '../../engine/client/gestures';
 import { EffectSprite, PropSprite, useEffects } from '../../engine/client/sprites';
 import { COLS, LEVELS, PARSED, ROWS } from './levels';
 import { CRATE_PUSHERS, type peakPals } from './logic';
-import { FIXTURE, MATERIALS, THEMES, TILE, VARIANTS, dress, groundMask, variantAt, waterMask, type Material } from './kit';
+import { FIXTURE, MARGIN, MATERIALS, THEMES, TILE, VARIANTS, dress, groundMask, solidAt, variantAt, waterAt, waterMask, type Material } from './kit';
 import { FixtureSprite, LifeSprite, Painted, drawFixture, type Sheet } from './paint';
 import './peak-pals.css';
 
@@ -44,16 +44,21 @@ function Scenery({ level }: { level: number }) {
   return (
     <Painted
       className="pp__scenery"
-      width={COLS * TILE}
+      width={(COLS + 2 * MARGIN) * TILE}
       height={ROWS * TILE}
       sheets={SCENERY_SHEETS}
       version={level}
       paint={(ctx, { terrain, fixtures }) => {
+        ctx.translate(MARGIN * TILE, 0);
         const tile = (material: Material, mask: number, x: number, y: number) =>
           ctx.drawImage(terrain!, mask * TILE, (MATERIALS.indexOf(material) * VARIANTS + variantAt(x, y)) * TILE, TILE, TILE, x * TILE, y * TILE, TILE, TILE);
         for (const d of decor) if (d.behind) drawFixture(ctx, fixtures!, d.name, 0, d.x, d.y, d.scale);
-        map.solid.forEach((row, y) => row.forEach((solid, x) => solid && tile(theme.material, groundMask(map, x, y), x, y)));
-        for (const [x, y] of map.water) tile('lagoon', waterMask(map, x, y), x, y);
+        for (let y = 0; y < ROWS; y++) {
+          for (let x = -MARGIN; x < COLS + MARGIN; x++) {
+            if (solidAt(map, x, y)) tile(theme.material, groundMask(map, x, y), x, y);
+            else if (waterAt(map, x, y)) tile('lagoon', waterMask(map, x, y), x, y);
+          }
+        }
         for (const d of decor) if (!d.behind) drawFixture(ctx, fixtures!, d.name, 0, d.x, d.y, d.scale);
       }}
     />
@@ -122,7 +127,7 @@ export const peakPalsUi: GameUi<Input, TvView, PadView> = {
     }, [view]);
 
     return (
-      <div className={`pp pp--${theme.backdrop}`} style={vars({ '--cols': COLS, '--rows': ROWS })}>
+      <div className={`pp pp--${theme.backdrop}`} style={vars({ '--cols': COLS, '--rows': ROWS, '--margin': MARGIN })}>
         <Painted className="pp__backdrop" width={BACKDROP.w} height={BACKDROP.h} sheets={[backdrop]} version={backdrop} paint={(ctx, sheets) => ctx.drawImage(sheets[backdrop]!, 0, 0)} />
         <div className="pp__sky" key={`sky${view.level}`}>
           {[0, 1, 2].map((i) => (
