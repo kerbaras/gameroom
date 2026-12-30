@@ -40,10 +40,11 @@ test('Star Scoop: each half of the phone steers its own ship, and scooping stars
   await ann.keyboard.press('Enter');
   await expect.poll(() => laneOf(annShip)).toBe(annStart);
 
-  // Ann chases the lowest star on the TV; Bob stays parked.
   // The phone says which side is which and counts down; the score and the clock are the TV's.
   await expect(ann.getByTestId('gesture')).toHaveText(['Left', 'Right']);
   await expect(ann.getByTestId('controller-big')).toBeHidden({ timeout: 10_000 });
+
+  // Ann chases the lowest star on the TV; Bob stays parked.
   await expect(async () => {
     const target = await tv.locator('.ss__drop:not(.ss__drop--rock):not(.ss__drop--caught)').first().evaluate(
       (node) => Number((node as HTMLElement).style.getPropertyValue('--lane')),

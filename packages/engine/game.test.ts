@@ -256,7 +256,13 @@ describe('the phone', () => {
 
   it('has one touch area for each declared control', () => {
     expect(labels(draw({ a: hold('Hold', 'Held') }, 2_000))).toEqual(['Hold']);
-    expect(labels(draw({ a: tap('Jump'), b: swipe('Dodge') }, 2_000))).toEqual(['Jump', 'Dodge']);
+    expect(labels(draw({ a: tap('Jump'), b: tap('Duck') }, 2_000))).toEqual(['Jump', 'Duck']);
+  });
+
+  it('gives a swipe and a tap the whole phone between them', () => {
+    const html = draw({ a: tap('Jump'), b: swipe('Dodge') }, 2_000);
+    expect(labels(html)).toEqual(['Dodge. Jump']);
+    expect(html).toContain('>Dodge</span><span>Jump<');
   });
 
   it('counts down, then shows the number the game gives, then switches off', () => {

@@ -30,7 +30,7 @@ interface Props {
 
 /**
  * The phone of a game that declares its controls: one touch area for each, sharing the screen, so a single control is
- * the whole phone. Before the round it counts down, and after it the controls are off.
+ * the whole phone, and so are a swipe and a tap together. Before the round it counts down, and after it the controls are off.
  */
 export function Controller({ controls, view, send, now }: Props) {
   useTicker();
@@ -43,6 +43,14 @@ export function Controller({ controls, view, send, now }: Props) {
   useEffect(() => {
     if (buzz) navigator.vibrate?.([40, 60, 40]);
   }, [buzz]);
+  const sendAs = (name: string) => (value: ControlInput['value']) => {
+    // The server's clock, as this phone knows it, says when each input was made; no two share a time.
+    lastAt.current = Math.max(Math.round(now()), lastAt.current + 1);
+    send({ control: name, value, at: lastAt.current });
+  };
+  const all = Object.entries(controls);
+  // A stroke and a touch cannot be mistaken for each other, so they need no area of their own.
+  const touch = all.some(([, { kind }]) => kind === 'swipe') ? all.find(([, { kind }]) => kind === 'tap') : undefined;
   const big = waiting ? Math.ceil((view.startsAt - t) / 1000) : view.big;
   return (
     <div className="controller">
@@ -55,7 +63,7 @@ export function Controller({ controls, view, send, now }: Props) {
         <p className="controller__note">{finished ? (view.more ? 'Round over' : 'Finish!') : !waiting && view.note}</p>
       </div>
       <div className="controller__controls">
-        {Object.entries(controls).map(([name, control]) => (
+        {all.filter((entry) => entry !== touch).map(([name, control]) => (
           <Surface
             key={name}
             control={control}
@@ -65,11 +73,8 @@ export function Controller({ controls, view, send, now }: Props) {
             waiting={waiting}
             startsIn={view.startsAt - t}
             disabled={over}
-            send={(value) => {
-              // The server's clock, as this phone knows it, says when each input was made; no two share a time.
-              lastAt.current = Math.max(Math.round(now()), lastAt.current + 1);
-              send({ control: name, value, at: lastAt.current });
-            }}
+            send={sendAs(name)}
+            touch={touch && control.kind === 'swipe' ? { label: touch[1].label, send: () => sendAs(touch[0])(true) } : undefined}
           />
         ))}
       </div>
@@ -77,7 +82,7 @@ export function Controller({ controls, view, send, now }: Props) {
   );
 }
 
-function Surface({ control, stuck, made, fill, waiting, startsIn, disabled: over, send }: {
+function Surface({ control, stuck, made, fill, waiting, startsIn, disabled: over, send, touch }: {
   control: Control;
   stuck: boolean;
   made: number;
@@ -87,6 +92,8 @@ function Surface({ control, stuck, made, fill, waiting, startsIn, disabled: over
   startsIn: number;
   disabled: boolean;
   send: (value: ControlInput['value']) => void;
+  /** The tap that shares this area with a swipe. */
+  touch?: { label: string; send: () => void };
 }) {
   const { kind } = control;
   const effort = kind === 'mash' || kind === 'shake' || kind === 'blow';
@@ -161,7 +168,7 @@ function Surface({ control, stuck, made, fill, waiting, startsIn, disabled: over
       className={`controller__control${on ? ' controller__control--on' : ''}`}
       data-testid="gesture"
       data-state={kind === 'steer' ? steering.way : on ? 'on' : 'off'}
-      aria-label={how}
+      aria-label={touch ? `${how}. ${touch.label}` : how}
       disabled={disabled}
       onPress={(at) => {
         press(true);
@@ -173,7 +180,7 @@ function Surface({ control, stuck, made, fill, waiting, startsIn, disabled: over
         steering.hold(null);
       }}
       // A phone only asks for the microphone, and only lets sound start, as a finger lifts.
-      onTap={kind === 'blow' ? start : undefined}
+      onTap={kind === 'blow' ? start : touch?.send}
       onSwipe={(dir) => (kind === 'swipe' ? send(dir) : steering.key(dir))}
       onStroke={() => kind === 'shake' && make(1)}
     >
@@ -183,11 +190,13 @@ function Surface({ control, stuck, made, fill, waiting, startsIn, disabled: over
       {!over && (
         <span className="controller__cues">
           <CueSprite name={bySwipe ? 'swipeUp' : byTap ? 'tap' : steering.leaning ? 'tilt' : CUES[kind]} className="controller__cue" />
+          {touch && <CueSprite name="tap" className="controller__cue" />}
           {orShake && canShake && <CueSprite name="shake" className="controller__cue" />}
           {kind === 'steer' && <Stick axis={control.axis} steer={steering.steer} way={steering.way} leaning={steering.leaning} />}
         </span>
       )}
       {!over && text && <span>{text}</span>}
+      {!over && touch && <span>{touch.label}</span>}
       {!over && hears && <Bar fill={strength} thin />}
     </GestureSurface>
   );

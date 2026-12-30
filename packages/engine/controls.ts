@@ -57,7 +57,7 @@ export interface ControlValues {
 export const hold = (label: string, held: string, chargeMs?: number) => ({ kind: 'hold', label, held, chargeMs }) as const;
 /** Once for every touch, the moment the finger lands. */
 export const tap = (label: string) => ({ kind: 'tap', label }) as const;
-/** Once for every stroke, with its direction. */
+/** Once for every stroke, with its direction. With a `tap` beside it the two share the whole phone, and the tap counts as the finger lifts. */
 export const swipe = (label: string) => ({ kind: 'swipe', label }) as const;
 
 /** Touches counted as fast as they come. The phone shows only the cue: `label` is for screen readers. */

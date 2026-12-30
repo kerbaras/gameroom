@@ -1,10 +1,13 @@
-import { z } from 'zod';
-import { defineGame, type Ctx } from '@tapup/engine/game-sdk';
+import { game, swipe, tap, type EngineCtx, type SwipeDir, type World } from '@tapup/engine';
 
 export const ROUNDS = 3;
-const READY_MS = 4_500;
-/** The launch card covers the first second or so of the first round. */
-const NEXT_READY_MS = 3_200;
+const READY_MS = 4_000;
+/** The thaw ends every round long before this. */
+const PLAY_MS = 90_000;
+const STEP_MS = 10;
+const VIEW_MS = 50;
+/** How long a phone that got wet counts as falling, to buzz once. */
+const SPLASH_MS = 400;
 /** Lets the TV show the last splash and the points before the ice freezes over again. */
 const OUTRO_MS = 3_600;
 /** Shortest time between two hops of one skater. */
@@ -30,14 +33,14 @@ const THROW_FIRST_MS = 1_500;
 export const THROW_MS = 4_000;
 export const BALL_MS = 900;
 
-export const GOES = ['left', 'right', 'up', 'down', 'tap'] as const;
-export type Go = (typeof GOES)[number];
-export type Dir = Exclude<Go, 'tap'>;
+export type Dir = SwipeDir;
 const STEP: Record<Dir, [dx: number, dy: number]> = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] };
+
+// Every time below is in ms since the round started.
 
 export interface Tile {
   cracks: number;
-  /** Server ms at which the tile is gone; 0 while it still holds. */
+  /** When the tile is gone; 0 while it still holds. */
   goneAt: number;
 }
 
@@ -53,7 +56,7 @@ export interface Skater {
   x: number;
   y: number;
   move: Move;
-  /** Server ms of the last stomp; 0 before the first. */
+  /** The last stomp; 0 before the first. */
   stompAt: number;
   /** When the skater went through the ice; 0 while dry. */
   fellAt: number;
@@ -61,9 +64,18 @@ export interface Skater {
   shoved: boolean;
   /** From when a skater in the water may throw the next snowball. */
   throwAt: number;
-  score: number;
-  /** Points from the round being shown, set when it ends. */
+  /** When standing still cracks the tile underneath once more. */
+  standAt: number;
+  hoppedAt: number;
+  /** A swipe that came during the hop. */
+  next: Dir | null;
+  /** Points from this round, set when it is decided. */
   won: number;
+}
+
+/** What the TV draws of a skater, on the server's clock. */
+export interface TvSkater extends Pick<Skater, 'x' | 'y' | 'move' | 'stompAt' | 'fellAt' | 'shoved' | 'won'> {
+  score: number;
 }
 
 export interface Ball {
@@ -74,24 +86,20 @@ export interface Ball {
   landAt: number;
 }
 
-interface State {
+interface Rink {
   round: number;
-  startsAt: number;
-  /** When the ice starts to go by itself. */
-  thawAt: number;
-  /** When the round was decided; 0 while it is on. */
-  overAt: number;
   cols: number;
   rows: number;
   tiles: Tile[];
-  skaters: Record<string, Skater>;
-  /** Per skater: when they last hopped, and a swipe that came during the hop. */
-  hops: Record<string, { at: number; next: Dir | null }>;
   balls: Ball[];
   thrown: number;
+  /** When the thaw breaks its next tile. */
+  thawAt: number;
+  /** When the round was decided; 0 while it is on. */
+  overAt: number;
 }
 
-type Timers = Pick<Ctx, 'now' | 'setTimer' | 'clearTimer'>;
+type Lake = World<Rink, Skater>;
 
 /** The rink for a number of players: about nine tiles each, never cramped. */
 export function rinkFor(players: number): { cols: number; rows: number } {
@@ -111,259 +119,221 @@ export function spawns(count: number, cols: number, rows: number): Array<{ x: nu
   return Array.from({ length: count }, (_, i) => ring[Math.floor((i * ring.length) / count)]!);
 }
 
-const tileAt = (s: State, x: number, y: number): Tile | undefined =>
-  x < 0 || y < 0 || x >= s.cols || y >= s.rows ? undefined : s.tiles[y * s.cols + x];
+const tileAt = ({ cols, rows, tiles }: Rink, x: number, y: number): Tile | undefined =>
+  x < 0 || y < 0 || x >= cols || y >= rows ? undefined : tiles[y * cols + x];
 const holds = (tile: Tile | undefined, at: number): boolean => !!tile && (tile.goneAt === 0 || at <= tile.goneAt);
-const dry = (s: State): Array<[string, Skater]> => Object.entries(s.skaters).filter(([, k]) => k.fellAt === 0);
-const skaterOn = (s: State, x: number, y: number) => dry(s).find(([, k]) => k.x === x && k.y === y);
+const dry = ({ bodies }: Lake): Skater[] => Object.values(bodies).filter((k) => k.fellAt === 0);
 
-function freeze(s: State, ctx: Ctx, readyMs: number): void {
-  const ids = Object.keys(s.skaters);
-  Object.assign(s, rinkFor(ids.length));
-  s.tiles = Array.from({ length: s.cols * s.rows }, () => ({ cracks: 0, goneAt: 0 }));
-  s.startsAt = ctx.now() + readyMs;
-  s.thawAt = s.startsAt + THAW_AFTER_MS;
-  s.overAt = 0;
-  s.balls = [];
-  s.hops = {};
-  const places = spawns(ids.length, s.cols, s.rows);
-  // Everyone moves along one place a round, so nobody keeps the same corner.
-  ids.forEach((id, i) => {
-    const k = s.skaters[id]!;
-    Object.assign(k, places[(i + s.round) % ids.length], { stompAt: 0, fellAt: 0, shoved: false, throwAt: 0, won: 0 });
-    k.move = { n: k.move.n + 1, kind: 'none', dir: 'down' };
-    s.hops[id] = { at: 0, next: null };
-    ctx.setTimer(`stand:${id}`, readyMs + STAND_MS);
-  });
-  ctx.setTimer('thaw', readyMs + THAW_AFTER_MS);
-}
-
-function breakUp(s: State, ctx: Timers, i: number): void {
-  const tile = s.tiles[i]!;
+function breakUp(tile: Tile, t: number): void {
   if (tile.goneAt) return;
   tile.cracks = CRACKS;
-  tile.goneAt = ctx.now() + BREAK_MS;
-  ctx.setTimer(`gone:${i}`, BREAK_MS + LAG_MS);
+  tile.goneAt = t + BREAK_MS;
 }
 
-function crack(s: State, ctx: Timers, x: number, y: number): void {
-  const tile = tileAt(s, x, y);
-  if (!tile || tile.goneAt) return;
-  if (++tile.cracks >= CRACKS) breakUp(s, ctx, y * s.cols + x);
+function crack(rink: Rink, x: number, y: number, t: number): void {
+  const tile = tileAt(rink, x, y);
+  if (tile && !tile.goneAt && ++tile.cracks >= CRACKS) breakUp(tile, t);
 }
 
-/** Ends the round once at most one skater is dry: a point for every player each one outlasted. */
-function settle(s: State, ctx: Timers): void {
-  if (s.overAt || dry(s).length > 1) return;
-  s.overAt = ctx.now();
-  const all = Object.values(s.skaters);
+/** Decides the round once at most one skater is dry: a point for every player each one outlasted. */
+function settle(lake: Lake, t: number): void {
+  const { map, bodies } = lake;
+  if (map.overAt || dry(lake).length > 1) return;
+  map.overAt = t;
+  const all = Object.values(bodies);
   const until = (k: Skater) => k.fellAt || Infinity;
-  for (const k of all) {
-    k.won = all.filter((other) => until(other) < until(k)).length;
-    k.score += k.won;
-  }
-  ctx.clearTimer('thaw');
-  for (const [id, k] of Object.entries(s.skaters)) {
-    ctx.clearTimer(`stand:${id}`);
-    ctx.clearTimer(`hop:${id}`);
-    const tile = tileAt(s, k.x, k.y);
+  for (const k of all) k.won = all.filter((other) => until(other) < until(k)).length;
+  for (const k of dry(lake)) {
+    const tile = tileAt(map, k.x, k.y);
     // Whoever is left keeps the ice under their feet.
-    if (!k.fellAt && tile?.goneAt) Object.assign(tile, { cracks: CRACKS - 1, goneAt: 0 });
+    if (tile?.goneAt) Object.assign(tile, { cracks: CRACKS - 1, goneAt: 0 });
   }
-  ctx.setTimer('next', OUTRO_MS);
 }
 
-function splash(ctx: Timers, id: string, k: Skater, shoved: boolean, now = ctx.now()): void {
-  k.fellAt = now;
+function splash(k: Skater, shoved: boolean, t: number): void {
+  k.fellAt = t;
   k.shoved = shoved;
-  k.throwAt = k.fellAt + THROW_FIRST_MS;
-  ctx.clearTimer(`stand:${id}`);
-  ctx.clearTimer(`hop:${id}`);
+  k.throwAt = t + THROW_FIRST_MS;
 }
 
-function land(s: State, ctx: Timers, id: string, k: Skater, x: number, y: number): void {
+function land(rink: Rink, k: Skater, x: number, y: number, t: number): void {
   k.x = x;
   k.y = y;
-  crack(s, ctx, x, y);
-  ctx.setTimer(`stand:${id}`, STAND_MS);
+  k.standAt = t + STAND_MS;
+  crack(rink, x, y, t);
 }
 
 /** Pushes whoever stands on a tile one along, and whoever is there one further. Over open water they fall in. */
-function shove(s: State, ctx: Timers, x: number, y: number, dir: Dir, at: number): void {
-  const hit = skaterOn(s, x, y);
-  if (!hit) return;
-  const [id, k] = hit;
+function shove(lake: Lake, x: number, y: number, dir: Dir, at: number, t: number): void {
+  const k = dry(lake).find((other) => other.x === x && other.y === y);
+  if (!k) return;
   const [dx, dy] = STEP[dir];
   k.move = { n: k.move.n + 1, kind: 'shoved', dir };
-  if (!holds(tileAt(s, x + dx, y + dy), at)) {
+  if (!holds(tileAt(lake.map, x + dx, y + dy), at)) {
     k.x = x + dx;
     k.y = y + dy;
-    return splash(ctx, id, k, true);
+    return splash(k, true, t);
   }
-  shove(s, ctx, x + dx, y + dy, dir, at);
-  land(s, ctx, id, k, x + dx, y + dy);
+  shove(lake, x + dx, y + dy, dir, at, t);
+  land(lake.map, k, x + dx, y + dy, t);
 }
 
-/** A hop to the next tile, or a leap over a hole one tile wide. */
-function hop(s: State, ctx: Timers, id: string, k: Skater, dir: Dir, at: number): void {
+/** A hop to the next tile, or a leap over a hole one tile wide. It was made at `at` and lands on the ice as it is at `t`. */
+function hop(lake: Lake, k: Skater, dir: Dir, at: number, t: number): void {
   const [dx, dy] = STEP[dir];
-  const reach = [1, 2].find((n) => holds(tileAt(s, k.x + dx * n, k.y + dy * n), at));
-  s.hops[id] = { at, next: null };
+  const reach = [1, 2].find((n) => holds(tileAt(lake.map, k.x + dx * n, k.y + dy * n), at));
+  k.hoppedAt = at;
+  k.next = null;
   k.move = { n: k.move.n + 1, kind: reach === 1 ? 'hop' : reach === 2 ? 'leap' : 'teeter', dir };
   if (!reach) return;
   const [x, y] = [k.x + dx * reach, k.y + dy * reach];
-  shove(s, ctx, x, y, dir, at);
-  land(s, ctx, id, k, x, y);
-  settle(s, ctx);
+  shove(lake, x, y, dir, at, t);
+  land(lake.map, k, x, y, t);
+  settle(lake, t);
 }
 
 /** Someone in the water lobs a snowball at the tile of a dry skater or right next to one. */
-function lob(s: State, ctx: Ctx, id: string, k: Skater): void {
-  const now = ctx.now();
-  const near = dry(s)
-    .flatMap(([, d]) => [[0, 0], ...Object.values(STEP)].map(([dx, dy]) => ({ x: d.x + dx!, y: d.y + dy! })))
-    .filter(({ x, y }) => tileAt(s, x, y)?.goneAt === 0);
-  const target = near[Math.floor(ctx.rng() * near.length)];
+function lob(lake: Lake, id: string, k: Skater, { t, rng }: EngineCtx): void {
+  const near = dry(lake)
+    .flatMap((d) => [[0, 0], ...Object.values(STEP)].map(([dx, dy]) => ({ x: d.x + dx!, y: d.y + dy! })))
+    .filter(({ x, y }) => tileAt(lake.map, x, y)?.goneAt === 0);
+  const target = near[Math.floor(rng() * near.length)];
   if (!target) return;
-  k.throwAt = now + THROW_MS;
-  const n = ++s.thrown;
-  s.balls.push({ n, by: id, ...target, landAt: ctx.setTimer(`ball:${n}`, BALL_MS) });
+  k.throwAt = t + THROW_MS;
+  lake.map.balls.push({ n: ++lake.map.thrown, by: id, ...target, landAt: t + BALL_MS });
 }
 
 /** Breaks one of the tiles farthest from the middle, then waits a little less for the next. */
-function thaw(s: State, ctx: Ctx): void {
-  const [cx, cy] = [(s.cols - 1) / 2, (s.rows - 1) / 2];
-  const far = s.tiles
-    .map((tile, i) => ({ tile, i, d: Math.max(Math.abs((i % s.cols) - cx) / cx, Math.abs(Math.floor(i / s.cols) - cy) / cy) }))
+function thaw(rink: Rink, t: number, rng: () => number): void {
+  const { cols, rows, tiles } = rink;
+  const [cx, cy] = [(cols - 1) / 2, (rows - 1) / 2];
+  const far = tiles
+    .map((tile, i) => ({ tile, d: Math.max(Math.abs((i % cols) - cx) / cx, Math.abs(Math.floor(i / cols) - cy) / cy) }))
     .filter(({ tile }) => tile.goneAt === 0)
     .sort((a, b) => b.d - a.d);
+  const [slow, fast] = THAW_GAP_MS;
+  rink.thawAt = t + Math.max(fast, slow - (t - THAW_AFTER_MS) / 25);
   if (!far.length) return;
   const rim = far.filter(({ d }) => d > far[0]!.d - 0.2);
-  breakUp(s, ctx, rim[Math.floor(ctx.rng() * rim.length)]!.i);
-  const [slow, fast] = THAW_GAP_MS;
-  ctx.setTimer('thaw', Math.max(fast, slow - (ctx.now() - s.thawAt) / 25));
+  breakUp(rim[Math.floor(rng() * rim.length)]!.tile, t);
 }
 
-export const thinIce = defineGame({
+/** Drops everyone whose tile has been gone for `LAG_MS`, and with them whoever's went at nearly the same moment. */
+function sink(lake: Lake, t: number): void {
+  const goneAt = (k: Skater) => tileAt(lake.map, k.x, k.y)?.goneAt || Infinity;
+  const first = Math.min(...dry(lake).map(goneAt));
+  if (first + LAG_MS > t) return;
+  for (const k of dry(lake)) if (goneAt(k) <= first + TIE_MS) splash(k, false, t);
+  settle(lake, t);
+}
+
+function step(lake: Lake, t: number, rng: () => number): void {
+  const { map } = lake;
+  const landed = map.balls.filter((ball) => ball.landAt <= t);
+  map.balls = map.balls.filter((ball) => ball.landAt > t);
+  if (map.overAt) return;
+  for (const { x, y } of landed) crack(map, x, y, t);
+  if (map.thawAt <= t) thaw(map, t, rng);
+  for (const k of Object.values(lake.bodies)) {
+    // An earlier hop this step may have shoved this skater in, or decided the round.
+    if (map.overAt || k.fellAt) continue;
+    if (k.next && k.hoppedAt + HOP_MS <= t && holds(tileAt(map, k.x, k.y), t)) hop(lake, k, k.next, t, t);
+    if (k.standAt <= t) land(map, k, k.x, k.y, t);
+  }
+  if (!map.overAt) sink(lake, t);
+}
+
+/** When a skater made a move, or null when it no longer counts: the tile was gone by then and the fall is on its way. */
+function moment({ map }: Lake, k: Skater, { t, madeAt }: EngineCtx): number | null {
+  const at = Math.max(0, madeAt, t - LAG_MS);
+  return holds(tileAt(map, k.x, k.y), at) ? at : null;
+}
+
+export const thinIce = game({
   id: 'thin-ice',
   name: 'Thin Ice',
   blurb: 'Swipe to hop, tap to stomp. Every step cracks the ice. Stay dry.',
-  minPlayers: 2,
-  maxPlayers: 8,
-  /** `at` is the phone's reading of the server clock when the finger moved. */
-  input: z.object({ go: z.enum(GOES), at: z.number().finite() }),
-
-  init(ctx, players): State {
-    const s: State = {
-      round: 1, startsAt: 0, thawAt: 0, overAt: 0, cols: 0, rows: 0, tiles: [], hops: {}, balls: [], thrown: 0,
-      skaters: Object.fromEntries(
-        players.map((p): [string, Skater] => [
-          p.id,
-          { x: 0, y: 0, move: { n: 0, kind: 'none', dir: 'down' }, stompAt: 0, fellAt: 0, shoved: false, throwAt: 0, score: 0, won: 0 },
-        ]),
-      ),
-    };
-    freeze(s, ctx, READY_MS);
-    return s;
-  },
-
-  onInput(s, ctx, playerId, { go, at }) {
-    const k = s.skaters[playerId];
-    const now = ctx.now();
-    if (!k || s.overAt || now < s.startsAt) return;
-    if (k.fellAt) {
-      if (go === 'tap' && now >= k.throwAt) lob(s, ctx, playerId, k);
-      return;
-    }
-    const t = Math.min(now, Math.max(now - LAG_MS, s.startsAt, at));
-    // The tile was already gone when the finger moved: too late, the fall is on its way.
-    if (!holds(tileAt(s, k.x, k.y), t)) return;
-    if (go === 'tap') {
-      if (k.stompAt && now < k.stompAt + STOMP_MS) return;
-      k.stompAt = now;
-      for (const [dx, dy] of Object.values(STEP)) crack(s, ctx, k.x + dx, k.y + dy);
-      return;
-    }
-    const mine = s.hops[playerId]!;
-    const free = mine.at + HOP_MS;
-    if (t >= free) return hop(s, ctx, playerId, k, go, t);
+  players: [2, 8],
+})
+  .world({
+    map(_rng, players, round): Rink {
+      const { cols, rows } = rinkFor(players);
+      const tiles = Array.from({ length: cols * rows }, () => ({ cracks: 0, goneAt: 0 }));
+      return { round, cols, rows, tiles, balls: [], thrown: 0, thawAt: THAW_AFTER_MS, overAt: 0 };
+    },
+    spawn(i, count, { round, cols, rows }): Skater {
+      return {
+        // Everyone moves along one place a round, so nobody keeps the same corner.
+        ...spawns(count, cols, rows)[(i + round) % count]!,
+        // A move of its own for each round, so the TV starts everyone afresh.
+        move: { n: round * 10_000, kind: 'none', dir: 'down' },
+        stompAt: 0, fellAt: 0, shoved: false, throwAt: 0, standAt: STAND_MS, hoppedAt: -HOP_MS, next: null, won: 0,
+      };
+    },
+    leave(lake, playerId, { t }) {
+      delete lake.bodies[playerId];
+      settle(lake, Math.max(1, t));
+    },
+    physics: { stepMs: STEP_MS, viewMs: VIEW_MS, step: (lake, t, rng) => step(lake, t + STEP_MS, rng) },
+  })
+  .round({ count: ROUNDS, readyMs: READY_MS, playMs: PLAY_MS, outroMs: OUTRO_MS, score: (k) => k.won, over: ({ map }) => map.overAt > 0 })
+  .control('hop', swipe('Swipe to hop'), (k, dir, lake, ctx) => {
+    if (ctx.t < 0 || lake.map.overAt || k.fellAt) return;
+    const at = moment(lake, k, ctx);
+    if (at === null) return;
     // Swiped mid-hop: it goes off as this one lands, unless a newer swipe replaces it.
-    mine.next = go;
-    ctx.setTimer(`hop:${playerId}`, Math.max(0, free - now));
-  },
-
-  onTimer(s, ctx, name) {
-    if (name === 'next') {
-      if (s.round === ROUNDS || Object.keys(s.skaters).length < 2) return ctx.end(Object.fromEntries(Object.entries(s.skaters).map(([id, k]) => [id, k.score])));
-      s.round++;
-      // Tiles still breaking up belong to the old ice.
-      s.tiles.forEach((_, i) => ctx.clearTimer(`gone:${i}`));
-      for (const ball of s.balls) ctx.clearTimer(`ball:${ball.n}`);
-      return freeze(s, ctx, NEXT_READY_MS);
-    }
-    if (name === 'thaw') return thaw(s, ctx);
-    const [what, id] = name.split(':') as [string, string];
-    if (what === 'gone') {
-      if (s.overAt) return;
-      const due = s.tiles[Number(id)]!.goneAt;
-      const goneAt = (k: Skater) => tileAt(s, k.x, k.y)?.goneAt || Infinity;
-      if (!dry(s).some(([, k]) => goneAt(k) <= due)) return;
-      const now = ctx.now();
-      for (const [who, k] of dry(s)) if (goneAt(k) <= due + TIE_MS) splash(ctx, who, k, false, now);
-      return settle(s, ctx);
-    }
-    if (what === 'ball') {
-      const ball = s.balls.find((b) => b.n === Number(id))!;
-      s.balls = s.balls.filter((b) => b !== ball);
-      if (!s.overAt) crack(s, ctx, ball.x, ball.y);
+    if (at < k.hoppedAt + HOP_MS) k.next = dir;
+    else hop(lake, k, dir, at, ctx.t);
+  })
+  .control('stomp', tap('Tap to stomp'), (k, _, lake, ctx) => {
+    const { t } = ctx;
+    if (t < 0 || lake.map.overAt) return;
+    if (k.fellAt) {
+      if (t >= k.throwAt) lob(lake, Object.keys(lake.bodies).find((id) => lake.bodies[id] === k)!, k, ctx);
       return;
     }
-    const k = s.skaters[id];
-    if (!k || k.fellAt || s.overAt) return;
-    if (what === 'stand') {
-      crack(s, ctx, k.x, k.y);
-      ctx.setTimer(name, STAND_MS);
-    } else if (what === 'hop') {
-      const next = s.hops[id]!.next;
-      if (next && holds(tileAt(s, k.x, k.y), ctx.now())) hop(s, ctx, id, k, next, ctx.now());
-    }
-  },
-
-  onLeave(s, ctx, playerId) {
-    delete s.skaters[playerId];
-    ctx.clearTimer(`stand:${playerId}`);
-    ctx.clearTimer(`hop:${playerId}`);
-    settle(s, ctx);
-  },
-
-  tvView: (s) => ({
-    round: s.round,
-    startsAt: s.startsAt,
-    thawAt: s.thawAt,
-    overAt: s.overAt,
-    cols: s.cols,
-    rows: s.rows,
-    tiles: s.tiles.map((tile): [cracks: number, goneAt: number] => [tile.cracks, tile.goneAt]),
-    skaters: s.skaters,
-    balls: s.balls,
-  }),
-  padView: (s, playerId) => {
-    const k = s.skaters[playerId];
-    const tile = k && !k.fellAt ? tileAt(s, k.x, k.y) : undefined;
-    return {
-      round: s.round,
-      startsAt: s.startsAt,
-      overAt: s.overAt,
-      /** Cracks under this skater's feet. */
-      cracks: tile?.cracks ?? 0,
-      breaking: !!tile?.goneAt,
-      move: k?.move ?? null,
-      stompAt: k?.stompAt ?? 0,
-      fellAt: k?.fellAt ?? 0,
-      throwAt: k?.throwAt ?? 0,
-      won: k?.won ?? 0,
-      score: k?.score ?? 0,
-      left: dry(s).length,
-    };
-  },
-});
+    if (moment(lake, k, ctx) === null || (k.stompAt && t < k.stompAt + STOMP_MS)) return;
+    k.stompAt = Math.max(1, t);
+    for (const [dx, dy] of Object.values(STEP)) crack(lake.map, k.x + dx, k.y + dy, t);
+  })
+  .build({
+    tv({ map, bodies }, { startsAt, round }, scores) {
+      /** On the server's clock; 0 stays 0. */
+      const onClock = (t: number) => t && startsAt + t;
+      return {
+        round,
+        startsAt,
+        thawAt: startsAt + THAW_AFTER_MS,
+        overAt: onClock(map.overAt),
+        cols: map.cols,
+        rows: map.rows,
+        tiles: map.tiles.map((tile): [cracks: number, goneAt: number] => [tile.cracks, onClock(tile.goneAt)]),
+        skaters: Object.fromEntries(
+          Object.entries(bodies).map(([id, { x, y, move, stompAt, fellAt, shoved, won }]) => [
+            id,
+            { x, y, move, stompAt: onClock(stompAt), fellAt: onClock(fellAt), shoved, won, score: scores[id]! },
+          ]),
+        ),
+        balls: map.balls.map((ball) => ({ ...ball, landAt: onClock(ball.landAt) })),
+      };
+    },
+    phone(k, { map }, { t }) {
+      if (map.overAt) return { big: k.won ? `+${k.won}` : 'Brrr!', note: k.fellAt ? undefined : 'You stayed dry!' };
+      if (k.fellAt) {
+        const fill = Math.min(1, 1 - (k.throwAt - t) / (k.throwAt - k.fellAt === THROW_FIRST_MS ? THROW_FIRST_MS : THROW_MS));
+        return {
+          big: 'Splash!',
+          note: fill === 1 ? 'Tap to throw a snowball' : 'Packing a snowball…',
+          fill,
+          buzz: t < k.fellAt + SPLASH_MS,
+        };
+      }
+      const breaking = !!tileAt(map, k.x, k.y)?.goneAt;
+      return {
+        big: breaking ? 'Hop!' : undefined,
+        note: breaking ? 'The ice is going!' : undefined,
+        fill: k.stompAt ? Math.min(1, (t - k.stompAt) / STOMP_MS) : 1,
+        buzz: breaking,
+      };
+    },
+  });

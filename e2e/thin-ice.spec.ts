@@ -19,12 +19,14 @@ test('Thin Ice: swipes hop, a tap stomps, standing still sinks, and three rounds
   await expect(skaters).toHaveCount(2);
   for (const [i, look] of looks.entries()) {
     await expect(skaters.nth(i).locator('.avatar')).toHaveAttribute('data-avatar', look!);
-    await expect([ann, bob][i]!.locator('.ti-pad__me .avatar')).toHaveAttribute('data-avatar', look!);
   }
   for (const phone of [ann, bob]) expect(await buttonCount(phone)).toBeLessThanOrEqual(2);
 
   const pad = ann.getByTestId('gesture');
-  await expect(pad).toHaveAttribute('data-state', 'skating', { timeout: 10_000 });
+  // A swipe and a tap share the whole phone.
+  await expect(pad).toHaveCount(1);
+  await expect(pad).toHaveText('Swipe to hopTap to stomp');
+  await expect(ann.getByTestId('controller-big')).toBeHidden({ timeout: 10_000 });
   const [x, y] = await tileOf(skaters.first());
   await gesture(pad, 'left');
   await expect.poll(() => tileOf(skaters.first())).toEqual([x! - 1, y]);
@@ -32,17 +34,18 @@ test('Thin Ice: swipes hop, a tap stomps, standing still sinks, and three rounds
   await pad.focus();
   await ann.keyboard.press('ArrowRight');
   await expect.poll(() => tileOf(skaters.first())).toEqual([x, y]);
-  const charge = ann.getByTestId('ti-pad-charge');
-  await expect(charge).toHaveAttribute('data-ready', 'true');
+  // The bar is full while a stomp is ready.
+  const full = () => ann.getByTestId('controller-fill').evaluate((bar) => bar.firstElementChild!.clientWidth === bar.clientWidth);
+  expect(await full()).toBe(true);
   await gesture(pad);
-  await expect(charge).toHaveAttribute('data-ready', 'false');
+  await expect.poll(full).toBe(false);
 
   // Bob never moves, so the ice under him goes first. Ann keeps to ice nobody has cracked, which holds however slowly
   // she hops: the tile to her left, stepped on once and stomped beside, would break under her 900 ms after she landed.
   // Bob is only shown in the water until the next round, so watch for it while she moves, not after.
   const sinks = (async () => {
     await expect(skaters.nth(1)).toHaveAttribute('data-wet', 'true', { timeout: 15_000 });
-    await expect(bob.getByTestId('gesture')).toHaveAttribute('data-state', /wet|over/);
+    await expect(bob.getByTestId('controller-big')).toHaveText(/Splash!|Brrr!/);
   })();
   const moves = (async () => {
     for (const dir of ['down', 'left', 'left', 'left', 'up', 'up', 'right', 'right'] as const) {

@@ -25,7 +25,7 @@ export interface EngineCtx extends Ctx {
 
 export interface WorldDef<Level, Body> {
   /** Makes a round's map, for a game that has one. Draw every random number from `rng`, so a seed always gives the same map. */
-  map?(rng: () => number): Level;
+  map?(rng: () => number, players: number, round: number): Level;
   /** Puts player `index` of `count` into the world, at the start of each round. */
   spawn(index: number, count: number, map: Level): Body;
   /** A player left for good. Without it their body is taken out of the world. */
@@ -36,7 +36,7 @@ export interface WorldDef<Level, Body> {
     /** How often the screens get a new view, for a world too quick for the usual 100 ms. */
     viewMs?: number;
     /** Moves the world from `t` to `t + stepMs`, in ms since the round started. */
-    step(world: World<Level, Body>, t: number): void;
+    step(world: World<Level, Body>, t: number, rng: () => number): void;
   };
 }
 
@@ -178,7 +178,7 @@ class Builder<Level, Body> {
     const startRound = (ctx: Ctx, players: string[], number: number, banked: Record<string, number>): State<Level, Body> => {
       const startsAt = ctx.now() + round.readyMs;
       if (physics) ctx.setTimer('view', round.readyMs + viewMs);
-      const map = worldDef.map?.(ctx.rng) as Level;
+      const map = worldDef.map?.(ctx.rng, players.length, number) as Level;
       return {
         startsAt,
         finishAt: startsAt + round.playMs,
@@ -208,7 +208,7 @@ class Builder<Level, Body> {
       if (!physics) return;
       const { stepMs, step } = physics;
       const until = Math.min(ctx.now(), s.endsAt) - s.startsAt;
-      for (; s.t + stepMs <= until; s.t += stepMs) step(s.world, s.t);
+      for (; s.t + stepMs <= until; s.t += stepMs) step(s.world, s.t, ctx.rng);
       finishIfOver(s, ctx);
     };
     const apply = (s: State<Level, Body>, ctx: Ctx, playerId: string, control: string, value: unknown, at?: number) => {

@@ -34,38 +34,3 @@
 @media (prefers-reduced-motion: reduce) {
   .ti__banner, .ti__won { animation: none; }
 }
-
-.ti-pad {
-  flex: 1; width: 100%; min-height: 60vh; border: 4px solid transparent; border-radius: var(--radius);
-  background: var(--surface); color: var(--text);
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1rem; padding: 1.5rem;
-}
-.ti-pad--breaking { background: var(--signal); }
-.ti-pad__tile { position: relative; width: min(58vw, 29vh); margin: 5.5rem 2.75rem 2.75rem; }
-.ti-pad__ice { display: block; width: 100%; image-rendering: pixelated; border: 4px solid #1b0d3c; border-radius: 1.25rem; }
-.ti-pad__me { position: absolute; left: 0; right: 0; bottom: 38%; display: grid; place-items: center; }
-.ti-pad__me .avatar { width: 62%; }
-.ti-pad--wet .ti-pad__me { bottom: 42%; clip-path: inset(-60% 0 42% 0); transform: translateY(42%); }
-.ti-pad--breaking .ti-pad__tile { animation: ti-pad-shake 0.12s linear infinite alternate; }
-.ti-pad__arrow { position: absolute; font-size: 2.2rem; line-height: 1; color: var(--text); opacity: 0.45; transition: opacity 0.1s; }
-.ti-pad__arrow--lit { opacity: 1; scale: 1.4; }
-.ti-pad__arrow--up { bottom: calc(100% + 3.2rem); left: 0; right: 0; text-align: center; }
-.ti-pad__arrow--down { top: calc(100% + 0.5rem); left: 0; right: 0; text-align: center; }
-.ti-pad__arrow--left { right: calc(100% + 0.5rem); top: 35%; }
-.ti-pad__arrow--right { left: calc(100% + 0.5rem); top: 35%; }
-.ti-pad__big { font-family: var(--font-display); font-size: 4rem; font-weight: 400; line-height: 1; font-variant-numeric: tabular-nums; }
-.ti-pad__charge { width: min(58vw, 36vh); height: 0.9rem; border-radius: 99rem; background: var(--surface-2); overflow: hidden; }
-.ti-pad__fill { display: block; height: 100%; background: var(--accent); }
-.ti-pad__hint { min-height: 3.6rem; font-size: 1.4rem; font-weight: 800; text-align: center; }
-.ti-pad__cue { display: block; height: 3.2rem; margin: 0 auto 0.25rem; }
-/* A short phone has no room for the cue above the hint. */
-@media (max-height: 700px) {
-  .ti-pad__hint .ti-pad__cue { display: none; }
-}
-@keyframes ti-pad-shake {
-  from { transform: translateX(-3px); }
-  to { transform: translateX(3px); }
-}
-@media (prefers-reduced-motion: reduce) {
-  .ti-pad--breaking .ti-pad__tile { animation: none; }
-}
