@@ -20,6 +20,8 @@
 .controller__control:first-child::before { left: -50vw; }
 .controller__control:last-child::before { right: -50vw; }
 .controller__cues { width: 100%; display: flex; align-items: center; justify-content: center; gap: 1rem; }
+/* Closes on the cue once a beat. */
+.controller__ring { position: absolute; width: 16rem; aspect-ratio: 1; border: 0.5rem solid var(--player); border-radius: 50%; }
 .controller__cue { width: min(11rem, 100%); min-width: 0; }
 .controller__cue:not(:only-child) { width: 7rem; }
 .controller__control--on { background: var(--sun); box-shadow: none; transform: translateY(0.3rem); }
@@ -49,6 +51,7 @@
   .controller__note { font-size: 1.2rem; }
   .controller__control { gap: 0.5rem; }
   .controller__cue { width: min(8rem, 100%); }
+  .controller__ring { width: 11rem; }
   .controller__total { font-size: 4rem; }
   .controller__bar { width: 40%; }
 }

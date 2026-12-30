@@ -89,11 +89,13 @@ export function Controller({ controls, view, send, now }: Props) {
   );
 }
 
-function Surface({ control, stuck, made, fill, waiting, startsIn, disabled: over, send, touch }: {
+function Surface({ control, stuck, made, fill, into, waiting, startsIn, disabled: over, send, touch }: {
   control: Control;
   stuck: boolean;
   made: number;
   fill?: number;
+  /** How far into the beat it is, 0 to 1, for a control tapped to one. */
+  into?: number;
   waiting: boolean;
   /** Ms until the round starts; negative after that. */
   startsIn: number;
@@ -196,6 +198,7 @@ function Surface({ control, stuck, made, fill, waiting, startsIn, disabled: over
       {chargeMs && !over && <Bar fill={charge} />}
       {!over && (
         <span className="controller__cues">
+          {into !== undefined && <i className="controller__ring" data-testid="controller-ring" data-into={into.toFixed(3)} style={{ scale: 1 - into * 0.35 }} />}
           <CueSprite name={bySwipe ? 'swipeUp' : byTap ? 'tap' : steering.leaning ? 'tilt' : CUES[kind]} className="controller__cue" />
           {touch && <CueSprite name="tap" className="controller__cue" />}
           {orShake && canShake && <CueSprite name="shake" className="controller__cue" />}
