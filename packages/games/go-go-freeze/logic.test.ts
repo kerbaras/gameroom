@@ -1,14 +1,16 @@
 import { describe, expect, it } from 'vitest';
+import { LATE_MS, type ControlInput, type PhoneView } from '@tapup/engine';
 import { playGame, type Played } from '@tapup/engine/testing';
-import { GOAL, GRACE_MS, LAG_MS, SETBACK, SPEED, goGoFreeze, placings, type Light } from './logic';
+import { GOAL, GRACE_MS, SETBACK, SPEED, goGoFreeze, placings, type Light } from './logic';
 
 type Tv = ReturnType<typeof goGoFreeze.tvView>;
-type Pad = ReturnType<typeof goGoFreeze.padView>;
-type Race = Played<{ run: boolean; at: number }, Tv, Pad>;
+type Race = Played<ControlInput, Tv, PhoneView>;
 
 const READY = 4_000;
-const press = (g: Race, player: number, at = g.now()) => g.input(player, { run: true, at });
-const lift = (g: Race, player: number, at = g.now()) => g.input(player, { run: false, at });
+const press = (g: Race, player: number, at = g.now()) => g.input(player, { control: 'run', value: true, at });
+const lift = (g: Race, player: number, at = g.now()) => g.input(player, { control: 'run', value: false, at });
+
+const runner = (g: Race, player: number) => g.tv().runners[g.players[player]!.id]!;
 
 /** Steps the clock until the light shows `light`, to the nearest 10 ms. */
 function until(g: Race, light: Light): void {
@@ -24,7 +26,7 @@ function runTo(g: Race, player: number, metres: number): void {
     until(g, 'green');
     press(g, player);
     while (g.tv().light === 'green') {
-      const left = GOAL - metres - g.pad(player).pos - (SPEED * (g.now() - g.pad(player).since!)) / 1000;
+      const left = GOAL - metres - runner(g, player).pos - (SPEED * (g.now() - runner(g, player).since!)) / 1000;
       if (left <= 0) return lift(g, player);
       g.advance(10);
     }
@@ -39,7 +41,7 @@ describe('Go Go Freeze', () => {
       press(g, 0);
       g.advance(READY);
       expect(g.tv().light).toBe('green');
-      expect(g.pad(0)).toMatchObject({ pos: 0, since: null, busts: 0 });
+      expect(runner(g, 0)).toMatchObject({ pos: 0, since: null, busts: 0 });
     });
   });
 
@@ -49,8 +51,8 @@ describe('Go Go Freeze', () => {
       press(g, 0);
       g.advance(1_000);
       lift(g, 0);
-      expect(g.pad(0).pos).toBe(SPEED);
-      expect(g.pad(1).pos).toBe(0);
+      expect(runner(g, 0).pos).toBe(SPEED);
+      expect(runner(g, 1).pos).toBe(0);
     });
   });
 
@@ -69,19 +71,19 @@ describe('Go Go Freeze', () => {
   it('sends back a runner who presses on red', () => {
     playGame(goGoFreeze, 2, (g: Race) => {
       runTo(g, 0, GOAL - 24);
-      const before = g.pad(0).pos;
+      const before = runner(g, 0).pos;
       until(g, 'red');
       g.advance(GRACE_MS + 50);
       press(g, 0);
-      expect(g.pad(0)).toMatchObject({ pos: before - SETBACK, out: true, busts: 1, since: null });
+      expect(runner(g, 0)).toMatchObject({ pos: before - SETBACK, out: true, busts: 1, since: null });
       // Out until the next green, and not punished twice.
       lift(g, 0);
       press(g, 0);
-      expect(g.pad(0).busts).toBe(1);
+      expect(runner(g, 0).busts).toBe(1);
       until(g, 'green');
-      expect(g.pad(0).out).toBe(false);
+      expect(runner(g, 0).out).toBe(false);
       press(g, 0);
-      expect(g.pad(0).since).toBe(g.now());
+      expect(runner(g, 0).since).toBe(g.now());
     });
   });
 
@@ -91,22 +93,22 @@ describe('Go Go Freeze', () => {
       until(g, 'red');
       g.advance(GRACE_MS + 50);
       press(g, 0);
-      expect(g.pad(0)).toMatchObject({ pos: 0, busts: 1 });
+      expect(runner(g, 0)).toMatchObject({ pos: 0, busts: 1 });
     });
   });
 
   it('sends back a runner still holding after red, keeping only the ground made before red', () => {
     playGame(goGoFreeze, 2, (g: Race) => {
       runTo(g, 0, GOAL - 30);
-      const before = g.pad(0).pos;
+      const before = runner(g, 0).pos;
       until(g, 'green');
       press(g, 0);
       const since = g.now();
       until(g, 'red');
       const ran = (SPEED * (g.tv().redAt - since)) / 1000;
-      g.advance(GRACE_MS + LAG_MS);
-      expect(g.pad(0).busts).toBe(1);
-      expect(g.pad(0).pos).toBeCloseTo(before + ran - SETBACK, 1);
+      g.advance(GRACE_MS + LATE_MS);
+      expect(runner(g, 0).busts).toBe(1);
+      expect(runner(g, 0).pos).toBeCloseTo(before + ran - SETBACK, 1);
     });
   });
 
@@ -120,9 +122,9 @@ describe('Go Go Freeze', () => {
       g.advance(GRACE_MS - 20);
       lift(g, 0);
       g.advance(2_000);
-      expect(g.pad(0).busts).toBe(0);
+      expect(runner(g, 0).busts).toBe(0);
       // Ground stops counting at red, so lifting late gains nothing.
-      expect(g.pad(0).pos).toBeCloseTo((SPEED * (redAt - since)) / 1000, 1);
+      expect(runner(g, 0).pos).toBeCloseTo((SPEED * (redAt - since)) / 1000, 1);
     });
   });
 
@@ -135,7 +137,7 @@ describe('Go Go Freeze', () => {
       g.advance(100 + 500);
       lift(g, 0, liftedAt);
       g.advance(2_000);
-      expect(g.pad(0).busts).toBe(0);
+      expect(runner(g, 0).busts).toBe(0);
     });
   });
 
@@ -144,18 +146,18 @@ describe('Go Go Freeze', () => {
       g.advance(READY);
       g.advance(1_000);
       press(g, 0, g.now() - 60_000);
-      expect(g.pad(0).since).toBe(g.now() - LAG_MS);
+      expect(runner(g, 0).since).toBe(g.now() - LATE_MS);
       lift(g, 0, g.now() + 60_000);
-      expect(g.pad(0).pos).toBe((SPEED * LAG_MS) / 1000);
+      expect(runner(g, 0).pos).toBe((SPEED * LATE_MS) / 1000);
       // A second press cannot be dated before the release that came first.
       press(g, 0, g.now() - 60_000);
-      expect(g.pad(0).since).toBe(g.now());
+      expect(runner(g, 0).since).toBe(g.now());
 
       until(g, 'red');
-      g.advance(GRACE_MS + LAG_MS + 100);
-      const busts = g.pad(1).busts;
+      g.advance(GRACE_MS + LATE_MS + 100);
+      const busts = runner(g, 1).busts;
       press(g, 1, g.tv().redAt - 1_000);
-      expect(g.pad(1).busts).toBe(busts + 1);
+      expect(runner(g, 1).busts).toBe(busts + 1);
     });
   });
 
@@ -163,7 +165,7 @@ describe('Go Go Freeze', () => {
     playGame(goGoFreeze, 3, (g: Race) => {
       runTo(g, 0, GOAL - 30);
       runTo(g, 1, GOAL - 30);
-      const [ann, bob] = [g.pad(0).pos, g.pad(1).pos];
+      const [ann, bob] = [runner(g, 0).pos, runner(g, 1).pos];
       until(g, 'green');
       until(g, 'red');
       const redAt = g.tv().redAt;
@@ -172,14 +174,14 @@ describe('Go Go Freeze', () => {
       g.advance(100);
       press(g, 0, pressedAt);
       lift(g, 0);
-      expect(g.pad(0)).toMatchObject({ busts: 0 });
-      expect(g.pad(0).pos).toBeCloseTo(ann + (SPEED * (redAt - pressedAt)) / 1000, 1);
+      expect(runner(g, 0)).toMatchObject({ busts: 0 });
+      expect(runner(g, 0).pos).toBeCloseTo(ann + (SPEED * (redAt - pressedAt)) / 1000, 1);
       // Bob pressed at the end of red; it arrives just after green. He starts with the green, not before it.
       until(g, 'green');
       g.advance(100);
       press(g, 1, g.now() - 500);
-      expect(g.pad(1)).toMatchObject({ pos: bob, busts: 0 });
-      expect(g.pad(1).since).toBeGreaterThan(g.now() - 120);
+      expect(runner(g, 1)).toMatchObject({ pos: bob, busts: 0 });
+      expect(runner(g, 1).since).toBeGreaterThan(g.now() - 120);
     });
   });
 
@@ -189,7 +191,7 @@ describe('Go Go Freeze', () => {
       until(g, 'red');
       g.advance(100);
       press(g, 0, g.tv().redAt - 400);
-      expect(g.pad(0)).toMatchObject({ pos: GOAL, place: 1, busts: 0 });
+      expect(runner(g, 0)).toMatchObject({ pos: GOAL, place: 1, busts: 0 });
     });
   });
 
@@ -226,20 +228,20 @@ describe('Go Go Freeze', () => {
     playGame(goGoFreeze, 2, (g: Race) => {
       g.advance(READY - 100);
       press(g, 0);
-      expect(g.pad(0).since).toBe(g.tv().startsAt);
+      expect(runner(g, 0).since).toBe(g.tv().startsAt);
       g.advance(100 + 1_000);
       lift(g, 0);
-      expect(g.pad(0)).toMatchObject({ pos: SPEED, busts: 0 });
+      expect(runner(g, 0)).toMatchObject({ pos: SPEED, busts: 0 });
     });
   });
 
   it('rejects input that is not a press or release', () => {
     playGame(goGoFreeze, 2, (g: Race) => {
       g.advance(READY);
-      g.rawInput(0, { run: 'yes', at: g.now() });
-      g.rawInput(0, { run: true });
-      g.rawInput(0, { run: true, at: Number.NaN });
-      expect(g.pad(0).since).toBeNull();
+      g.rawInput(0, { control: 'run', value: 'yes', at: g.now() });
+      g.rawInput(0, { control: 'run', value: true });
+      g.rawInput(0, { control: 'run', value: true, at: Number.NaN });
+      expect(runner(g, 0).since).toBeNull();
     });
   });
 
@@ -251,14 +253,14 @@ describe('Go Go Freeze', () => {
       press(g, 0);
       g.advance(200);
       expect(g.tv().finished).toEqual(['p1']);
-      expect(g.pad(0)).toMatchObject({ pos: GOAL, place: 1, since: null });
+      expect(runner(g, 0)).toMatchObject({ pos: GOAL, place: 1, since: null });
       expect(g.scores).toBeNull();
       expect(g.tv().endsAt).toBeLessThanOrEqual(g.now() + 12_000);
       // A finished runner cannot be caught.
       until(g, 'red');
       g.advance(GRACE_MS + 50);
       press(g, 0);
-      expect(g.pad(0).busts).toBe(0);
+      expect(runner(g, 0).busts).toBe(0);
       g.advance(12_000);
     });
     expect(game.scores).toEqual({ p1: 3, p2: 2, p3: 1 });
