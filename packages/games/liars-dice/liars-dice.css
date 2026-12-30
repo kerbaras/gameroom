@@ -75,15 +75,18 @@
 .ld__mimic { --w: calc(40 * var(--px)); position: absolute; right: calc(-12 * var(--px)); top: calc(-12 * var(--px)); width: var(--w); height: var(--w); background: url('./art/mimic.png') 0 0 / auto 100%; animation: ld-strip 1.2s steps(10) infinite; --frames: 10; }
 .ld__who { font-size: calc(3 * var(--u)); }
 /* A player: the avatar they built, standing left of their name. Ears and hats reach above the avatar's box. */
-.ld-mate { position: relative; display: inline-flex; align-items: center; gap: 0.3em; }
+.ld-mate { position: relative; display: inline-flex; align-items: center; gap: 0.3em; min-width: 0; }
 .ld-mate__fx { position: absolute; left: 0; bottom: 0; height: 100%; aspect-ratio: 1; pointer-events: none; }
 .ld-mate__fx .sprite { position: absolute; left: 0; bottom: 0; height: 2em; }
 .ld-mate .ld-mate__avatar { height: 2em; filter: drop-shadow(0 0.06em 0 rgb(42 24 56 / 0.45)); }
 .ld-mate b {
   padding: 0.05em 0.45em; background: var(--ink); color: var(--player, var(--paper));
   font-weight: 900; font-family: var(--font);
+  min-width: 0; overflow: hidden; text-overflow: ellipsis;
 }
-.ld__who, .ld__verdict, .ld__turn { display: flex; align-items: center; justify-content: center; gap: 0.35em; }
+/* A line about a player keeps to one row inside the board: a long name is cut short, the words around it are not. */
+.ld__who, .ld__verdict, .ld__turn { display: flex; align-items: center; justify-content: center; gap: 0.35em; max-width: 100%; white-space: nowrap; }
+.ld-mate__avatar, .ld__who em, .ld__bell { flex: none; }
 .ld__who--bid .ld-mate__avatar { height: 2.9em; }
 .ld__turn .ld-mate__avatar { height: 2.2em; }
 .ld__who em {
@@ -91,7 +94,7 @@
   font-style: normal; letter-spacing: 0.08em; text-transform: uppercase; color: var(--blood);
   transform: rotate(-5deg); animation: ld-stamp 0.35s cubic-bezier(0.2, 1.6, 0.4, 1) both;
 }
-.ld__who.ld__who--open { display: block; font-size: calc(4.4 * var(--u)); line-height: 1.1; }
+.ld__who.ld__who--open { display: block; white-space: normal; font-size: calc(4.4 * var(--u)); line-height: 1.1; }
 .ld__stage .ld-bid { font-size: calc(11 * var(--u)); font-weight: 400; color: var(--ink); }
 .ld__stage[data-phase='reveal'] .ld-bid { font-size: calc(6 * var(--u)); }
 .ld__count { font-size: calc(3.4 * var(--u)); }
