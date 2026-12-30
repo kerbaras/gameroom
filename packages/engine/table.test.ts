@@ -89,6 +89,23 @@ describe('a game with a table', () => {
     expect(scores).toEqual({ p1: 1, p2: 2 });
   });
 
+  it('goes straight past a phase whose players have nothing left to do', () => {
+    const base = { ms: 1_000, controls: ['go'] };
+    const def = game({ id: 'x', name: '', blurb: '', players: [2, 2] })
+      .table({ deal: () => ({ asked: 0 }), score: () => 0 })
+      .phases({
+        first: { ...base, acts: ({ asked }, players) => (asked ? [] : players), next: () => 'skipped' },
+        skipped: { ...base, acts: () => [], next: () => 'last' },
+        last: { ms: 1_000, next: () => 'results' },
+      })
+      .control('go', tap('Go'), (table) => void (table.asked += 1))
+      .build({ tv: (_, { phase }) => ({ phase }), phone: () => ({}) });
+    playGame(def, 2, (g) => {
+      g.input(0, { control: 'go', value: true, at: 1, turn: 1 });
+      expect(g.tv().phase).toBe('last');
+    });
+  });
+
   it('hands the turn on when its player leaves, and ends with one player left', () => {
     const { scores } = playGame(words(), 3, (g) => {
       g.leave(0);

@@ -108,6 +108,7 @@ export class TableBuilder<Table, Phase extends string> {
       s.since = ctx.now();
       s.deadline = ctx.setTimer('phase', phases[phase].ms);
       phases[phase].start?.(s.table, ctx);
+      finishIfDone(s, ctx);
     };
     const finish = (s: S, ctx: Ctx) => {
       ctx.clearTimer('phase');
