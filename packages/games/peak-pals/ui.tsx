@@ -4,7 +4,6 @@ import type { Effect } from '@tapup/engine/sprites';
 import type { GameUi } from '@tapup/engine/game-sdk';
 import { AvatarSprite, type Attachment } from '@tapup/engine/client/avatar';
 import { useTicker } from '@tapup/engine/client/clock';
-import { GestureSurface } from '@tapup/engine/client/gestures';
 import { EffectSprite, PropSprite, useEffects } from '@tapup/engine/client/sprites';
 import { COLS, LEVELS, PARSED, ROWS } from './levels';
 import { CRATE_PUSHERS, type peakPals } from './logic';
@@ -13,12 +12,7 @@ import { FixtureSprite, LifeSprite, Painted, drawFixture, type Sheet } from './p
 import './peak-pals.css';
 
 type TvView = ReturnType<typeof peakPals.tvView>;
-type PadView = ReturnType<typeof peakPals.padView>;
-type Dir = -1 | 0 | 1;
-type Input = { dir: Dir; at: number; jumps: number };
 
-/** A message the server has not shown back after this long is sent again. */
-const RESEND_MS = 500;
 /** The apex of the jump clip: a pal holds it for as long as it is rising. */
 const JUMP_APEX = 3;
 /** The kit's backdrops, in its pixels. */
@@ -88,7 +82,7 @@ interface Spot {
   size?: number;
 }
 
-export const peakPalsUi: GameUi<Input, TvView, PadView> = {
+export const peakPalsUi: GameUi<never, TvView> = {
   Tv({ view, players, now }) {
     useTicker(500);
     const t = now();
