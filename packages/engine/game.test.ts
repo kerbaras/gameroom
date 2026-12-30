@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { playGame } from './testing';
 import { Controller } from './Controller';
-import { blow, game, hold, mash, MAX_BATCH, shake, steer, swipe, tap, type PhoneView } from '.';
+import { blow, game, hold, mash, MAX_BATCH, shake, steer, swipe, tap, walk, type PhoneView } from '.';
 import { LATE_MS } from './game';
 
 /** Runners on a random track: holding runs, a tap jumps. */
@@ -232,6 +232,43 @@ describe('a game of rounds', () => {
   });
 });
 
+describe('a game with a round to spare', () => {
+  const match = game({ id: 'match', name: 'Match', blurb: '', players: [2, 8] })
+    .world({ spawn: (index, _count, _map, before?: { side: number; wins: number }) => ({ side: before?.side ?? index, wins: 0 }) })
+    .round({
+      count: 3,
+      readyMs: (round) => round * 1_000,
+      playMs: 5_000,
+      outroMs: 0,
+      lateMs: 3_000,
+      score: (body) => body.wins,
+      decided: (_world, scores) => Math.max(...Object.values(scores)) > 1,
+    })
+    .control('win', tap('Win'), (body, _, _world, { t, madeAt }) => {
+      body.wins = 1;
+      dates.push(t - madeAt);
+    })
+    .build({ tv: ({ bodies }, { round }) => ({ round, bodies }) });
+  const dates: number[] = [];
+  const win = (at: number) => ({ control: 'win', value: true as const, at });
+
+  it('hands each player on to the next round and skips the rounds that cannot change who wins', () => {
+    const played = playGame(match, 3, (g) => {
+      g.leave(0);
+      g.advance(5_000);
+      g.input(1, win(g.now() - 2_500));
+      g.input(1, win(g.now() - 9_000));
+      expect(dates).toEqual([2_500, 3_000]);
+      g.advance(1_000);
+      expect(g.tv()).toMatchObject({ round: 2, bodies: { p2: { side: 1, wins: 0 }, p3: { side: 2 } } });
+      expect(g.pad(0)).toMatchObject({ startsAt: g.now() + 2_000 });
+      g.input(1, win(g.now()));
+      g.advance(7_000);
+    });
+    expect(played.scores).toEqual({ p2: 2, p3: 0 });
+  });
+});
+
 describe('a game of effort', () => {
   const pumps = game({ id: 'pumps', name: 'Pumps', blurb: '', players: [1, 8] })
     .world({ spawn: () => ({ air: 0, taps: 0 }) })
@@ -296,6 +333,17 @@ describe('the phone', () => {
     expect(draw(controls, 2_000)).toContain('>7</p>');
     expect(draw(controls, 2_000)).not.toContain('aria-disabled');
     expect(draw(controls, 5_000)).toContain('aria-disabled="true"');
+  });
+
+  it('counts a beat in, then closes a ring on the cue with every one', () => {
+    const controls = { a: tap('Tap on the beat') };
+    expect(draw(controls, 0, { beatMs: 400 })).toContain('>3</p>');
+    expect(draw(controls, 1_500, { beatMs: 400 })).toContain('data-into="0.250"');
+    expect(draw(controls, 1_500)).not.toContain('controller-ring');
+  });
+
+  it('walks by thumb even on a phone that can feel a lean', () => {
+    expect(labels(draw({ a: walk('x', 'Hold a side to walk') }, 0))).toEqual(['Hold a side to walk']);
   });
 
   it('keeps a mash or a shake off until the start, then shows its total in a unit or as a bar', () => {
