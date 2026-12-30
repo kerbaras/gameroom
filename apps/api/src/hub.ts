@@ -353,7 +353,8 @@ export class Hub {
   private broadcast(room: Room): void {
     const links = this.links.get(room.code);
     if (!links) return;
-    const msg: ServerMsg = { t: 'room', d: this.store.snapshot(room) };
+    const game = this.games.get(room.code);
+    const msg: ServerMsg = { t: 'room', d: this.store.snapshot(room, game && ((id) => game.has(id))) };
     links.tv?.send(msg);
     for (const pad of links.pads.values()) pad.send(msg);
   }
