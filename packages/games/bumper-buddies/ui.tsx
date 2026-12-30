@@ -164,9 +164,6 @@ export const bumperBuddiesUi: GameUi<Input, TvView, PadView> = {
             send({ hold: false, at: now() });
           }}
         >
-          <span className="bump-pad__score">
-            <span data-testid="bump-score">{view.score}</span> {view.score === 1 ? 'win' : 'wins'}
-          </span>
           <span className="bump-pad__dial" style={vars({ '--aim': `${aimAt(view, view.startsAt, t)}rad`, '--power': power })} data-testid="bump-dial">
             <span className="bump-pad__arrow" aria-hidden />
             <span className="bump-pad__tube" aria-hidden />
