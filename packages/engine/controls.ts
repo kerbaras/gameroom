@@ -11,7 +11,7 @@ export interface Charge {
 export type Control =
   | { kind: 'hold'; label: string; held: string; charge?: Charge }
   | { kind: 'tap'; label: string }
-  | { kind: 'swipe'; label: string }
+  | { kind: 'swipe'; label: string; ways: readonly SwipeDir[] }
   | ({ kind: 'mash'; label: string } & MashOptions)
   | ({ kind: 'shake'; label: string } & ShakeOptions)
   | ({ kind: 'blow'; label: string } & BlowOptions)
@@ -76,8 +76,8 @@ export interface ControlValues {
 export const hold = (label: string, held: string, charge?: Charge) => ({ kind: 'hold', label, held, charge }) as const;
 /** Once for every touch, the moment the finger lands. */
 export const tap = (label: string) => ({ kind: 'tap', label }) as const;
-/** Once for every stroke, with its direction. With a `tap` beside it the two share the whole phone, and the tap counts as the finger lifts. */
-export const swipe = (label: string) => ({ kind: 'swipe', label }) as const;
+/** Once for every stroke, with its direction. With a `tap` beside it the two share the whole phone, and the tap counts as the finger lifts. The phone draws a cue for each of `ways`. */
+export const swipe = (label: string, ways: readonly SwipeDir[] = ['right']) => ({ kind: 'swipe', label, ways }) as const;
 
 /** Touches counted as fast as they come. The phone shows only the cue: `label` is for screen readers. */
 export const mash = (label: string, options: MashOptions = {}) => ({ kind: 'mash', label, ...options }) as const;

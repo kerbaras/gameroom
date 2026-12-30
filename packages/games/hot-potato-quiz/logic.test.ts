@@ -1,23 +1,27 @@
 import { describe, expect, it } from 'vitest';
+import type { ControlInput, PhoneView } from '@tapup/engine';
 import { playGame, type Played } from '@tapup/engine/testing';
 import { BOOM_POINTS, DIRS, LAG_MS, READ_MS, REVEAL_MS, ROUNDS, SHOUT_MS, catcher, hotPotatoQuiz, type Dir } from './logic';
 import { QUESTIONS } from './questions';
 
 type Tv = ReturnType<typeof hotPotatoQuiz.tvView>;
-type Pad = ReturnType<typeof hotPotatoQuiz.padView>;
-type Input = { act: 'next' | 'throw'; round: number; shown: number; at: number } | { act: 'answer'; round: number; dir: Dir; at: number };
-type Game = Played<Input, Tv, Pad>;
+type Game = Played<ControlInput, Tv, PhoneView>;
 
-const READY = 4_000;
+/** How often the engine moves the game on by itself; whatever happens at a moment shows by the next tick. */
+const TICK = 50;
+const READY = 4_000 + TICK;
 const play = (players: number, script: (g: Game) => void, seed = 1) => playGame(hotPotatoQuiz, players, script, { seed });
 const holder = (g: Game) => g.players.findIndex((p) => p.id === g.tv().holder);
 const others = (g: Game) => g.players.map((_, i) => i).filter((i) => i !== holder(g));
-const act = (g: Game, what: 'next' | 'throw', at = g.now()) => g.input(holder(g), { act: what, round: g.tv().round, shown: g.tv().shown, at });
-const answer = (g: Game, player: number, dir: Dir, at = g.now()) => g.input(player, { act: 'answer', round: g.tv().round, dir, at });
+const act = (g: Game, what: 'next' | 'throw', at = g.now()) =>
+  g.input(holder(g), what === 'next' ? { control: 'next', value: true, at } : { control: 'throw', value: 'up', at });
+const answer = (g: Game, player: number, dir: Dir, at = g.now()) => g.input(player, { control: 'answer', value: dir, at });
+const controls = (g: Game) => g.players.map((_, i) => g.pad(i).use);
 
 function toShout(g: Game) {
   g.advance(READY + READ_MS);
   expect(g.tv()).toMatchObject({ phase: 'shout', shown: 1 });
+  g.advance(TICK);
 }
 /** Shows all three choices and waits until the potato can be thrown. */
 function shoutAll(g: Game) {
@@ -28,10 +32,12 @@ function shoutAll(g: Game) {
   g.advance(SHOUT_MS);
   expect(g.tv().shown).toBe(3);
 }
-/** The right swipe, worked out from the holder's phone the way the players do. */
+/** The three choices, read off the holder's phone. */
+const said = (g: Game) => g.pad(holder(g)).note!.split(' · ').map((part) => part.replace(/^.*(1st|2nd|3rd) /, ''));
+/** The right swipe, worked out the way the players do. */
 function rightDir(g: Game): Dir {
   const right = QUESTIONS.find(([question]) => question === g.tv().question)![1];
-  return DIRS[g.pad(holder(g)).choices.indexOf(right)]!;
+  return DIRS[said(g).indexOf(right)]!;
 }
 const wrongDir = (g: Game) => DIRS.find((dir) => dir !== rightDir(g))!;
 
@@ -48,20 +54,22 @@ describe('questions', () => {
 });
 
 describe('catcher', () => {
-  const s = { seats: ['a', 'b', 'c', 'd'], away: [] as string[], holder: 'a', answer: 'up' as const, holds: {} };
+  type Others = Parameters<typeof catcher>[0];
+  const others = (changes: Record<string, Partial<Others[string]>>): Others =>
+    Object.fromEntries(['b', 'c', 'd'].map((id) => [id, { holds: 0, away: false, ...changes[id] }]));
+  const said = (dir: Dir, at: number) => ({ answer: { dir, at } });
   it('is someone who got it wrong, else someone who did not answer, else the slowest', () => {
-    expect(catcher({ ...s, answers: { b: { dir: 'up', at: 1 }, c: { dir: 'left', at: 2 } } })).toBe('c');
-    expect(catcher({ ...s, answers: { b: { dir: 'up', at: 1 }, c: { dir: 'up', at: 2 } } })).toBe('d');
-    expect(catcher({ ...s, answers: { b: { dir: 'up', at: 1 }, c: { dir: 'up', at: 9 }, d: { dir: 'up', at: 3 } } })).toBe('c');
+    expect(catcher(others({ b: said('up', 1), c: said('left', 2) }), 'up')).toBe('c');
+    expect(catcher(others({ b: said('up', 1), c: said('up', 2) }), 'up')).toBe('d');
+    expect(catcher(others({ b: said('up', 1), c: said('up', 9), d: said('up', 3) }), 'up')).toBe('c');
   });
   it('is nobody whose phone is away, unless nobody else is there', () => {
-    const answers = { b: { dir: 'left' as const, at: 1 } };
-    expect(catcher({ ...s, answers, away: ['b', 'c'] })).toBe('d');
-    expect(catcher({ ...s, answers, away: ['b', 'c', 'd'] })).toBe('b');
+    const away = { away: true };
+    expect(catcher(others({ b: { ...said('left', 1), ...away }, c: away }), 'up')).toBe('d');
+    expect(catcher(others({ b: { ...said('left', 1), ...away }, c: away, d: away }), 'up')).toBe('b');
   });
   it('goes around: whoever held it least comes first', () => {
-    const answers = { b: { dir: 'left' as const, at: 1 }, c: { dir: 'left' as const, at: 2 } };
-    expect(catcher({ ...s, answers, holds: { c: 2, b: 1 } })).toBe('b');
+    expect(catcher(others({ b: { ...said('left', 1), holds: 1 }, c: { ...said('left', 2), holds: 2 } }), 'up')).toBe('b');
   });
 });
 
@@ -71,14 +79,20 @@ describe('Hot Potato Quiz', () => {
       g.advance(READY);
       expect(g.tv()).toMatchObject({ phase: 'read', round: 1, shown: 0 });
       expect(g.tv().question).not.toBe('');
-      expect(g.pad(holder(g)).choices).toEqual([]);
-      g.advance(READ_MS);
-      expect(g.pad(holder(g)).choices).toHaveLength(1);
+      expect(controls(g)).toEqual([[], [], [], []]);
+      g.advance(READ_MS + TICK);
+      const from = holder(g);
+      const [first] = QUESTIONS.find(([question]) => question === g.tv().question)!.slice(1).filter((choice) => choice === g.pad(from).big);
+      expect(first).toBeDefined();
+      expect(controls(g)).toEqual([0, 1, 2, 3].map((i) => (i === from ? ['next'] : ['answer'])));
       shoutAll(g);
-      const choices = g.pad(holder(g)).choices;
-      expect(choices).toHaveLength(3);
+      expect(g.pad(from).use).toEqual(['throw']);
+      expect(said(g)).toHaveLength(3);
+      expect(said(g)[0]).toBe(first);
+      expect(g.pad(from).big).toBe(said(g)[2]);
       const secret = [g.tv(), ...others(g).map((i) => g.pad(i))].map((view) => JSON.stringify(view));
-      for (const view of secret) for (const choice of choices) expect(view).not.toContain(`"${choice}"`);
+      for (const view of secret) for (const choice of said(g)) expect(view).not.toContain(`"${choice}"`);
+      for (const i of others(g)) expect(g.pad(i)).toMatchObject({ big: 'Listen!', note: `${g.players[from]!.name} is shouting` });
     });
   });
 
@@ -93,7 +107,7 @@ describe('Hot Potato Quiz', () => {
       answer(g, c, rightDir(g));
       act(g, 'throw');
       expect(g.tv().phase).toBe('toss');
-      g.advance(LAG_MS);
+      g.advance(LAG_MS + TICK);
       const { reveal, scores } = g.tv();
       expect(reveal).toMatchObject({ how: 'thrown', holder: g.players[from]!.id });
       expect([from, a, b, c].map((i) => scores[g.players[i]!.id])).toEqual([1, 1, 0, 1]);
@@ -110,7 +124,7 @@ describe('Hot Potato Quiz', () => {
       const from = holder(g);
       for (const i of others(g)) answer(g, i, wrongDir(g));
       act(g, 'throw');
-      g.advance(LAG_MS);
+      g.advance(LAG_MS + TICK);
       expect(g.tv().scores[g.players[from]!.id]).toBe(0);
     });
   });
@@ -128,14 +142,18 @@ describe('Hot Potato Quiz', () => {
     });
   });
 
-  it('ignores a repeat of a tap that already counted', () => {
+  it('takes two quick taps on a slow link as one, so no choice is skipped', () => {
     play(3, (g) => {
       toShout(g);
-      const tap: Input = { act: 'next', round: 1, shown: 1, at: g.now() };
       g.advance(SHOUT_MS);
-      g.input(holder(g), tap);
+      const at = g.now();
+      const from = holder(g);
+      g.advance(1_000);
+      g.input(from, { control: 'next', value: true, at });
+      expect(g.tv().shown).toBe(2);
       g.advance(SHOUT_MS);
-      g.input(holder(g), tap);
+      g.input(from, { control: 'next', value: true, at: at + 700 });
+      g.advance(SHOUT_MS);
       expect(g.tv().shown).toBe(2);
     });
   });
@@ -145,7 +163,7 @@ describe('Hot Potato Quiz', () => {
       toShout(g);
       g.advance(SHOUT_MS);
       act(g, 'throw');
-      expect(g.tv()).toMatchObject({ phase: 'shout', shown: 2 });
+      expect(g.tv()).toMatchObject({ phase: 'shout', shown: 1 });
     });
   });
 
@@ -155,8 +173,8 @@ describe('Hot Potato Quiz', () => {
       const [a] = others(g) as [number];
       answer(g, a, 'right');
       answer(g, holder(g), 'left');
-      g.input(a, { act: 'answer', round: 7, dir: 'left', at: g.now() });
-      g.rawInput(a, { act: 'answer', round: 1, dir: 'down', at: g.now() });
+      answer(g, a, 'left', g.now() - 1_000);
+      g.input(a, { control: 'answer', value: 'down', at: g.now() });
       expect(g.tv().answered).toEqual([]);
       answer(g, a, 'left');
       expect(g.tv().answered).toEqual([g.players[a]!.id]);
@@ -214,7 +232,7 @@ describe('Hot Potato Quiz', () => {
       for (let i = 0; i < 5000 && g.tv().phase !== 'swell'; i++) g.advance(10);
       expect(g.tv().phase).toBe('swell');
       act(g, 'throw', g.now() - 200);
-      g.advance(LAG_MS);
+      g.advance(LAG_MS + TICK);
       expect(g.tv().reveal?.how).toBe('thrown');
     });
   });
@@ -233,7 +251,7 @@ describe('Hot Potato Quiz', () => {
       answer(g, b, right);
       act(g, 'throw', thrownAt);
       expect(g.tv().answered).toEqual([g.players[a]!.id]);
-      g.advance(LAG_MS);
+      g.advance(LAG_MS + TICK);
       expect(g.tv().scores[g.players[a]!.id]).toBe(1);
       expect(g.tv().scores[g.players[b]!.id]).toBe(0);
     });
@@ -274,7 +292,7 @@ describe('Hot Potato Quiz', () => {
       act(g, 'next');
       g.advance(100);
       act(g, 'throw');
-      expect(g.pad(holder(g)).queued).toBe('throw');
+      
       g.advance(400 + LAG_MS);
       expect(g.tv().reveal?.how).toBe('boom');
     });
@@ -303,7 +321,7 @@ describe('Hot Potato Quiz', () => {
       g.connection(first, false);
       expect(holder(g)).not.toBe(first);
       expect(g.tv()).toMatchObject({ phase: 'read', round: 1 });
-      expect(g.pad(first).choices).toEqual([]);
+      expect(g.pad(first).big).toBe('Read the TV');
       g.advance(READ_MS);
       const second = holder(g);
       g.connection(second, false);
@@ -324,9 +342,9 @@ describe('Hot Potato Quiz', () => {
       g.connection(c, false);
       shoutAll(g);
       answer(g, a, rightDir(g));
-      expect(g.pad(from).allIn).toBe(true);
+      expect(g.pad(from).note).toContain('Everyone is in!');
       act(g, 'throw');
-      g.advance(LAG_MS);
+      g.advance(LAG_MS + TICK);
       expect(g.tv().scores[g.players[from]!.id]).toBe(1);
       expect(holder(g)).toBe(a);
     });
@@ -354,7 +372,7 @@ describe('Hot Potato Quiz', () => {
         shoutAll(g);
         for (const i of others(g)) answer(g, i, (i + round) % 3 ? rightDir(g) : wrongDir(g));
         act(g, 'throw');
-        g.advance(LAG_MS);
+        g.advance(LAG_MS + TICK);
         expect(g.tv().reveal?.how).toBe('thrown');
         g.advance(REVEAL_MS);
       }
