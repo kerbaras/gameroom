@@ -289,7 +289,7 @@ function Scene({ scene, now, press }: SceneProps<Part>) {
   }, [press]);
 
   return (
-    <div className="cnd-pad">
+    <div className="cnd-pad" role="img" aria-label={INSTRUMENT_NAMES[instrument]}>
       <InstrumentArt instrument={instrument} className="cnd-pad__instrument" />
       {now() < scene.startsAt && <CueSprite name="tap" className="cnd-pad__cue" />}
       {call && <i key={call.at} className="cnd-pad__flash" data-grade={call.grade} />}
