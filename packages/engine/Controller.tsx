@@ -7,6 +7,7 @@ import { CueSprite } from './client/sprites';
 import { PickSurface } from './Pick';
 import { MAX_BATCH, type Control, type ControlInput, type Controls, type ShakeOptions, type SteerAxis, type SwipeDir } from './controls';
 import type { PhoneView, Secret } from './game';
+import type { GameUi } from './game-sdk';
 import './controller.css';
 
 const CUES = { hold: 'hold', tap: 'tap', mash: 'tap', shake: 'shake', blow: 'blow', steer: 'hold', pick: 'swipeUp', peek: 'hold' } as const;
@@ -46,13 +47,25 @@ interface Props {
   now: () => number;
   /** The game's drawing of `view.scene`. */
   Scene?: FC<{ scene: any; now: () => number }>;
+  /** The view after an input the server has yet to answer. */
+  ahead?: GameUi['ahead'];
+}
+
+/** The view with everything this phone has sent in it. What the server has dealt with, or was meant for a phase that is over, is dropped. */
+export function lookAhead(view: PhoneView, sent: ControlInput[], ahead: GameUi['ahead']): PhoneView {
+  if (!ahead) return view;
+  return sent
+    .filter(({ turn, at }) => turn === view.turn && at > (view.heard ?? 0))
+    .reduce((next, { control, value }) => ahead(next, control, value), view);
 }
 
 /**
  * The phone of a game that declares its controls: one touch area for each, sharing the screen, so a single control is
  * the whole phone, and so are a swipe and a tap together. Before the round it counts down, and after it the controls are off.
  */
-export function Controller({ controls, view, send, now, Scene }: Props) {
+export function Controller({ controls, view: told, send, now, Scene, ahead }: Props) {
+  const [sent, setSent] = useState<ControlInput[]>([]);
+  const view = lookAhead(told, sent, ahead);
   const { beatMs, signal } = view;
   useTicker(beatMs ? 33 : undefined);
   const late = useSignal(signal?.at, now);
@@ -79,7 +92,9 @@ export function Controller({ controls, view, send, now, Scene }: Props) {
     const made = now() - Math.max(0, performance.now() - madeAt);
     const at = !signal ? made : go ? made - late : Math.min(made, signal.at - 1);
     lastAt.current = Math.max(Math.round(at), lastAt.current + 1);
-    send({ control: name, value, at: lastAt.current, turn: view.turn });
+    const input = { control: name, value, at: lastAt.current, turn: view.turn };
+    if (ahead) setSent((all) => [...all.filter(({ turn, at }) => turn === view.turn && at > (told.heard ?? 0)), input]);
+    send(input);
   };
   const all = Object.entries(controls).filter(([name]) => view.use?.includes(name) ?? true);
   // A stroke and a touch cannot be mistaken for each other, so they need no area of their own.

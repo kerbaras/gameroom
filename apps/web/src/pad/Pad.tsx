@@ -64,7 +64,10 @@ export function Pad({ code }: { code: string }) {
 
   // An engine game's phone is drawn from its controls, which the catalog already has: only the other games, and those with
   // a picture of their own to draw, are fetched.
-  const needsUi = (id: string | null | undefined) => (id && (!gameById(id)?.controls || gameById(id)?.scene) ? id : null);
+  const needsUi = (id: string | null | undefined) => {
+    const { controls, scene, ahead } = gameById(id ?? '') ?? {};
+    return id && (!controls || scene || ahead) ? id : null;
+  };
   const ui = useGameUi(room?.phase === 'playing' ? needsUi(room.gameId) : null);
   usePreloadedGameUi(needsUi(room?.focus));
   const launched = room?.phase === 'playing' ? room.gameId : null;
@@ -220,7 +223,7 @@ export function Pad({ code }: { code: string }) {
             {Game ? (
               <Game view={view} me={me} send={send} now={serverNow} />
             ) : (
-              <Controller controls={controls!} view={view as PhoneView} send={send} now={serverNow} Scene={ui?.Scene} />
+              <Controller controls={controls!} view={view as PhoneView} send={send} now={serverNow} Scene={ui?.Scene} ahead={ui?.ahead} />
             )}
           </div>
         ) : (

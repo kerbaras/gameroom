@@ -109,6 +109,10 @@ export interface PhoneView extends PhoneText {
   more: boolean;
   /** For a game with a table: which phase this is, what there is to `pick` from, and what the player picked. */
   turn?: number;
+  /** When this phone made the last input this view has in it. */
+  heard?: number;
+  /** What the game's `ahead` works from. */
+  ahead?: unknown;
   options?: PickOption[];
   chosen?: string;
   die?: number;

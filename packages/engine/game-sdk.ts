@@ -1,4 +1,5 @@
-import type { Controls } from './controls';
+import type { ControlInput, Controls } from './controls';
+import type { PhoneView } from './game';
 import type { FC } from 'react';
 import type { z } from 'zod';
 import type { Player } from './player';
@@ -35,6 +36,8 @@ export interface GameDef<S = unknown, In = unknown, TvV = unknown, PadV = unknow
   controls?: Controls;
   /** Its phone also shows a picture that the game's own `Scene` draws. */
   scene?: boolean;
+  /** Its phone also works out its own next screen, with `ahead` in the game's `GameUi`. */
+  ahead?: boolean;
   init(ctx: Ctx, players: Player[]): S;
   onInput(s: S, ctx: Ctx, playerId: string, input: In): void;
   onTimer?(s: S, ctx: Ctx, name: string): void;
@@ -53,7 +56,7 @@ export interface GameDef<S = unknown, In = unknown, TvV = unknown, PadV = unknow
 }
 
 /** What the console shows of a game before it is loaded: its place in the menu and, for an engine game, its phone. */
-export type GameCard = Pick<GameDef, 'id' | 'name' | 'blurb' | 'minPlayers' | 'maxPlayers' | 'controls' | 'scene'>;
+export type GameCard = Pick<GameDef, 'id' | 'name' | 'blurb' | 'minPlayers' | 'maxPlayers' | 'controls' | 'scene' | 'ahead'>;
 
 /** Keeps a game's types intact while storing it in the registry. */
 export function defineGame<S, In, TvV, PadV>(def: GameDef<S, In, TvV, PadV>): GameDef<S, In, TvV, PadV> {
@@ -67,4 +70,9 @@ export interface GameUi<In = unknown, TvV = unknown, PadV = unknown> {
   Pad?: FC<{ view: PadV; me: Player; send: (input: In) => void; now: () => number }>;
   /** Draws what the `scene` view of an engine game gives this phone, between the words and the touch areas. It takes no touches. */
   Scene?: FC<{ scene: any; now: () => number }>;
+  /**
+   * The phone's view after an input the server has yet to answer, for a dial its player reads on the phone: it turns
+   * at once, however slow the link. It works from the view's own `ahead`.
+   */
+  ahead?(view: PhoneView, control: string, value: ControlInput['value']): PhoneView;
 }
