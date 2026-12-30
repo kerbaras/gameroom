@@ -51,6 +51,7 @@ for (const transport of ['ws', 'sse'] as const) {
     const bobPad = bob.getByTestId('gesture');
     await expect(ann.getByTestId('controller-stick')).toHaveAttribute('data-by', 'touch');
     await expect(annPad).toHaveAccessibleName('Hold the top to climb, the bottom to dive');
+    await expect(annPad).toContainText('Hold the top to climb, the bottom to dive');
     // Bob's phone settles in his hand before the throw: that is where level is.
     await hold(bob, 40);
     await expect(bob.getByTestId('controller-stick')).toHaveAttribute('data-by', 'tilt');
