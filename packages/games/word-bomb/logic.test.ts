@@ -136,6 +136,14 @@ describe('Word Bomb', () => {
     });
   });
 
+  it('gives a word it turned down back as it was typed', () => {
+    playGame(wordBomb, 2, (g) => {
+      sends(g, 0, 'Zzqxé-');
+      expect(g.pad(0).back).toEqual({ n: 1, text: 'Zzqxé-' });
+      expect(g.tv().reject).toEqual({ word: 'zzqx', reason: 'missing', n: 1 });
+    });
+  });
+
   it('never accepts the same word twice in a game', () => {
     playGame(wordBomb, 2, (g) => {
       const landed: string[] = [];
