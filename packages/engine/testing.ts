@@ -20,6 +20,8 @@ export interface Played<In, TvV, PadV> {
   fx: Array<{ to: string; name: string; d: unknown }>;
   /** Scores by player id once the game called `ctx.end`, else null. */
   scores: Record<string, number> | null;
+  /** Once the game has ended: the score each player who left had when they did. */
+  left: Record<string, number> | null;
 }
 
 /**
@@ -69,6 +71,7 @@ export function playGame<S, In, TvV, PadV>(
     now: () => now,
     fx: [],
     scores: null,
+    left: null,
   };
 
   const runtime = new GameRuntime<S, In>(
@@ -84,7 +87,7 @@ export function playGame<S, In, TvV, PadV>(
       sendTv: (view) => void views.set('tv', view),
       sendPad: (id, view) => void views.set(id, view),
       fx: (to, name, d) => void game.fx.push({ to, name, d }),
-      ended: (scores) => void (game.scores = scores),
+      ended: (scores, left) => void Object.assign(game, { scores, left }),
     },
     BigInt(opts.seed ?? 1),
   );

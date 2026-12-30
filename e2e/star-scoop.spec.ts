@@ -33,9 +33,10 @@ test('Star Scoop: holding a side flies the ship smoothly, and touching a star sc
     for (const [i, look] of looks.entries()) await expect(tv.locator(spot).nth(i).locator('.avatar')).toHaveAttribute('data-avatar', look!);
   }
   for (const phone of [ann, bob]) expect(await buttonCount(phone)).toBeLessThanOrEqual(2);
-  // One touch area says how to steer and counts down; the score and the clock are the TV's.
+  // One touch area says how to steer; the countdown, the score and the clock are the TV's.
   await expect(ann.getByTestId('gesture')).toContainText('Hold a side to steer');
-  await expect(ann.getByTestId('controller-big')).toBeHidden({ timeout: 10_000 });
+  await expect(ann.getByTestId('controller-big')).toHaveCount(0);
+  await expect(tv.locator('.ss__count')).toBeHidden({ timeout: 10_000 });
 
   const [annShip, bobShip] = [tv.locator('.ss__ship').nth(0), tv.locator('.ss__ship').nth(1)];
   const bobStart = await xOf(bobShip);

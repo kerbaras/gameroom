@@ -9,7 +9,8 @@ export interface RuntimeHost {
   sendTv(view: unknown, rev: number): void;
   sendPad(playerId: string, view: unknown, rev: number): void;
   fx(to: 'tv' | 'all' | string, name: string, d: unknown): void;
-  ended(scores: Record<string, number>): void;
+  /** `left` is the score each player who left during the game had when they did. */
+  ended(scores: Record<string, number>, left: Record<string, number>): void;
   log?(msg: string): void;
 }
 
@@ -38,6 +39,8 @@ export class GameRuntime<S = unknown, In = unknown> {
   private readonly away = new Set<string>();
   /** The numbered inputs already taken, as `player:n`. */
   private readonly taken = new Set<string>();
+  /** The score each player who left had when they did. */
+  private readonly left: Record<string, number> = {};
   private rev = 0;
   private over = false;
 
@@ -109,6 +112,8 @@ export class GameRuntime<S = unknown, In = unknown> {
     if (this.over || !this.players.delete(playerId)) return;
     this.away.delete(playerId);
     this.sent.delete(playerId);
+    const score = this.def.scores?.(this.state)[playerId];
+    if (score !== undefined) this.left[playerId] = score;
     this.step(() => this.def.onLeave?.(this.state, this.ctx, playerId));
   }
 
@@ -145,7 +150,7 @@ export class GameRuntime<S = unknown, In = unknown> {
   private finish(scores: Record<string, number>): void {
     if (this.over) return;
     this.stop();
-    this.host.ended(scores);
+    this.host.ended(scores, this.left);
   }
 
   private flush(): void {

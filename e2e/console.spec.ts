@@ -205,7 +205,7 @@ test('Memory Match is played by swiping the TV cursor to a card and tapping, wit
   await expect(tv.getByTestId('stage')).toHaveAttribute('data-game', 'memory-match');
 
   const [turn, other] = (await ann.getByText(/turn/).innerText()).includes('Your turn') ? [ann, bob] : [bob, ann];
-  await expect(turn.getByTestId('gesture')).toHaveText('Swipe to a cardTap to flip it');
+  await expect(turn.getByTestId('gesture')).toHaveAccessibleName('Swipe to a card. Tap to flip it');
   expect(await buttonCount(turn)).toBe(turn === ann ? 1 : 0);
 
   // The phone waiting for its turn has nothing to press.
