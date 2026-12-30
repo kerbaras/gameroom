@@ -56,6 +56,8 @@ assets/kit/        the source of the sprite kit (`npm run assets`)
 e2e/               harness.ts (TV + phone contexts)  lobby.spec.ts
 ```
 
+The apps and packages are npm workspaces, installed together by the `npm install` at the root. They import each other by name (`@tapup/engine/runtime`, `@tapup/shared/protocol`), and each `package.json` lists what the package uses. `packages/engine/package.json` lists the paths the engine offers. The engine imports no other package, `shared` imports the engine, and games import both.
+
 ## Protocol
 
 One JSON envelope both ways, `{ t, d }`, validated with zod on receipt; invalid messages are dropped.

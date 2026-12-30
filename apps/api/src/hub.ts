@@ -1,7 +1,7 @@
-import { ClientMsg, LAUNCH_MS, LOAD_CAP_MS, RoomCode, type Avatar, type ErrorCode, type ServerMsg } from '../../../packages/shared/protocol';
-import { gameById } from '../../../packages/games';
-import type { GameDef, Player } from '../../../packages/engine/game-sdk';
-import { GameRuntime } from '../../../packages/engine/runtime';
+import { ClientMsg, LAUNCH_MS, LOAD_CAP_MS, RoomCode, type Avatar, type ErrorCode, type ServerMsg } from '@tapup/shared/protocol';
+import { gameById } from '@tapup/games';
+import type { GameDef, Player } from '@tapup/engine/game-sdk';
+import { GameRuntime } from '@tapup/engine/runtime';
 import { RoomStore, type Room } from './rooms';
 
 /** One client connection, whatever transport carries it. */

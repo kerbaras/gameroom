@@ -1,7 +1,8 @@
 import { z } from 'zod';
-import { Avatar } from '../engine/avatar';
+import { Avatar } from '@tapup/engine/avatar';
+import { Player } from '@tapup/engine/player';
 
-export { Avatar };
+export { Avatar, Player };
 
 export const MAX_PLAYERS = 8;
 export const NAME_MAX = 12;
@@ -52,18 +53,6 @@ export const ClientMsg = z.discriminatedUnion('t', [
   z.object({ t: z.literal('ping'), d: z.object({ c: z.number() }) }),
 ]);
 export type ClientMsg = z.infer<typeof ClientMsg>;
-
-export const Player = z.object({
-  id: z.string(),
-  name: z.string(),
-  /** The player's persona, the same in the console and in every game. */
-  avatar: Avatar,
-  /** The avatar's main colour as hex; no two players in a room share one. */
-  color: z.string(),
-  glyph: z.string(),
-  connected: z.boolean(),
-});
-export type Player = z.infer<typeof Player>;
 
 export const RoomPhase = z.enum(['lobby', 'picking', 'playing', 'results']);
 export type RoomPhase = z.infer<typeof RoomPhase>;

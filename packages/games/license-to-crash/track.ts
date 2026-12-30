@@ -6,46 +6,70 @@ export type Pt = readonly [x: number, y: number];
 
 export const WORLD_W = 160;
 export const WORLD_H = 90;
-/** Half the width of the tarmac and of the dirt shortcuts. */
-export const ROAD_HALF = 5.5;
-export const DIRT_HALF = 4.8;
+/** The circuit is laid on the sprite kit's road tiles: `COLS` x `ROWS` squares of `CELL` units, set in from the edges. */
+export const CELL = 16;
+export const COLS = 9;
+export const ROWS = 5;
+export const LEFT = (WORLD_W - COLS * CELL) / 2;
+export const TOP = (WORLD_H - ROWS * CELL) / 2;
+/** Half the width of the tarmac (the kit's three lane road) and of the dirt shortcuts (its two lane clay). */
+export const ROAD_HALF = 6;
+export const DIRT_HALF = 5;
 
-const CORNERS: Pt[] = [
-  [28, 14], [70, 13], [118, 14], [142, 20], [148, 44], [142, 68], [124, 77], [108, 72], [100, 52], [84, 46], [68, 52],
-  [60, 72], [44, 78], [24, 78], [13, 68], [16, 58], [36, 54], [42, 44], [34, 35], [15, 32], [13, 22],
-];
-const SAMPLES = 8;
+/** The middle of square (`col`, `row`). */
+export const cellAt = (col: number, row: number): Pt => [LEFT + (col + 0.5) * CELL, TOP + (row + 0.5) * CELL];
 
-/** The middle of the road: a closed line through `CORNERS`, rounded off. */
-export const LOOP: Pt[] = CORNERS.flatMap((p1, i) => {
-  const n = CORNERS.length;
-  const [p0, p2, p3] = [CORNERS[(i + n - 1) % n]!, CORNERS[(i + 1) % n]!, CORNERS[(i + 2) % n]!];
-  return Array.from({ length: SAMPLES }, (_, k): Pt => {
-    const t = k / SAMPLES;
-    const at = (a: number, b: number, c: number, d: number) =>
-      0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t);
-    return [at(p0[0], p1[0], p2[0], p3[0]), at(p0[1], p1[1], p2[1], p3[1])];
+/** The squares where the road turns, clockwise from the top left: a chicane in the bottom straight, a bend round the lagoon. */
+const TURNS: Pt[] = [[0, 0], [8, 0], [8, 4], [6, 4], [6, 2], [4, 2], [4, 4], [0, 4], [0, 3], [1, 3], [1, 1], [0, 1]];
+
+/** Every square of the road in driving order, with the way the road comes in and the way it leaves. */
+export const ROUTE = TURNS.flatMap(([x, y], i) => {
+  const [px, py] = TURNS[(i + TURNS.length - 1) % TURNS.length]!;
+  const [nx, ny] = TURNS[(i + 1) % TURNS.length]!;
+  const out: Pt = [Math.sign(nx - x), Math.sign(ny - y)];
+  const steps = Math.abs(nx - x) + Math.abs(ny - y);
+  return Array.from({ length: steps }, (_, k) => ({
+    col: x + out[0] * k,
+    row: y + out[1] * k,
+    from: k ? out : ([Math.sign(x - px), Math.sign(y - py)] as Pt),
+    to: out,
+  }));
+});
+
+const ARC = 6;
+
+/** The middle of the road: straight through a square, a quarter circle of half a square through a turn. */
+export const LOOP: Pt[] = ROUTE.flatMap(({ col, row, from, to }) => {
+  const [cx, cy] = cellAt(col, row);
+  const h = CELL / 2;
+  if (from[0] === to[0] && from[1] === to[1]) return [[cx - from[0] * h, cy - from[1] * h] as Pt];
+  // The circle sits on the corner between the side the road comes in by and the side it leaves by.
+  const [ox, oy] = [cx + (to[0] - from[0]) * h, cy + (to[1] - from[1]) * h];
+  return Array.from({ length: ARC }, (_, k): Pt => {
+    const t = ((k / ARC) * Math.PI) / 2;
+    return [ox + (from[0] * Math.sin(t) - to[0] * Math.cos(t)) * h, oy + (from[1] * Math.sin(t) - to[1] * Math.cos(t)) * h];
   });
 });
 
-/** The crate run cuts under the chicane; the jump cuts the lagoon bend. */
-export const CRATE_RUN: [Pt, Pt] = [[122, 80], [46, 80]];
-export const JUMP_RUN: [Pt, Pt] = [[14, 60], [14, 32]];
+/** The crate run cuts under the chicane; the jump cuts the lagoon bend. Each joins the middles of two road squares. */
+export const CRATE_RUN: [Pt, Pt] = [cellAt(6, 4), cellAt(4, 4)];
+export const JUMP_RUN: [Pt, Pt] = [cellAt(0, 3), cellAt(0, 1)];
 
-export const POND = { x: 17, y: 45, rx: 9.5, ry: 5.5 };
+/** The lagoon: two of the kit's water tiles side by side, lying across the jump. */
+export const POND = { x: cellAt(0, 2)[0], y: cellAt(0, 2)[1], rx: 8, ry: 4 };
 /** A car that crosses this strip driving up the screen fast enough takes off. */
-export const RAMP = { x0: 9.5, x1: 18.5, y0: 51.5, y1: 55 };
+export const RAMP = { x0: POND.x - DIRT_HALF, x1: POND.x + DIRT_HALF, y0: POND.y + 6.5, y1: POND.y + 10 };
 /** Where a jump comes down, and where a car fished out of the lagoon is put back. */
-export const LANDING_Y = 37.5;
-export const RESPAWN: Pt = [14, 62];
+export const LANDING_Y = POND.y - 7.5;
+export const RESPAWN: Pt = [POND.x, POND.y + 17];
 
 export const CRATE_R = 2.2;
-export const CRATES: Pt[] = [[86, 76], [86, 80.2], [86, 84.4]];
+export const CRATES: Pt[] = [-4.2, 0, 4.2].map((dy): Pt => [cellAt(5, 4)[0], cellAt(5, 4)[1] + dy]);
 
 /** Passed in order; the first is the finish line. Both routes go through every one. */
-export const CHECKPOINTS: Pt[] = [[74, 13], [148, 44], [36, 78], [14, 25]];
+export const CHECKPOINTS: Pt[] = [cellAt(4, 0), cellAt(8, 2), cellAt(1, 4), [cellAt(0, 0)[0], cellAt(0, 0)[1] + CELL / 2]];
 export const CHECKPOINT_R = 11;
-export const START_X = 66;
+export const START_X = cellAt(4, 0)[0];
 
 export const enum Surface { Grass, Road, Dirt, Pond }
 
@@ -56,7 +80,7 @@ function distToSegment(x: number, y: number, a: Pt, b: Pt): number {
 }
 
 function surfaceOf(x: number, y: number): Surface {
-  if (((x - POND.x) / POND.rx) ** 2 + ((y - POND.y) / POND.ry) ** 2 < 1) return Surface.Pond;
+  if (Math.abs(x - POND.x) < POND.rx && Math.abs(y - POND.y) < POND.ry) return Surface.Pond;
   for (let i = 0; i < LOOP.length; i++) {
     if (distToSegment(x, y, LOOP[i]!, LOOP[(i + 1) % LOOP.length]!) <= ROAD_HALF) return Surface.Road;
   }
