@@ -67,3 +67,38 @@ test("Liar's Dice: the bid is made on the dial, and only the player whose turn i
   await expect(caller.getByText(/The bid was 3/)).toBeVisible();
   await expect(tv.locator('[data-sprite="bell"]')).toBeVisible();
 });
+
+test("Liar's Dice: the dial turns on the phone before the server has answered", async ({ browser }) => {
+  const { tv, joinUrl } = await openTv(browser);
+  const ann = await openPhone(browser, joinUrl, 'Ann');
+  const bob = await openPhone(browser, joinUrl, 'Bob');
+  await expectSeats(tv, ['Ann', 'Bob']);
+  await chooseGame(ann, "Liar's Dice");
+  await gesture(ann.getByTestId('gesture'));
+  const board = tv.getByTestId('ld-turn');
+  const opener = (await board.innerText()).startsWith('Ann') ? ann : bob;
+
+  // From its reload on, what the server tells the opener's phone can be held back.
+  let hold = false;
+  const held: (() => void)[] = [];
+  await opener.routeWebSocket(/./, (socket) => {
+    const server = socket.connectToServer();
+    server.onMessage((message) => (hold ? held.push(() => socket.send(message)) : socket.send(message)));
+  });
+  await opener.reload();
+  const dial = opener.getByRole('button', { name: /Tap to bid/ });
+  const shown = opener.getByTestId('controller-big');
+  await expect(shown).toHaveText('1 ×');
+  hold = true;
+  await gesture(dial, 'up');
+  await expect(shown).toHaveText('2 ×');
+  await gesture(dial, 'up');
+  await expect(shown).toHaveText('3 ×');
+
+  // The answers change nothing, and the bid is the one the phone showed.
+  hold = false;
+  held.forEach((tell) => tell());
+  await expect(shown).toHaveText('3 ×');
+  await gesture(dial);
+  await expect(tv.getByTestId('ld-bid')).toContainText('3');
+});

@@ -11,6 +11,8 @@ interface Hit {
   /** Ms into the round. */
   at: number;
   kind: Kind;
+  /** What it did to the score: a rock takes nothing from a ship that has nothing. */
+  points: number;
 }
 interface TvView {
   startsAt: number;
@@ -18,6 +20,7 @@ interface TvView {
   drops: Drop[];
   judged: number;
   taken: number[];
+  landed: number[];
   ships: Record<string, { lane: number; score: number; last: Hit | null }>;
 }
 const KINDS: Kind[] = ['star', 'gold', 'rock'];
@@ -69,14 +72,19 @@ export const starScoopUi: GameUi<never, TvView> = {
     const { frame, bob } = shipFrame(still ? 0 : t);
     const pilots = players.filter((p) => p.id in view.ships);
     const shipsIn = (lane: number) => pilots.filter((p) => view.ships[p.id]!.lane === lane);
+    /** The catch or crash a ship is still showing. */
+    const hitOn = (p: Player): Hit | null => {
+      const { last } = view.ships[p.id]!;
+      return last && t - view.startsAt - last.at < FLASH_MS + 350 ? last : null;
+    };
 
     // Only what is on screen is drawn. Each drop falls on its own CSS animation, started in the past
     // by exactly as much as the drop is already under way, so it lands on the server's schedule.
     const falling = view.drops.flatMap(([lane, kind, offset], i) => {
       const at = view.startsAt + offset;
       if (t < at - FALL_MS || t > at + FLASH_MS) return [];
-      // The server confirms a catch a moment after it happens; until then the TV shows what it sees.
-      const caught = i < view.judged ? view.taken.includes(i) : t >= at && shipsIn(lane).length > 0;
+      // The server confirms a catch a moment after it happens; until then it says which ships were under the drop as it landed.
+      const caught = (i < view.judged ? view.taken : view.landed).includes(i);
       return [{ i, lane, kind: KINDS[kind]!, at, caught }];
     });
 
@@ -117,7 +125,10 @@ export const starScoopUi: GameUi<never, TvView> = {
           {pilots.map((p) => {
             const ship = view.ships[p.id]!;
             const sharing = shipsIn(ship.lane);
-            const hit = ship.last && t - view.startsAt - ship.last.at < FLASH_MS + 350 ? ship.last : null;
+            const hit = hitOn(p);
+            // Ships hit together in one lane share a label over the lane; only a different amount gets its own, above it.
+            const labels = [...new Set(sharing.map(hitOn).filter((other) => other?.at === hit?.at && other?.points).map((other) => other!.points))];
+            const labelled = !!hit?.points && sharing.find((other) => hitOn(other)?.at === hit.at && hitOn(other)?.points === hit.points) === p;
             return (
               <div
                 key={p.id}
@@ -130,9 +141,9 @@ export const starScoopUi: GameUi<never, TvView> = {
                   '--row': sharing.length > 1 ? sharing.indexOf(p) % 2 : 0,
                 })}
               >
-                {hit && (
-                  <span key={hit.at} className="ss__points">
-                    {signed(POINTS[hit.kind])}
+                {hit && labelled && (
+                  <span key={hit.at} className="ss__points" style={vars({ '--rows': sharing.length > 1 ? 1 : 0, '--nth': labels.indexOf(hit.points) })}>
+                    {signed(hit.points)}
                   </span>
                 )}
                 <Ship player={p} action={hit ? (hit.kind === 'rock' ? 'stun' : 'dance') : waiting ? 'wave' : 'idle'} frame={frame} bob={bob} />
