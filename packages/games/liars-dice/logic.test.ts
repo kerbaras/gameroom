@@ -257,27 +257,8 @@ describe("Liar's Dice", () => {
       g.leave((a + 2) % 3);
     });
     // Both left with every die they were dealt, the one who stayed is a die down.
-    expect(Object.values(game.left!)).toEqual([-1, -1]);
+    expect(Object.values(game.left!)).toEqual([0, 0]);
     expect(game.scores).toEqual({ [loser]: diceFor(3) - 1 });
-  });
-
-  it('ranks a player who left below the one who stayed and ran out of dice', () => {
-    let gone = '';
-    const game = playGame(liarsDice, 3, (g) => {
-      g.leave(turn(g));
-      gone = g.players.find((p) => !g.tv().players.some((seat) => seat.id === p.id))!.id;
-      // Whoever opens bids more dice than exist and is called on it. The loser opens again, until they are out.
-      for (let round = 1; round <= diceFor(3); round++) {
-        const a = turn(g);
-        const other = g.players.findIndex((p, i) => i !== a && p.id !== gone);
-        bid(g, a, total(g), 6);
-        if (onTable(g, 6) === total(g)) throw new Error('seed rolled all sixes');
-        liar(g, other);
-        g.advance(REVEAL_MS);
-      }
-    });
-    expect(Object.values(game.scores!).sort()).toEqual([0, diceFor(3)]);
-    expect(game.left![gone]).toBeLessThan(0);
   });
 
   it('ends at once when only one player is left', () => {

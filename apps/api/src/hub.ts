@@ -118,6 +118,7 @@ export class Hub {
     room.focus = def.id;
     room.results = null;
     room.leavers = [];
+    room.quit = [];
     this.broadcast(room);
     // The game begins once the TV has named it, so the console's card hides none of it.
     const launch: Launch = {
@@ -180,6 +181,7 @@ export class Hub {
           this.games.delete(code);
           room.phase = 'results';
           room.results = { ...left, ...scores };
+          room.quit = Object.keys(left);
           this.log(`${def.id} ended in room ${code}`);
           this.broadcast(room);
         },
@@ -202,6 +204,7 @@ export class Hub {
     room.gameId = null;
     room.results = null;
     room.leavers = [];
+    room.quit = [];
     this.broadcast(room);
   }
 

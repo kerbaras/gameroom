@@ -56,6 +56,8 @@ export interface Room {
   results: Record<string, number> | null;
   /** The seats lost by players of the running game or of the one in `results`. */
   leavers: Seat[];
+  /** Ids of the players in `results` who left before the game ended. */
+  quit: string[];
   tvConnected: boolean;
   tvDisconnectedAt: number | null;
   lastActiveAt: number;
@@ -151,6 +153,7 @@ export class RoomStore {
       focus: null,
       results: null,
       leavers: [],
+      quit: [],
       tvConnected: false,
       tvDisconnectedAt: null,
       lastActiveAt: this.now(),
@@ -164,6 +167,7 @@ export class RoomStore {
   adopt(room: Room): void {
     // A room saved before leavers were kept has none.
     room.leavers ??= [];
+    room.quit ??= [];
     this.rooms.set(room.code, room);
     this.byTvToken.set(room.tvToken, room.code);
   }
@@ -319,6 +323,7 @@ export class RoomStore {
       focus: room.focus,
       results: room.results,
       leavers: room.leavers.filter((s) => room.results && s.id in room.results).map(player),
+      quit: room.quit,
       maxPlayers: MAX_PLAYERS,
     };
   }

@@ -496,7 +496,7 @@ describe('Hub', () => {
       expect(tv.last('room')!.d.players.map((p) => p.name)).toEqual(['Ann', 'Cy']);
 
       vi.advanceTimersByTime(60_000);
-      expect(tv.last('room')!.d).toMatchObject({ phase: 'results', results: { [bobId]: 3 } });
+      expect(tv.last('room')!.d).toMatchObject({ phase: 'results', results: { [bobId]: 3 }, quit: [bobId] });
       expect(ranked(tv)).toEqual([['Ann', 0], ['Cy', 0], ['Bob', 3]]);
     });
 
@@ -507,6 +507,7 @@ describe('Hub', () => {
       hub.disconnected(bob.conn);
       vi.advanceTimersByTime(2_000);
       hub.sweep();
+      expect(tv.last('room')!.d.quit).toEqual([]);
       expect(ranked(tv)).toEqual([['Ann', 0], ['Cy', 0], ['Bob', 3]]);
     });
 
@@ -518,7 +519,7 @@ describe('Hub', () => {
       vi.advanceTimersByTime(60_000);
       expect(tv.last('room')!.d.leavers).toHaveLength(1);
       hub.handle(ann.conn, { t: 'menu', d: { action: 'lobby' } });
-      expect(tv.last('room')!.d).toMatchObject({ phase: 'lobby', results: null, leavers: [] });
+      expect(tv.last('room')!.d).toMatchObject({ phase: 'lobby', results: null, leavers: [], quit: [] });
     });
   });
 
