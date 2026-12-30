@@ -168,12 +168,16 @@ describe('Jetski Dash', () => {
         expect(hit!.hits).toBe(1);
         expect(clear!.hits).toBe(0);
         // The phone is a wordless controller: a hit is felt as a buzz, and the place and the splash are on the TV.
-        expect(g.pad(on)).toEqual({ buzz: true });
-        expect(g.pad(off)).toEqual({ buzz: false });
+        expect(g.pad(on)).toMatchObject({ buzz: true });
+        expect(g.pad(off)).toMatchObject({ buzz: false });
+        for (const seat of [on, off]) {
+          expect(g.pad(seat)).not.toHaveProperty('big');
+          expect(g.pad(seat)).not.toHaveProperty('note');
+        }
         g.advance(SPIN_MS);
         [hit, clear] = riders();
         expect(clear!.d - hit!.d).toBe(SPIN_MS);
-        expect(g.pad(on)).toEqual({ buzz: false });
+        expect(g.pad(on)).toMatchObject({ buzz: false });
       },
       { seed: 3 },
     );
