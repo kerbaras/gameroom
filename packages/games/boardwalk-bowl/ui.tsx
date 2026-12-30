@@ -29,7 +29,6 @@ interface PadView {
   place: number;
 }
 
-const ORDINALS = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th'];
 const secondsLeft = (until: number, now: number) => Math.max(0, Math.ceil((until - now) / 1000));
 
 /** A frame as it is written on a score sheet: X for a strike, / for a spare, - for a miss. */
@@ -296,25 +295,6 @@ function Lane({ player, bowler, view, best, final, now }: { player: Player; bowl
   );
 }
 
-function Pins({ standing }: { standing: number }) {
-  return (
-    <span className="bwl-pad__pins" data-testid="bwl-pins" data-standing={pinsIn(standing)}>
-      {[3, 2, 1, 0].map((row) => (
-        <span key={row} className="bwl-pad__pin-row">
-          {Array.from({ length: row + 1 }, (_, k) => {
-            const spot = (row * (row + 1)) / 2 + k;
-            return (
-              <span key={k} className={`bwl-pad__pin${standing & (1 << spot) ? '' : ' bwl-pad__pin--down'}`}>
-                <PropSprite name="pin" />
-              </span>
-            );
-          })}
-        </span>
-      ))}
-    </span>
-  );
-}
-
 /** A keyboard has no speed to read: an arrow key bowls a firm ball, straight or to one side. */
 const KEY_THROWS: Partial<Record<SwipeDir, Throw>> = {
   up: { power: 0.6, aim: 0 },
@@ -404,7 +384,8 @@ export const boardwalkBowlUi: GameUi<Throw, TvView, PadView> = {
     const bowl = (thrown: Throw | null) => {
       if (!canBowl) return;
       setWeak(!thrown);
-      if (!thrown) return;
+      // The hand tells a throw from a swing too soft to count, without a look at the phone.
+      if (!thrown) return void navigator.vibrate?.([20, 60, 20]);
       setSentAfter(shot?.n ?? 0);
       navigator.vibrate?.(30);
       send(thrown);
@@ -417,23 +398,12 @@ export const boardwalkBowlUi: GameUi<Throw, TvView, PadView> = {
       bowl(readFlick(stroke, surface.current?.clientHeight ?? 0) ?? readSwing(motion.current, performance.now()));
     };
 
-    const frameNo = Math.min(view.frame + 1, view.frames);
     const hint = canSwing ? 'Hold, swing, let go!' : 'Flick up to bowl!';
-    const big =
-      view.phase === 'ready'
-        ? String(secondsLeft(view.until, t))
-        : view.phase === 'over'
-          ? ORDINALS[view.place - 1]
-          : shot && landed && (rolling || done)
-            ? callOf(shot)
-            : rolling || pending
-              ? '…'
-              : `${view.score}`;
     const line =
       view.phase === 'ready'
         ? 'Bowlers ready…'
         : view.phase === 'over'
-          ? `You bowled ${view.score}`
+          ? 'Game over. Watch the TV!'
           : !bowler
             ? 'Watch the lanes'
             : canBowl
@@ -476,25 +446,9 @@ export const boardwalkBowlUi: GameUi<Throw, TvView, PadView> = {
           // A finger's swipe is read as a flick when it lifts; only an arrow key bowls from here.
           onSwipe={(dir) => !path.current && bowl(KEY_THROWS[dir] ?? null)}
         >
-          <span className="bwl-pad__frame">
-            Frame {frameNo} of {view.frames}
-          </span>
-          <AvatarSprite
-            key={shot && t < shot.at + 620 ? `bowl${shot.n}` : 'rest'}
-            className="bwl-pad__me"
-            avatar={me.avatar}
-            action={shot && t < shot.at + 620 ? 'bowl' : canBowl ? 'ready' : 'idle'}
-            play
-          />
-          <span className="bwl-pad__big" data-testid="bwl-big">{big}</span>
-          <span className="bwl-pad__hint">
-            {canBowl && <CueSprite name={canSwing ? 'hold' : 'swipeUp'} className="bwl-pad__cue" />}
-            {line}
-          </span>
-          {bowler && <Pins standing={landed || !shot ? bowler.standing : shot.before} />}
-          <span className="bwl-pad__score" data-testid="bwl-score">
-            {view.score} pins · {ORDINALS[view.place - 1]}
-          </span>
+          {/* Scores, pins and frames are on the TV: the phone only says how to throw and when. */}
+          {canBowl && <CueSprite name={canSwing ? 'hold' : 'swipeUp'} className="bwl-pad__cue" />}
+          <span className="bwl-pad__hint" data-testid="bwl-hint">{line}</span>
         </GestureSurface>
       </div>
     );

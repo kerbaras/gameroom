@@ -100,24 +100,10 @@
 .bwl-pad { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .bwl-pad__surface {
   flex: 1; min-height: 0; border-radius: var(--radius); background: var(--surface); color: var(--text-muted);
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.6rem; padding: 1.2rem;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.2rem; padding: 1.2rem;
   text-align: center; overflow: hidden;
 }
 .bwl-pad__surface--open { background: var(--accent); color: var(--accent-fg); }
 .bwl-pad__surface--open.gesture--held, .bwl-pad__surface--open:active { opacity: 0.85; }
-.bwl-pad__frame { font-size: 1.1rem; font-weight: 800; }
-.bwl-pad__me { height: min(7rem, 16vh); width: auto; margin-top: min(2.4rem, 5vh); overflow: visible; }
-.bwl-pad__big { font-family: var(--font-display); font-size: min(4.5rem, 12vh); line-height: 1; font-variant-numeric: tabular-nums; }
-.bwl-pad__hint { font-size: 1.4rem; font-weight: 800; }
-.bwl-pad__hint { display: flex; align-items: center; justify-content: center; gap: 0.4rem; }
-.bwl-pad__cue { width: 2.6rem; height: 2.6rem; flex: none; }
-/* The rack, in the kit's pins: a pin's art is 11 by 17 of its 44 pixel box, so the boxes overlap. */
-.bwl-pad__pins { display: flex; flex-direction: column; align-items: center; margin-top: 0.4rem; }
-.bwl-pad__pin-row { display: flex; gap: 0.35rem; margin-top: -0.5rem; }
-.bwl-pad__pin { position: relative; width: 1.4rem; height: 2.1rem; }
-.bwl-pad__pin .sprite { position: absolute; left: 50%; top: 50%; width: 5rem; height: 5rem; transform: translate(-50%, -50%); }
-.bwl-pad__pin--down { opacity: 0.22; }
-.bwl-pad__score { font-size: 1.1rem; font-weight: 800; }
-@media (max-height: 420px) {
-  .bwl-pad__me, .bwl-pad__pins { display: none; }
-}
+.bwl-pad__hint { font-size: 1.6rem; font-weight: 800; }
+.bwl-pad__cue { width: min(11rem, 34vh); height: min(11rem, 34vh); flex: none; }
