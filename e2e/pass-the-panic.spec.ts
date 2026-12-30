@@ -37,9 +37,11 @@ test('Pass the Panic: four players swipe the bomb along the row, deflect it, and
   await expect(seats.nth(second)).toHaveAttribute('data-pose', /hold|panic/, { timeout: 4_000 });
 
   // They throw it back, and the first player taps to deflect it: it returns to the thrower.
-  // The bomb is in the air for half a second, so the tap is lined up before the throw and lands as it comes in.
+  // The bomb is in the air for half a second, so the phone is watched from before the throw.
   const calls = await textsOf(tv.getByTestId('ptp-call'));
-  const deflect = gesture(phones[first]!.getByTestId('gesture'), undefined, '[data-state=incoming]');
+  const deflect = phones[first]!
+    .waitForFunction(() => document.querySelector('[data-testid="controller-big"]')?.textContent === 'Incoming!')
+    .then(() => gesture(phones[first]!.getByTestId('gesture')));
   await gesture(phones[second]!.getByTestId('gesture'), 'left');
   await deflect;
   await expect(seats.nth(first).locator('.ptp__badge')).toHaveAttribute('data-ready', 'false');
