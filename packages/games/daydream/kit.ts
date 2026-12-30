@@ -44,12 +44,12 @@ export const WISPS = [
 ];
 
 /**
- * `subjects.png`: what a card is a picture of, one still each, centred in a 72 px cell and read row by row, the
- * heroes first. A hero is what the card is about and a companion is the small thing that keeps it company. The number
+ * `subjects.png`: what a card is a picture of, one still each, centred in an 80 px cell with clear pixels around it, so no neighbour
+ * shows at its edge, and read row by row, the heroes first. A hero is what the card is about and a companion is the small thing that keeps it company. The number
  * is how many card units one of its pixels is drawn as: whole, so its pixels stay square, and larger for a smaller
  * sprite, so every hero fills about half the card's width and every companion about a quarter.
  */
-export const SUBJECT_CELL = 72;
+export const SUBJECT_CELL = 80;
 export const SUBJECT_COLUMNS = 10;
 export const HEROES = {
   bluebird: 2, gull: 2, bee: 2, beetle: 3, spider: 3, koi: 3, puffer: 3, reefShark: 3, bat: 3, drone: 3, imp: 4,

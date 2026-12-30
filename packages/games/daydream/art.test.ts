@@ -15,6 +15,8 @@ describe('Daydream art', () => {
       const html = renderToStaticMarkup(createElement(CardArt, { card }));
       expect(html).not.toMatch(SYSTEM_GLYPH);
       expect(html).not.toContain('<text');
+      expect(html).toMatch(/aria-label="Dream card with an? [a-z ]+ and an? [a-z ]+"/);
+      expect(html).not.toMatch(/ a [aeiou]| an [^aeiou]/);
       expect(html.match(/data-subject="hero"/g)).toHaveLength(1);
       expect(html.match(/data-subject="companion"/g)).toHaveLength(1);
     }

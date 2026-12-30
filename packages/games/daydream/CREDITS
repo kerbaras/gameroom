@@ -10,7 +10,7 @@ built with `npm run assets`:
   wisp.png           Life/monster/wisp.png: the wisp's idle clip
   subjects.png       what the cards are pictures of: the first frame of 67 heroes (Life creatures, pets, obstacles
                      and traps, Gear, Terrain fixtures and Props) and 16 companions (Props and small Terrain
-                     fixtures), each trimmed and centred in a 72 px cell, in the order kit.ts lists them
+                     fixtures), each trimmed and centred in an 80 px cell, in the order kit.ts lists them
 
 kit.ts says where each piece is on those sheets and on the stage. The players, the star on the storyteller's card
 and the swipe cue on the phone are drawn by the shared avatar and sprite code, not from files here. art.tsx

@@ -26,8 +26,11 @@ const COMPANION_NAMES = Object.keys(COMPANIONS) as (keyof typeof COMPANIONS)[];
 const SUBJECTS: readonly Subject[] = [...HERO_NAMES, ...COMPANION_NAMES];
 const SHEET_ROWS = Math.ceil(SUBJECTS.length / SUBJECT_COLUMNS);
 
-/** "reefShark" as it is read out: "reef shark". */
-const spoken = (name: Subject): string => name.replace(/[A-Z]/g, (letter) => ` ${letter.toLowerCase()}`);
+/** "reefShark" as it is read out: "a reef shark". */
+function spoken(name: Subject): string {
+  const words = name.replace(/[A-Z]/g, (letter) => ` ${letter.toLowerCase()}`);
+  return `${/^[aeiou]/.test(words) ? 'an' : 'a'} ${words}`;
+}
 
 /** One subject's cell of the sheet, centred on (`x`, `y`). */
 function Sprite({ name, role, x, y, flip = false, opacity }: { name: Subject; role: 'hero' | 'companion' | 'trail'; x: number; y: number; flip?: boolean; opacity?: number }) {
@@ -181,7 +184,7 @@ export function CardArt({ card }: { card: number }) {
   const trailSteps = Math.max(0, Math.min(3, Math.floor((reach - HERO_CLEARANCE) / TRAIL_STEP)));
 
   return (
-    <svg className="dd-art" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Dream card with a ${spoken(hero)} and a ${spoken(mate)}`}>
+    <svg className="dd-art" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Dream card with ${spoken(hero)} and ${spoken(mate)}`}>
       <defs>
         <linearGradient id={id} x1="0" y1="0" x2={between(rng, -0.4, 0.4)} y2="1">
           <stop offset="0" stopColor={top} />
