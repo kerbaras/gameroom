@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test, type Locator } from '@playwright/test';
 import { buttonCount, chooseGame, expectSeats, gesture, openPhone, openTv } from './harness';
 
 const pointer = { pointerType: 'touch', isPrimary: true, bubbles: true };
@@ -11,7 +11,6 @@ async function hold(control: Locator, across = 0.5, pointerId = 1) {
 const lift = (control: Locator, pointerId = 1) => control.dispatchEvent('pointerup', { ...pointer, pointerId });
 
 const carVar = (car: Locator, name: string) => car.evaluate((node, prop) => parseFloat((node as HTMLElement).style.getPropertyValue(prop)), name);
-const role = (phone: Page) => phone.getByTestId('ltc-pad').getAttribute('data-role');
 
 test('License to Crash: two share a car, one steers and one has the pedals, and the race ends in results', async ({ browser }) => {
   test.setTimeout(240_000);
@@ -38,40 +37,43 @@ test('License to Crash: two share a car, one steers and one has the pedals, and 
   await expect(riders(0).nth(1)).toHaveAttribute('data-avatar', looks[1]!);
   await expect(riders(1)).toHaveAttribute('data-avatar', looks[2]!);
 
-  expect([await role(ann), await role(bob), await role(cy)]).toEqual(['wheel', 'pedals', 'solo']);
-  await expect(ann.getByTestId('ltc-seat')).toHaveText('You steer');
-  await expect(bob.getByTestId('ltc-seat')).toHaveText('You have the pedals');
-  await expect(ann.getByTestId('ltc-wheel')).toBeVisible();
-  await expect(bob.getByTestId('ltc-gas')).toBeVisible();
-  await expect(bob.getByTestId('ltc-brake')).toBeVisible();
-  await expect(bob.getByTestId('ltc-wheel')).toHaveCount(0);
+  const wheel = ann.getByLabel('Hold a side to steer');
+  const [brake, gas] = [bob.getByLabel('Brake'), bob.getByLabel('Gas')];
+  await expect(wheel).toBeVisible();
+  await expect(brake).toBeVisible();
+  await expect(gas).toBeVisible();
+  await expect(cy.getByLabel('Hold a side to steer')).toBeVisible();
+  // Nobody has the controls of a seat they are not in.
+  await expect(ann.getByTestId('gesture')).toHaveCount(1);
+  await expect(bob.getByTestId('gesture')).toHaveCount(2);
   for (const phone of [ann, bob, cy]) expect(await buttonCount(phone)).toBeLessThanOrEqual(2);
 
-  await expect(bob.getByTestId('ltc-pad')).toHaveAttribute('data-state', 'playing', { timeout: 10_000 });
+  await expect(bob.getByTestId('controller-big')).toHaveText('Lap 1/3', { timeout: 10_000 });
+  await expect(bob.getByText('Your mate steers. Shout!')).toBeVisible();
   const car = cars.first();
   const grid = await carVar(car, '--x');
   expect(await carVar(car, '--a')).toBe(0);
 
   // The wheel alone goes nowhere: the car needs Bob's foot.
-  await hold(ann.getByTestId('ltc-wheel'), 0.85);
-  await expect(ann.getByTestId('ltc-wheel')).toHaveAttribute('data-steer', '1');
+  await hold(wheel, 0.85);
+  await expect(wheel).toHaveAttribute('data-state', 'right');
   await tv.waitForTimeout(400);
   expect(await carVar(car, '--x')).toBe(grid);
 
   // Bob's gas moves it, and Ann's wheel, still held, turns it.
-  await hold(bob.getByTestId('ltc-gas'));
+  await hold(gas);
   await expect.poll(() => carVar(car, '--x')).toBeGreaterThan(grid + 1);
   await expect.poll(() => carVar(car, '--a')).toBeGreaterThan(0.3);
-  await lift(ann.getByTestId('ltc-wheel'));
-  await expect(ann.getByTestId('ltc-wheel')).toHaveAttribute('data-steer', '0');
+  await lift(wheel);
+  await expect(wheel).toHaveAttribute('data-state', 'centre');
   // A second thumb takes over from the first without a gap.
-  await hold(ann.getByTestId('ltc-wheel'), 0.15, 1);
-  await hold(ann.getByTestId('ltc-wheel'), 0.85, 2);
-  await expect(ann.getByTestId('ltc-wheel')).toHaveAttribute('data-steer', '1');
-  await lift(ann.getByTestId('ltc-wheel'), 2);
-  await expect(ann.getByTestId('ltc-wheel')).toHaveAttribute('data-steer', '-1');
-  await lift(ann.getByTestId('ltc-wheel'), 1);
-  await lift(bob.getByTestId('ltc-gas'));
+  await hold(wheel, 0.15, 1);
+  await hold(wheel, 0.85, 2);
+  await expect(wheel).toHaveAttribute('data-state', 'right');
+  await lift(wheel, 2);
+  await expect(wheel).toHaveAttribute('data-state', 'left');
+  await lift(wheel, 1);
+  await lift(gas);
 
   // Cy's car has rolled off on its own throttle.
   expect(await carVar(cars.nth(1), '--x')).not.toBe(grid);
