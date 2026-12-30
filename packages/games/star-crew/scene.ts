@@ -54,6 +54,8 @@ const FOES = [
   { sheet: 'sunStar', px: 5 * PX, mid: [35, 35] },
 ] as const;
 const DART = 2, ROCK = 3, STAR = 4;
+/** The frame of the kit's shield in which its ring is whole. */
+const FIELD_FRAME = 3;
 /** The middle of the dropship's hull and crew in its cell: where the game says the ship is. */
 const SHIP_MID = [112, 62];
 /** The effect each flash plays. */
@@ -132,6 +134,10 @@ export function createScene(canvas: HTMLCanvasElement) {
     if (hp < tank.hp) [tank.hp, tank.hurtAt] = [hp, ms];
     tanks.set(id, tank);
     const flinch = ms - tank.hurtAt;
+    // The drone is wide and flat but is hit as a ball: its force field shows how far it reaches.
+    g.globalAlpha = 0.75;
+    stamp(effectCanvas('shield', FIELD_FRAME), whole, [CELL / 2, CELL / 2], px);
+    g.globalAlpha = 1;
     stamp(sheet(name), flinch < life.clips.hit.duration ? life.cell('hit', flinch) : life.cell('flap', at), mid, px);
   }
 
