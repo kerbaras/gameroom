@@ -159,5 +159,8 @@
 @keyframes ptp-pad-go { 50% { transform: translateX(var(--ptp-go, -0.4rem)); } }
 
 @media (prefers-reduced-motion: reduce) {
+  /* No delivery: the bomb is simply there, with its first holder. */
+  .ptp .ptp__bat { display: none; }
+  .ptp .ptp__bomb[data-path='drop'] { --ptp-away: 0 !important; --ptp-lift: 0 !important; }
   .ptp, .ptp .ptp__glow, .ptp .ptp__fig, .ptp .ptp-bomb, .ptp .ptp__blast span, .ptp-strip, .ptp-pad, .ptp-pad .ptp-pad__art, .ptp-arrow, .ptp-pad__shield { animation: none !important; }
 }
