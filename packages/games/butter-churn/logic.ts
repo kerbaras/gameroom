@@ -14,7 +14,7 @@ export const butterChurn = game({
 })
   .world({ spawn: () => ({ grams: 0 }) })
   .round({ readyMs: READY_MS, playMs: CHURN_MS, outroMs: WEIGH_MS, score: ({ grams }) => grams })
-  .control('churn', shake('Shake!', { swipe: 'Swipe fast!', perSecond: 34, shows: { unit: 'g' } }), (churn, grams) => {
+  .control('churn', shake('Shake!', { swipe: 'Swipe fast!', perSecond: 34 }), (churn, grams) => {
     churn.grams += grams;
   })
   .build({

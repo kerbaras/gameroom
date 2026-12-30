@@ -318,7 +318,7 @@ export const thinIce = game({
       };
     },
     phone(k, { map }, { t }) {
-      if (map.overAt) return { big: k.won ? `+${k.won}` : 'Brrr!', outcomeNote: k.fellAt ? undefined : 'You stayed dry!' };
+      if (map.overAt) return { big: k.won ? `+${k.won}` : 'Brrr!' };
       if (k.fellAt) {
         const fill = Math.min(1, 1 - (k.throwAt - t) / (k.throwAt - k.fellAt === THROW_FIRST_MS ? THROW_FIRST_MS : THROW_MS));
         return {

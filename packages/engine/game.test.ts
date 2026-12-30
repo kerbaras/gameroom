@@ -117,12 +117,13 @@ describe('the engine', () => {
       expect(played.scores).toEqual({ p1: 1_500, p2: 0 });
     });
 
-    it('draws which way it steers, with the prompt only before the start', () => {
+    it('draws which way it steers, with no prompt', () => {
       const view: PhoneView = { startsAt: 1_000, finishAt: 9_000, held: [], made: {}, more: false };
       const phone = (now: number) => renderToStaticMarkup(createElement(Controller, { controls: steered.controls, view, send: () => {}, now: () => now }));
-      expect(phone(0)).toContain('<span>Hold a side</span>');
-      expect(phone(2_000)).not.toContain('<span>Hold a side</span>');
-      for (const now of [0, 2_000]) expect(phone(now)).toContain('controller__stick--x');
+      for (const now of [0, 2_000]) {
+        expect(phone(now)).not.toContain('<span>Hold a side</span>');
+        expect(phone(now)).toContain('controller__stick--x');
+      }
     });
   });
 
@@ -404,7 +405,7 @@ describe('a game of effort', () => {
   const pumps = game({ id: 'pumps', name: 'Pumps', blurb: '', players: [1, 8] })
     .world({ spawn: () => ({ air: 0, taps: 0 }) })
     .round({ readyMs: 1_000, playMs: 5_000, outroMs: 500, score: (body) => body.air })
-    .control('pump', shake('Shake', { swipe: 'Swipe', perSecond: 10, shows: { unit: 'l' } }), (body, air) => {
+    .control('pump', shake('Shake', { swipe: 'Swipe', perSecond: 10 }), (body, air) => {
       body.air += air;
     })
     .control('tap', mash('Tap'), (body, taps) => {
@@ -455,23 +456,23 @@ describe('the phone', () => {
   it('gives a swipe and a tap the whole phone between them', () => {
     const html = draw({ a: tap('Jump'), b: swipe('Dodge') }, 2_000);
     expect(labels(html)).toEqual(['Dodge. Jump']);
-    expect(html).toContain('>Dodge</span><span>Jump<');
   });
 
-  it('counts down, then shows the number the game gives, then switches off', () => {
+  it('shows a lone control by its cue alone, and says in words which is which of two', () => {
+    const lone = [{ a: hold('Hold', 'Held') }, { a: tap('Jump') }, { a: swipe('Dodge') }, { a: tap('Jump'), b: swipe('Dodge') }, { a: walk('x', 'Walk') }];
+    for (const controls of lone) expect(draw(controls, 2_000)).not.toMatch(/<span>[^<]/);
+    expect(draw({ a: tap('Jump'), b: tap('Duck') }, 2_000)).toMatch(/>Jump<.*>Duck</);
+    expect(draw({ a: peek('Hold to peek') }, 2_000)).toContain('<span>Hold to peek</span>');
+    expect(draw({ a: tap('Jump'), b: swipe('Dodge'), c: tap('Fire') }, 2_000, { use: ['a', 'b'] })).not.toMatch(/<span>[^<]/);
+  });
+
+  it('shows what the game gives while play is on, and neither a countdown before it nor a result after it', () => {
     const controls = { a: tap('Jump') };
-    expect(draw(controls, 0)).toContain('>1</p>');
-    expect(draw(controls, 2_000)).toContain('>7</p>');
+    const said = { note: 'Hurry!' };
+    expect(draw(controls, 2_000, said)).toMatch(/>7<.*>Hurry!</);
     expect(draw(controls, 2_000)).not.toContain('aria-disabled');
     expect(draw(controls, 5_000)).toContain('aria-disabled="true"');
-  });
-
-  it('says how it ended in the words the game gives, or else that it ended', () => {
-    const controls = { a: tap('Jump') };
-    const said = { note: 'Hurry!', outcome: 'Won!', outcomeNote: 'You stayed dry!' };
-    expect(draw(controls, 2_000, said)).toMatch(/>7<.*>Hurry!</);
-    expect(draw(controls, 5_000, said)).toMatch(/>Won!<.*>You stayed dry!</);
-    expect(draw(controls, 5_000, { more: true })).toMatch(/>7<.*>Round over</);
+    for (const at of [0, 5_000]) for (const more of [false, true]) expect(draw(controls, at, { ...said, more })).not.toMatch(/controller-big|>[^<]/);
   });
 
   it("has only the touch areas of the player's seat", () => {
@@ -489,9 +490,10 @@ describe('the phone', () => {
     expect(shown()).not.toContain('controller--scene');
   });
 
-  it('counts a beat in, then closes a ring on the cue with every one', () => {
+  it('closes a ring on the cue with every beat, from the count-in on', () => {
     const controls = { a: tap('Tap on the beat') };
-    expect(draw(controls, 0, { beatMs: 400 })).toContain('>3</p>');
+    expect(draw(controls, 0, { beatMs: 400 })).toContain('data-into="0.500"');
+    expect(draw(controls, 0, { beatMs: 400 })).not.toContain('controller-big');
     expect(draw(controls, 1_500, { beatMs: 400 })).toContain('data-into="0.250"');
     expect(draw(controls, 1_500)).not.toContain('controller-ring');
   });
@@ -500,10 +502,10 @@ describe('the phone', () => {
     expect(labels(draw({ a: walk('x', 'Hold a side to walk') }, 0))).toEqual(['Hold a side to walk']);
   });
 
-  it('keeps a mash or a shake off until the start, then shows its total in a unit or as a bar', () => {
-    const c = (shows: { unit: string } | { full: number }) => ({ c: shake('Shake', { swipe: 'Swipe', perSecond: 10, shows }) });
-    expect(draw(c({ unit: 'l' }), 0)).toContain('aria-disabled="true"');
-    expect(draw(c({ unit: 'l' }), 2_000)).toMatch(/controller-total">50(<!-- -->)? (<!-- -->)?l</);
+  it('keeps a mash or a shake off until the start, and never shows its total: at most a bar that fills and starts over', () => {
+    const c = (shows?: { full: number }) => ({ c: shake('Shake', { swipe: 'Swipe', perSecond: 10, shows }) });
+    expect(draw(c(), 0)).toContain('aria-disabled="true"');
+    expect(draw(c(), 2_000, { big: undefined })).not.toMatch(/>[^<]/);
     expect(draw(c({ full: 40 }), 2_000)).toContain('data-filled="1" data-percent="25"');
     expect(draw({ c: mash('Tap fast') }, 0)).toContain('aria-disabled="true"');
     expect(draw({ c: mash('Tap fast') }, 2_000)).not.toContain('>Tap fast<');
@@ -512,8 +514,8 @@ describe('the phone', () => {
   it('asks for the microphone during the countdown, and says to tap until it can hear', () => {
     const c = { c: blow('Blow', { tap: 'Tap to pump', full: 60, perTap: 5, perSecond: 80 }) };
     expect(draw(c, 0)).not.toContain('aria-disabled');
-    expect(draw(c, 2_000)).toContain('>Tap to pump<');
-    expect(draw(c, 5_000)).not.toContain('>Tap to pump<');
+    expect(labels(draw(c, 2_000))).toEqual(['Tap to pump']);
+    expect(draw(c, 2_000, { big: undefined })).not.toMatch(/>[^<]/);
   });
 
   it('switches off for a player who is done before the others, and shows how full the game says the bar is', () => {
