@@ -15,6 +15,7 @@ import { paperPlanes } from './paper-planes/logic';
 import { liarsDice } from './liars-dice/logic';
 import { licenseToCrash } from './license-to-crash/logic';
 import { hotPotatoQuiz } from './hot-potato-quiz/logic';
+import { spyAmongUs } from './spy-among-us/logic';
 import { hotSeatPolls } from './hot-seat-polls/logic';
 import { passThePanic } from './pass-the-panic/logic';
 import { peakPals } from './peak-pals/logic';
@@ -64,6 +65,7 @@ export const GAMES: readonly GameDef[] = [
   tugOfWar as GameDef,
   conductor as GameDef,
   auctionHouse as GameDef,
+  spyAmongUs as GameDef,
 ];
 
 export const gameById = (id: string): GameDef | undefined => GAMES.find((g) => g.id === id);
