@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react';
 import type { GameUi } from '../../engine/game-sdk';
 import { AvatarSprite } from '../../engine/client/avatar';
 import { useTicker } from '../../engine/client/clock';
@@ -58,7 +58,8 @@ function Hearts({ lives, max }: { lives: number; max: number }) {
 /** A one-shot effect from the kit played over and over, for as long as it is on screen. It is left out with reduced motion. */
 function Repeat({ name, className, delay = 0, at }: { name: Effect; className?: string; delay?: number; at?: number }) {
   const [round, setRound] = useState(delay ? -1 : 0);
-  const still = useMemo(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches, []);
+  // Read on every round, so turning reduced motion on mid game ends the replays instead of spinning through them.
+  const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   useEffect(() => {
     if (!delay) return;
     const id = window.setTimeout(() => setRound(0), delay);
