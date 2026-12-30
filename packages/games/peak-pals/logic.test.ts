@@ -504,11 +504,17 @@ describe('Peak Pals', () => {
       p.hold(0, 0);
       p.wait(300);
       p.climbOn(0, 1);
+      // She shuffles to the front of his head, so she is the first to reach the door.
+      p.hold(0, 1);
+      p.wait(TICK_MS * 2);
+      p.hold(0, 0);
+      expect(p.pal(0).x).toBeGreaterThan(p.pal(1).x);
       p.hold(1, 1);
-      until(p, () => p.pal(1).pose === 'inside');
+      until(p, () => p.pal(1).pose === 'inside', () => expect(p.pal(0).pose).not.toBe('inside'));
       // He is through and she is not: she drops to the floor first.
       expect(p.pal(0).pose).toBe('jump');
-      p.walkTo(0, 22.5);
+      p.wait(500);
+      p.walkTo(0, 21.5);
       expect(p.pal(0).pose).toBe('inside');
     });
   });
