@@ -3,6 +3,7 @@ import { bluffIt } from './bluff-it/logic';
 import { bumperBuddies } from './bumper-buddies/logic';
 import { boardwalkBowl } from './boardwalk-bowl/logic';
 import { burrowBlast } from './burrow-blast/logic';
+import { tugOfWar } from './tug-of-war/logic';
 import { butterChurn } from './butter-churn/logic';
 import { countUp } from './count-up/logic';
 import { daydream } from './daydream/logic';
@@ -58,6 +59,7 @@ export const GAMES: readonly GameDef[] = [
   thinIce as GameDef,
   starCrew as GameDef,
   hotPotatoQuiz as GameDef,
+  tugOfWar as GameDef,
 ];
 
 export const gameById = (id: string): GameDef | undefined => GAMES.find((g) => g.id === id);
