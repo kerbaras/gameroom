@@ -42,7 +42,8 @@ export const tapDerby = game({
   players: [2, 8],
 })
   .world({
-    spawn: (): Horse => ({ taps: 0, place: 0 }),
+    // A phone that is already gone when the race starts is not waited for either.
+    spawn: (_index, _count, _map, _before, { connected }): Horse => ({ taps: 0, place: 0, ...(connected ? {} : { away: true }) }),
     away(horse) {
       horse.away = true;
     },
