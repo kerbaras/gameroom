@@ -125,6 +125,15 @@ function show(map: Quiz, at: number): void {
   Object.assign(map, { shown: map.shown + 1, shownAt: at, queued: false });
 }
 
+/** `last` and this answer in the order they were made: one swipe can overtake another on its way. */
+function insert(last: Answer | undefined, dir: Dir, at: number): Answer {
+  if (last && at < last.at) return { ...last, was: insert(last.was, dir, at) };
+  return { dir, at, was: last };
+}
+
+/** When they settled on this answer: swiping the same way again changes nothing. */
+const settledAt = ({ dir, at, was }: Answer): number => (was?.dir === dir ? settledAt(was) : at);
+
 /** Thrown at `at`; the server knows at `now`. */
 function toss({ map, bodies }: Room, at: number, now: number): void {
   // The throw may have been on its way while later answers came in.
@@ -150,7 +159,7 @@ export function catcher(others: Record<string, Pick<Body, 'holds' | 'away' | 'an
   const wrong = able.filter(([, { answer }]) => answer && answer.dir !== right);
   const silent = able.filter(([, { answer }]) => !answer);
   const pool = wrong.length ? wrong : silent.length ? silent : able;
-  return [...pool].sort(([, a], [, b]) => a.holds - b.holds || (b.answer?.at ?? 0) - (a.answer?.at ?? 0))[0]![0];
+  return [...pool].sort(([, a], [, b]) => a.holds - b.holds || (b.answer ? settledAt(b.answer) : 0) - (a.answer ? settledAt(a.answer) : 0))[0]![0];
 }
 
 const othersOf = ({ bodies }: Room, holder: string) => Object.fromEntries(Object.entries(bodies).filter(([id]) => id !== holder));
@@ -295,13 +304,12 @@ export const hotPotatoQuiz = game({
     else if (ctx.t < free) map.queued = true;
     else toss(world, Math.max(at, free), ctx.t); // An early swipe goes when it would have gone from the queue.
   })
-  .control('answer', swipe('Swipe the way of the right shout', DIRS), (body, dir, { map }, ctx) => {
+  .control('answer', swipe('Swipe left for the 1st, up for the 2nd, right for the 3rd', DIRS), (body, dir, { map }, ctx) => {
     if (dir === 'down' || body.has || ctx.madeAt < map.openAt) return;
     const at = actedAt(ctx);
     const open = map.phase === 'shout' || ((map.phase === 'toss' || map.phase === 'swell') && at <= map.closedAt);
-    // Nobody can pick a choice that has not been shouted yet, and a swipe overtaken by a later one changes nothing.
-    if (!open || DIRS.indexOf(dir) >= map.shown || at < (body.answer?.at ?? 0)) return;
-    if (body.answer?.dir !== dir) body.answer = { dir, at, was: body.answer };
+    // Nobody can pick a choice that has not been shouted yet.
+    if (open && DIRS.indexOf(dir) < map.shown) body.answer = insert(body.answer, dir, at);
   })
   .seats({ shout: ['next'], throw: ['throw'], answer: ['answer'], watch: [] })
   .build({

@@ -2,7 +2,7 @@ import type { CSSProperties } from 'react';
 import type { GameUi } from '@tapup/engine/game-sdk';
 import { useTicker } from '@tapup/engine/client/clock';
 import { AvatarSprite } from '@tapup/engine/client/avatar';
-import { verdict, type auctionHouse } from './logic';
+import { bidStep, bidText, verdict, type auctionHouse } from './logic';
 import './auction-house.css';
 
 type TvView = ReturnType<typeof auctionHouse.tvView>;
@@ -140,5 +140,14 @@ export const auctionHouseUi: GameUi<never, TvView> = {
         </ol>
       </div>
     );
+  },
+
+  ahead(view, _control, dir) {
+    if (!view.ahead || dir === 'left') return view;
+    // Locked in: the bid no longer moves.
+    if (dir !== 'up' && dir !== 'down') return { ...view, ahead: undefined };
+    const { amount, cash } = view.ahead as { amount: number; cash: number };
+    const next = bidStep(amount, dir, cash);
+    return { ...view, big: bidText(next), ahead: { amount: next, cash } };
   },
 };

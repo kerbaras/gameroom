@@ -99,12 +99,13 @@ describe('sardines', () => {
 
   it('keeps a seeker walking until a wall, turns at the next opening and stops on a tap', () => {
     playGame(sardines, 2, (g) => {
-      hide(g);
+      const spot = hide(g);
       const [seeker] = seekers(g);
       const grid = g.tv().grid;
       const start = at(g, seeker!);
-      const dir = (Object.keys(STEPS) as Dir[]).find((d) => isFloor(grid, start.x + STEPS[d][0] * 2, start.y + STEPS[d][1] * 2) && isFloor(grid, start.x + STEPS[d][0], start.y + STEPS[d][1]));
-      if (!dir) return;
+      // Not towards the hiding spot, where the walk would end.
+      const clear = (Object.keys(STEPS) as Dir[]).filter((d) => (STEPS[d][0] ? spot.y !== start.y : spot.x !== start.x));
+      const dir = clear.find((d) => isFloor(grid, start.x + STEPS[d][0] * 2, start.y + STEPS[d][1] * 2) && isFloor(grid, start.x + STEPS[d][0], start.y + STEPS[d][1]))!;
       go(g, seeker!, dir);
       g.advance(STEP_MS * 2);
       expect(at(g, seeker!)).toEqual({ x: start.x + STEPS[dir][0] * 2, y: start.y + STEPS[dir][1] * 2 });
@@ -246,6 +247,25 @@ describe('sardines', () => {
       g.advance(REVEAL_MS);
       expect(g.scores).not.toBeNull();
     });
+  });
+
+  it('skips the turn of a player who leaves before they hide, and gives it to nobody else', () => {
+    const roundsWithout = (leaver?: number) => {
+      const hiders = new Set<string>();
+      playGame(sardines, 8, (g) => {
+        if (leaver === hider(g)) return void hiders.add('nobody');
+        if (leaver !== undefined) g.leave(leaver);
+        while (!g.scores) {
+          hiders.add(g.tv().hider);
+          g.advance(STEP_MS);
+        }
+      });
+      return hiders.size;
+    };
+    expect(roundsWithout()).toBe(4);
+    // Of the eight, one is hiding and three are still to hide.
+    const rounds = Array.from({ length: 8 }, (_, i) => roundsWithout(i)).sort();
+    expect(rounds).toEqual([1, 3, 3, 3, 4, 4, 4, 4]);
   });
 
   it('ends the round when the last seeker still searching leaves', () => {

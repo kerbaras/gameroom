@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { playGame } from '@tapup/engine/testing';
 import type { ControlInput } from '@tapup/engine';
+import { liarsDiceUi } from './ui';
 import { REVEAL_MS, TURN_MS, countFace, diceFor, liarsDice, lowestRaise, raises, turnDial } from './logic';
 
 type TvView = ReturnType<typeof liarsDice.tvView>;
@@ -77,6 +78,21 @@ describe("Liar's Dice", () => {
     expect(turnDial({ qty: 3, face: 2 }, 'down', over, 10)).toEqual({ qty: 2, face: 5 });
     expect(turnDial({ qty: 2, face: 5 }, 'down', over, 10)).toEqual({ qty: 2, face: 5 });
     expect(turnDial({ qty: 10, face: 3 }, 'up', over, 10)).toEqual({ qty: 10, face: 3 });
+  });
+
+  it('turns the dial on the phone just as the server will', () => {
+    playGame(liarsDice, 2, (g) => {
+      for (const setup of [[], ['bid']]) {
+        for (const control of setup) send(g, turn(g), control);
+        const player = turn(g);
+        for (const dir of ['up', 'right', 'right', 'up', 'left', 'down', 'down', 'down', 'down', 'left', 'up'] as const) {
+          const told = g.pad(player);
+          send(g, player, 'dial', dir);
+          const { big, die } = liarsDiceUi.ahead!(told, 'dial', dir);
+          expect({ big, die }).toEqual({ big: g.pad(player).big, die: g.pad(player).die });
+        }
+      }
+    });
   });
 
   it('passes the turn with each bid, and hears only the player whose turn it is', () => {
