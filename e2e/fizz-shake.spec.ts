@@ -50,18 +50,18 @@ test('Fizz Shake: hard shakes pop bottles, and a phone without motion pops them 
   await expect.poll(() => seatNumber(tv, 1, 'fizz')).toBe(27);
   expect(await seatNumber(tv, 1, 'pops')).toBe(0);
   expect(await seatNumber(tv, 2, 'fizz')).toBe(0);
-  await expect(ann.getByTestId('fz-pops')).toHaveText('2');
+  await expect(ann.getByTestId('fz-pressure')).toHaveAttribute('data-pops', '2');
   await expect(tv.getByTestId('fz-seat').nth(0).locator('.fz__crown')).toHaveAttribute('data-on', 'true');
 
   // A swipe is a press and a stroke, two fizz; a tap is one. Twenty swipes fill Cy's first bottle.
   const pad = cy.getByTestId('gesture');
   for (let i = 0; i < 19; i++) await gesture(pad, i % 2 ? 'down' : 'up');
   await expect.poll(() => seatNumber(tv, 2, 'fizz')).toBe(38);
-  await expect(cy.getByTestId('fz-pops')).toHaveText('0');
+  await expect(cy.getByTestId('fz-pressure')).toHaveAttribute('data-pops', '0');
   await expect(cy.getByTestId('fz-pressure')).toHaveAttribute('data-pressure', '95');
   await gesture(pad, 'diagonal');
   await expect.poll(() => seatNumber(tv, 2, 'pops')).toBe(1);
-  await expect(cy.getByTestId('fz-pops')).toHaveText('1');
+  await expect(cy.getByTestId('fz-pressure')).toHaveAttribute('data-pops', '1');
   await expect(cy.getByTestId('fz-pressure')).toHaveAttribute('data-pressure', '0');
   await gesture(pad);
   await expect.poll(() => seatNumber(tv, 2, 'fizz')).toBe(41);
