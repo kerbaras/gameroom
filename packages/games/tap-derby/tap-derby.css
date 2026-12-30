@@ -1,65 +1,67 @@
-/* TV: a racetrack scene. Every sprite is one variable here, so art can be swapped in one place (see CREDITS). */
+/* TV: the sprite kit's sunset rally. The scenery is drawn by assets/build.ts from the kit (see CREDITS). */
 .td {
-  --td-dust: url('./assets/dust.png');
-  --td-stand: url('./assets/grandstand.webp');
+  --td-ink: #342050;
+  --td-cream: #fff8ee;
   flex: 1; display: flex; flex-direction: column; overflow: hidden;
-  border-radius: 2vw; border: 0.5vw solid #17324d; background: #1fb866;
+  border-radius: 2vw; border: 0.5vw solid var(--td-ink); background: #5abd5a;
 }
 .td__sky {
   flex: 1; min-height: 14vh; position: relative; display: grid; place-items: center;
-  background: var(--td-stand) center bottom / cover no-repeat, #35b6ff;
+  background: url('./assets/trackside.png') center bottom / cover no-repeat, #47239e; image-rendering: pixelated;
 }
 .td__headline {
-  position: relative; font-size: 4.2vw; font-weight: 900; text-align: center; color: #ffd83d;
-  font-variant-numeric: tabular-nums; -webkit-text-stroke: 0.9vw #17324d; paint-order: stroke fill;
-  text-shadow: 0 0.6vh 0 #17324d;
+  position: relative; display: flex; align-items: center; gap: 1vw; font-size: 4.2vw; font-weight: 900; color: #ffd83d;
+  font-variant-numeric: tabular-nums; -webkit-text-stroke: 0.9vw var(--td-ink); paint-order: stroke fill;
+  text-shadow: 0 0.6vh 0 var(--td-ink);
 }
+.td__light { width: 6vw; height: 6vw; margin: -1vw 0; filter: drop-shadow(0 0.5vh 0 var(--td-ink)); }
 .td__lanes {
   /* The lanes share two thirds of the screen, so eight riders are still a readable size. */
   --gap: 0.6vh;
-  --lane: min(16vh, (66vh - (var(--lanes) - 1) * var(--gap)) / var(--lanes));
-  list-style: none; display: flex; flex-direction: column; gap: var(--gap); padding: 1.5vh 1.5vw 2vh;
-  background: repeating-linear-gradient(90deg, #25c46e 0 6vw, #1fb866 6vw 12vw);
-  border-top: 0.6vh solid #14934f;
+  --lane: min(16vh, (64vh - (var(--lanes) - 1) * var(--gap)) / var(--lanes));
+  list-style: none; display: flex; flex-direction: column; gap: var(--gap); padding: 1.2vh 1.5vw 4.4vh;
+  background: url('./assets/verge.png') left bottom / auto 4.4vh repeat-x; image-rendering: pixelated;
 }
 .td__lane { display: grid; grid-template-columns: 16vw 1fr 6.5vw; align-items: center; gap: 1.2vw; height: var(--lane); font-size: min(2.4vw, var(--lane) * 0.56); font-weight: 800; }
 .td__name {
-  background: var(--player); color: #14162a; border: 0.3vw solid #17324d; border-radius: 99vw;
+  background: var(--player); color: #14162a; border: 0.3vw solid var(--td-ink); border-radius: 99vw;
   box-sizing: border-box; max-height: 100%; line-height: 1.3; padding: 0 1.2vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .td__track {
-  --rail: min(0.3vw, var(--lane) * 0.04);
   /* A rider stays in their own lane: the tallest ears reach 8/44 of the box above it at a run and 15/44 in the
      winner's hop, which ends in the gap between two lanes. */
-  --horse: calc((var(--lane) - 2 * var(--rail)) * 0.86);
+  --horse: calc(var(--lane) * 0.82);
   --gate: calc(var(--horse) * 0.12);
-  position: relative; box-sizing: border-box; height: var(--lane); border-radius: 1vw; border: var(--rail) solid #7a4a21;
+  /* The clay tile is 64 by 26 and the checkerboard 16 square, both scaled to the lane's height. */
+  --px: calc(var(--lane) / 26);
+  position: relative; height: var(--lane);
   background:
-    repeating-conic-gradient(#fff 0 25%, #14162a 0 50%) right / 1.6vw 1.6vw repeat-y,
-    linear-gradient(#fff, #fff) calc(var(--gate) + var(--horse) * 1.3) 0 / 0.4vw 100% no-repeat,
-    repeating-linear-gradient(90deg, #e2a45c 0 3vw, #d99a52 3vw 6vw);
-  box-shadow: inset 0 0.8vh 0 rgb(122 74 33 / 0.35);
+    url('./assets/finish.png') right top / calc(var(--px) * 8) calc(var(--px) * 8) repeat-y,
+    linear-gradient(var(--td-cream), var(--td-cream)) calc(var(--gate) + var(--horse) * 1.3) 0 / var(--px) 100% no-repeat,
+    url('./assets/clay.png') left top / auto 100% repeat-x;
+  box-shadow: 0 0.5vh 0 rgb(52 32 80 / 0.35);
 }
 .td__horse {
-  position: absolute; z-index: 0; bottom: 2%; width: var(--horse); height: var(--horse);
+  position: absolute; z-index: 0; bottom: 6%; width: var(--horse); height: var(--horse);
   /* The horse's head reaches past the rider's box, so its nose is what touches the start and finish lines. */
   left: calc(var(--gate) + var(--run) * (100% - var(--horse) * 1.3 - var(--gate)));
   transition: left 0.2s linear;
 }
-/* Dust kicked up behind a galloping rider. */
-.td__horse::before {
-  content: ''; position: absolute; right: 70%; bottom: 0; width: 45%; height: 38%;
-  background: var(--td-dust) center / contain no-repeat; opacity: 0;
-}
-.td__horse--running::before { animation: td-dust 0.3s ease-out infinite; }
+/* An effect's cell is as big as the rider's and centred on the spot it plays at. */
+.td__fx { position: absolute; width: 100%; height: 100%; transform: translate(-50%, -50%); }
+.td__fx > * , .td__boost > * { display: block; width: 100%; height: 100%; }
+/* Speed lines trailing the rider in front. */
+.td__boost { position: absolute; right: 62%; bottom: 0; width: 100%; height: 100%; }
 /* The avatar and its hobby horse share one box, the horse's stick behind the rider. */
-.td__mount { position: absolute; inset: 0; filter: drop-shadow(0 0.4vh 0 rgb(27 13 60 / 0.35)); }
+.td__mount { position: absolute; inset: 0; filter: drop-shadow(0 0.4vh 0 rgb(52 32 80 / 0.35)); }
 .td__steed, .td__avatar { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .td__horse--running .td__steed { animation: td-canter 0.32s steps(2) infinite; }
-.td__place { color: #fff; text-align: center; font-variant-numeric: tabular-nums; }
-.td__place--in { background: #ffd83d; color: #14162a; border: 0.3vw solid #17324d; border-radius: 1vw; animation: td-pop 0.3s ease-out; }
+.td__flag { justify-self: center; height: min(100%, 6.5vw); filter: drop-shadow(0 0.4vh 0 rgb(52 32 80 / 0.35)); }
+.td__place {
+  text-align: center; font-variant-numeric: tabular-nums; background: #ffd83d; color: #14162a;
+  border: 0.3vw solid var(--td-ink); border-radius: 1vw; animation: td-pop 0.3s ease-out;
+}
 @keyframes td-canter { 50% { transform: translateY(-4.5%) rotate(-4deg); } }
-@keyframes td-dust { from { opacity: 0.9; transform: scale(0.5); } to { opacity: 0; transform: translateX(-60%) scale(1.3); } }
 @keyframes td-pop { from { transform: scale(0.3); } to { transform: scale(1); } }
 
 .td-pad {
@@ -75,5 +77,7 @@
 .td-pad__rider--running .td__steed { animation: td-canter 0.32s steps(2) infinite; }
 .td-pad__big { font-size: 6rem; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
 .td-pad__hint { font-size: 1.5rem; font-weight: 550; }
+.td-pad__cues { display: flex; gap: 1rem; height: 7rem; }
+.td-pad__cue { height: 100%; }
 .td-pad__track { width: 100%; height: 0.9rem; border-radius: 99rem; background: color-mix(in srgb, currentColor 25%, transparent); overflow: hidden; }
 .td-pad__fill { display: block; height: 100%; background: currentColor; border-radius: inherit; transition: width 0.1s linear; }
