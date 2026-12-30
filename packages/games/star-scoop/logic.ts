@@ -62,8 +62,8 @@ export type Drop = [lane: number, kind: number, at: number];
 export interface Ship {
   /** The middle of the ship. */
   x: number;
-  /** Where it was after each of the last steps, oldest first: what a steer dated back starts again from. */
-  trail: number[];
+  /** Where it was after each of the last steps, oldest first, and how high: what a steer dated back starts again from. */
+  trail: Array<[x: number, lift: number]>;
   /** What the phone last asked for: left (-1), right (1) or neither. */
   dir: number;
   /** Round ms when the server heard it. */
@@ -181,11 +181,13 @@ function step(map: Sky, ships: Ship[], t: number): void {
   const now = t + STEP_MS;
   for (const ship of ships) {
     ship.x = steered(ship.x, going(ship, t), STEP_MS);
-    ship.trail.push(ship.x);
-    if (ship.trail.length > GRACE_STEPS + 1) ship.trail.shift();
     while (ship.takes[0] && ship.takes[0].at < now - TAKES_MS) ship.takes.shift();
   }
   stack(ships);
+  for (const ship of ships) {
+    ship.trail.push([ship.x, ship.lift]);
+    if (ship.trail.length > GRACE_STEPS + 1) ship.trail.shift();
+  }
   while (map.drops[map.passed] && map.drops[map.passed]![2] + GROUND_MS <= now) delete map.caught[map.passed++];
   for (const [i, drop] of falling(map, now)) {
     const hit = ships.filter((ship) => touches(ship.x, ship.lift, drop, now));
@@ -195,7 +197,8 @@ function step(map: Sky, ships: Ship[], t: number): void {
 
 /**
  * Flies a ship's last `late` steps again, steering `to`: the touch was made that long before it got here. What the ship
- * touched on the way it did not go is taken back, and what it touches on the way it did go is its own.
+ * touched on the way it did not go is taken back, and what it touches on the way it did go is its own. It flies them at the
+ * height it had then: the rows are not sorted out again.
  */
 function refly(map: Sky, ships: Ship[], ship: Ship, to: number, late: number, now: number): void {
   const from = now - late * STEP_MS;
@@ -206,10 +209,12 @@ function refly(map: Sky, ships: Ship[], ship: Ship, to: number, late: number, no
   ship.takes = ship.takes.filter((taken) => taken.at <= from);
   for (let k = ship.trail.length - late; k < ship.trail.length; k++) {
     const at = now - (ship.trail.length - 1 - k) * STEP_MS;
-    ship.trail[k] = steered(ship.trail[k - 1]!, to, STEP_MS);
-    for (const [i, drop] of falling(map, at)) if (touches(ship.trail[k]!, ship.lift, drop, at)) take(map, [ship], i, at);
+    const [, lift] = ship.trail[k]!;
+    const x = steered(ship.trail[k - 1]![0], to, STEP_MS);
+    ship.trail[k] = [x, lift];
+    for (const [i, drop] of falling(map, at)) if (touches(x, lift, drop, at)) take(map, [ship], i, at);
   }
-  ship.x = ship.trail.at(-1)!;
+  ship.x = ship.trail.at(-1)![0];
 }
 
 const round = (v: number) => Math.round(v * 10) / 10;
