@@ -62,6 +62,8 @@
 .controller--idle .controller__note { font-size: 1.8rem; }
 .controller__pick { display: grid; min-width: 0; }
 .controller__pick .controller__control { min-width: 0; min-height: 0; }
+/* A choice that is locked in takes no more swipes, but it is an answer, not something switched off. */
+.controller__pick [data-state='locked'] { opacity: 1; }
 .controller__pick .controller__cue { width: auto; height: min(5rem, 11vh); }
 /* The avatar draws its ears and hat above its box, so the gap above it is theirs. */
 .controller__face { height: min(13rem, 28vh); margin-top: min(3rem, 7vh); }
