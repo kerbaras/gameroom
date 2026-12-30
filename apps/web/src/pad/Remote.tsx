@@ -53,7 +53,7 @@ export function Remote({
     const settle = () => {
       if (chosen.current === null || same(chosen.current, confirmed)) {
         chosen.current = null;
-        setFocus(confirmed);
+        setFocus((was) => (same(was, confirmed) ? was : confirmed));
         return;
       }
       onFocus(chosen.current.gameId, chosen.current.level);
