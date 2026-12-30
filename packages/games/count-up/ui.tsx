@@ -1,9 +1,9 @@
 import { useEffect, useRef } from 'react';
 import type { GameUi } from '@tapup/engine/game-sdk';
 import type { Player } from '@tapup/shared/protocol';
-import { AvatarSprite, socketPosition, type Attachment } from '@tapup/engine/client/avatar';
+import { AvatarSprite, socketPosition } from '@tapup/engine/client/avatar';
 import { useTicker } from '@tapup/engine/client/clock';
-import { EffectSprite, useEffects } from '@tapup/engine/client/sprites';
+import { EffectSprite, PropSprite, useEffects } from '@tapup/engine/client/sprites';
 import { FIXTURES, type Fixture } from './kit';
 import './count-up.css';
 
@@ -18,11 +18,10 @@ const RUN_MS = 400;
 
 const secondsLeft = (until: number, now: number) => Math.max(0, Math.ceil((until - now) / 1000));
 
-const LEADER_FLAG: Attachment[] = [{ prop: 'flag', socket: 'pawB' }];
 
 /** A fixture of the kit standing on a lane's grass, `at` percent of the way along it. */
 function Decor({ name, at }: { name: Fixture; at: number }) {
-  return <span className="cu__decor" style={{ left: `${at}%`, '--fixture': FIXTURES.indexOf(name) } as React.CSSProperties} />;
+  return <span className="cu__decor" data-fixture={name} style={{ left: `${at}%`, '--fixture': FIXTURES.indexOf(name) } as React.CSSProperties} />;
 }
 
 /** What grows on a lane: trees behind the first one, and a bush and two flowers on each, in different places. */
@@ -42,8 +41,8 @@ function plants(lane: number): { name: Fixture; at: number }[] {
 
 /**
  * One player's lane, a strip of meadow with the flag post at its far end. Their avatar runs along it while their taps
- * keep coming, kicking up dust at each step, and stands as far along as their share of the leader's taps; whoever is
- * ahead carries the flag.
+ * keep coming, kicking up dust at each step, and stands as far along as their share of the leader's taps, the leader
+ * just short of the post; whoever is ahead flies the flag from their back.
  */
 function Racer({ player, lane, taps, most, leads, now }: { player: Player; lane: number; taps: number; most: number; leads: boolean; now: () => number }) {
   const tappedAt = useRef(-Infinity);
@@ -63,18 +62,22 @@ function Racer({ player, lane, taps, most, leads, now }: { player: Player; lane:
             <Decor key={`${plant.name}${plant.at}`} {...plant} />
           ))}
           <Decor name="checkpoint" at={100} />
-          <span className="cu__runner" style={{ left: `${(taps / most) * 100}%` }}>
+          <span className="cu__runner" style={{ '--along': taps / most } as React.CSSProperties}>
             {dust.live.map(({ id, name, at }) => (
               <span key={id} className="cu__dust" style={{ left: `${at.x * 100}%`, top: `${at.y * 100}%` }}>
                 <EffectSprite name={name} onDone={() => dust.end(id)} />
               </span>
             ))}
+            {leads && (
+              <span className="cu__flag" data-testid="cu-flag">
+                <PropSprite name="flag" play />
+              </span>
+            )}
             <AvatarSprite
               className="cu__avatar"
               avatar={player.avatar}
               action={running ? 'runRight' : 'idle'}
               play
-              attach={leads ? LEADER_FLAG : undefined}
               onEvent={(event, at) => {
                 // A step lands on the far foot: `stepL` plants `footB`, `stepR` plants `footA`.
                 if (event === 'stepL' || event === 'stepR') dust.start('dust', socketPosition(event === 'stepL' ? at.footB : at.footA));

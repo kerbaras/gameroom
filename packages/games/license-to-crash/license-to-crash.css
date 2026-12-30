@@ -70,7 +70,7 @@
 .ltc__logo span { font-size: 0.55em; color: #fff; align-self: center; }
 .ltc__logo::after { content: ''; }
 .ltc__places {
-  position: absolute; left: calc(92 * var(--u)); top: calc(21 * var(--u)); width: calc(42 * var(--u)); height: calc(17 * var(--u)); margin: 0;
+  position: absolute; left: calc(100 * var(--u)); top: calc(21 * var(--u)); width: calc(34 * var(--u)); height: calc(17 * var(--u)); margin: 0;
   padding: 0; list-style: none; display: grid; gap: calc(0.7 * var(--u)); align-content: center;
 }
 .ltc__places li {

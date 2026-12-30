@@ -90,7 +90,6 @@ export async function gesture(surface: Locator, dir?: keyof typeof STEPS, when?:
   }, { dx: dx * 80, dy: dy * 80, when });
 }
 
-/** How many buttons a phone shows; the controller never shows more than two. */
 /** Swipes the host's remote until the home screen has `name` selected, however long the menu is. */
 export async function chooseGame(host: Page, name: string) {
   const remote = host.getByTestId('gesture');
@@ -100,7 +99,12 @@ export async function chooseGame(host: Page, name: string) {
   await expect(host.getByTestId('remote-game')).toHaveText(name);
 }
 
-export const buttonCount = (phone: Page) => phone.locator('button:visible').count();
+/**
+ * The buttons a phone shows; the controller never shows more than two. A phone hears of a new screen on its own
+ * connection, so after a step the TV confirmed, wait for the count with `expect(buttons(phone)).toHaveCount(n)`.
+ */
+export const buttons = (phone: Page) => phone.locator('button:visible');
+export const buttonCount = (phone: Page) => buttons(phone).count();
 
 /** The host ends the game: a hold, since a stray tap must not end it for the room. */
 export async function endGame(host: Page): Promise<void> {

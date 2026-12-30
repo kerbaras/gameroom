@@ -140,6 +140,21 @@ describe('Updraft', () => {
     });
   });
 
+  it('planes too close along the line to be told apart start at different heights', () => {
+    for (const count of [2, 5, 6, 7, 8]) {
+      playGame(updraft, count, (g) => {
+        const flyers = Object.values(g.tv().flyers);
+        for (const [i, a] of flyers.entries()) {
+          for (const b of flyers.slice(i + 1)) {
+            if (Math.abs(a.lead - b.lead) < 400) expect(Math.abs(a.y - b.y)).toBeGreaterThanOrEqual(0.2);
+          }
+        }
+        // The line stays centred, so nobody starts nearer the first gate than the rest.
+        expect(flyers.reduce((sum, f) => sum + f.y, 0) / count).toBeCloseTo(0.5, 1);
+      });
+    }
+  });
+
   it('the TV flying a plane on its own lands where the server does', () => {
     playGame(
       updraft,

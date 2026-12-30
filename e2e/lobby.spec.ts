@@ -117,8 +117,8 @@ test('the host starts Count Up with two phones, it is scored, and the room retur
   await expect(tv.locator('.cu__count').first()).toHaveText('5');
   // Console sprites on the game's stage: a runner's steps kick up dust, and only the one ahead carries the flag.
   await expect(tv.getByTestId('cu-racer').first().locator('[data-sprite="dust"]').first()).toBeVisible();
-  await expect(tv.locator('.cu [data-prop="flag"]')).toHaveCount(1);
-  await expect(tv.getByTestId('cu-racer').first().locator('[data-prop="flag"]')).toBeVisible();
+  await expect(tv.locator('.cu [data-sprite="flag"]')).toHaveCount(1);
+  await expect(tv.getByTestId('cu-racer').first().locator('[data-sprite="flag"]')).toBeVisible();
 
   await expect(tv.getByTestId('results')).toBeVisible({ timeout: 20_000 });
   await expect(tv.getByTestId('result').first()).toContainText('Ann');
