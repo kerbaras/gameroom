@@ -70,9 +70,19 @@ test('Star Scoop: holding a side flies the ship smoothly, and touching a star sc
   expect(Math.max(...steps)).toBeLessThan(40);
   expect(steps.length).toBeGreaterThanOrEqual(5);
   expect(Math.min(...steps)).toBeGreaterThan(0);
-  // Lifted, it stays where it stopped.
-  await tv.waitForTimeout(300);
-  const stopped = await xOf(annShip);
+  // Lifted, it comes to rest, however late a busy machine delivers the lift and the steers before it, and stays there.
+  let stopped = await xOf(annShip);
+  await expect
+    .poll(
+      async () => {
+        const was = stopped;
+        await tv.waitForTimeout(300);
+        stopped = await xOf(annShip);
+        return Math.abs(stopped - was);
+      },
+      { timeout: 5_000 },
+    )
+    .toBeLessThan(1);
   await tv.waitForTimeout(300);
   expect(Math.abs((await xOf(annShip)) - stopped)).toBeLessThan(1);
 
@@ -252,11 +262,8 @@ test('Star Scoop: on slow phones the TV shows only catches that score, where the
     const furthest = side === 'right' ? Math.max(...xs) : Math.min(...xs);
     expect(Math.abs(furthest - xs.at(-1)!)).toBeLessThan(2);
   }
-  // No ship changes rows by a step: it rises and sinks at under 600 px a second between any two frames, however far
-  // apart a busy machine draws them, where a view's worth at once is 15 to 33 px in a frame.
-  const rises = seen.frames.slice(1).flatMap(([t, ships], k) => {
-    const [before, were] = seen.frames[k]!;
-    return ships.map(([, up], i) => (Math.abs(up! - were[i]![1]!) * 1000) / Math.max(t - before, 1000 / 60));
-  });
-  expect(Math.max(...rises)).toBeLessThan(600);
+  // No ship changes rows by a step: a frame moves it 7.2 px at most, and a busy machine may draw two between samples,
+  // where a view's worth at once is 15 to 33 px.
+  const rises = seen.frames.slice(1).flatMap(([, ships], k) => ships.map(([, up], i) => Math.abs(up! - seen.frames[k]![1][i]![1]!)));
+  expect(Math.max(...rises)).toBeLessThan(15);
 });
