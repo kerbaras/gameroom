@@ -16,7 +16,8 @@ export type Control =
   | ({ kind: 'shake'; label: string } & ShakeOptions)
   | ({ kind: 'blow'; label: string } & BlowOptions)
   | { kind: 'steer'; label: string; axis: SteerAxis; touch: string; thumbOnly?: boolean }
-  | { kind: 'pick'; label: string };
+  | { kind: 'pick'; label: string }
+  | { kind: 'peek'; label: string };
 
 /** One of the things to choose from with a `pick`. */
 export interface PickOption {
@@ -68,6 +69,7 @@ export interface ControlValues {
   blow: number;
   steer: number;
   pick: string;
+  peek: true;
 }
 
 /** On while a finger is down. `label` shows when it is up, `held` while it is down. With `charge`, a bar fills as it goes on. */
@@ -92,6 +94,8 @@ export const walk = (axis: SteerAxis, label: string) => ({ kind: 'steer', axis, 
 
 /** One of the `options` that `phone` returns: swiping sideways goes round them, and up chooses. For a game with a table. */
 export const pick = (label: string) => ({ kind: 'pick', label }) as const;
+/** Shows the `secret` that `phone` returns for as long as a finger is down, also to a player with nothing to do. For a game with a table. */
+export const peek = (label: string) => ({ kind: 'peek', label }) as const;
 
 export type Controls = Readonly<Record<string, Control>>;
 
@@ -128,6 +132,7 @@ const VALUES = {
   blow: batch(MAX_BATCH.blow),
   steer: z.number().min(-1).max(1),
   pick: z.string().min(1).max(64),
+  peek: z.literal(true),
 };
 
 /** Accepts only the inputs these controls can send. */

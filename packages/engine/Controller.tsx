@@ -6,10 +6,10 @@ import { Die } from './client/die';
 import { CueSprite } from './client/sprites';
 import { PickSurface } from './Pick';
 import { MAX_BATCH, type Control, type ControlInput, type Controls, type ShakeOptions, type SteerAxis, type SwipeDir } from './controls';
-import type { PhoneView } from './game';
+import type { PhoneView, Secret } from './game';
 import './controller.css';
 
-const CUES = { hold: 'hold', tap: 'tap', swipe: 'swipeRight', mash: 'tap', shake: 'shake', blow: 'blow', steer: 'hold', pick: 'swipeUp' } as const;
+const CUES = { hold: 'hold', tap: 'tap', swipe: 'swipeRight', mash: 'tap', shake: 'shake', blow: 'blow', steer: 'hold', pick: 'swipeUp', peek: 'hold' } as const;
 const SEND_EVERY_MS = 150;
 
 /** A lean smaller than this is a hand that is not quite still. */
@@ -122,7 +122,8 @@ export function Controller({ controls, view, send, now }: Props) {
             into={beats === null ? undefined : beats - Math.floor(beats)}
             waiting={waiting}
             startsIn={view.startsAt - t}
-            disabled={over}
+            disabled={over && control.kind !== 'peek'}
+            secret={view.secret}
             send={sendAs(name)}
             touch={touch && control.kind === 'swipe' ? { label: touch[1].label, send: () => sendAs(touch[0])(true) } : undefined}
           />
@@ -132,7 +133,7 @@ export function Controller({ controls, view, send, now }: Props) {
   );
 }
 
-function Surface({ control, stuck, made, fill, into, waiting, startsIn, disabled: over, send, touch }: {
+function Surface({ control, stuck, made, fill, into, waiting, startsIn, disabled: over, secret, send, touch }: {
   control: Control;
   stuck: boolean;
   made: number;
@@ -143,6 +144,8 @@ function Surface({ control, stuck, made, fill, into, waiting, startsIn, disabled
   /** Ms until the round starts; negative after that. */
   startsIn: number;
   disabled: boolean;
+  /** What a peek shows. */
+  secret?: Secret;
   send: (value: ControlInput['value'], madeAt?: number) => void;
   /** The tap that shares this area with a swipe. */
   touch?: { label: string; send: () => void };
@@ -188,7 +191,7 @@ function Surface({ control, stuck, made, fill, into, waiting, startsIn, disabled
       return;
     }
     if (on) navigator.vibrate?.(12);
-    if (kind === 'tap' && on) send(true, at);
+    if ((kind === 'tap' || kind === 'peek') && on) send(true, at);
     // Every finger on the surface presses it; the control changes once.
     if (kind === 'hold' && on !== lastHold.current) {
       lastHold.current = on;
@@ -216,6 +219,7 @@ function Surface({ control, stuck, made, fill, into, waiting, startsIn, disabled
     : effort && waiting ? 'Get ready…'
     : on && kind === 'hold' ? control.held
     : how;
+  const open = kind === 'peek' && down ? secret : undefined;
   return (
     <GestureSurface
       className={`controller__control${on ? ' controller__control--on' : ''}`}
@@ -242,7 +246,14 @@ function Surface({ control, stuck, made, fill, into, waiting, startsIn, disabled
       {kind === 'shake' && !waiting && <Total shows={control.shows} total={total} />}
       {fill !== undefined && !waiting && <Bar fill={fill} />}
       {charging && !over && <Bar fill={charge} />}
-      {!over && (
+      {open && (
+        <span className="controller__secret" data-testid="controller-secret" role="status">
+          {open.over}
+          <b>{open.word}</b>
+          {open.under}
+        </span>
+      )}
+      {!over && !open && (
         <span className="controller__cues">
           {into !== undefined && <i className="controller__ring" data-testid="controller-ring" data-into={into.toFixed(3)} style={{ scale: 1 - into * 0.35 }} />}
           <CueSprite name={bySwipe ? 'swipeUp' : byTap ? 'tap' : kind === 'steer' && steering.leaning ? (control.axis === 'y' ? 'tiltY' : 'tilt') : CUES[kind]} className="controller__cue" />
@@ -251,7 +262,7 @@ function Surface({ control, stuck, made, fill, into, waiting, startsIn, disabled
           {kind === 'steer' && <Stick axis={control.axis} steer={steering.steer} way={steering.way} leaning={steering.leaning} />}
         </span>
       )}
-      {!over && text && <span>{text}</span>}
+      {!over && !open && text && <span>{text}</span>}
       {!over && touch && <span>{touch.label}</span>}
       {!over && hears && <Bar fill={strength} thin />}
     </GestureSurface>

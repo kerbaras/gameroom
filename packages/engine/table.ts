@@ -1,6 +1,6 @@
 import { defineGame, type Ctx, type GameDef, type Player } from './game-sdk';
 import { areasOf, controlInput, MAX_CONTROLS, type Control, type ControlInput, type Controls, type ControlValues, type PickOption } from './controls';
-import type { GameInfo, HandDie, PhoneText, PhoneView } from './game';
+import type { GameInfo, HandDie, PhoneText, PhoneView, Secret } from './game';
 
 /** What a game may ask of the engine. The clock and the results are the phases' business. */
 export interface TableCtx extends Pick<Ctx, 'now' | 'rng' | 'fx'> {
@@ -12,6 +12,8 @@ export interface TableDef<Table> {
   /** Sets the game up. Draw every random number from `rng`, so a seed always gives the same table. */
   deal(players: Player[], rng: () => number): Table;
   score(table: Table, playerId: string): number;
+  /** The game ends with fewer players left than this. Two without it. */
+  fewest?: number;
   /** A player left for good: take them out of whatever the table still waits for. */
   leave?(table: Table, playerId: string, phase: string, ctx: TableCtx): void;
 }
@@ -45,6 +47,8 @@ export interface TablePhone extends Pick<PhoneText, 'big' | 'note' | 'buzz'> {
   die?: number;
   /** The dice only this player sees. */
   hand?: HandDie[];
+  /** What a `peek` shows this player. */
+  secret?: Secret;
   /** What this player can choose from with a `pick`, the first one on show. The engine takes no other answer. */
   options?: PickOption[];
   /** The id of what they chose. */
@@ -164,7 +168,7 @@ export class TableBuilder<Table, Phase extends string> {
         if (!s.players.includes(playerId)) return;
         s.players = s.players.filter((p) => p !== playerId);
         tableDef.leave?.(s.table, playerId, s.phase, tableCtx(s, ctx));
-        if (s.players.length < Math.min(2, minPlayers)) ctx.end(scoresOf(s));
+        if (s.players.length < (tableDef.fewest ?? Math.min(2, minPlayers))) ctx.end(scoresOf(s));
         else finishIfDone(s, ctx);
       },
 
@@ -172,6 +176,7 @@ export class TableBuilder<Table, Phase extends string> {
       padView: (s, playerId) => {
         const phone = views.phone(s.table, playerId, clockOf(s));
         const acts = !!acting(s)?.includes(playerId);
+        const names = phases[s.phase].controls ?? [];
         return {
           // Always on: a phase says for itself whose controls work.
           startsAt: 0,
@@ -181,7 +186,7 @@ export class TableBuilder<Table, Phase extends string> {
           more: false,
           turn: s.turn,
           // A phone with nothing to do has only its note to show, unless it still shows what its player chose.
-          use: acts || phone.chosen !== undefined ? (phases[s.phase].controls ?? []) : [],
+          use: acts || phone.chosen !== undefined ? names : names.filter((name) => controls[name]!.kind === 'peek'),
           done: !acts,
           ...phone,
         };

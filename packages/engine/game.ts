@@ -109,6 +109,16 @@ export interface PhoneView extends PhoneText {
   chosen?: string;
   die?: number;
   hand?: HandDie[];
+  secret?: Secret;
+}
+
+/** What a `peek` shows. */
+export interface Secret {
+  /** The one word that matters. */
+  word: string;
+  /** Short lines above and below it. */
+  over?: string;
+  under?: string;
 }
 
 export interface HandDie {

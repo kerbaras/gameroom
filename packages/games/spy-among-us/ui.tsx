@@ -1,18 +1,14 @@
-import { useEffect, useState, type CSSProperties, type PointerEvent } from 'react';
+import type { CSSProperties } from 'react';
 import type { GameUi } from '@tapup/engine/game-sdk';
 import type { Action } from '@tapup/engine/avatar';
 import { AvatarSprite } from '@tapup/engine/client/avatar';
 import { useTicker } from '@tapup/engine/client/clock';
-import { GestureSurface, type SwipeDir } from '@tapup/engine/client/gestures';
 import type { spyAmongUs } from './logic';
 import './spy-among-us.css';
 
 type TvView = ReturnType<typeof spyAmongUs.tvView>;
-type PadView = ReturnType<typeof spyAmongUs.padView>;
-type Input = Parameters<typeof spyAmongUs.onInput>[3];
 
 const secondsLeft = (deadline: number, now: number) => Math.max(0, Math.ceil((deadline - now) / 1000));
-const wrap = (i: number, n: number) => ((i % n) + n) % n;
 
 /** What a player's avatar does on the TV. */
 function actionOf(view: TvView, id: string): Action {
@@ -48,16 +44,7 @@ function headline(view: TvView, name: (id: string | null) => string): { title: s
   }
 }
 
-/**
- * Runs `act` when a finger lifts while still on the button. A browser can swallow the click of a tap that comes
- * right after a swipe, so the buttons answer the lift as well as the click; sliding off still cancels.
- */
-const lifted = (act: () => void) => (e: PointerEvent<HTMLButtonElement>) => {
-  const box = e.currentTarget.getBoundingClientRect();
-  if (e.clientX >= box.left && e.clientX <= box.right && e.clientY >= box.top && e.clientY <= box.bottom) act();
-};
-
-export const spyAmongUsUi: GameUi<Input, TvView, PadView> = {
+export const spyAmongUsUi: GameUi<never, TvView> = {
   Tv({ view, players, now }) {
     useTicker(250);
     const byId = new Map(players.map((p) => [p.id, p]));
@@ -139,196 +126,6 @@ export const spyAmongUsUi: GameUi<Input, TvView, PadView> = {
             );
           })}
         </ul>
-      </div>
-    );
-  },
-
-  Pad({ view, me, send, now }) {
-    useTicker(250);
-    const [peek, setPeek] = useState(false);
-    // The turn this phone has already ended, and the vote or guess it has already sent, shown at once on a slow link.
-    const [said, setSaid] = useState(-1);
-    const [sent, setSent] = useState<{ step: string; value: string } | null>(null);
-    const [shown, setShown] = useState(0);
-    const step = `${view.round}:${view.phase}`;
-    const cast = sent?.step === step ? sent.value : null;
-    const setCast = (value: string) => setSent({ step, value });
-    useEffect(() => setShown(0), [step]);
-    useEffect(() => setSaid(-1), [step]);
-    // A redeal (the spy left) replays the round's phases: what this phone sent before it no longer counts.
-    useEffect(() => {
-      if (view.phase === 'deal') setSent(null);
-    }, [view.phase]);
-    // Votes for a player who left are handed back by the server: forget the one this phone sent.
-    useEffect(() => {
-      if (view.phase === 'vote' && view.pick === null && view.suspects.every((p) => p.id !== sent?.value)) setSent(null);
-    }, [view.pick, view.suspects.length]);
-
-    const spy = view.role === 'spy';
-    const myTurn = view.phase === 'clues' && view.speaker === me.id && said !== view.turn;
-    const speaker = view.suspects.find((p) => p.id === view.speaker);
-    const left = secondsLeft(view.deadline, now());
-
-    const look = (on: boolean) => {
-      setPeek(on);
-      if (on && !view.seen && view.phase === 'deal') send({ act: 'seen' });
-    };
-    const done = () => {
-      if (!myTurn) return;
-      setSaid(view.turn);
-      send({ act: 'said', turn: view.turn });
-      navigator.vibrate?.(12);
-    };
-
-    const head = (
-      <p className="spy-pad__round">
-        Round {view.round} of {view.rounds} · Your points: <b>{view.score}</b>
-      </p>
-    );
-
-    if (view.phase === 'deal' || view.phase === 'clues') {
-      return (
-        <div className="spy-pad">
-          {head}
-          <GestureSurface
-            className="spy-card"
-            data-testid="spy-card"
-            data-state={peek ? 'open' : 'shut'}
-            aria-label={`Your secret card. Press and hold to peek.${myTurn ? ' Swipe up when you have said your clue.' : ''}`}
-            onPress={() => look(true)}
-            onRelease={() => look(false)}
-            onSwipe={(dir) => dir === 'up' && done()}
-          >
-            {peek ? (
-              <>
-                <p className="spy-card__label">{spy ? 'You are the' : 'The secret word is'}</p>
-                <p className="spy-card__word" data-testid="spy-secret">
-                  {spy ? 'SPY' : view.word}
-                </p>
-                <p className="spy-card__label">{spy ? `Topic: ${view.topic}. Blend in!` : `Topic: ${view.topic}`}</p>
-              </>
-            ) : (
-              <>
-                <i className="spy-card__cue" aria-hidden />
-                <p className="spy-card__word spy-card__word--shut">Top secret</p>
-                <p className="spy-card__label">Press and hold to peek</p>
-              </>
-            )}
-          </GestureSurface>
-          {myTurn && (
-            <button className="spy-pad__go" onPointerUp={lifted(done)} onClick={done}>
-              I said my clue
-            </button>
-          )}
-          <p className="spy-pad__status" data-testid="spy-pad-status">
-            {view.phase === 'deal'
-              ? view.seen
-                ? 'Waiting for the others to peek…'
-                : `Peek at your card · ${left}`
-              : myTurn
-                ? `Your turn! Say one clue out loud · ${left}`
-                : view.speaker === me.id
-                  ? 'Nice one.'
-                  : `${speaker?.name ?? 'Someone'} is giving a clue. Listen…`}
-          </p>
-        </div>
-      );
-    }
-
-    if (view.phase === 'vote' || (view.phase === 'guess' && spy)) {
-      const voting = view.phase === 'vote';
-      const count = voting ? view.suspects.length : view.options.length;
-      const pick = voting ? (view.pick ?? cast) : cast;
-      const locked = pick !== null;
-      const at = wrap(shown, Math.max(1, count));
-      const suspect = voting ? ((locked ? view.suspects.find((p) => p.id === pick) : undefined) ?? view.suspects[at]) : undefined;
-      const word = voting ? undefined : (pick ?? view.options[at]);
-      const label = suspect?.name ?? word ?? '';
-      const lock = () => {
-        if (locked) return;
-        if (suspect) {
-          setCast(suspect.id);
-          send({ act: 'vote', id: suspect.id });
-        } else if (word) {
-          setCast(word);
-          send({ act: 'guess', word });
-        } else return;
-        navigator.vibrate?.(12);
-      };
-      const swipe = (dir: SwipeDir) => {
-        if (dir === 'up') lock();
-        else if (dir === 'left') setShown((i) => i + 1);
-        else if (dir === 'right') setShown((i) => i - 1);
-      };
-      return (
-        <div className="spy-pad">
-          {head}
-          <p className="spy-pad__prompt">{voting ? 'Who is the spy?' : 'Caught! What was the word?'}</p>
-          <GestureSurface
-            className={locked ? 'spy-pick spy-pick--locked' : 'spy-pick'}
-            data-testid="spy-pick"
-            aria-label={`${label}. Swipe left or right to change, swipe up to ${voting ? 'vote' : 'guess'}.`}
-            disabled={locked}
-            onSwipe={swipe}
-          >
-            <p className="spy-pick__hint">
-              {locked ? (voting ? 'Vote locked in' : 'Guess locked in') : <i className="spy-pick__cue" aria-hidden />}
-            </p>
-            {suspect && <AvatarSprite className="spy-pick__avatar" avatar={suspect.avatar} action={locked ? 'stun' : 'idle'} play label={suspect.name} />}
-            <p className={suspect ? 'spy-pick__name' : 'spy-pick__name spy-pick__name--word'}>{label}</p>
-            <p className="spy-pick__dots" aria-hidden>
-              {Array.from({ length: count }, (_, i) => (
-                <i key={i} className={i === at ? 'on' : undefined} />
-              ))}
-            </p>
-            <p className="spy-pick__hint">{locked ? ' ' : '← Swipe to change →'}</p>
-          </GestureSurface>
-          {!locked && (
-            <button className="spy-pad__go" onPointerUp={lifted(lock)} onClick={lock}>
-              {voting ? `Accuse ${label}` : `Guess ${label}`}
-            </button>
-          )}
-          <p className="spy-pad__status" data-testid="spy-pad-status">
-            {!locked
-              ? `${voting ? 'Pick the spy' : 'One guess'} · ${left}`
-              : voting && view.waitingFor > 0
-                ? `Waiting for ${view.waitingFor} more…`
-                : 'Watch the TV!'}
-          </p>
-        </div>
-      );
-    }
-
-    const spyName = view.spy === me.id ? 'You' : (view.suspects.find((p) => p.id === view.spy)?.name ?? 'Someone');
-    return (
-      <div className="spy-pad">
-        {head}
-        <div className="spy-pad__result" data-testid="spy-pad-result">
-          {view.phase === 'guess' ? (
-            <>
-              <p className="spy-pad__verdict">{spyName} is the spy!</p>
-              <p className="spy-pad__gain">They get one guess at the word. Watch the TV.</p>
-            </>
-          ) : (
-            <>
-              <p className="spy-pad__verdict">
-                {spyName} {spy ? 'were' : 'was'} the spy{view.caught ? '' : ' and got away'}
-              </p>
-              <p className="spy-pad__secret">
-                The word was <b>{view.word}</b>
-              </p>
-              <p className={view.gain > 0 ? 'spy-pad__gain spy-pad__gain--yes' : 'spy-pad__gain'}>
-                {view.gain > 0
-                  ? `+${view.gain} · ${spy ? (view.caught ? 'You named the word' : 'Nobody caught you') : 'You spotted the spy'}`
-                  : spy
-                    ? 'No points · They caught you'
-                    : view.pick === null
-                      ? 'You did not vote'
-                      : `No points · You accused ${view.suspects.find((p) => p.id === view.pick)?.name ?? 'someone'}`}
-              </p>
-            </>
-          )}
-        </div>
       </div>
     );
   },
