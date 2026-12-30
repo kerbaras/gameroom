@@ -182,7 +182,7 @@ describe('a game of rounds', () => {
       physics: { stepMs: 10, viewMs: 50, step: () => {} },
     })
     .round({ count: 2, readyMs: 1_000, playMs: 5_000, outroMs: 500, score: (body) => body.presses, over: ({ map }) => map.done })
-    .control('press', hold('Press', 'Pressed', 800), (body, down, { map }, { t, madeAt }) => {
+    .control('press', hold('Press', 'Pressed', { fullMs: 800, mostMs: 2_000 }), (body, down, { map }, { t, madeAt }) => {
       dates.push(t - madeAt);
       if (down) body.presses++;
       if (body.presses === 3) map.done = true;

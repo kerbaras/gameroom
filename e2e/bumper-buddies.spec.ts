@@ -42,6 +42,16 @@ test('Bumper Buddies: holding charges, letting go launches, and the game plays t
   await ann.getByTestId('gesture').dispatchEvent('pointerup', pointer);
   // Ann shot off.
   await expect.poll(async () => Math.hypot((await spot(0))[0] - annFrom[0], (await spot(0))[1] - annFrom[1])).toBeGreaterThan(0.2);
+  // Held for too long, a charge goes by itself: Bob's phone starts over, though his thumb is still down.
+  const bobPad = bob.getByTestId('gesture');
+  await bobPad.dispatchEvent('pointerdown', pointer);
+  await expect(bobPad).toContainText('Let go to ram');
+  // Read on every frame: the ram may send him off the float, which ends the round.
+  await bob.waitForFunction(() => {
+    const pad = document.querySelector('[data-testid="gesture"]')!;
+    return pad.textContent!.includes('Hold to charge') && pad.querySelector<HTMLElement>('.controller__fill')?.style.width === '0%';
+  }, undefined, { timeout: 5_000 });
+  await bobPad.dispatchEvent('pointerup', pointer);
 
   // Ann keeps ramming; Bob stays parked until the float shrinks from under him.
   for (let round = 1; round <= 3; round++) {

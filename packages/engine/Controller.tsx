@@ -174,9 +174,10 @@ function Surface({ control, stuck, made, fill, into, waiting, startsIn, disabled
       send(on, at);
     }
   };
-  const on = down && !disabled;
-  const chargeMs = kind === 'hold' ? control.chargeMs : undefined;
-  const charge = chargeMs && on ? Math.min(1, Math.max(0, performance.now() - chargeFrom.current) / chargeMs) : 0;
+  const charging = kind === 'hold' ? control.charge : undefined;
+  const heldMs = down ? performance.now() - chargeFrom.current : 0;
+  const on = down && !disabled && !(charging && heldMs >= charging.mostMs);
+  const charge = charging && on ? Math.min(1, Math.max(0, heldMs) / charging.fullMs) : 0;
   useEffect(() => {
     if (charge === 1) navigator.vibrate?.(60);
   }, [charge === 1]);
@@ -216,7 +217,7 @@ function Surface({ control, stuck, made, fill, into, waiting, startsIn, disabled
     >
       {kind === 'shake' && !waiting && <Total shows={control.shows} total={total} />}
       {fill !== undefined && !waiting && <Bar fill={fill} />}
-      {chargeMs && !over && <Bar fill={charge} />}
+      {charging && !over && <Bar fill={charge} />}
       {!over && (
         <span className="controller__cues">
           {into !== undefined && <i className="controller__ring" data-testid="controller-ring" data-into={into.toFixed(3)} style={{ scale: 1 - into * 0.35 }} />}

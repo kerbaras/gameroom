@@ -235,7 +235,7 @@ export const bumperBuddies = game({
     physics: { stepMs: STEP_MS, viewMs: TICK_MS, step },
   })
   .round({ count: ROUNDS, readyMs: READY_MS, playMs: CAP_MS, outroMs: OVER_MS, score: (b) => b.score, over: ({ map }) => map.decidedAt !== null })
-  .control('charge', hold('Hold to charge', 'Let go to ram', CHARGE_MS), (b, held, { map }, { t, madeAt }) => {
+  .control('charge', hold('Hold to charge', 'Let go to ram', { fullMs: CHARGE_MS, mostMs: HOLD_MAX_MS }), (b, held, { map }, { t, madeAt }) => {
     if (b.out !== null || map.decidedAt !== null) return;
     const at = Math.max(madeAt, t - GRACE_MS);
     if (held) {
