@@ -91,3 +91,21 @@ test('a short hold stays short when a busy phone gets to the press and the lift 
   expect(heldMs).toBeGreaterThan(80);
   expect(heldMs).toBeLessThan(300);
 });
+
+test('a charge held too long goes by itself, and the phone starts over with the thumb still down', async ({ browser }) => {
+  const { tv, joinUrl } = await openTv(browser);
+  const ann = await openPhone(browser, joinUrl, 'Ann', undefined, true);
+  await openPhone(browser, joinUrl, 'Bob', undefined, true);
+  await expectSeats(tv, ['Ann', 'Bob']);
+  await chooseGame(ann, 'Bumper Buddies');
+  await gesture(ann.getByTestId('gesture'));
+  await expect(tv.getByTestId('bump')).toHaveAttribute('data-phase', 'play', { timeout: 10_000 });
+  const pad = ann.getByTestId('gesture');
+  await pad.dispatchEvent('pointerdown', pointer);
+  await expect(pad).toContainText('Let go to ram');
+  // Read on every frame: the ram may send her off the float, which ends the round.
+  await ann.waitForFunction(() => {
+    const pad = document.querySelector('[data-testid="gesture"]')!;
+    return pad.textContent!.includes('Hold to charge') && pad.querySelector<HTMLElement>('.controller__fill')?.style.width === '0%';
+  }, undefined, { timeout: 5_000 });
+});

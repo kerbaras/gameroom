@@ -80,8 +80,8 @@ export const PropSprite = memo(function PropSprite({
 });
 
 /**
- * A phone gesture, acted out: "tap", "hold", "doubleTap", "swipeUp"/"Down"/"Left"/"Right", "shake", "tilt", "blow",
- * "punch", "block". Put it on a game's pad next to the words that say what the gesture does; it is decoration and
+ * A phone gesture, acted out: "tap", "hold", "doubleTap", "swipeUp"/"Down"/"Left"/"Right", "shake", "tilt" (side to side),
+ * "tiltY" (back and forward), "blow", "punch", "block". Put it on a game's pad next to the words that say what the gesture does; it is decoration and
  * is not read out.
  */
 export const CueSprite = memo(function CueSprite({ name, className }: { name: Cue; className?: string }) {

@@ -59,8 +59,14 @@ export function Controller({ controls, view, send, now }: Props) {
   const all = Object.entries(controls).filter(([name]) => view.use?.includes(name) ?? true);
   // A stroke and a touch cannot be mistaken for each other, so they need no area of their own.
   const touch = all.some(([, { kind }]) => kind === 'swipe') ? all.find(([, { kind }]) => kind === 'tap') : undefined;
-  const pair = all.length === 2 && all.every(([, { kind }]) => kind === 'tap');
-  const big = waiting ? Math.ceil((view.startsAt - t) / (beatMs ?? 1000)) : view.big;
+  const taps = all.filter(([, { kind }]) => kind === 'tap').map(([name]) => name);
+  // The keys that reach a tap whichever control has focus: two side by side are the left and right arrows, and one beside
+  // a control that steers across is up or space.
+  const keys: Record<string, string> =
+    taps.length === 2 ? { ArrowLeft: taps[0]!, ArrowRight: taps[1]! }
+    : taps.length && all.some(([, control]) => control.kind === 'steer' && control.axis === 'x') ? { ArrowUp: taps[0]!, ' ': taps[0]! }
+    : {};
+  const big = waiting ? Math.ceil((view.startsAt - t) / (beatMs ?? 1000)) : (finished && view.outcome) || view.big;
   return (
     <div className={`controller${all.length ? '' : ' controller--idle'}`}>
       <div className="controller__status">
@@ -69,16 +75,20 @@ export function Controller({ controls, view, send, now }: Props) {
             {big}
           </p>
         )}
-        <p className="controller__note">{finished ? (view.more ? 'Round over' : 'Finish!') : !waiting && view.note}</p>
+        <p className="controller__note">{finished ? (view.outcomeNote ?? (view.more ? 'Round over' : 'Finish!')) : !waiting && view.note}</p>
       </div>
       <div
         className="controller__controls"
-        // On a keyboard, two taps side by side are the left and right arrows, whichever of them has focus.
         onKeyDownCapture={(e) => {
-          if (!pair || over || e.repeat || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
+          const name = keys[e.key];
+          if (!name || over) return;
           e.preventDefault();
           e.stopPropagation();
-          sendAs(all[e.key === 'ArrowLeft' ? 0 : 1]![0])(true);
+          if (!e.repeat) sendAs(name)(true);
+        }}
+        // Letting go of space would otherwise centre the steering.
+        onKeyUpCapture={(e) => {
+          if (e.key in keys) e.stopPropagation();
         }}
       >
         {all.filter((entry) => entry !== touch).map(([name, control]) => control.kind === 'pick' ? (
@@ -178,9 +188,10 @@ function Surface({ control, stuck, made, fill, into, waiting, startsIn, disabled
       send(on, at);
     }
   };
-  const on = down && !disabled;
-  const chargeMs = kind === 'hold' ? control.chargeMs : undefined;
-  const charge = chargeMs && on ? Math.min(1, Math.max(0, performance.now() - chargeFrom.current) / chargeMs) : 0;
+  const charging = kind === 'hold' ? control.charge : undefined;
+  const heldMs = down ? performance.now() - chargeFrom.current : 0;
+  const on = down && !disabled && !(charging && heldMs >= charging.mostMs);
+  const charge = charging && on ? Math.min(1, Math.max(0, heldMs) / charging.fullMs) : 0;
   useEffect(() => {
     if (charge === 1) navigator.vibrate?.(60);
   }, [charge === 1]);
@@ -220,11 +231,11 @@ function Surface({ control, stuck, made, fill, into, waiting, startsIn, disabled
     >
       {kind === 'shake' && !waiting && <Total shows={control.shows} total={total} />}
       {fill !== undefined && !waiting && <Bar fill={fill} />}
-      {chargeMs && !over && <Bar fill={charge} />}
+      {charging && !over && <Bar fill={charge} />}
       {!over && (
         <span className="controller__cues">
           {into !== undefined && <i className="controller__ring" data-testid="controller-ring" data-into={into.toFixed(3)} style={{ scale: 1 - into * 0.35 }} />}
-          <CueSprite name={bySwipe ? 'swipeUp' : byTap ? 'tap' : steering.leaning ? 'tilt' : CUES[kind]} className="controller__cue" />
+          <CueSprite name={bySwipe ? 'swipeUp' : byTap ? 'tap' : kind === 'steer' && steering.leaning ? (control.axis === 'y' ? 'tiltY' : 'tilt') : CUES[kind]} className="controller__cue" />
           {touch && <CueSprite name="tap" className="controller__cue" />}
           {orShake && canShake && <CueSprite name="shake" className="controller__cue" />}
           {kind === 'steer' && <Stick axis={control.axis} steer={steering.steer} way={steering.way} leaning={steering.leaning} />}
