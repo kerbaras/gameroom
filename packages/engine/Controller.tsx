@@ -54,7 +54,7 @@ export function Controller({ controls, view, send, now }: Props) {
     lastAt.current = Math.max(Math.round(now()), lastAt.current + 1);
     send({ control: name, value, at: lastAt.current });
   };
-  const all = Object.entries(controls);
+  const all = Object.entries(controls).filter(([name]) => view.use?.includes(name) ?? true);
   // A stroke and a touch cannot be mistaken for each other, so they need no area of their own.
   const touch = all.some(([, { kind }]) => kind === 'swipe') ? all.find(([, { kind }]) => kind === 'tap') : undefined;
   const big = waiting ? Math.ceil((view.startsAt - t) / (beatMs ?? 1000)) : view.big;

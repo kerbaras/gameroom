@@ -88,6 +88,8 @@ export interface Clock {
 
 /** The view of every phone whose game leaves its screen to the engine. */
 export interface PhoneView extends PhoneText {
+  /** The controls of this player's seat, for a game with `seats`; all of them without it. */
+  use?: string[];
   startsAt: number;
   finishAt: number;
   /** Holds the server believes are down, and steers it believes are off centre. */
@@ -173,7 +175,7 @@ class Builder<Level, Body> {
     /** `scores` are by player id, this round's included. */
     tv(world: World<Level, Body>, clock: Clock, scores: Record<string, number>): TvV;
     phone?(body: Body, world: World<Level, Body>, clock: Clock): PhoneText;
-  }): GameDef<State<Level, Body>, ControlInput, TvV, PhoneView> & { controls: Controls; seats?: Record<string, string[]> } {
+  }): GameDef<State<Level, Body>, ControlInput, TvV, PhoneView> & { controls: Controls } {
     const { id, name, blurb, players: [minPlayers, maxPlayers] } = this.info;
     const { world: worldDef, round, controls, handlers, seats } = this.spec;
     const { physics } = worldDef;
@@ -310,10 +312,11 @@ class Builder<Level, Body> {
       tvView: (s) => views.tv(s.world, clockOf(s), scoresOf(s)),
       padView(s, playerId) {
         const { holds, made, startsAt, finishAt } = s;
+        const text = textOf(s, playerId);
         const held = Object.entries(holds[playerId] ?? {}).flatMap(([control, { down }]) => (down ? [control] : []));
-        return { startsAt, finishAt, held, made: made[playerId] ?? {}, more: more(s), ...textOf(s, playerId) };
+        return { startsAt, finishAt, held, made: made[playerId] ?? {}, more: more(s), ...text, use: text?.seat === undefined ? undefined : seats?.[text.seat] };
       },
     });
-    return { ...def, controls, seats };
+    return { ...def, controls };
   }
 }
