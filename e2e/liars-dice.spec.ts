@@ -25,7 +25,14 @@ test("Liar's Dice: the bid is made on the dial, and only the player whose turn i
   const dial = (phone: Page) => phone.getByRole('button', { name: /Tap to bid/ });
   const liar = (phone: Page) => phone.getByRole('button', { name: 'Liar!' });
   const board = tv.getByTestId('ld-turn');
-  const onTurn = async () => ((await board.innerText()).startsWith('Ann') ? [ann, bob] : [bob, ann]) as [Page, Page];
+  let last = '';
+  /** The phone whose turn it is now, and the other. The TV can hear of a new turn later than the phones do. */
+  const onTurn = async (): Promise<[Page, Page]> => {
+    const name = async () => ((await board.innerText()).startsWith('Ann') ? 'Ann' : 'Bob');
+    await expect.poll(name).not.toBe(last);
+    last = await name();
+    return last === 'Ann' ? [ann, bob] : [bob, ann];
+  };
 
   // The opener has nothing to challenge. From the second turn on a bid stands, so Liar! is offered:
   // the third turn is the opener's again, and by then the host and the guest have each faced one.
