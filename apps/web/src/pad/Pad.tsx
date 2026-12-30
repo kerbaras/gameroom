@@ -267,7 +267,7 @@ export function Pad({ code }: { code: string }) {
         ) : (
           // The TV names the game being started: a phone gives its player nothing to read, so they look up.
           sawStart.current ? (
-            <div data-testid="pad-starting">
+            <div className="pad__wait" data-testid="pad-starting">
               <AvatarSprite className="badge" avatar={me.avatar} action="idle" play />
             </div>
           ) : (

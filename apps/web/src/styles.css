@@ -725,6 +725,8 @@ h1, h2, p, ul { margin: 0; padding: 0; }
 .stack { display: flex; flex-direction: column; gap: 0.6rem; width: 100%; }
 /* A game's phone surface fills the controller between the console's own lines. */
 .pad__game { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+/* A game being started: the player's character alone, so they look up at the TV. */
+.pad__wait { flex: 1; display: flex; align-items: center; justify-content: center; }
 
 /* The host's phone on the home screen: one surface to swipe through the games and tap to start. */
 .pad--remote { justify-content: flex-start; }
