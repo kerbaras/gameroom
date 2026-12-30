@@ -66,8 +66,6 @@ const noise = (n: number) => {
   const x = Math.sin(n * 127.1) * 43758.5453;
   return x - Math.floor(x);
 };
-/** How many tiles of moon rock stand in column `n` of the ground. */
-const rise = (n: number) => (noise(Math.floor(n / 4) * 3.7) < 0.3 ? 2 : 1);
 
 /** Draws the battle on a canvas. Flies everything on from the last view so it moves every frame. */
 export function createScene(canvas: HTMLCanvasElement) {
@@ -87,7 +85,7 @@ export function createScene(canvas: HTMLCanvasElement) {
   const whole: Rect = [0, 0, CELL, CELL];
   const fx = (name: Effect, ms: number, px: number) => stamp(effectCanvas(name, frameAt(effectClips[name], ms)), whole, [CELL / 2, CELL / 2], px);
 
-  /** The kit's space scene: its sky, its streaks of light drifting past, and a ridge of its moon rock along the bottom. */
+  /** The kit's space scene: its sky, its streaks of light drifting past, and a strip of its moon rock along the bottom. */
   function backdrop(w: number, h: number, ms: number) {
     const px = Math.max(w / SPACE.w, h / SPACE.h);
     g.fillStyle = INK;
@@ -105,15 +103,13 @@ export function createScene(canvas: HTMLCanvasElement) {
     const tiles = sheet('terrain-side');
     const far = ms * GROUND_SPEED;
     const first = Math.floor(far / TILE);
+    // Flat, top edge showing, and in the dusk: far below the ships and nothing to fly around.
+    const [x, y] = moonTile(2 | 4 | 8);
+    g.fillStyle = 'rgb(27 13 60 / 0.45)';
     for (let column = first; tiles && (column - first - 1) * TILE < SPACE.w; column++) {
-      for (let row = 0; row < rise(column); row++) {
-        const mask = (rise(column) > row + 1 ? 1 : 0) | (rise(column + 1) > row ? 2 : 0) | 4 | (rise(column - 1) > row ? 8 : 0);
-        const [x, y] = moonTile(mask);
-        g.drawImage(tiles, x, y, TILE, TILE, Math.round(column * TILE - far), SPACE.h - (row + 1) * TILE, TILE, TILE);
-        // In the dusk, so it reads as far behind the ships and nothing to fly around.
-        g.fillStyle = 'rgb(27 13 60 / 0.45)';
-        g.fillRect(Math.round(column * TILE - far), SPACE.h - (row + 1) * TILE, TILE, TILE);
-      }
+      const left = Math.round(column * TILE - far);
+      g.drawImage(tiles, x, y, TILE, TILE, left, SPACE.h - TILE, TILE, TILE);
+      g.fillRect(left, SPACE.h - TILE, TILE, TILE);
     }
     g.restore();
   }
