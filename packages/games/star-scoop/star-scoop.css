@@ -46,7 +46,8 @@
   transition: left 0.12s ease-out;
 }
 /* Pilots sharing a lane fly in two rows, the back row raised so every face shows over the front one. */
-.ss__hull { position: absolute; left: 0; top: 0; translate: 0 calc(var(--row) * -30 * var(--px)); }
+/* A pilot changes row as others come and go; it slides there as it slides between lanes. */
+.ss__hull { position: absolute; left: 0; top: 0; translate: 0 calc(var(--row) * -30 * var(--px)); transition: translate 0.12s ease-out; }
 /* One 224 by 112 cell of the starfighter, its pivot (112, 96) on the ship's spot. */
 .ss__layer {
   position: absolute; left: calc(-112 * var(--px)); top: calc(-96 * var(--px)); width: calc(224 * var(--px)); height: calc(112 * var(--px));
@@ -58,11 +59,14 @@
 .ss__ship--crash .ss__hull { animation: ss-crash 0.5s steps(1); }
 .ss__fx { position: absolute; z-index: 1; left: calc(-44 * var(--px)); top: calc(-88 * var(--px) - var(--row) * 30 * var(--px)); width: calc(88 * var(--px)); pointer-events: none; }
 .ss__fx--stun { left: calc(-22 * var(--px)); top: calc(-86 * var(--px) - var(--row) * 30 * var(--px)); width: calc(44 * var(--px)); }
+/* One label over the middle of the lane, above the back row when ships share it. */
 .ss__points {
-  position: absolute; z-index: 2; left: 0; translate: -50% 0; bottom: calc((74 + var(--row) * 30) * var(--px) + var(--row) * 3.6vw); font-size: 3.4vw; color: #ffd21f; white-space: nowrap;
+  position: absolute; z-index: 2; left: calc(var(--nudge) * -44 * var(--px)); translate: -50% 0;
+  bottom: calc((74 + var(--rows) * 30) * var(--px) + (var(--rows) + var(--nth)) * 3.6vw); font-size: 3.4vw; color: #ffd21f; white-space: nowrap;
   -webkit-text-stroke: 0.35vw var(--ink); paint-order: stroke fill; animation: ss-points 1s ease-out both;
 }
-.ss__ship--crash .ss__points { color: #ff4d6d; }
+.ss__ship--crash /* One label over the middle of the lane, above the back row when ships share it. */
+.ss__points { color: #ff4d6d; }
 
 /* The moon under the ships: a row of surface tiles over a row of rock, with the kit's scenery standing on it. */
 .ss__ground {
