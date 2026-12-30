@@ -76,6 +76,9 @@ function Runner({ player, action, alert }: { player: Player; action: Run; alert:
   );
 }
 
+/** The pad's state for a screen reader: nothing on the pad is written for the eye. */
+const SAID = { wait: 'Wait for green', go: 'Tap now', done: 'Locked in', early: 'Too soon', slow: 'Too slow' };
+
 const status = (r: Result | undefined | null, over: boolean): string =>
   !r ? (over ? 'Too slow' : '…') : 'ms' in r ? `${r.ms} ms` : 'Too soon!';
 
@@ -218,6 +221,9 @@ export const reactionDuelUi: GameUi<Input, TvView, PadView> = {
           <Runner player={me} action={run} alert={state === 'go'} />
         </span>
         {open && <CueSprite name="tap" className="rd-pad__cue" />}
+        <span className="rd-pad__said" role="status">
+          {SAID[state]}
+        </span>
       </GestureSurface>
     );
   },

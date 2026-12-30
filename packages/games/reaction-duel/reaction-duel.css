@@ -150,3 +150,4 @@
 .rd-pad__runner { position: relative; width: min(13rem, 36vh); margin-top: min(4rem, 10vh); }
 .rd-pad__cue { width: min(7rem, 20vh); }
 .rd-pad:not(:has(.rd-pad__cue))::after { content: ''; height: min(7rem, 20vh); }
+.rd-pad__said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
