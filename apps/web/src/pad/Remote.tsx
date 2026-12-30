@@ -7,9 +7,12 @@ import { thumbnailOf } from '../thumbnails';
 /** The game the home screen has selected: the room's choice, or the first game before anyone chose. */
 export const focusedGame = (room: RoomState) => GAMES.find((g) => g.id === room.focus) ?? GAMES[0]!;
 
-/** Players still missing before `game` can start; 0 when it can. */
-export const playersShort = (room: RoomState, game: { minPlayers: number }) =>
-  Math.max(0, game.minPlayers - room.players.filter((p) => p.connected).length);
+/** Why `game` cannot start with the players in the room; null when it can. */
+export function whyNot(room: RoomState, game: { minPlayers: number; maxPlayers: number }): string | null {
+  const short = game.minPlayers - room.players.filter((p) => p.connected).length;
+  if (short > 0) return `Needs ${short} more player${short === 1 ? '' : 's'}`;
+  return room.players.length > game.maxPlayers ? `Up to ${game.maxPlayers} players only` : null;
+}
 
 /** How long after a swipe the phone keeps its own choice before showing the room's. */
 const SETTLE_MS = 2000;
@@ -55,7 +58,7 @@ export function Remote({
     GAMES.findIndex((g) => g.id === focus),
   );
   const game = GAMES[index]!;
-  const short = playersShort(room, game);
+  const locked = whyNot(room, game);
   const move = (by: number) => {
     const next = GAMES[index + by];
     if (!next) return;
@@ -77,7 +80,7 @@ export function Remote({
         else move(-1);
       }}
       onTap={() => {
-        if (short === 0) onStart(game.id);
+        if (!locked) onStart(game.id);
       }}
     >
       <img className="remote__cover" src={thumbnailOf(game.id)} alt="" />
@@ -89,9 +92,7 @@ export function Remote({
       </span>
       <span className="remote__blurb">{game.blurb}</span>
       <span className="gesture__hint">
-        {short > 0
-          ? `Needs ${short} more player${short === 1 ? '' : 's'}. Swipe for another game.`
-          : 'Swipe to choose. Tap to start.'}
+        {locked ? `${locked}. Swipe for another game.` : 'Swipe to choose. Tap to start.'}
       </span>
     </GestureSurface>
   );

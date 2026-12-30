@@ -11,7 +11,7 @@ const look = (name: string) => Object.values(CAST.find((player) => player.name =
 const surface = (phone: Page) => phone.getByTestId('gesture');
 const isTurn = async (phone: Page) => (await surface(phone).count()) > 0;
 
-test('Toybox Tussle: teams take turns dropping toys by swipe and tap, or drawing', async ({ browser }) => {
+test('Toybox Tussle: three players take turns dropping toys by swipe and tap, or drawing', async ({ browser }) => {
   test.setTimeout(90_000);
   const { tv, joinUrl } = await openTv(browser);
   const phones: Page[] = [];
@@ -33,13 +33,14 @@ test('Toybox Tussle: teams take turns dropping toys by swipe and tap, or drawing
   await expect(tv.getByTestId('stage')).toHaveAttribute('data-game', 'toybox-tussle');
   for (const phone of [ann, bob, cy]) expect(await buttonCount(phone)).toBeLessThanOrEqual(2);
 
-  // Ann and Cy are Red Box, Bob is Blue Box. Ann opens.
+  // Everyone has a toy box of their own. Ann opens.
+  await expect(tv.locator('.tt__chest')).toHaveCount(3);
   await expect(ann.locator('.controller__note')).toHaveText('Your turn');
   await expect(bob.locator('.controller__note')).toHaveText('Wait for your turn');
   await expect(surface(bob)).toHaveCount(0);
   await expect(tv.locator('.tt__node .tt-toy')).toHaveCount(0);
 
-  // Each team's crew is the avatars its players built, in seat order.
+  // Each panel shows the avatar its player built: Ann and Cy on the left of the mat, Bob on the right.
   const mates = tv.getByTestId('tt-mate').locator('.avatar');
   for (const [i, name] of ['Ann', 'Cy', 'Bob'].entries()) {
     await expect(mates.nth(i)).toHaveAttribute('data-avatar', look(name));
@@ -74,7 +75,7 @@ test('Toybox Tussle: teams take turns dropping toys by swipe and tap, or drawing
   await expect(card).toHaveAttribute('data-card', 'bag');
   await expect(tv.getByTestId('tt-held')).toHaveAttribute('data-toy', 'bag');
   await expect(tv.getByTestId('tt-held')).toHaveText('+2');
-  await expect(tv.getByTestId('tt-walker')).toHaveAttribute('data-node', '0');
+  await expect(tv.locator('.tt__node--box0')).toHaveAttribute('data-node', (await tv.getByTestId('tt-walker').getAttribute('data-node'))!);
   await gesture(surface(ann), 'right');
   await expect(card).toHaveAttribute('data-card', held);
   await expect(tv.getByTestId('tt-held')).toHaveAttribute('data-toy', held);
@@ -84,7 +85,7 @@ test('Toybox Tussle: teams take turns dropping toys by swipe and tap, or drawing
   await gesture(surface(ann));
   await expect(tv.locator(`.tt__node[data-node="${spot}"] .tt-toy--0`)).toBeVisible();
 
-  // A waiting player has nothing to touch; the turn went to the other team (or stayed with Ann after a Tabby).
+  // A waiting player has nothing to touch; the turn went to Bob (or stayed with Ann after a Tabby).
   if (await isTurn(bob)) {
     await expect(surface(ann)).toHaveCount(0);
     // Bob draws by tapping the bag card, the last one in his hand.
@@ -99,11 +100,12 @@ test('Toybox Tussle: teams take turns dropping toys by swipe and tap, or drawing
 
   // The arrow keys and Enter work too.
   const mover = (await isTurn(ann)) ? ann : cy;
-  const toys = await tv.locator('.tt__node .tt-toy--0').count();
+  const theirs = tv.locator(`.tt__node .tt-toy--${mover === ann ? 0 : 2}`);
+  const toys = await theirs.count();
   // After a Tabby it is still Ann's go, and a tap right behind her last one would be taken for a double tap.
   await mover.waitForTimeout(600);
   await surface(mover).focus();
   await mover.keyboard.press('ArrowDown');
   await mover.keyboard.press('Enter');
-  await expect(tv.locator('.tt__node .tt-toy--0')).toHaveCount(toys + 1);
+  await expect(theirs).toHaveCount(toys + 1);
 });

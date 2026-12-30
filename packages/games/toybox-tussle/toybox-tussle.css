@@ -7,11 +7,15 @@
   --tt-red-deep: #bd2756;
   --tt-blue: #37b0ff;
   --tt-blue-deep: #3a65df;
+  --tt-lilac: #ad83ff;
+  --tt-lilac-deep: #6a36c9;
+  --tt-honey: #ffd21f;
+  --tt-honey-deep: #ec9a00;
   --tt-ink: #2a1650;
   --tt-sun: #ffd23f;
   --tt-paper: #fff8e7;
   position: fixed; inset: 0; overflow: hidden;
-  display: grid; grid-template: 'top top top' auto 'red mat blue' 1fr 'legend legend legend' auto / calc(16 * var(--u)) 1fr calc(16 * var(--u)); gap: calc(1.2 * var(--u)) calc(2 * var(--u));
+  display: grid; grid-template: 'top top top' auto 'left mat right' 1fr 'legend legend legend' auto / calc(16 * var(--u)) 1fr calc(16 * var(--u)); gap: calc(1.2 * var(--u)) calc(2 * var(--u));
   padding: calc(1.6 * var(--u)) calc(3 * var(--u)) calc(1.4 * var(--u));
   color: #fff; font-family: ui-rounded, 'SF Pro Rounded', 'Nunito', 'Varela Round', system-ui, sans-serif;
   background:
@@ -21,20 +25,25 @@
 }
 
 .tt__top { grid-area: top; display: flex; justify-content: center; }
-.tt__team {
-  align-self: center; display: flex; flex-direction: column; align-items: center; gap: calc(1 * var(--u));
-  padding: calc(1.6 * var(--u)) calc(1.2 * var(--u)); border-radius: calc(2 * var(--u));
+/* The players' panels, each beside its toy box: two in a column sit at the top and the bottom of the mat. */
+.tt__column { display: flex; flex-direction: column; justify-content: center; gap: calc(3 * var(--u)); }
+.tt__column--left { grid-area: left; }
+.tt__column--right { grid-area: right; }
+.tt__side {
+  display: flex; flex-direction: column; align-items: stretch;
+  padding: calc(1.4 * var(--u)) calc(1.2 * var(--u)) calc(1.6 * var(--u)); border-radius: calc(2 * var(--u));
   border: calc(0.4 * var(--u)) solid #fff; box-shadow: 0 calc(0.6 * var(--u)) 0 var(--tt-ink);
-  opacity: 0.8; transition: opacity 0.2s, transform 0.2s;
+  opacity: 0.88; transition: opacity 0.2s, transform 0.2s;
 }
-.tt__team--0 { grid-area: red; background: linear-gradient(160deg, var(--tt-red), var(--tt-red-deep)); }
-.tt__team--1 { grid-area: blue; background: linear-gradient(200deg, var(--tt-blue), var(--tt-blue-deep)); }
-.tt__team--turn { opacity: 1; transform: scale(1.03); box-shadow: 0 calc(0.6 * var(--u)) 0 var(--tt-ink), 0 0 calc(3 * var(--u)) var(--tt-sun); }
-.tt__team-name { margin: 0; white-space: nowrap; font-size: calc(2 * var(--u)); font-weight: 900; letter-spacing: 0.04em; text-transform: uppercase; }
-.tt__stars { margin: 0; display: flex; align-items: baseline; gap: calc(0.4 * var(--u)); font-size: calc(5 * var(--u)); font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; }
+.tt__side--0 { background: linear-gradient(160deg, var(--tt-red), var(--tt-red-deep)); }
+.tt__side--1 { background: linear-gradient(200deg, var(--tt-blue), var(--tt-blue-deep)); }
+.tt__side--2 { background: linear-gradient(160deg, var(--tt-lilac), var(--tt-lilac-deep)); }
+.tt__side--3 { background: linear-gradient(160deg, var(--tt-honey), var(--tt-honey-deep)); }
+.tt__side--turn { opacity: 1; transform: scale(1.03); box-shadow: 0 calc(0.6 * var(--u)) 0 var(--tt-ink), 0 0 calc(3 * var(--u)) var(--tt-sun); }
+.tt__side--gone { visibility: hidden; height: calc(15.2 * var(--u)); }
+.tt__stars { margin: 0; display: flex; align-items: baseline; justify-content: center; gap: calc(0.4 * var(--u)); font-size: calc(5 * var(--u)); font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; }
 .tt__stars small { font-size: calc(1.8 * var(--u)); opacity: 0.8; }
 .tt__gem { align-self: center; width: calc(88 * var(--px)); margin: calc(-3.4 * var(--u)) calc(-2.4 * var(--u)) calc(-3 * var(--u)) calc(-3 * var(--u)); filter: drop-shadow(0 calc(0.3 * var(--u)) 0 var(--tt-ink)); }
-.tt__crew { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; align-items: stretch; align-self: stretch; }
 /* A name plate with its player standing on the left end; the margin above is the room for ears, hats and raised arms. */
 .tt__mate {
   position: relative; display: flex; align-items: center; justify-content: space-between; gap: calc(0.4 * var(--u)); min-width: 0;
@@ -87,9 +96,15 @@
 }
 .tt__lines, .tt__paths { position: absolute; inset: 0; width: 100%; height: 100%; }
 .tt__paths { background: url(./art/paths.png) 0 0 / 100% 100%; }
+.tt[data-map='3'] .tt__mat { background-image: url(./art/mat-3.png); }
+.tt[data-map='3'] .tt__paths { background-image: url(./art/paths-3.png); }
+.tt[data-map='4'] .tt__mat { background-image: url(./art/mat-4.png); }
+.tt[data-map='4'] .tt__paths { background-image: url(./art/paths-4.png); }
 .tt__patch { fill: none; fill-opacity: 0.8; transition: fill 0.4s; }
 .tt__patch--0 { fill: #ff8a8f; }
 .tt__patch--1 { fill: #6cc4ff; }
+.tt__patch--2 { fill: #c9a8ff; }
+.tt__patch--3 { fill: #ffe97a; }
 /* Each gem is drawn in a 44 px cell and is 18 px wide, so the cells overlap. */
 .tt__prize { position: absolute; display: flex; transform: translate(-50%, -50%); filter: drop-shadow(0 calc(1 * var(--px)) 0 rgb(27 13 60 / 0.45)); }
 .tt__prize .sprite { width: calc(44 * var(--px)); margin: 0 calc(-14 * var(--px)); }
@@ -97,6 +112,8 @@
 .tt__prize--3 { flex-wrap: wrap; justify-content: center; width: calc(40 * var(--px)); }
 .tt__prize--3.tt__prize--up { flex-wrap: wrap-reverse; }
 .tt__prize--3 .sprite { margin-block: calc(-14 * var(--px)); }
+/* Silver until someone takes it, then in their colour. */
+.tt__prize--open .sprite { filter: grayscale(1) brightness(1.25); }
 .tt__prize--won { animation: tt-pop 0.5s steps(5); }
 .tt__prize .tt__prize-fx { position: absolute; left: 50%; top: 50%; margin: 0; translate: -50% -50%; }
 
@@ -114,17 +131,23 @@
 .tt__node--box { width: calc(64 * var(--px)); height: calc(64 * var(--px)); }
 .tt__node--box0 { background: url(./art/camp-0.png) 0 0 / 100% 100%; }
 .tt__node--box1 { background: url(./art/camp-1.png) 0 0 / 100% 100%; }
+.tt__node--box2 { background: url(./art/camp-2.png) 0 0 / 100% 100%; }
+.tt__node--box3 { background: url(./art/camp-3.png) 0 0 / 100% 100%; }
+/* Its player has left: nobody can storm it. */
+.tt__node--shut { filter: grayscale(1) brightness(1.2); }
 .tt__node--box.tt__node--cursor::after { inset: calc(-12 * var(--px)); }
-/* The toy box is the kit's chest at twice the size, so it reads as the place both teams march from and to. */
+/* The toy box is the kit's chest at twice the size, so it reads as the place toys march from and to. */
 .tt__chest { position: absolute; left: 50%; top: 50%; width: calc(88 * var(--px)); translate: -50% -52%; filter: drop-shadow(0 calc(2 * var(--px)) 0 rgb(27 13 60 / 0.45)); }
 
 .tt-unit { display: block; aspect-ratio: 1; background-repeat: no-repeat; image-rendering: pixelated; }
 /* Above the aim rings, which would otherwise cross the strength badge. */
 .tt-toy { position: absolute; z-index: 1; inset: 0; background: url(./art/pad-0.png) 0 0 / 100% 100%; }
 .tt-toy--1 { background-image: url(./art/pad-1.png); }
+.tt-toy--2 { background-image: url(./art/pad-2.png); }
+.tt-toy--3 { background-image: url(./art/pad-3.png); }
 /* A unit's cell is 72 px with its feet at (36, 60); they stand a little below the middle of the pad. */
 .tt-toy__unit { position: absolute; left: 50%; top: 50%; width: calc(72 * var(--px)); translate: -50% calc(-54 * var(--px)); filter: drop-shadow(0 calc(1 * var(--px)) 0 rgb(27 13 60 / 0.5)); }
-.tt-toy--1 .tt-toy__unit { scale: -1 1; }
+.tt-toy--flip .tt-toy__unit { scale: -1 1; }
 .tt-toy__unit--out { animation: tt-out 0.5s steps(6) forwards; }
 .tt-toy__fx { position: absolute; left: 50%; top: 50%; width: calc(44 * var(--px)); translate: -50% -50%; pointer-events: none; }
 .tt-toy__rank {
@@ -149,8 +172,10 @@
   animation: tt-pop-in 0.25s steps(4);
 }
 .tt--turn1 .tt__held { background-image: url(./art/pad-1.png); }
+.tt--turn2 .tt__held { background-image: url(./art/pad-2.png); }
+.tt--turn3 .tt__held { background-image: url(./art/pad-3.png); }
 .tt__held .tt-unit { position: absolute; left: 50%; top: 50%; width: calc(36 * var(--px)); translate: -50% -62%; }
-.tt--turn1 .tt__held .tt-unit { scale: -1 1; }
+.tt--flip .tt__held .tt-unit { scale: -1 1; }
 .tt__held .tt-toy__rank { right: calc(-7 * var(--px)); bottom: calc(-7 * var(--px)); width: calc(15 * var(--px)); height: calc(15 * var(--px)); font-size: calc(1.4 * var(--u)); }
 /* A toy with nowhere to go, and the bag: the two cards that leave the mover at their toy box. */
 .tt__held--stuck .tt-unit { filter: grayscale(1) opacity(0.55); }
@@ -182,7 +207,7 @@
 /* ---------- Phone: one card, in the player's colour. The mat, the spots and the rules are on the TV. ---------- */
 
 .tt-pad {
-  --tt-red: #ff3b5c; --tt-red-deep: #c4123a; --tt-blue: #1e9bff; --tt-blue-deep: #0b63c9; --tt-ink: #2a1650; --tt-sun: #ffd23f;
+  --tt-red: #ff3b5c; --tt-red-deep: #c4123a; --tt-blue: #1e9bff; --tt-blue-deep: #0b63c9; --tt-lilac: #9a5cff; --tt-lilac-deep: #5f22c4; --tt-honey: #ffbe0b; --tt-honey-deep: #d97706; --tt-ink: #2a1650; --tt-sun: #ffd23f;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.6rem;
 }
 /* Waiting, the whole hand is on show. */
@@ -197,6 +222,8 @@
 }
 .tt-pad--0 .tt-pad__card { background: radial-gradient(circle at 35% 30%, #ff8fa3, var(--tt-red) 60%, var(--tt-red-deep)); }
 .tt-pad--1 .tt-pad__card { background: radial-gradient(circle at 35% 30%, #8fd0ff, var(--tt-blue) 60%, var(--tt-blue-deep)); }
+.tt-pad--2 .tt-pad__card { background: radial-gradient(circle at 35% 30%, #cdb0ff, var(--tt-lilac) 60%, var(--tt-lilac-deep)); }
+.tt-pad--3 .tt-pad__card { background: radial-gradient(circle at 35% 30%, #ffe88a, var(--tt-honey) 60%, var(--tt-honey-deep)); }
 /* The unit fills the middle 44 px of its 72 px cell. */
 .tt-pad__card .tt-unit { width: 130%; margin: -15%; translate: 0 -6%; filter: drop-shadow(0 0.3rem 0 rgb(0 0 0 / 0.35)); }
 .tt-pad__rank, .tt-pad__copies {
@@ -206,10 +233,12 @@
 .tt-pad--wait :is(.tt-pad__rank, .tt-pad__copies) { border-width: 0.2rem; }
 .tt-pad__rank { right: -4%; background: var(--tt-sun); color: var(--tt-ink); font-size: min(15vw, 9vh); }
 .tt-pad__copies { left: -4%; height: 24%; background: #fff; color: var(--tt-ink); font-size: min(9vw, 5.4vh); }
-/* The bag is the team's toy box, as on the TV. */
+/* The bag is the player's toy box, as on the TV. */
 .tt-pad .tt-pad__card--bag { border-radius: 18%; }
 .tt-pad--0 .tt-pad__card--bag { background: repeating-linear-gradient(0deg, var(--tt-red) 0 22%, var(--tt-red-deep) 22% 25%); }
 .tt-pad--1 .tt-pad__card--bag { background: repeating-linear-gradient(0deg, var(--tt-blue) 0 22%, var(--tt-blue-deep) 22% 25%); }
+.tt-pad--2 .tt-pad__card--bag { background: repeating-linear-gradient(0deg, var(--tt-lilac) 0 22%, var(--tt-lilac-deep) 22% 25%); }
+.tt-pad--3 .tt-pad__card--bag { background: repeating-linear-gradient(0deg, var(--tt-honey) 0 22%, var(--tt-honey-deep) 22% 25%); }
 .tt-pad__plus { font-family: var(--font-display); font-weight: 400; font-size: min(30vw, 18vh); line-height: 1; color: #fff; text-shadow: 0 0.4rem 0 var(--tt-ink); transform: rotate(-6deg); }
 /* A toy with no spot to go to. */
 .tt-pad__card--stuck { border-style: dashed; }
