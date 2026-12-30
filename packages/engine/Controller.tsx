@@ -172,9 +172,9 @@ function Surface({ control, stuck, made, fill, waiting, disabled: over, send }: 
         <span className="controller__cues">
           <CueSprite name={bySwipe ? 'swipeUp' : byTap ? 'tap' : steering.leaning ? 'tilt' : CUES[kind]} className="controller__cue" />
           {orShake && canShake && <CueSprite name="shake" className="controller__cue" />}
+          {kind === 'steer' && <Stick axis={control.axis} steer={steering.steer} way={steering.way} leaning={steering.leaning} />}
         </span>
       )}
-      {kind === 'steer' && <Stick axis={control.axis} steer={steering.steer} way={steering.way} leaning={steering.leaning} />}
       {!over && text && <span>{text}</span>}
       {!over && hears && <Bar fill={strength} thin />}
     </GestureSurface>

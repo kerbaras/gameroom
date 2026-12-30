@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { buttonCount, chooseGame, endGame, expectSeats, gesture, openPhone, openTv, type Transport } from './harness';
+import { buttonCount, chooseGame, endGame, expectApart, expectSeats, gesture, openPhone, openTv, type Transport } from './harness';
 
 const finger = { pointerId: 1, pointerType: 'touch', isPrimary: true, bubbles: true };
 /** Puts a finger on the pad `down` of the way from its top edge. */
@@ -56,6 +56,13 @@ for (const transport of ['ws', 'sse'] as const) {
     await expect(bob.getByTestId('controller-stick')).toHaveAttribute('data-by', 'tilt');
     await expect(bobPad).toContainText('Tilt back to climb, forward to dive');
     await expect(bobPad).toHaveAttribute('data-state', 'centre');
+    // The countdown keeps clear of the stick, also on a phone held sideways.
+    const upright = ann.viewportSize()!;
+    for (const size of [upright, { width: 740, height: 340 }]) {
+      await ann.setViewportSize(size);
+      for (const part of [ann.getByTestId('controller-stick'), annPad.locator('.controller__cue')]) await expectApart(ann.getByTestId('controller-big'), part);
+    }
+    await ann.setViewportSize(upright);
     await expect(tv.locator('.pln__how')).toBeVisible();
     await expect(tv.getByTestId('pln-banner')).toHaveText('Throw!', { timeout: 10_000 });
 
@@ -85,6 +92,7 @@ for (const transport of ['ws', 'sse'] as const) {
     await lift(annPad);
     await expect(ann.getByTestId('controller-big')).toHaveText('2nd');
     await expect(ann.getByText('Splashdown!')).toBeVisible();
+    await expect(ann.getByTestId('controller-stick')).toHaveCount(0);
     const annFlew = await metres(flier(tv, 'Ann'));
     expect(annFlew).toBeGreaterThan(20);
     await expect(flier(tv, 'Bob')).not.toHaveAttribute('data-down', 'true');
