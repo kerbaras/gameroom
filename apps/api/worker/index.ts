@@ -1,5 +1,5 @@
 import { codeAllowed, randomCode } from '../src/rooms';
-import { RoomCode, type ServerMsg } from '../../../packages/shared/protocol';
+import { RoomCode, type ServerMsg } from '@tapup/shared/protocol';
 
 export { RoomObject } from './room';
 
