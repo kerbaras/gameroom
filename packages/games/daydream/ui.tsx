@@ -26,9 +26,16 @@ function listNames(ids: string[], names: Record<string, string>): string {
   return list.length <= 3 ? list.join(', ') : `${list.slice(0, 3).join(', ')} +${list.length - 3}`;
 }
 
-function Clue({ view }: { view: Pick<TvView, 'clue' | 'teller' | 'names'> }) {
+/** The clue as it was typed, or who to listen to when it was said out loud; on the TV the storyteller stands beside it. */
+function Clue({ view, teller }: { view: Pick<TvView, 'clue' | 'teller' | 'names'>; teller?: Player }) {
   if (view.clue === null) return null;
-  return view.clue === '' ? <>🗣 Listen to {view.names[view.teller] ?? 'the storyteller'}</> : <>“{view.clue}”</>;
+  if (view.clue !== '') return <>“{view.clue}”</>;
+  return (
+    <>
+      {teller && <AvatarSprite className="dd__teller" avatar={teller.avatar} action="wave" play label="" />}
+      Listen to {view.names[view.teller] ?? 'the storyteller'}
+    </>
+  );
 }
 
 /**
@@ -197,17 +204,17 @@ function tvHeadline(view: TvView, teller: Player | undefined, seconds: number): 
       };
     case 'pick':
       return {
-        title: <Clue view={view} />,
+        title: <Clue view={view} teller={teller} />,
         sub: `Everyone else: flick up ${view.need === 1 ? 'the card that fits' : `${view.need} cards that fit`} the clue · ${seconds}.${waiting}`,
       };
     case 'vote':
-      return { title: <Clue view={view} />, sub: `Which card is ${name}'s? Vote on your phone · ${seconds}.${waiting}` };
+      return { title: <Clue view={view} teller={teller} />, sub: `Which card is ${name}'s? Vote on your phone · ${seconds}.${waiting}` };
     case 'reveal': {
       const story = view.lineup.findIndex((l) => l.card === view.storyCard);
       const found = view.lineup[story]?.voters.length ?? 0;
       const guessers = Object.keys(view.scores).length - 1;
       const verdict = found === 0 ? 'Nobody found it' : found === guessers ? 'Everybody found it' : `${found} of ${guessers} found it`;
-      return { title: <Clue view={view} />, sub: `${name}'s card was number ${story + 1}. ${verdict}.` };
+      return { title: <Clue view={view} teller={teller} />, sub: `${name}'s card was number ${story + 1}. ${verdict}.` };
     }
     case 'skip':
       return {
