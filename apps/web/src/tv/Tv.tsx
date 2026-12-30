@@ -1,10 +1,10 @@
 import { useEffect } from 'react';
-import { gameById } from '../../../../packages/games';
+import { gameById } from '../catalog';
 import type { RoomState } from '../../../../packages/shared/protocol';
 import { hasWinner, placeOf } from '../../../../packages/shared/results';
 import { AvatarSprite, showAway } from '../../../../packages/engine/client/avatar';
 import { serverNow } from '../../../../packages/engine/client/clock';
-import { GAME_UI } from '../games';
+import { useGameUi, usePreloadedGameUi } from '../games';
 import { Logo } from '../Logo';
 import { storage } from '../storage';
 import { useRoom } from '../useRoom';
@@ -77,7 +77,9 @@ export function Tv() {
     showAway(playing ? players.filter((p) => !p.connected).map((p) => p.avatar) : []);
   }, [playing, players]);
   // The server begins the game a moment after the launch, so there is no view while the console names it.
-  const Game = playing && view !== null ? GAME_UI[room.gameId ?? '']?.Tv : undefined;
+  const ui = useGameUi(playing ? room.gameId : null);
+  const Game = playing && view !== null ? ui?.Tv : undefined;
+  usePreloadedGameUi(room?.focus);
 
   // A running game owns the whole screen: nothing of the console is drawn around it.
   if (playing) {

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { GAMES } from '../../../../packages/games';
+import { GAMES } from '../catalog';
 import type { RoomState } from '../../../../packages/shared/protocol';
 import { GestureSurface } from '../../../../packages/engine/client/gestures';
 import { thumbnailOf } from '../thumbnails';
