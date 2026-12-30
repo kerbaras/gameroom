@@ -48,6 +48,8 @@ for (const transport of ['ws', 'sse'] satisfies Transport[]) {
       const first = await context.newPage();
       const firstConnections = countConnections(first);
       await first.goto(`/?transport=${transport}`);
+      // The label reads "Room code " until the server has named the room.
+      await expect(first.getByTestId('code')).toHaveAttribute('aria-label', /^Room code [A-Z]{4}$/);
       const code = await first.getByTestId('code').getAttribute('aria-label');
 
       const second = await context.newPage();
