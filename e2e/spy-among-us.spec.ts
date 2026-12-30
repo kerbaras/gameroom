@@ -127,8 +127,9 @@ test('the TV shows every call in full when the names are as long as they come', 
     const title = (await call.boundingBox())!;
     expect(title.x).toBeGreaterThanOrEqual(board.x);
     expect(title.x + title.width).toBeLessThanOrEqual(board.x + board.width);
-    for (const seat of await tv.getByTestId('spy-seat').all()) {
-      expect((await seat.boundingBox())!.y).toBeGreaterThanOrEqual(board.y + board.height);
+    // The top of a seat is empty until something shows over the player's head.
+    for (const part of await tv.locator('.spy__avatar, .spy__bubble, .spy__votes').all()) {
+      expect((await part.boundingBox())!.y).toBeGreaterThanOrEqual(board.y + board.height);
     }
   };
 
