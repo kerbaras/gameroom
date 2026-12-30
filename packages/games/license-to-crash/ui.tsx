@@ -374,7 +374,7 @@ export const licenseToCrashUi: GameUi<Input, TvView, PadView> = {
           {waiting && (
             <div className="ltc__banner">
               <p className="ltc__count" key={secondsLeft(view.startsAt, t)}>
-                <PropSprite name="stoplight" className="ltc__lights" frame={(3 - Math.min(3, secondsLeft(view.startsAt, t))) * 2} />
+                <PropSprite name="stoplight" className="ltc__lights" frame={3 - Math.min(3, secondsLeft(view.startsAt, t))} />
                 {Math.min(3, secondsLeft(view.startsAt, t))}
               </p>
               <p className="ltc__how">
