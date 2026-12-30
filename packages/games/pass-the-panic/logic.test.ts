@@ -282,6 +282,42 @@ describe('Pass the Panic', () => {
     expect(g.scores).not.toBeNull();
   });
 
+  it('ranks whoever stays above the last player to leave', () => {
+    play(2, (g) => {
+      g.advance(READY);
+      g.leave(0);
+      g.advance(BOOM_MS + TICK);
+      expect({ ...g.left, ...g.scores }).toEqual({ p1: 0, p2: 1 });
+    });
+    for (const during of ['play', 'boom']) {
+      play(3, (g) => {
+        untilBoom(g);
+        const first = g.tv().boom!;
+        if (during === 'play') g.advance(BOOM_MS + READY);
+        const [gone, stays] = g.players.map(({ id }) => id).filter((id) => id !== first);
+        g.leave(seatOf(g, gone));
+        g.advance(2 * BOOM_MS);
+        expect({ ...g.left, ...g.scores }).toEqual({ [first]: 0, [gone!]: 1, [stays!]: 2 });
+      });
+    }
+  });
+
+  it('counts a player who left as outlasted by whoever blows up after them', () => {
+    play(4, (g) => {
+      g.advance(READY);
+      const gone = g.players[0]!.id;
+      g.leave(0);
+      untilBoom(g);
+      const second = g.tv().boom!;
+      g.advance(BOOM_MS + TICK);
+      untilBoom(g);
+      const third = g.tv().boom!;
+      const winner = g.players.find(({ id }) => ![gone, second, third].includes(id))!.id;
+      g.advance(2 * BOOM_MS);
+      expect({ ...g.left, ...g.scores }).toEqual({ [gone]: 0, [second]: 1, [third]: 2, [winner]: 3 });
+    });
+  });
+
   it('plays down to one survivor and scores a point per player outlasted', () => {
     const g = play(4, (g) => {
       const order: string[] = [];
