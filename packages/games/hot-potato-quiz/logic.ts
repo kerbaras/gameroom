@@ -331,7 +331,7 @@ export const hotPotatoQuiz = game({
       const id = Object.keys(bodies).find((id) => bodies[id] === body)!;
       const { name } = bodies[holderOf(world) ?? ''] ?? { name: 'Someone' };
       const held = map.result?.holder === id ? map.result.how : null;
-      const said = map.choices.slice(0, shown).map((choice, i) => `${NTH[DIRS[i]!]} ${choice}`).join(' · ');
+      const said = map.choices.slice(0, shown).map((choice, i) => `${NTH[DIRS[i]!]} ${choice}`.replaceAll(' ', '\u00a0')).join(' · ');
       const allIn = Object.values(othersOf(world, id)).every(({ answer, away }) => answer || away);
       const pick = body.answer && `${NTH[body.answer.dir]} it is`;
       const text = (): [big: string, note: string] => {

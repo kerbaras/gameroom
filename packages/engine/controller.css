@@ -30,6 +30,8 @@
 .controller__cue { width: min(11rem, 100%); min-width: 0; }
 .controller__cue:not(:only-child) { width: 7rem; }
 .controller__cue:has(+ .controller__cue), .controller__cue + .controller__cue { width: min(7rem, calc(50% - 0.5rem)); }
+.controller__cues:has(> .controller__cue:nth-child(3)) { gap: 0; }
+.controller__cues:has(> .controller__cue:nth-child(3)) .controller__cue { width: min(7rem, 30%); }
 .controller__control--on { background: var(--sun); box-shadow: none; transform: translateY(0.3rem); }
 /* Red until the signal and green from it: nobody should have to read to see it. */
 .controller--wait .controller__control { background: #ff8c9b; }

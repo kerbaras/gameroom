@@ -33,7 +33,7 @@ function shoutAll(g: Game) {
   expect(g.tv().shown).toBe(3);
 }
 /** The three choices, read off the holder's phone. */
-const said = (g: Game) => g.pad(holder(g)).note!.split(' · ').map((part) => part.replace(/^.*(1st|2nd|3rd) /, ''));
+const said = (g: Game) => g.pad(holder(g)).note!.split(' · ').map((part) => part.replace(/^.*(1st|2nd|3rd)\s/, '').replaceAll('\u00a0', ' '));
 /** The right swipe, worked out the way the players do. */
 function rightDir(g: Game): Dir {
   const right = QUESTIONS.find(([question]) => question === g.tv().question)![1];
