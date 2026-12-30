@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { CELL } from '../avatar';
 
 const rgb = (packed: number) => `rgb(${packed & 255},${(packed >> 8) & 255},${(packed >> 16) & 255})`;
@@ -34,8 +34,12 @@ export function useClipFrame(
 ): number {
   const [frame, setFrame] = useState(0);
   const heard = useRef({ onFrame, onEnd });
-  heard.current = { onFrame, onEnd };
-  useEffect(() => {
+  // Layout effects, so the callbacks change and the clip's timer stops in the same commit: a timer that falls due
+  // while a new clip renders never reports its frame to that clip's callbacks.
+  useLayoutEffect(() => {
+    heard.current = { onFrame, onEnd };
+  });
+  useLayoutEffect(() => {
     setFrame(0);
     if (!play) return;
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
