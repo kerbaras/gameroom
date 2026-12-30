@@ -249,7 +249,8 @@ export function Pad({ code }: { code: string }) {
 
   if (room!.phase === 'playing') {
     const Game = ui?.Pad;
-    const controls = gameById(room!.gameId ?? '')?.controls;
+    const ready = ui || !needsUi(room!.gameId);
+    const controls = ready ? gameById(room!.gameId ?? '')?.controls : undefined;
     const send = (d: unknown) => link?.send({ t: 'input', d });
     return (
       <main className="pad pad--game" style={style}>
