@@ -71,7 +71,7 @@ test('two phones bid in secret by swipes, the TV reveals the sale and what it wa
   await expect(tv.getByTestId('results')).toBeVisible({ timeout: 20_000 });
 });
 
-test('without a WebSocket, a raise that is slow to leave the phone still counts before the lock that follows it', async ({ browser }) => {
+test('Auction House over sse: a raise that is slow to leave the phone still counts before the lock that follows it', async ({ browser }) => {
   const { tv, joinUrl } = await openTv(browser, 'sse');
   const ann = await openPhone(browser, joinUrl, 'Ann', 'sse');
   const bob = await openPhone(browser, joinUrl, 'Bob', 'sse');
