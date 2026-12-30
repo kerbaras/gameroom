@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from
 import type { GameUi } from '@tapup/engine/game-sdk';
 import { AvatarSprite } from '@tapup/engine/client/avatar';
 import { useTicker } from '@tapup/engine/client/clock';
+import { useFit } from '@tapup/engine/client/fit';
 import { ROUNDS } from './logic';
 import { createScene, type SceneView } from './scene';
 import './thin-ice.css';
@@ -13,8 +14,17 @@ const THAW_SHOW_MS = 1_800;
 const GO_SHOW_MS = 900;
 /** How much of the TV's width the banner may take. */
 const BANNER_FILL = 0.92;
-/** A name this short always shows whole on the scoreboard. */
-const SHORT_NAME = 4;
+/** Past this many players the score pills stack the name over the score. */
+const PILL_ROW = 4;
+/** A player's name on their score pill, in letters small enough for all of it to show. */
+function Name({ name }: { name: string }) {
+  return (
+    <span className="ti__name" data-testid="ti-name" ref={useFit<HTMLSpanElement>(name)}>
+      {name}
+    </span>
+  );
+}
+
 const secondsLeft = (until: number, now: number) => Math.max(0, Math.ceil((until - now) / 1000));
 
 export const thinIceUi: GameUi<TvView> = {
@@ -40,8 +50,6 @@ export const thinIceUi: GameUi<TvView> = {
 
     const t = now();
     const cast = players.filter((p) => p.id in view.skaters);
-    // Long names give way to short ones; with none to give way, everyone shrinks alike.
-    const anyLong = cast.some((p) => p.name.length > SHORT_NAME);
     const dry = cast.filter((p) => !view.skaters[p.id]!.fellAt);
     const waiting = t < view.startsAt;
     const banner = view.overAt
@@ -62,7 +70,7 @@ export const thinIceUi: GameUi<TvView> = {
     return (
       <div className="ti">
         <canvas ref={canvas} className="ti__lake" data-testid="ti-lake" />
-        <ol className={`ti__board${cast.length > 6 ? ' ti__board--full' : ''}`}>
+        <ol className={`ti__board${cast.length > PILL_ROW ? ' ti__board--full' : ''}`}>
           {cast.map((p) => {
             const k = view.skaters[p.id]!;
             return (
@@ -73,10 +81,10 @@ export const thinIceUi: GameUi<TvView> = {
                 data-x={k.x}
                 data-y={k.y}
                 data-wet={!!k.fellAt}
-                style={{ '--player': p.color, '--spare': Math.max(anyLong ? 0 : 1, p.name.length - SHORT_NAME) } as CSSProperties}
+                style={{ '--player': p.color } as CSSProperties}
               >
                 <AvatarSprite className="ti__face" avatar={p.avatar} label="" action={k.fellAt ? 'lose' : 'idle'} />
-                <span className="ti__name">{p.name}</span>
+                <Name name={p.name} />
                 <span className="ti__score" data-testid="ti-score">
                   {k.score}
                 </span>

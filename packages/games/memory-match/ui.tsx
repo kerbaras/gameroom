@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import type { GameUi, Player } from '@tapup/engine/game-sdk';
 import { AvatarSprite } from '@tapup/engine/client/avatar';
 import { useTicker } from '@tapup/engine/client/clock';
+import { useFit } from '@tapup/engine/client/fit';
 import { EffectSprite, PropSprite } from '@tapup/engine/client/sprites';
 import { ROWS, type memoryMatch } from './logic';
 import { Face } from './face';
@@ -15,6 +16,15 @@ const CHEER_MS = 1132;
 const CONFETTI = [[14, 30], [38, 62], [62, 26], [86, 58]] as const;
 
 const secondsLeft = (until: number, now: number) => Math.max(0, Math.ceil((until - now) / 1000));
+
+/** A player's name, in letters small enough for all of it to show in the room it has. */
+function Name({ as: Tag, name, className }: { as: 'b' | 'span'; name: string; className?: string }) {
+  return (
+    <Tag className={className} ref={useFit<HTMLElement>(name)}>
+      {name}
+    </Tag>
+  );
+}
 
 function TvCard({ number, face, won, owner, pointed, fresh, missed }: {
   number: number;
@@ -136,7 +146,7 @@ export const memoryMatchUi: GameUi<TvView> = {
                 'All pairs found!'
               ) : (
                 <>
-                  <b style={{ '--letters': current?.name.length } as CSSProperties}>{current?.name}</b>
+                  <Name as="b" name={current?.name ?? ''} />
                   {view.phase === 'miss' ? 'missed. Remember these!' : view.phase === 'late' ? 'ran out of time!' : 'swipe, then tap to flip'}
                 </>
               )}
@@ -156,7 +166,7 @@ export const memoryMatchUi: GameUi<TvView> = {
                 data-testid="mm-score"
               >
                 <AvatarSprite className="mm__avatar" avatar={p.avatar} label={p.name} />
-                <span className="mm__name">{p.name}</span>
+                <Name as="span" className="mm__name" name={p.name} />
                 <b>{view.scores[p.id]}</b>
               </li>
             ))}
