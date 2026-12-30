@@ -39,30 +39,34 @@ test('two phones bid in secret by swipes, the TV reveals the sale and what it wa
     for (const phone of phones) expect(await buttonCount(phone)).toBeLessThanOrEqual(2);
 
     // Ann raises twice and comes down once: $10. The TV shows she has not locked in, and never the amount.
-    const paddle = ann.getByTestId('ah-pad-paddle');
+    const paddle = ann.getByTestId('gesture');
+    const shown = ann.getByTestId('controller-big');
+    await expect(ann.getByText(`You have $${110 - lot * 10}`)).toBeVisible();
     await gesture(paddle, 'up');
     await gesture(paddle, 'up');
-    await expect(ann.getByTestId('ah-pad-bid')).toHaveText('$20');
+    await expect(shown).toHaveText('$20');
     await gesture(paddle, 'down');
-    await expect(ann.getByTestId('ah-pad-bid')).toHaveText('$10');
+    await expect(shown).toHaveText('$10');
     await expect(bidders.nth(0).getByTestId('ah-paddle')).toHaveText('…');
     await gesture(paddle, 'right');
     await expect(bidders.nth(0).getByTestId('ah-paddle')).toHaveText('✓');
+    await expect(ann.getByText('Locked in', { exact: true })).toBeVisible();
     await expect(tv.getByTestId('ah-result')).toHaveCount(0);
 
-    // Bob passes with the button.
-    await bob.getByRole('button', { name: 'Pass on this lot' }).tap();
+    // Bob passes, with a keyboard.
+    await expect(bob.getByTestId('controller-big')).toHaveText('Pass');
+    await bob.getByTestId('gesture').press('ArrowRight');
 
     await expect(bidders.nth(0).getByTestId('ah-paddle')).toHaveText('$10');
     await expect(bidders.nth(1).getByTestId('ah-paddle')).toHaveText('Pass');
     await expect(tv.getByTestId('ah-result')).toContainText('Sold to Ann for $10', { timeout: 10_000 });
-    // Her phone keeps the sale to itself until the TV has told the room: the cash has not moved yet.
-    await expect(ann.getByTestId('ah-pad-cash')).toHaveText(`$${110 - lot * 10}`);
+    // Her phone keeps the sale to itself until the TV has told the room.
+    await expect(ann.getByText('Eyes on the TV…')).toBeVisible();
     await expect(tv.getByTestId('ah-verdict')).toBeVisible({ timeout: 10_000 });
     annTotal += (await dollars(tv.getByTestId('ah-worth'))) - 10;
     await expect(bidders.nth(0).getByTestId('ah-total')).toHaveText(`$${annTotal}`);
     await expect(bidders.nth(1).getByTestId('ah-total')).toHaveText('$100');
-    await expect(ann.getByTestId('ah-pad-result')).toContainText('You bought it for $10');
+    await expect(ann.getByText('You paid $10.')).toBeVisible();
   }
   await expect(tv.getByTestId('results')).toBeVisible({ timeout: 20_000 });
 });

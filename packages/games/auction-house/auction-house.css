@@ -150,29 +150,3 @@
 @media (prefers-reduced-motion: reduce) {
   .ah__glow, .ah[data-beat="bid"] .ah__lot { animation: none; }
 }
-
-/* Phone: the lot, the secret tip, and one big paddle to swipe. */
-.ah-pad { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 0.8rem; }
-.ah-pad__round { text-align: center; font-size: 1.05rem; font-weight: 800; color: var(--text-muted); }
-.ah-pad__round b { color: var(--text); font-variant-numeric: tabular-nums; }
-.ah-pad__lot { display: grid; grid-template-columns: 5.6rem minmax(0, 1fr); align-items: center; column-gap: 0.6rem; min-height: 4.2rem; }
-.ah-pad__sprite { grid-row: span 2; width: 9rem; margin: -5rem -1.7rem -0.4rem; }
-.ah-pad__name { font-size: 1.3rem; font-weight: 900; line-height: 1.15; text-wrap: balance; }
-.ah-pad__tip { font-size: 1rem; font-weight: 800; color: var(--text-muted); }
-.ah-pad__tip b { color: var(--text); font-size: 1.2rem; }
-.ah-pad__paddle {
-  flex: 1; min-height: 11rem; display: flex; flex-direction: column; align-items: center; justify-content: space-between;
-  padding: 1rem; border: var(--block); border-radius: 2rem; box-shadow: var(--drop);
-  background: #fff4d6; color: #1b0d3c; text-align: center; touch-action: none; user-select: none;
-}
-.ah-pad__paddle--locked { background: #ffd23f; }
-.ah-pad__bid { font-size: 5rem; font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; }
-.ah-pad__hint { font-size: 1.05rem; font-weight: 800; min-height: 1.4em; }
-.ah-pad__lock {
-  min-height: 3.6rem; border: var(--block); border-radius: var(--radius); box-shadow: var(--drop);
-  background: #1b0d3c; color: #fff; font: inherit; font-size: 1.25rem; font-weight: 900;
-}
-.ah-pad__status { text-align: center; font-size: 1.15rem; font-weight: 800; color: var(--text-muted); min-height: 1.6em; font-variant-numeric: tabular-nums; }
-.ah-pad__result { display: flex; flex-direction: column; gap: 0.8rem; padding: 1.4rem 1rem; border-radius: var(--radius); background: var(--surface); text-align: center; }
-.ah-pad__verdict { font-size: 1.5rem; font-weight: 900; line-height: 1.2; }
-.ah-pad__gain { font-size: 1.2rem; font-weight: 800; color: var(--text-muted); }
