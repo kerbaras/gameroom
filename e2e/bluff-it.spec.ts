@@ -1,6 +1,6 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
-import { QUESTIONS } from '../packages/games/bluff-it/questions';
-import { ROUNDS } from '../packages/games/bluff-it/logic';
+import { QUESTIONS } from '@tapup/games/bluff-it/questions';
+import { ROUNDS } from '@tapup/games/bluff-it/logic';
 import { PHONE, buttonCount, chooseGame, expectSeats, gesture, openTv } from './harness';
 
 type Look = { animal: number; color: number; outfit: number; accessory: number };
@@ -98,4 +98,55 @@ test('Bluff It: four players who built different characters play to the final re
   await expect(tv.getByTestId('results')).toBeVisible({ timeout: 30_000 });
   await expect(tv.getByTestId('results')).toContainText('Ann');
   await shot('results');
+});
+
+test('Bluff It: eight players, five on the same lie and five on the truth, keep every reveal card inside its box', async ({
+  browser,
+}, testInfo) => {
+  test.setTimeout(180_000);
+  const names = ['Ann', 'Bob', 'Cy', 'Dee', 'Eve', 'Gus', 'Hal', 'Zed'];
+  const { tv, joinUrl } = await openTv(browser);
+  const phones: Page[] = [];
+  for (const [i, name] of names.entries()) {
+    phones.push(await join(browser, joinUrl, name, { animal: i % 7, color: i % 7, outfit: i % 5, accessory: i % 6 }));
+  }
+  await expectSeats(tv, names);
+  await chooseGame(phones[0]!, 'Bluff It');
+  await gesture(phones[0]!.getByTestId('gesture'));
+  await expect(tv.getByText(`Round 1 of ${ROUNDS}`)).toBeVisible({ timeout: 30_000 });
+  const asked = await tv.getByTestId('bi-question').innerText();
+  const truth = QUESTIONS.find((q) => q.q.toUpperCase() === asked.toUpperCase())!.a;
+
+  // The first five write the same lie; the last three then fall for it while the five find the truth.
+  const shared = 'the same old lie';
+  for (const [i, phone] of phones.entries()) {
+    await phone.getByLabel('Fill the blank with a lie').fill(i < 5 ? shared : `${names[i]} fib`);
+    await phone.getByRole('button', { name: 'Send my lie' }).tap();
+  }
+  for (const [i, phone] of phones.entries()) await vote(phone, i < 5 ? truth : shared);
+
+  const cards = tv.getByTestId('bi-option');
+  await expect(tv.locator('.bi-option--truth').getByTestId('bi-voter')).toHaveCount(5, { timeout: 30_000 });
+  await expect(cards.filter({ hasText: shared }).getByTestId('bi-voter')).toHaveCount(3);
+  await expect(tv.getByTestId('bi-seat').first()).toHaveAttribute('data-mood', 'win');
+  await tv.waitForTimeout(1_000);
+  await tv.screenshot({ path: testInfo.outputPath('reveal-eight.png') });
+
+  // How far each card's answer, names and chips reach past the card's own edges (the cards are tilted under 1 degree).
+  const spill = await cards.evaluateAll((list) =>
+    list.map((card) => {
+      const box = card.getBoundingClientRect();
+      return Math.max(
+        ...[...card.querySelectorAll('.bi-option__text, .bi-option__who, .bi-chip')].map((part) => {
+          const r = part.getBoundingClientRect();
+          return Math.max(box.top - r.top, r.bottom - box.bottom, box.left - r.left, r.right - box.right);
+        }),
+      );
+    }),
+  );
+  for (const over of spill) expect(over).toBeLessThanOrEqual(0);
+  const banner = (await tv.getByTestId('bi-question').boundingBox())!;
+  for (const card of await cards.all()) {
+    expect((await card.locator('.bi-option__text').boundingBox())!.y).toBeGreaterThanOrEqual(banner.y + banner.height);
+  }
 });

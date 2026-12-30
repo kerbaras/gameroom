@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { playGame, type Played } from '../../engine/testing';
+import { playGame, type Played } from '@tapup/engine/testing';
 import { BEAT_MS, COUNT_IN, ROUND_MS, SETTLE_MS, beatAt, judge, tugOfWar } from './logic';
 
 type Tug = Played<{ beat: number; off: number }, ReturnType<typeof tugOfWar.tvView>, ReturnType<typeof tugOfWar.padView>>;

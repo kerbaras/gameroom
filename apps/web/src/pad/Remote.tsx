@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { GAMES } from '@tapup/games';
+import { GAMES } from '../catalog';
 import type { RoomState } from '@tapup/shared/protocol';
 import { GestureSurface } from '@tapup/engine/client/gestures';
 import { thumbnailOf } from '../thumbnails';

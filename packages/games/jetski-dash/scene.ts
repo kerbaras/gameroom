@@ -3,7 +3,7 @@ import { effectCanvas } from '../../engine/client/sprites';
 import { clips, frameAt, type Action, type Avatar } from '../../engine/avatar';
 import { effectClips, type Effect } from '../../engine/sprites';
 import type { Player } from '../../shared/protocol';
-import { buildCourse, KINDS, MAX_BEHIND_MS, RIGHT_BANK, SPIN_MS, STEP_MS, stepRace, type Mark, type Rider } from './logic';
+import { acrossIn, buildCourse, KINDS, LANE_PX, MAX_BEHIND_MS, SPIN_MS, STEP_MS, stepRace, type Mark, type Rider } from './logic';
 import { fixtures, jetski, life, sheet, tile, TILE, TILE_SHEETS, type Fixture, type Material, type View } from './sprites';
 
 export interface SceneView {
@@ -18,16 +18,14 @@ export interface SceneView {
 
 /** The scene is drawn in the kit's own pixels and scaled up whole, so a screen this tall shows them 1:1. */
 const ROWS_PX = 360;
-/** The channel the race is steered in is this many tiles wide; the banks take whatever is left of the screen. */
-const CHANNEL = 14 * TILE;
-/** The part of the channel riders use: a tile short of each bank, so a hull at the limit stays on the water. */
-const LANE = CHANNEL - 2 * TILE;
+/** The part of the channel riders use, which is what the hit boxes are measured against. */
+const LANE = LANE_PX;
+/** The channel the race is steered in: the lane and a tile each side, so a hull at the limit stays on the water. The banks take whatever is left of the screen. */
+const CHANNEL = LANE + 2 * TILE;
 /** Sprite pixels scrolled per ms of course. */
 const PX_PER_MS = 0.085;
 /** Where the leader rides, as a share of the screen height: the rest of the pack trails below. */
 const LEADER = 0.64;
-/** The least two riders side by side are drawn apart, in channel widths. */
-const APART = 0.085;
 /** A puff of foam is left in the wake this often. */
 const PUFF_MS = 70;
 const INK = '#1b0d3c';
@@ -257,27 +255,21 @@ export function createScene(canvas: HTMLCanvasElement) {
         });
       }
 
-      // Riders pass through each other, so those side by side are nudged apart on screen to keep everyone in view.
-      const shown = new Map<Rider, number>();
-      const abreast = [...riders].map(([, f]) => f).sort((a, b) => a.x - b.x);
-      const beside = (a: Rider, b: Rider) => Math.abs(along(a) - along(b)) < 500;
-      for (const f of abreast) shown.set(f, f.x + (f.v * Math.min(rest, STEP_MS)) / 1000);
-      for (let i = 1; i < abreast.length; i++) {
-        const [a, b] = [abreast[i - 1]!, abreast[i]!];
-        if (beside(a, b)) shown.set(b, Math.max(shown.get(b)!, shown.get(a)! + APART));
-      }
-      for (let i = abreast.length - 1; i >= 0; i--) {
-        const [a, b] = [abreast[i]!, abreast[i + 1]];
-        shown.set(a, Math.min(shown.get(a)!, b && beside(a, b) ? shown.get(b)! - APART : RIGHT_BANK));
-      }
+      // Riders sit side by side in the race itself, so each is drawn where it is hit and nobody is hidden.
+      const shown = acrossIn(
+        riders.map(([, f]) => f),
+        course,
+        stepped,
+        Math.min(rest, STEP_MS),
+      );
       const names: Array<{ text: string; x: number; y: number; fill: string }> = [];
       const seen = new Set<string>();
-      for (const [id, f] of riders) {
+      for (const [i, [id, f]] of riders.entries()) {
         const player = players.find((one) => one.id === id);
         if (!player) continue;
         seen.add(id);
         const d = along(f);
-        const across = shown.get(f)!;
+        const across = shown[i]!;
         const x = toX(across);
         const y = toY(d);
         const spin = raced < f.spinUntil;

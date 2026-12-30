@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { buttonCount, chooseGame, gesture, openPhone, openTv } from './harness';
+import { buttonCount, chooseGame, gesture, openPhone, openTv, textsOf } from './harness';
 
 const NAMES = ['Ann', 'Bob', 'Cy', 'Dee'];
 const big = (phone: Page) => phone.getByTestId('ptp-big');
@@ -43,14 +43,17 @@ test('Pass the Panic: four players swipe the bomb along the row, deflect it, and
   await expect(seats.nth(second)).toHaveAttribute('data-pose', /hold|panic/, { timeout: 4_000 });
 
   // They throw it back, and the first player taps to deflect it: it returns to the thrower.
+  // The bomb is in the air for half a second, so the tap is lined up before the throw and lands as it comes in.
+  const calls = await textsOf(tv.getByTestId('ptp-call'));
+  const deflect = gesture(phones[first]!.getByTestId('gesture'), undefined, '[data-state=incoming]');
   await gesture(phones[second]!.getByTestId('gesture'), 'left');
-  await expect(big(phones[first]!)).toHaveText('Incoming!');
-  await gesture(phones[first]!.getByTestId('gesture'));
-  await expect(tv.getByTestId('ptp-call')).toHaveText(/Deflected/, { timeout: 4_000 });
+  await deflect;
   await expect(phones[first]!.locator('.ptp-pad__shield')).toHaveAttribute('data-ready', 'false');
   await expect(seats.nth(first).locator('.ptp__badge')).toHaveAttribute('data-ready', 'false');
   await expect(seats.nth(second).locator('.ptp__badge')).toHaveAttribute('data-ready', 'true');
   await expect(seats.nth(second)).toHaveAttribute('data-pose', /hold|panic|boom/, { timeout: 4_000 });
+  // The TV says so only while the bomb flies back, which is over by the time a busy machine looks.
+  expect(await calls()).toContainEqual(expect.stringMatching(/Deflected/));
 
   // Nobody passes again: three bombs go off, one player is left, and the results come up.
   await expect(tv.getByTestId('results')).toBeVisible({ timeout: 120_000 });

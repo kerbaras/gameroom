@@ -1,18 +1,14 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import type { GameUi } from '../../engine/game-sdk';
-import { AvatarSprite } from '../../engine/client/avatar';
-import { useTicker } from '../../engine/client/clock';
-import { GestureSurface, useMotionAccess, useTilt } from '../../engine/client/gestures';
+import type { GameUi } from '@tapup/engine/game-sdk';
+import { AvatarSprite } from '@tapup/engine/client/avatar';
+import { useTicker } from '@tapup/engine/client/clock';
+import { GestureSurface, useMotionAccess, useTilt } from '@tapup/engine/client/gestures';
 import { createScene, type SceneView } from './scene';
 import './paper-planes.css';
 
 interface PadView {
-  startsAt: number;
   place: number;
   of: number;
-  metres: number;
-  rings: number;
-  steer: number;
   stalling: boolean;
   down: boolean;
   over: boolean;
@@ -80,8 +76,7 @@ export const paperPlanesUi: GameUi<Input, SceneView, PadView> = {
     );
   },
 
-  Pad({ view, send, now }) {
-    useTicker();
+  Pad({ view, send }) {
     const canTilt = useMotionAccess() === 'granted';
     // A phone can allow motion and still never report any (a laptop, a tablet with no sensor): it is tilt once one arrives.
     const [tilting, setTilting] = useState(false);
@@ -121,8 +116,12 @@ export const paperPlanesUi: GameUi<Input, SceneView, PadView> = {
       return () => clearInterval(id);
     }, []);
 
-    const t = now();
-    const waiting = t < view.startsAt;
+    // A stall is felt, not read: the eyes stay on the TV.
+    const stalling = view.stalling && !done;
+    useEffect(() => {
+      if (stalling) navigator.vibrate?.([40, 60, 40]);
+    }, [stalling]);
+
     const nose = done ? 'level' : steer > 0 ? 'climb' : steer < 0 ? 'dive' : 'level';
     return (
       <GestureSurface
@@ -151,24 +150,17 @@ export const paperPlanesUi: GameUi<Input, SceneView, PadView> = {
         <span className={`pln-pad__half${nose === 'climb' ? ' pln-pad__half--on' : ''}`} aria-hidden="true">
           ▲
         </span>
-        <span className="pln-pad__big" data-testid="pln-pad-metres">
-          {waiting ? secondsLeft(view.startsAt, t) : `${view.metres} m`}
-        </span>
         <span className="pln-pad__stick" data-testid="pln-pad-control" data-control={tilting ? 'tilt' : 'touch'} aria-hidden="true">
           <span className="pln-pad__bubble" style={{ top: `${50 - (done ? 0 : steer) * 42}%` }} />
         </span>
-        <span className="pln-pad__hint" data-testid="pln-pad-hint">
-          {done
-            ? `Splashdown! ${ordinal(view.place)} of ${view.of}`
-            : view.stalling
-              ? 'Stalling! Nose down!'
-              : tilting
-                ? 'Tilt back to climb, forward to dive'
-                : 'Hold the top to climb, the bottom to dive'}
-        </span>
-        <span className={`pln-pad__half${nose === 'dive' ? ' pln-pad__half--on' : ''}`} aria-hidden="true">
+        <span className={`pln-pad__half${nose === 'dive' ? ' pln-pad__half--on' : ''}`} data-testid="pln-pad-dive" data-stalling={stalling || undefined} aria-hidden="true">
           ▼
         </span>
+        {done && (
+          <span className="pln-pad__hint" data-testid="pln-pad-hint">
+            Splashdown! {ordinal(view.place)} of {view.of}
+          </span>
+        )}
       </GestureSurface>
     );
   },

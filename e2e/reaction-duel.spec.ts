@@ -30,6 +30,9 @@ test('each player runs the track as the avatar they built, through to the result
   for (let round = 1; round <= 5; round++) {
     await expect(light).toHaveAttribute('data-state', 'wait', { timeout: 10_000 });
     await expect(runners).toHaveCount(CAST.length);
+    // The start lights and the phone's cue are the sprite kit's.
+    await expect(light.locator('[data-sprite="stoplight"]')).toHaveCount(2);
+    await expect(pads[0]!.locator('[data-sprite="tap"]')).toBeVisible();
     for (const [i, { name, avatar }] of CAST.entries()) {
       const sprite = runners.nth(i).locator('.avatar');
       await expect(sprite).toHaveAttribute('data-avatar', Object.values(avatar).join('.'));
@@ -51,6 +54,9 @@ test('each player runs the track as the avatar they built, through to the result
     if (round === 2) {
       await expect(runners.nth(1)).toHaveAttribute('data-action', 'stun');
       await expect(runners.nth(2)).toHaveAttribute('data-action', 'sleep');
+      await expect(runners.nth(1).locator('[data-sprite="stun"]')).toBeVisible();
+      await expect(runners.nth(2).locator('[data-sprite="sleep"]')).toBeVisible();
+      await expect(pads[1]!.locator('[data-sprite="stun"]')).toBeVisible();
     }
   }
   await expect(tv.getByTestId('results')).toBeVisible({ timeout: 10_000 });

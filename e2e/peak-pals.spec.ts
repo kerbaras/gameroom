@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
-import { PLAYER_H, PLAYER_W } from '../packages/games/peak-pals/logic';
+import { COLS } from '@tapup/games/peak-pals/levels';
+import { PLAYER_H, PLAYER_W } from '@tapup/games/peak-pals/logic';
 import { buttonCount, chooseGame, expectSeats, gesture, openPhone, openTv } from './harness';
 
 /** The left end of the first level's ledge, in tiles. */
@@ -156,4 +157,29 @@ test('Peak Pals: one player stands on the other to reach the key, and both go th
   await expect(tv.getByTestId('pp-world')).toHaveAttribute('data-level', '1', { timeout: 10_000 });
   await expect(tv.getByTestId('pp-pal')).toHaveCount(2);
   await shot('6-level-2');
+});
+
+test('Peak Pals: a player against either side wall is drawn whole', async ({ browser }, testInfo) => {
+  test.setTimeout(60_000);
+  const { tv, joinUrl } = await openTv(browser);
+  const ann = await openPhone(browser, joinUrl, 'Ann', undefined, true);
+  const bob = await openPhone(browser, joinUrl, 'Bob', undefined, true);
+  await expectSeats(tv, ['Ann', 'Bob']);
+  await chooseGame(ann, 'Peak Pals');
+  await gesture(ann.getByTestId('gesture'));
+  await expect(tv.getByTestId('pp-pal')).toHaveCount(2);
+
+  /** How far a player's picture and name tag reach past the edges of the screen, in pixels. */
+  const cutOff = (i: number) =>
+    tv.getByTestId('pp-pal').nth(i).evaluate((pal) => {
+      const stage = pal.closest('.pp')!.getBoundingClientRect();
+      const drawn = [...pal.querySelectorAll('*')].map((part) => part.getBoundingClientRect());
+      return Math.round(Math.max(0, ...drawn.map((box) => stage.left - box.left), ...drawn.map((box) => box.right - stage.right)));
+    });
+
+  await Promise.all([walkUntilStoppedAt(tv, ann, 0, 'left', PLAYER_W / 2), walkUntilStoppedAt(tv, bob, 1, 'right', COLS - PLAYER_W / 2)]);
+  await tv.screenshot({ path: testInfo.outputPath('walls.png') });
+  // The picture eases to where the player stopped.
+  await expect.poll(() => cutOff(0)).toBe(0);
+  await expect.poll(() => cutOff(1)).toBe(0);
 });

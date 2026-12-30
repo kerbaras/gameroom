@@ -1,8 +1,8 @@
 import { useEffect, useRef, type CSSProperties } from 'react';
-import type { GameUi } from '../../engine/game-sdk';
-import { AvatarSprite } from '../../engine/client/avatar';
-import { useTicker } from '../../engine/client/clock';
-import { CueSprite } from '../../engine/client/sprites';
+import type { GameUi } from '@tapup/engine/game-sdk';
+import { AvatarSprite } from '@tapup/engine/client/avatar';
+import { useTicker } from '@tapup/engine/client/clock';
+import { CueSprite } from '@tapup/engine/client/sprites';
 import { createScene, type SceneView } from './scene';
 import './updraft.css';
 

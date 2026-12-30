@@ -18,7 +18,7 @@ packages/games/<id>/ui.tsx          Tv and Pad components (no Pad with the engin
 packages/games/<id>/<id>.css        its styles (optional)
 packages/games/<id>/thumbnail.webp  its picture on the home screen
 packages/games/index.ts             one line: add the GameDef to GAMES
-apps/web/src/games.ts            one line: add the screens to GAME_UI
+apps/web/src/games.ts               one line: how to load the screens, in LOADERS
 ```
 
 Nothing else. If a game needs the framework to change, raise that separately instead of patching it in the game.

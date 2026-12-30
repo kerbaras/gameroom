@@ -9,6 +9,8 @@ export const NAME_MAX = 12;
 export const CODE_LENGTH = 4;
 /** How long the console names a game on the TV before the game begins. */
 export const LAUNCH_MS = 1200;
+/** How long a launch waits for a screen that has not loaded the game, so one dead phone cannot hold the room. */
+export const LOAD_CAP_MS = 5000;
 /** No I or O, so a code read off a TV is never confused with 1 or 0. */
 export const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
 
@@ -46,6 +48,8 @@ export const ClientMsg = z.discriminatedUnion('t', [
   /** Forwarded to the running game, which validates `d` with its own schema. */
   /** `n` numbers the input, so one that a phone sends again after a reconnect is counted once. */
   z.object({ t: z.literal('input'), d: z.unknown(), n: z.number().optional() }),
+  /** This screen has the code of the game being launched, so the game need not wait for it. */
+  z.object({ t: z.literal('loaded'), d: z.object({ gameId: z.string().max(32) }) }),
   z.object({ t: z.literal('ping'), d: z.object({ c: z.number() }) }),
 ]);
 export type ClientMsg = z.infer<typeof ClientMsg>;
@@ -61,6 +65,8 @@ export const RoomState = z.object({
   /** False while the TV is away, so phones can say why nothing is happening. */
   tvConnected: z.boolean(),
   gameId: z.string().nullable(),
+  /** Ids of the players who joined after the running game began, so they watch it and play the next one. */
+  sittingOut: z.array(z.string()),
   /** The game selected on the home screen; null means the first one. */
   focus: z.string().nullable(),
   /** Scores by player id of the game that just ended; set in the `results` phase. */

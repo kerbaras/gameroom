@@ -1,6 +1,6 @@
 import { z } from 'zod';
-import { placeOf } from '../../shared/results';
-import { defineGame } from '../../engine/game-sdk';
+import { placeOf } from '@tapup/shared/results';
+import { defineGame } from '@tapup/engine/game-sdk';
 
 /**
  * Paper Planes: everyone is thrown off the same hilltop at the same moment and gets one glide.
@@ -244,13 +244,10 @@ export const paperPlanes = defineGame({
   padView: (s, playerId) => {
     const p = s.planes[playerId];
     const all = scores(s);
+    // Nothing here ticks: the distance and the rings are the TV's to show.
     return {
-      startsAt: s.startsAt,
       place: p ? placeOf(all, playerId) : 1,
       of: Object.keys(s.planes).length,
-      metres: p ? Math.round(p.x) : 0,
-      rings: p?.rings ?? 0,
-      steer: p?.steer ?? 0,
       stalling: p ? p.downAt < 0 && s.t > 0 && p.v < STALL_SPEED : false,
       down: p ? p.downAt >= 0 : true,
       over: s.over,

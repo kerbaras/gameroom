@@ -1,9 +1,9 @@
-import { useEffect, useState, type CSSProperties } from 'react';
-import type { GameUi, Player } from '../../engine/game-sdk';
-import { AvatarSprite } from '../../engine/client/avatar';
-import { useTicker } from '../../engine/client/clock';
-import { CueSprite, EffectSprite, PropSprite } from '../../engine/client/sprites';
-import type { Effect } from '../../engine/sprites';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import type { GameUi, Player } from '@tapup/engine/game-sdk';
+import { AvatarSprite } from '@tapup/engine/client/avatar';
+import { useTicker } from '@tapup/engine/client/clock';
+import { CueSprite, EffectSprite, PropSprite } from '@tapup/engine/client/sprites';
+import type { Effect } from '@tapup/engine/sprites';
 import { FOOL_POINTS, LIE_MAX, REVEAL_STEP_MS, TRUTH_POINTS, type bluffIt } from './logic';
 import './bluff-it.css';
 
@@ -42,6 +42,46 @@ function Chip({ player }: { player: Player | undefined }) {
       <AvatarSprite avatar={player.avatar} className="bi-chip__face" />
       {player.name}
     </span>
+  );
+}
+
+/** Each step down in size when a card's contents do not fit, and the smallest they get. */
+const CARD_STEP = 0.94;
+const CARD_MIN_SCALE = 0.4;
+
+/**
+ * An answer card on the TV. The grid gives every card the same box, so one that many players wrote or picked
+ * (a line of authors, a chip per voter) shrinks its contents until they fit inside it.
+ */
+function OptionCard({ className, crowd, children }: { className: string; crowd: string; children: ReactNode }) {
+  const ref = useRef<HTMLLIElement>(null);
+  useLayoutEffect(() => {
+    const card = ref.current;
+    const contents = card?.firstElementChild;
+    if (!card || !(contents instanceof HTMLElement)) return;
+    const fit = () => {
+      const { paddingTop, paddingBottom } = getComputedStyle(card);
+      const room = card.clientHeight - parseFloat(paddingTop) - parseFloat(paddingBottom);
+      let scale = 1;
+      card.style.setProperty('--bi-fit', '1');
+      while (contents.offsetHeight > room && scale > CARD_MIN_SCALE) {
+        scale *= CARD_STEP;
+        card.style.setProperty('--bi-fit', String(scale));
+      }
+    };
+    // Refit when the card itself changes size: the TV resized, or another row of cards arrived.
+    const watcher = new ResizeObserver(fit);
+    watcher.observe(card);
+    document.fonts.addEventListener('loadingdone', fit);
+    return () => {
+      watcher.disconnect();
+      document.fonts.removeEventListener('loadingdone', fit);
+    };
+  }, [crowd]);
+  return (
+    <li ref={ref} className={className} data-testid="bi-option">
+      <span className="bi-option__fit">{children}</span>
+    </li>
   );
 }
 
@@ -103,10 +143,13 @@ export const bluffItUi: GameUi<Input, TvView, PadView> = {
     const order = view.options.map((_, i) => i).sort((a, b) => Number(view.options[a]!.truth) - Number(view.options[b]!.truth));
     const uncovered = revealing ? Math.floor((now() - view.revealAt) / REVEAL_STEP_MS) : 0;
     const allOut = revealing && uncovered >= order.length;
+    // A third row of cards needs smaller cards; that, or a stage of seven or eight, needs a smaller banner and stage.
+    const dense = view.options.length > 6;
+    const packed = dense || playing.length > 6;
     const late = !revealing && secondsLeft(view.deadline, now()) <= LOW_SECONDS;
 
     return (
-      <div className={`bi bi--${view.phase}${view.options.length > 6 ? ' bi--dense' : ''}`}>
+      <div className={`bi bi--${view.phase}${dense ? ' bi--dense' : ''}${packed ? ' bi--packed' : ''}`}>
         <p className="bi__meta">
           <span className="bi__logo">Bluff It</span>
           <span className="bi__round">
@@ -130,10 +173,10 @@ export const bluffItUi: GameUi<Input, TvView, PadView> = {
             {view.options.map((option, i) => {
               const open = revealing && order.indexOf(i) < uncovered;
               return (
-                <li
+                <OptionCard
                   key={i}
                   className={`bi-option${open ? (option.truth ? ' bi-option--truth' : ' bi-option--lie') : ''}`}
-                  data-testid="bi-option"
+                  crowd={open ? [option.text, ...option.authors, ...option.voters].map((id) => byId.get(id)?.name ?? id).join() : option.text}
                 >
                   {open && option.truth && <PropSprite name="trophy" play className="bi-option__trophy" />}
                   <span className="bi-option__text">{option.text}</span>
@@ -160,7 +203,7 @@ export const bluffItUi: GameUi<Input, TvView, PadView> = {
                       {option.voters.length === 0 && <i>nobody picked it</i>}
                     </span>
                   )}
-                </li>
+                </OptionCard>
               );
             })}
           </ol>

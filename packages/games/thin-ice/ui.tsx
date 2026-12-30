@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import type { GameUi } from '../../engine/game-sdk';
-import { AvatarSprite } from '../../engine/client/avatar';
-import { useTicker } from '../../engine/client/clock';
-import { GestureSurface, type SwipeDir } from '../../engine/client/gestures';
-import { CueSprite } from '../../engine/client/sprites';
+import type { GameUi } from '@tapup/engine/game-sdk';
+import { AvatarSprite } from '@tapup/engine/client/avatar';
+import { useTicker } from '@tapup/engine/client/clock';
+import { GestureSurface, type SwipeDir } from '@tapup/engine/client/gestures';
+import { CueSprite } from '@tapup/engine/client/sprites';
 import { ROUNDS, STOMP_MS, THROW_MS, type Go, type Move } from './logic';
 import { createScene, type SceneView } from './scene';
 import { floe, sheet, sheetsReady, tile, TILE } from './sprites';

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { defineGame, type Ctx, type Player } from '../../engine/game-sdk';
+import { defineGame, type Ctx, type Player } from '@tapup/engine/game-sdk';
 
 /** A turn that runs out draws toys (or passes), so a pocketed phone never stalls the room. */
 export const TURN_MS = 30_000;

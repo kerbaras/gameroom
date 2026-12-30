@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
-import { colors } from '../../engine/avatar';
-import { Art, WHITE, X } from '../../engine/avatar/pixel';
-import { pixelPaths } from '../../engine/client/pixel-art';
+import { colors } from '@tapup/engine/avatar';
+import { Art, WHITE, X } from '@tapup/engine/avatar/pixel';
+import { pixelPaths } from '@tapup/engine/client/pixel-art';
 
 /**
  * The sprite kit's balloon (`balloon` in `packages/engine/sprites`), drawn here at every size so it can grow a pixel

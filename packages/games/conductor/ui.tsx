@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import type { GameUi } from '../../engine/game-sdk';
-import type { Player } from '../../shared/protocol';
-import { AvatarSprite } from '../../engine/client/avatar';
-import { GestureSurface, type Press } from '../../engine/client/gestures';
-import { CueSprite, EffectSprite, PropSprite } from '../../engine/client/sprites';
+import type { GameUi } from '@tapup/engine/game-sdk';
+import type { Player } from '@tapup/shared/protocol';
+import { AvatarSprite } from '@tapup/engine/client/avatar';
+import { GestureSurface, type Press } from '@tapup/engine/client/gestures';
+import { CueSprite, EffectSprite, PropSprite } from '@tapup/engine/client/sprites';
 import { Pixels } from './art';
 import { Band } from './audio';
 import { MAX_SCORE, OK_MS, gradeOf, type Grade, type Input, type PadView, type TvView } from './logic';
@@ -239,7 +239,7 @@ function Tv({ view, players, now }: { view: TvView; players: Player[]; now: () =
                 {solo && <EffectSprite name="star" className="cnd-seat__spot" />}
               </div>
               <p className="cnd-seat__name">
-                {player?.name ?? '—'}
+                <span>{player?.name ?? '—'}</span>
                 <small>{encore ? `${Math.round((view.scores[seat.id] ?? 0) / 10)}%` : streak >= 4 ? `${streak} in a row` : INSTRUMENT_NAMES[instrument]}</small>
               </p>
             </section>

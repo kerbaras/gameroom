@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { playGame } from './testing';
 import { Controller } from './Controller';
-import { game, hold, swipe, tap, type PhoneView } from '.';
+import { game, hold, mash, MAX_BATCH, shake, swipe, tap, type PhoneView } from '.';
 
 /** Runners on a random track: holding runs, a tap jumps. */
 const runners = () =>
@@ -99,9 +99,49 @@ describe('the engine', () => {
   });
 });
 
+describe('a game of effort', () => {
+  const pumps = game({ id: 'pumps', name: 'Pumps', blurb: '', players: [1, 8] })
+    .world({ spawn: () => ({ air: 0, taps: 0 }) })
+    .round({ readyMs: 1_000, playMs: 5_000, outroMs: 500, score: (body) => body.air })
+    .control('pump', shake('Shake', { swipe: 'Swipe', perSecond: 10, shows: { unit: 'l' } }), (body, air) => {
+      body.air += air;
+    })
+    .control('tap', mash('Tap'), (body, taps) => {
+      body.taps += taps;
+    })
+    .build({ tv: ({ bodies }) => bodies });
+  const pump = (value: number) => ({ control: 'pump', value, at: 0 });
+
+  it('needs no map or physics, and counts from the start until the results', () => {
+    const played = playGame(pumps, 1, (g) => {
+      g.input(0, pump(5));
+      g.advance(1_000);
+      g.input(0, pump(5));
+      g.input(0, { control: 'tap', value: 3, at: 0 });
+      expect(g.tv()).toEqual({ p1: { air: 5, taps: 3 } });
+      expect(g.pad(0)).toMatchObject({ made: { pump: 5, tap: 3 } });
+      g.advance(5_400);
+      g.input(0, pump(7)); // on its way since before the finish
+      g.advance(100);
+    });
+    expect(played.scores).toEqual({ p1: 12 });
+  });
+
+  it('counts no more than the hardest shake could make, and takes only whole batches', () => {
+    playGame(pumps, 1, (g) => {
+      g.advance(3_000);
+      for (let i = 0; i < 5; i++) g.input(0, pump(MAX_BATCH.shake));
+      expect(g.tv().p1!.air).toBe(20 + MAX_BATCH.shake);
+      for (const bad of [0, 0.5, MAX_BATCH.shake + 1]) g.rawInput(0, pump(bad));
+      g.rawInput(0, { control: 'tap', value: MAX_BATCH.mash + 1, at: 0 });
+      expect(g.tv().p1).toEqual({ air: 20 + MAX_BATCH.shake, taps: 0 });
+    });
+  });
+});
+
 describe('the phone', () => {
   const draw = (controls: object, now: number) => {
-    const view: PhoneView = { startsAt: 1_000, finishAt: 5_000, held: [], big: '7' };
+    const view: PhoneView = { startsAt: 1_000, finishAt: 5_000, held: [], made: { c: 50 }, big: '7' };
     return renderToStaticMarkup(createElement(Controller, { controls: controls as never, view, send: () => {}, now: () => now }));
   };
   const labels = (html: string) => [...html.matchAll(/aria-label="([^"]+)"/g)].map((m) => m[1]);
@@ -117,5 +157,14 @@ describe('the phone', () => {
     expect(draw(controls, 2_000)).toContain('>7</p>');
     expect(draw(controls, 2_000)).not.toContain('aria-disabled');
     expect(draw(controls, 5_000)).toContain('aria-disabled="true"');
+  });
+
+  it('keeps a mash or a shake off until the start, then shows its total in a unit or as a bar', () => {
+    const c = (shows: { unit: string } | { full: number }) => ({ c: shake('Shake', { swipe: 'Swipe', perSecond: 10, shows }) });
+    expect(draw(c({ unit: 'l' }), 0)).toContain('aria-disabled="true"');
+    expect(draw(c({ unit: 'l' }), 2_000)).toMatch(/controller-total">50(<!-- -->)? (<!-- -->)?l</);
+    expect(draw(c({ full: 40 }), 2_000)).toContain('data-filled="1" data-percent="25"');
+    expect(draw({ c: mash('Tap fast') }, 0)).toContain('aria-disabled="true"');
+    expect(draw({ c: mash('Tap fast') }, 2_000)).not.toContain('>Tap fast<');
   });
 });

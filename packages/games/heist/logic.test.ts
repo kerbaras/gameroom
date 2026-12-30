@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { playGame, type Played } from '../../engine/testing';
+import { playGame, type Played } from '@tapup/engine/testing';
 import {
   BRIEF_MS, ESCAPE_POINTS, GEM_POINTS, JAM_COOLDOWN_MS, JAM_MS, RECAP_MS, ROUNDS, ROUND_MS, STRIKES, VAULTS,
   cell, find, heist, routeOf, sightOf, walk, xy, type Act, type Dir,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { playGame, type Played } from '../../engine/testing';
+import { playGame, type Played } from '@tapup/engine/testing';
 import { BUDDY_R, GRACE_MS, HOLD_MAX_MS, ROUNDS, SPIN_MS, aimAt, bumperBuddies, floorAt } from './logic';
 
 type Game = Played<{ hold: boolean; at: number }, ReturnType<typeof bumperBuddies.tvView>, ReturnType<typeof bumperBuddies.padView>>;

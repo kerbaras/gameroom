@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { defineGame, type Ctx, type Player } from '../../engine/game-sdk';
+import { defineGame, type Ctx, type Player } from '@tapup/engine/game-sdk';
 import { LOTS } from './lots';
 
 export const ROUNDS = 6;

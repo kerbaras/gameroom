@@ -1,10 +1,10 @@
 import { memo, useEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
-import type { GameUi, Player } from '../../engine/game-sdk';
-import { AvatarSprite } from '../../engine/client/avatar';
-import { useTicker } from '../../engine/client/clock';
-import { EffectSprite } from '../../engine/client/sprites';
-import type { Action } from '../../engine/avatar';
-import type { Effect } from '../../engine/sprites';
+import type { GameUi, Player } from '@tapup/engine/game-sdk';
+import { AvatarSprite } from '@tapup/engine/client/avatar';
+import { useTicker } from '@tapup/engine/client/clock';
+import { EffectSprite } from '@tapup/engine/client/sprites';
+import type { Action } from '@tapup/engine/avatar';
+import type { Effect } from '@tapup/engine/sprites';
 import { HEIGHT, MAX_HP, MAX_POWER, MIN_POWER, SAMPLE_MS, STEP, WIDTH, type burrowBlast } from './logic';
 import { FULL_DRAG, readDrag, type Aim } from './aim';
 import { FIXTURES, FIXTURE_FRAME_MS, GEAR_FRAME_MS, PIXEL, TILE, TILES, TURF, gearOf, type Gear, type Sheet } from './sprites';

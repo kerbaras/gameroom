@@ -1,9 +1,9 @@
 import { useEffect, useState, type CSSProperties, type PointerEvent } from 'react';
-import type { GameUi } from '../../engine/game-sdk';
-import type { Action } from '../../engine/avatar';
-import { AvatarSprite } from '../../engine/client/avatar';
-import { useTicker } from '../../engine/client/clock';
-import { GestureSurface, type SwipeDir } from '../../engine/client/gestures';
+import type { GameUi } from '@tapup/engine/game-sdk';
+import type { Action } from '@tapup/engine/avatar';
+import { AvatarSprite } from '@tapup/engine/client/avatar';
+import { useTicker } from '@tapup/engine/client/clock';
+import { GestureSurface, type SwipeDir } from '@tapup/engine/client/gestures';
 import type { spyAmongUs } from './logic';
 import './spy-among-us.css';
 

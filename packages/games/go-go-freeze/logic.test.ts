@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { playGame, type Played } from '../../engine/testing';
+import { playGame, type Played } from '@tapup/engine/testing';
 import { GOAL, GRACE_MS, LAG_MS, SETBACK, SPEED, goGoFreeze, placings, type Light } from './logic';
 
 type Tv = ReturnType<typeof goGoFreeze.tvView>;

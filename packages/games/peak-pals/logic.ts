@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { defineGame, type Ctx } from '../../engine/game-sdk';
+import { defineGame, type Ctx } from '@tapup/engine/game-sdk';
 import { COLS, LEVELS, PARSED, ROWS, type Parsed } from './levels';
 
 /**

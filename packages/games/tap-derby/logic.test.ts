@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { playGame, type Played } from '../../engine/testing';
+import { playGame, type Played } from '@tapup/engine/testing';
 import { GOAL, placings, tapDerby } from './logic';
 
 type Race = Played<{ taps: number }, unknown, unknown>;

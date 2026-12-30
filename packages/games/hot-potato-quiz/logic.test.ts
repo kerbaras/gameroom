@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { playGame, type Played } from '../../engine/testing';
+import { playGame, type Played } from '@tapup/engine/testing';
 import { BOOM_POINTS, DIRS, LAG_MS, READ_MS, REVEAL_MS, ROUNDS, SHOUT_MS, catcher, hotPotatoQuiz, type Dir } from './logic';
 import { QUESTIONS } from './questions';
 

@@ -62,11 +62,21 @@ test('each player sits at the table as the avatar they built, through to the res
 
     const tellerPhone = phones[round]!;
     const others = phones.filter((phone) => phone !== tellerPhone);
-    await tellerPhone.getByLabel('Your clue').fill(`Clue ${round + 1}`);
+    // The first storyteller says the clue out loud and types nothing; the rest type theirs.
+    if (round > 0) await tellerPhone.getByLabel('Your clue').fill(`Clue ${round + 1}`);
     // Only whoever has a card to flick up is shown the cue for it.
     await expect(tellerPhone.locator('[data-sprite="swipeUp"]')).toBeVisible();
     await expect(others[0]!.locator('[data-sprite="swipeUp"]')).toHaveCount(0);
     await play(tellerPhone, /storyteller/);
+    // The headline is the storyteller and words, and the cards are kit sprites: nothing is left to a system emoji font.
+    const title = tv.getByTestId('dd-title');
+    await expect(title).toHaveText(round > 0 ? `“Clue ${round + 1}”` : `Listen to ${teller}`, { timeout: SLOW_LINK_MS });
+    await expect(title.locator('.avatar')).toHaveCount(round > 0 ? 0 : 1);
+    if (round === 0) await expect(title.locator('.avatar')).toHaveAttribute('data-avatar', look(teller));
+    const hand = others[0]!.locator('.dd-art');
+    await expect(hand).not.toHaveCount(0);
+    await expect(hand.locator('[data-subject="hero"]')).toHaveCount(await hand.count());
+    await expect(others[0]!.locator('.dd-art text')).toHaveCount(0);
     for (const phone of others) await play(phone, /Bluff/);
     await expect(sub).toContainText('Vote on your phone', { timeout: SLOW_LINK_MS });
     for (const phone of others) await play(phone, /Which card/);

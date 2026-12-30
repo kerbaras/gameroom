@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { defineGame, type Ctx } from '../../engine/game-sdk';
+import { defineGame, type Ctx } from '@tapup/engine/game-sdk';
 import { INSTRUMENTS, SONGS, buildChart, type Chart } from './song';
 
 /** From the game starting to the first beat: the launch card, then a bar counted in. */

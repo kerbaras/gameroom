@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import type { GameUi } from '../../engine/game-sdk';
-import { AvatarSprite } from '../../engine/client/avatar';
-import { useTicker } from '../../engine/client/clock';
-import { GestureSurface } from '../../engine/client/gestures';
+import type { GameUi } from '@tapup/engine/game-sdk';
+import { AvatarSprite } from '@tapup/engine/client/avatar';
+import { useTicker } from '@tapup/engine/client/clock';
+import { GestureSurface } from '@tapup/engine/client/gestures';
 import { HOLD_MAX_MS, ROUNDS, aimAt, powerOf, type bumperBuddies } from './logic';
-import { CueSprite } from '../../engine/client/sprites';
+import { CueSprite } from '@tapup/engine/client/sprites';
 import { createScene, type Snap } from './scene';
 import { tileUrl } from './sprites';
 import './bumper-buddies.css';

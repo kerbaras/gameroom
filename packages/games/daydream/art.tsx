@@ -1,4 +1,6 @@
 import type { ReactNode } from 'react';
+import { COMPANIONS, HEROES, SUBJECT_CELL, SUBJECT_COLUMNS, type Subject } from './kit';
+import sheet from './assets/subjects.png';
 
 /** mulberry32, so a card looks the same on every screen. */
 function seeded(seed: number): () => number {
@@ -15,16 +17,46 @@ function seeded(seed: number): () => number {
 const W = 300;
 const H = 400;
 
-const HEROES = [
-  '🦊', '🐋', '🦉', '🐘', '🐌', '🦋', '🐙', '🦒', '🐇', '🦌', '🐢', '🦜', '🐝', '🐺', '🐟', '🦔', '🐓', '🦇',
-  '🎈', '⏰', '🔑', '🎻', '🎪', '⛵', '🚲', '🌂', '📚', '🏮', '🎠', '⏳', '🔔', '👑', '🎭', '🚪', '🏠', '🗼',
-  '🌋', '🌳', '🌵', '🍄', '🌹', '🌻', '🍎', '🍋', '🫖', '🎲', '🧸', '🤖', '👻', '🧙', '💃', '🧗', '🤹', '🧜',
-  '🚀', '🎹', '🕯️', '🧭', '🪐', '⚓', '🎡', '🛁', '📺', '💡', '🧵', '🎩', '👁️', '🐚', '🍰', '🗿',
-];
-const COMPANIONS = [
-  '🌙', '⭐', '☁️', '🌈', '🔥', '💧', '❄️', '🎈', '🕊️', '🦋', '🔑', '👁️', '💌', '🎵', '🍃', '🌸', '🐟', '⚡',
-  '🪐', '☄️', '🫧', '🕰️', '💎', '🎀', '🐝', '🍂',
-];
+/** Card units between the sprites of a trail, and how far from the hero's middle the trail ends. */
+const TRAIL_STEP = 76;
+const HERO_CLEARANCE = 100;
+const SCALES: Record<string, number> = { ...HEROES, ...COMPANIONS };
+const HERO_NAMES = Object.keys(HEROES) as (keyof typeof HEROES)[];
+const COMPANION_NAMES = Object.keys(COMPANIONS) as (keyof typeof COMPANIONS)[];
+const SUBJECTS: readonly Subject[] = [...HERO_NAMES, ...COMPANION_NAMES];
+const SHEET_ROWS = Math.ceil(SUBJECTS.length / SUBJECT_COLUMNS);
+
+/** "reefShark" as it is read out: "a reef shark". */
+function spoken(name: Subject): string {
+  const words = name.replace(/[A-Z]/g, (letter) => ` ${letter.toLowerCase()}`);
+  return `${/^[aeiou]/.test(words) ? 'an' : 'a'} ${words}`;
+}
+
+/** One subject's cell of the sheet, centred on (`x`, `y`). */
+function Sprite({ name, role, x, y, flip = false, opacity }: { name: Subject; role: 'hero' | 'companion' | 'trail'; x: number; y: number; flip?: boolean; opacity?: number }) {
+  const at = SUBJECTS.indexOf(name);
+  const size = SUBJECT_CELL * SCALES[name]!;
+  return (
+    <svg
+      x={x - size / 2}
+      y={y - size / 2}
+      width={size}
+      height={size}
+      viewBox={`${(at % SUBJECT_COLUMNS) * SUBJECT_CELL} ${Math.floor(at / SUBJECT_COLUMNS) * SUBJECT_CELL} ${SUBJECT_CELL} ${SUBJECT_CELL}`}
+      opacity={opacity}
+      data-subject={role}
+      data-name={name}
+    >
+      <image
+        href={sheet}
+        width={SUBJECT_COLUMNS * SUBJECT_CELL}
+        height={SHEET_ROWS * SUBJECT_CELL}
+        style={{ imageRendering: 'pixelated' }}
+        transform={flip ? `translate(${(2 * (at % SUBJECT_COLUMNS) + 1) * SUBJECT_CELL} 0) scale(-1 1)` : undefined}
+      />
+    </svg>
+  );
+}
 
 function pick<T>(items: readonly T[], rng: () => number): T {
   return items[Math.floor(rng() * items.length)]!;
@@ -138,20 +170,21 @@ export function CardArt({ card }: { card: number }) {
   const specks = Array.from({ length: dark ? 22 : 6 }, () => [rng() * W, rng() * 250, between(rng, 1, 3.2)] as const);
   const groundArt = ground(rng, hue + 90, dark);
   const propArt = rng() < 0.75 ? prop(rng, hue) : null;
-  const hero = pick(HEROES, rng);
-  const heroSize = between(rng, 96, 138);
+  const hero = pick(HERO_NAMES, rng);
   const heroX = between(rng, 95, 205);
   const heroY = between(rng, 225, 300);
-  const heroTilt = between(rng, -18, 18);
-  const mate = pick(COMPANIONS, rng);
-  const mateX = heroX < W / 2 ? between(rng, 190, 250) : between(rng, 50, 110);
-  const mateY = between(rng, 70, 190);
-  const mateSize = between(rng, 40, 62);
-  const trail = rng() < 0.4 ? pick(COMPANIONS, rng) : null;
-  const trailBend = between(rng, -60, 60);
+  const heroFlipped = rng() < 0.5;
+  const mate = pick(COMPANION_NAMES, rng);
+  // The companion keeps to the far side of the hero, below the corner where a card's number sits.
+  const mateX = heroX < W / 2 ? between(rng, 215, 255) : between(rng, 45, 85);
+  const mateY = between(rng, 115, 175);
+  const trail = rng() < 0.4 ? pick(COMPANION_NAMES, rng) : null;
+  // A trail steps from the companion towards the hero, a sprite's width at a time, and stops short of the hero.
+  const reach = Math.hypot(heroX - mateX, heroY - mateY);
+  const trailSteps = Math.max(0, Math.min(3, Math.floor((reach - HERO_CLEARANCE) / TRAIL_STEP)));
 
   return (
-    <svg className="dd-art" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Dream card with ${hero} and ${mate}`}>
+    <svg className="dd-art" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Dream card with ${spoken(hero)} and ${spoken(mate)}`}>
       <defs>
         <linearGradient id={id} x1="0" y1="0" x2={between(rng, -0.4, 0.4)} y2="1">
           <stop offset="0" stopColor={top} />
@@ -166,20 +199,22 @@ export function CardArt({ card }: { card: number }) {
       {crescent && <circle cx={orbX + orbR * 0.45} cy={orbY - orbR * 0.2} r={orbR * 0.9} fill={top} />}
       {groundArt}
       {propArt}
-      <g fontFamily="'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', sans-serif" textAnchor="middle" dominantBaseline="central">
-        {trail &&
-          [0, 1, 2, 3].map((i) => (
-            <text key={i} x={mateX + (heroX - mateX) * (i / 4) + trailBend * Math.sin((i / 4) * Math.PI)} y={mateY + 50 + i * 26} fontSize={30 - i * 5} opacity={0.9 - i * 0.15}>
-              {trail}
-            </text>
-          ))}
-        <text x={mateX} y={mateY} fontSize={mateSize}>
-          {mate}
-        </text>
-        <text x={heroX} y={heroY} fontSize={heroSize} transform={`rotate(${heroTilt} ${heroX} ${heroY})`}>
-          {hero}
-        </text>
-      </g>
+      {trail &&
+        Array.from({ length: trailSteps }, (_, i) => {
+          const along = ((i + 1) * TRAIL_STEP) / reach;
+          return (
+            <Sprite
+              key={i}
+              name={trail}
+              role="trail"
+              x={mateX + (heroX - mateX) * along}
+              y={mateY + (heroY - mateY) * along}
+              opacity={0.7 - i * 0.2}
+            />
+          );
+        })}
+      <Sprite name={mate} role="companion" x={mateX} y={mateY} />
+      <Sprite name={hero} role="hero" x={heroX} y={heroY} flip={heroFlipped} />
     </svg>
   );
 }

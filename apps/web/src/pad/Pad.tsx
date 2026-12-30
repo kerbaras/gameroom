@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { gameById } from '@tapup/games';
+import { gameById } from '../catalog';
 import { NAME_MAX, cleanName, clipName } from '@tapup/shared/protocol';
 import { AvatarSprite } from '@tapup/engine/client/avatar';
 import { serverNow } from '@tapup/engine/client/clock';
-import { GAME_UI } from '../games';
+import { useGameUi, useLoadedReport, usePreloadedGameUi } from '../games';
 import { Logo } from '../Logo';
 import { requestMotion } from '@tapup/engine/client/gestures';
 import { storage } from '../storage';
@@ -105,9 +105,13 @@ export function Pad({ code }: { code: string }) {
   }, [gone, code]);
 
   useZoomLock(room?.phase === 'playing');
-  // A phone that was in the room before the game was started is in it; one that joined during it waits.
-  const sawStart = useRef(false);
-  if (room && room.phase !== 'playing') sawStart.current = true;
+
+  // An engine game's phone is drawn from its controls, which the catalog already has: only other games are fetched.
+  const needsUi = (id: string | null | undefined) => (id && !gameById(id)?.controls ? id : null);
+  const ui = useGameUi(room?.phase === 'playing' ? needsUi(room.gameId) : null);
+  usePreloadedGameUi(needsUi(room?.focus));
+  const launched = room?.phase === 'playing' ? room.gameId : null;
+  useLoadedReport(link, status, launched, !needsUi(launched) || ui !== undefined);
 
   if (error === 'replaced') {
     return (
@@ -243,7 +247,7 @@ export function Pad({ code }: { code: string }) {
     link?.send({ t: 'menu', d });
 
   if (room!.phase === 'playing') {
-    const Game = GAME_UI[room!.gameId ?? '']?.Pad;
+    const Game = ui?.Pad;
     const controls = gameById(room!.gameId ?? '')?.controls;
     const send = (d: unknown) => link?.send({ t: 'input', d });
     return (
@@ -258,9 +262,14 @@ export function Pad({ code }: { code: string }) {
             )}
           </div>
         ) : (
-          <p className="in__sub">
-            {sawStart.current ? `Starting ${gameById(room!.gameId ?? '')?.name ?? 'the game'}…` : 'A game is running. You are in the next one.'}
-          </p>
+          room!.sittingOut.includes(me.id) ? (
+            <p className="in__sub">A game is running. You are in the next one.</p>
+          ) : (
+            // The TV names the game being started: a phone gives its player nothing to read, so they look up.
+            <div className="pad__wait" data-testid="pad-starting">
+              <AvatarSprite className="badge" avatar={me.avatar} action="idle" play />
+            </div>
+          )
         )}
         {notices}
       </main>

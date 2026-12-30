@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react';
-import { useClipFrame } from '../../engine/client/pixel-art';
+import { useClipFrame } from '@tapup/engine/client/pixel-art';
 
 /** `art/churn.png`: the kit's barrel with butter rising out of it, one frame for each step from cream to full. */
 const FULL = 16;

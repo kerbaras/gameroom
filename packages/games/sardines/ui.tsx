@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { AvatarSprite } from '../../engine/client/avatar';
-import { useTicker } from '../../engine/client/clock';
-import { GestureSurface, type SwipeDir } from '../../engine/client/gestures';
-import type { GameUi, Player } from '../../engine/game-sdk';
+import { AvatarSprite } from '@tapup/engine/client/avatar';
+import { useTicker } from '@tapup/engine/client/clock';
+import { GestureSurface, type SwipeDir } from '@tapup/engine/client/gestures';
+import type { GameUi, Player } from '@tapup/engine/game-sdk';
 import { HIDDEN_POINTS, ROWS, type Dir, type Go, type sardines, type Spot, type Walker } from './logic';
 import { createScene, type Actor, type Frame } from './scene';
 import './sardines.css';

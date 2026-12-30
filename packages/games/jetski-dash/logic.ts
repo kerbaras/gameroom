@@ -35,27 +35,41 @@ const CAP_MS = RUN_MS * 2;
 /** What the results count: 108 km/h. */
 export const METRES_PER_MS = 0.03;
 
-/** Each row has this many places an obstacle can sit. */
-export const SLOTS = 9;
-export const slotX = (slot: number) => 0.1 + slot * 0.1;
+/** The lane riders steer across, in the sprite pixels the TV draws it in: what turns the art's widths into bay widths. */
+export const LANE_PX = 384;
+/** Half a jetski's width: the kit's hull is 61 px across at the deck and 46 at the keel. */
+export const HULL = 27 / LANE_PX;
+
+/** Each row has this many places an obstacle can sit: far enough apart that one left empty lets a hull through. */
+export const SLOTS = 6;
+export const slotX = (slot: number) => 0.08 + slot * 0.168;
 const JITTER = 0.012;
 
 const MAX_SPEED = 0.55; // bay widths per s, at full tilt
 const ACCEL = 3.2; // widths per s²
 const LEFT_BANK = 0.045;
 export const RIGHT_BANK = 0.955;
-/** Half a jetski's width. */
-export const HULL = 0.02;
 /** How long a hit jetski spins before it rides on. */
 export const SPIN_MS = 400;
 /** The pack tows a straggler along: nobody drops further behind the leader than this, so everyone stays on the TV and in the race. */
 export const MAX_BEHIND_MS = 1_080;
+/** The water riders side by side keep between them where there is room, in bay widths: enough of each jetski shows that nobody is hidden. */
+export const APART = 0.085;
+/** Riders closer than this along the course are side by side: at this distance one is drawn clear of the other. */
+export const ABREAST_MS = 500;
+/** How much of how far aside they sit keeps two riders on the sides they are on: their lines must cross by this share of it to change sides. */
+const HOLD = 0.25;
+/** How fast a rider moves aside, and how fast a bunch may open out again after passing something, widths per s. */
+const SLIDE = 0.5;
+/** The water a rider moved aside keeps between their hull and an obstacle: a sprite pixel. */
+const CLEAR = 1 / LANE_PX;
 /** Steering nobody has confirmed for this long straightens out: the phone dropped off or fell asleep. */
 export const STALE_MS = 1_500;
 
 /** What floats in the way, by the name of its sprite in the kit. */
 export const KINDS = ['boulder', 'buoy', 'stump', 'barrel', 'puffer', 'reefShark'] as const;
-const RADIUS = [0.036, 0.026, 0.036, 0.03, 0.03, 0.038] as const;
+/** Half the width of each as the kit draws it, in sprite pixels (the buoy is its float, not the ripple round it). */
+const RADIUS = [19, 11, 18, 15, 20, 20].map((px) => px / LANE_PX);
 
 /** Something to steer around: reached `at` ms down the course, `x` across, `r` wide each side. */
 export interface Mark {
@@ -66,7 +80,10 @@ export interface Mark {
 }
 
 export interface Rider {
+  /** The line the rider steers across the bay; `across` is where riders beside them leave them. */
   x: number;
+  /** How far off that line the rider has moved to sit beside others, widths: it remembers which side of them they are on. */
+  aside: number;
   /** Sideways speed, widths per s. */
   v: number;
   /** What the phone last asked for, -1 (hard left) to 1. */
@@ -116,7 +133,7 @@ export function buildCourse(seed: number): Mark[] {
   const rng = seeded(seed);
   const course: Mark[] = [];
   for (let row = 0; row < ROWS; row++) {
-    const want = 2 + Math.floor((row / ROWS) * 3) + (rng() < 0.4 ? 1 : 0);
+    const want = 1 + Math.floor((row / ROWS) * 2) + (rng() < 0.4 ? 1 : 0);
     const taken = new Array<boolean>(SLOTS).fill(false);
     for (let placed = 0, tries = 0; placed < want && tries < 40; tries++) {
       const slot = Math.floor(rng() * SLOTS);
@@ -136,9 +153,9 @@ export function buildCourse(seed: number): Mark[] {
   return course;
 }
 
-/** Moves one rider from race time `t` to `t + STEP_MS`. */
-function stepRider(f: Rider, course: readonly Mark[], t: number): void {
-  const dt = STEP_MS / 1000;
+/** Steers one rider across the bay for `ms` from race time `t`. */
+function steerRider(f: Rider, t: number, ms: number): void {
+  const dt = ms / 1000;
   const want = (t - f.heard > STALE_MS ? 0 : f.steer) * MAX_SPEED;
   f.v += clamp(want - f.v, -ACCEL * dt, ACCEL * dt);
   f.x += f.v * dt;
@@ -146,11 +163,82 @@ function stepRider(f: Rider, course: readonly Mark[], t: number): void {
     f.x = clamp(f.x, LEFT_BANK, RIGHT_BANK);
     f.v = 0;
   }
-  if (t < f.spinUntil) return;
-  f.d += STEP_MS;
+}
+
+/**
+ * Where riders bunched on the same water sit side by side, up to `APART` apart, so no jetski hides another: two give way equally,
+ * one against a bank holds its water, and the further apart two are along the course the closer they may be across it.
+ */
+function spread(riders: readonly Rider[], course: readonly Mark[]): number[] {
+  // Riders on the same line sit in the order they joined, and two change sides once one line is clearly past the other, not at every wobble.
+  const seat = across(riders, course).map((at, i) => riders[i]!.x + (at - riders[i]!.x) * HOLD);
+  const order = riders.map((_, i) => i).sort((a, b) => seat[a]! - seat[b]! || a - b);
+  /** Everyone moved as little as it takes, making room towards `to` (1 is right) and then back off the bank there. */
+  const makingRoom = (to: 1 | -1) => {
+    const at = order.map((i) => riders[i]!.x);
+    const last = at.length - 1;
+    for (const dir of [to, -to]) {
+      for (let k = 0; k <= last; k++) {
+        const i = dir === 1 ? k : last - k;
+        for (let j = i - dir; j >= 0 && j <= last; j -= dir) {
+          const [a, b] = [order[i]!, order[j]!];
+          const room = APART * level(riders[a]!, riders[b]!);
+          if (room > 0) at[i] = dir === 1 ? Math.max(at[i]!, at[j]! + room) : Math.min(at[i]!, at[j]! - room);
+        }
+        at[i] = clamp(at[i]!, LEFT_BANK, RIGHT_BANK);
+      }
+    }
+    return at;
+  };
+  const [right, left] = [makingRoom(1), makingRoom(-1)];
+  const sat = riders.map((f) => f.x);
+  order.forEach((i, k) => (sat[i] = (right[k]! + left[k]!) / 2));
+  return sat;
+}
+
+/** How nearly side by side two riders are along the course: 1 level, 0 from `ABREAST_MS` apart. */
+const level = (a: Rider, b: Rider) => Math.max(0, 1 - Math.abs(a.d - b.d) / ABREAST_MS);
+
+/**
+ * How far a rider may sit from the line they steer: no further than that line is from the edge of anything in the way as they pass it,
+ * and `SLIDE` more for every second they are from passing it. So whoever steers clear rides clear, however crowded the water.
+ */
+function berth(f: Rider, course: readonly Mark[]): number {
+  let berth = Infinity;
+  for (const { at, x, r } of course) {
+    const away = Math.max(0, Math.abs(f.d - at) - STEP_MS) / 1000;
+    for (const edge of [x - r - HULL, x + r + HULL]) {
+      // An edge beyond a bank is no edge: nobody rides there.
+      if (edge > LEFT_BANK && edge < RIGHT_BANK) berth = Math.min(berth, Math.abs(f.x - edge) - CLEAR + SLIDE * away);
+    }
+  }
+  return Math.max(0, berth);
+}
+
+/**
+ * Where each rider is across the bay: aside of the line they steer, a bunch drawn in as far as its tightest `berth` asks, so nobody
+ * is moved across the edge of anything in the way. This is where a rider is drawn and where they are hit.
+ */
+export function across(riders: readonly Rider[], course: readonly Mark[]): number[] {
+  return riders.map((f) => {
+    // A bunch draws in together, keeping its order, so nobody in it is left behind another.
+    const bunch = Math.max(...riders.map((o) => Math.abs(o.aside) * level(f, o) * Math.max(0, 1 - Math.abs(f.x - o.x) / APART)));
+    return clamp(f.x + f.aside * Math.min(1, berth(f, course) / (bunch || 1)), LEFT_BANK, RIGHT_BANK);
+  });
+}
+
+/** Where each rider will be across the bay `ms` (under a step) after race time `t`: what the TV draws between steps. */
+export function acrossIn(riders: readonly Rider[], course: readonly Mark[], t: number, ms: number): number[] {
+  const ahead = riders.map((f) => ({ ...f }));
+  for (const f of ahead) steerRider(f, t, ms);
+  return across(ahead, course);
+}
+
+/** Spins out a rider who is `x` across the bay as they reach something in the way, at race time `t + STEP_MS`. */
+function meet(f: Rider, x: number, course: readonly Mark[], t: number): void {
   let hit = false;
   for (let mark = course[f.next]; mark && mark.at <= f.d; mark = course[++f.next]) {
-    if (Math.abs(f.x - mark.x) <= mark.r + HULL) hit = true;
+    if (Math.abs(x - mark.x) <= mark.r + HULL) hit = true;
   }
   if (hit) {
     f.hits++;
@@ -158,11 +246,20 @@ function stepRider(f: Rider, course: readonly Mark[], t: number): void {
   }
 }
 
-/** Moves every rider one step, then pulls up anyone the leader has left too far behind. */
+/**
+ * Moves every rider one step: across the bay, then down the course (pulling up anyone the leader has left too far behind), aside for each other,
+ * and then into whatever is in the way of where that leaves them.
+ */
 export function stepRace(riders: readonly Rider[], course: readonly Mark[], t: number): void {
-  for (const f of riders) stepRider(f, course, t);
+  const riding = riders.map((f) => t >= f.spinUntil);
+  for (const f of riders) steerRider(f, t, STEP_MS);
+  riders.forEach((f, i) => riding[i] && (f.d += STEP_MS));
   const lead = Math.max(...riders.map((f) => f.d));
   for (const f of riders) f.d = Math.max(f.d, lead - MAX_BEHIND_MS);
+  const slide = (SLIDE * STEP_MS) / 1000;
+  spread(riders, course).forEach((to, i) => (riders[i]!.aside += clamp(to - riders[i]!.x - riders[i]!.aside, -slide, slide)));
+  const at = across(riders, course);
+  riders.forEach((f, i) => riding[i] && meet(f, at[i]!, course, t));
 }
 
 /** A rider's score, to the tenth of a metre: one step of the race is 0.6 m, so only riders level on the water tie. */
@@ -202,7 +299,7 @@ export const jetskiDash = defineGame({
       riders: Object.fromEntries(
         players.map((p, i): [string, Rider] => [
           p.id,
-          { x: 0.5 + (i - (players.length - 1) / 2) * (0.7 / Math.max(players.length, 4)), v: 0, steer: 0, steerAt: -1, heard: 0, d: 0, next: 0, spinUntil: -1, hits: 0 },
+          { x: 0.5 + (i - (players.length - 1) / 2) * (0.7 / Math.max(players.length, 4)), aside: 0, v: 0, steer: 0, steerAt: -1, heard: 0, d: 0, next: 0, spinUntil: -1, hits: 0 },
         ]),
       ),
       final: null,

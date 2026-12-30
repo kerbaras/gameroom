@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { playGame } from '../../engine/testing';
+import { playGame } from '@tapup/engine/testing';
 import { DEAD_PX, readDrag } from './aim';
 import {
   BLAST_RADIUS,

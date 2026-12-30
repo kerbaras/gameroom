@@ -1,5 +1,5 @@
 import { useEffect, useState, type CSSProperties } from 'react';
-import { colors } from '../../engine/avatar';
+import { colors } from '@tapup/engine/avatar';
 
 /** The game's art: sheets copied from the Sunset Club sprite kit (see `CREDITS.md`), by file name without extension. */
 const urls = import.meta.glob<string>('./art/*.png', { eager: true, query: '?url', import: 'default' });

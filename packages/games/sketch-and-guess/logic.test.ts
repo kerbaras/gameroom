@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { playGame, type Played } from '../../engine/testing';
+import { playGame, type Played } from '@tapup/engine/testing';
 import { MAX_BATCH, MAX_POINTS, applyInk, encodePoint, inkOps, pointCount, svgPoints, type Stroke } from './ink';
 import {
   CHOOSE_MS,

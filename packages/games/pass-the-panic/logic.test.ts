@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { playGame, type Played } from '../../engine/testing';
+import { playGame, type Played } from '@tapup/engine/testing';
 import { CATCH_MS, FLIGHT_MS, HOLD_MS, LAG_MS, WRAP_MS, fuseFor, neighbour, passThePanic } from './logic';
 
 type Game = Parameters<Parameters<typeof playGame<unknown, Input, Tv, Pad>>[2]>[0];

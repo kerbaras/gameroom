@@ -1,9 +1,9 @@
 import { memo, useEffect, useRef, useState, type PointerEvent } from 'react';
-import type { GameUi } from '../../engine/game-sdk';
-import type { Action } from '../../engine/avatar';
-import { AvatarSprite } from '../../engine/client/avatar';
-import { useTicker } from '../../engine/client/clock';
-import { CueSprite, EffectSprite, PropSprite, useEffects } from '../../engine/client/sprites';
+import type { GameUi } from '@tapup/engine/game-sdk';
+import type { Action } from '@tapup/engine/avatar';
+import { AvatarSprite } from '@tapup/engine/client/avatar';
+import { useTicker } from '@tapup/engine/client/clock';
+import { CueSprite, EffectSprite, PropSprite, useEffects } from '@tapup/engine/client/sprites';
 import { COLORS, GRID, MAX_POINTS, MAX_STROKES, encodePoint, inkOps, pointAt, pointCount, svgPoints, type Stroke } from './ink';
 import type { sketchAndGuess } from './logic';
 import './sketch-and-guess.css';

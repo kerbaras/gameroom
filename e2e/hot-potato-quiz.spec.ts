@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { QUESTIONS } from '../packages/games/hot-potato-quiz/questions';
+import { QUESTIONS } from '@tapup/games/hot-potato-quiz/questions';
 import { buttonCount, chooseGame, gesture, openPhone, openTv } from './harness';
 
 const NAMES = ['Ann', 'Bob', 'Cy', 'Dee'];
@@ -57,3 +57,37 @@ test('Hot Potato Quiz: one phone gets the choices, the others swipe what was sho
   await expect(tv.getByTestId('results')).toBeVisible({ timeout: 15_000 });
   await expect(tv.getByTestId('result')).toHaveCount(4);
 });
+
+// Twelve of the widest letters, and twelve characters wider than any letter.
+const LONGEST = { letters: ['WWWWWWWWWWWW', 'MMMMMMMMMMMM'], wide: ['‱'.repeat(12), 'Ǆ'.repeat(12)] };
+
+for (const [kind, names] of Object.entries(LONGEST)) {
+  test(`Hot Potato Quiz: the call is never cut, even when it names two players with the longest names in ${kind}`, async ({ browser }) => {
+    test.setTimeout(90_000);
+    const { tv, joinUrl } = await openTv(browser);
+    const phones: Page[] = [];
+    for (const name of names) phones.push(await openPhone(browser, joinUrl, name));
+    await expect(tv.getByTestId('seat')).toHaveCount(2);
+    await chooseGame(phones[0]!, 'Hot Potato Quiz');
+    await gesture(surface(phones[0]!));
+
+    // Nobody plays, so the calls run from the start to the potato blowing up, which names both players.
+    const call = tv.getByTestId('hpq-call');
+    const seen: string[] = [];
+    while (!seen.at(-1)?.startsWith('Kaboom')) {
+      await expect(call).not.toHaveText(seen.at(-1) ?? '', { timeout: 45_000 });
+      seen.push(await call.innerText());
+      const box = await call.evaluate((el) => {
+        const edges = (selector: string) => document.querySelector(selector)?.getBoundingClientRect();
+        const { left, right, top, bottom } = el.getBoundingClientRect();
+        return {
+          cut: el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight,
+          clear: top >= 0 && left >= edges('.hpq__title')!.right && right <= (edges('.hpq__round')?.left ?? innerWidth) && bottom <= edges('.hpq__card')!.top,
+        };
+      });
+      expect(box, seen.at(-1)).toEqual({ cut: false, clear: true });
+    }
+    expect(names.map((name) => `${name} starts with the potato`)).toContain(seen[0]);
+    expect(names.map((name, i) => `Kaboom, ${name}! ${names[1 - i]} is next`)).toContain(seen.at(-1));
+  });
+}

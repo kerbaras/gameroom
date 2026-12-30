@@ -1,8 +1,8 @@
-import { avatarCanvas } from '../../engine/client/avatar';
-import { effectCanvas, itemCanvas } from '../../engine/client/sprites';
-import { CELL, X, Y, character, clips, duration, frameAt, type Action, type Avatar } from '../../engine/avatar';
-import { effectClips, itemClip, type Effect } from '../../engine/sprites';
-import type { Player } from '../../shared/protocol';
+import { avatarCanvas } from '@tapup/engine/client/avatar';
+import { effectCanvas, itemCanvas } from '@tapup/engine/client/sprites';
+import { CELL, X, Y, character, clips, duration, frameAt, type Action, type Avatar } from '@tapup/engine/avatar';
+import { effectClips, itemClip, type Effect } from '@tapup/engine/sprites';
+import type { Player } from '@tapup/shared/protocol';
 import { STEP_MS, stepFlyer, type Flyer, type Mark } from './logic';
 import { TILE, birds, fixtures, sheet, tile, type Bird, type Fixture, type Material, type Rect } from './sprites';
 

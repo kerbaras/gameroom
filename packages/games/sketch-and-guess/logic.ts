@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { defineGame, type Ctx } from '../../engine/game-sdk';
+import { defineGame, type Ctx } from '@tapup/engine/game-sdk';
 import { COLORS, MAX_BATCH, MAX_STROKES, POINTS, applyInk, type Stroke } from './ink';
 import { WORDS } from './words';
 

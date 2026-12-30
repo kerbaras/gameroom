@@ -41,10 +41,16 @@
 .pln-pad[aria-disabled] { color: var(--text-muted); }
 .pln-pad__half { font-size: 3rem; line-height: 1; opacity: 0.3; transition: opacity 0.08s linear, transform 0.08s linear; }
 .pln-pad__half--on { opacity: 1; transform: scale(1.3); color: var(--player, var(--accent)); }
-.pln-pad__big { font-size: 4.5rem; font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; }
+.pln-pad__half[data-stalling] { opacity: 1; animation: pln-pad-stall 0.5s ease-in-out infinite alternate; }
 .pln-pad__stick { flex: 1; min-height: 7rem; width: 1.25rem; position: relative; border-radius: 99rem; background: color-mix(in srgb, currentColor 25%, transparent); }
 .pln-pad__bubble {
   position: absolute; left: 50%; width: 2.75rem; height: 2.75rem; border-radius: 50%; background: currentColor;
   transform: translate(-50%, -50%); transition: top 0.06s linear;
 }
 .pln-pad__hint { font-size: 1.4rem; font-weight: 800; text-align: center; }
+@keyframes pln-pad-stall {
+  to { transform: scale(1.5); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pln-pad__half[data-stalling] { animation: none; transform: scale(1.5); }
+}

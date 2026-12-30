@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import type { GameUi, Player } from '../../engine/game-sdk';
-import type { Action } from '../../engine/avatar';
-import type { Cue, Effect } from '../../engine/sprites';
-import { AvatarSprite } from '../../engine/client/avatar';
-import { GestureSurface } from '../../engine/client/gestures';
-import { CueSprite, EffectSprite, PropSprite } from '../../engine/client/sprites';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import type { GameUi, Player } from '@tapup/engine/game-sdk';
+import type { Action } from '@tapup/engine/avatar';
+import type { Cue, Effect } from '@tapup/engine/sprites';
+import { AvatarSprite } from '@tapup/engine/client/avatar';
+import { GestureSurface } from '@tapup/engine/client/gestures';
+import { CueSprite, EffectSprite, PropSprite } from '@tapup/engine/client/sprites';
 import { Potato } from './art';
 import { DIRS, type Dir, type hotPotatoQuiz } from './logic';
 import './hot-potato-quiz.css';
@@ -69,6 +69,36 @@ function Puffs({ name, className }: { name: Effect; className: string }) {
   return <EffectSprite key={puff} name={name} className={className} />;
 }
 
+/** Each step down in size when a call does not fit, and the smallest it gets. */
+const CALL_STEP = 0.92;
+const CALL_MIN_SCALE = 0.5;
+
+/** The call above the question. Two lines hold any call in letters; wider names, as in emoji, shrink it until two lines do. */
+function Call({ text }: { text: string }) {
+  const ref = useRef<HTMLParagraphElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const fit = () => {
+      let scale = 1;
+      el.style.setProperty('--hpq-fit', '1');
+      while (el.scrollHeight > el.clientHeight && scale > CALL_MIN_SCALE) {
+        scale *= CALL_STEP;
+        el.style.setProperty('--hpq-fit', String(scale));
+      }
+    };
+    // Refit when the pill itself changes size: the TV resized, or the font arrived.
+    const watcher = new ResizeObserver(fit);
+    watcher.observe(el);
+    return () => watcher.disconnect();
+  }, [text]);
+  return (
+    <p className="hpq__call" data-testid="hpq-call" ref={ref}>
+      {text}
+    </p>
+  );
+}
+
 export const hotPotatoQuizUi: GameUi<Input, TvView, PadView> = {
   Tv({ view, players }) {
     const { reveal } = view;
@@ -83,9 +113,7 @@ export const hotPotatoQuizUi: GameUi<Input, TvView, PadView> = {
         <div className="hpq__sky" aria-hidden />
         <div className="hpq__glow" aria-hidden />
         <p className="hpq__title">Hot Potato Quiz</p>
-        <p className="hpq__call" data-testid="hpq-call">
-          {call(view, name)}
-        </p>
+        <Call text={call(view, name)} />
         {view.round > 0 && (
           <p className="hpq__round">
             {view.round} / {view.rounds}

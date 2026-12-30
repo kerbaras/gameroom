@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { avatarFor } from '../../engine/avatar';
-import type { Ctx } from '../../engine/game-sdk';
-import { playGame, type Played } from '../../engine/testing';
+import { avatarFor } from '@tapup/engine/avatar';
+import type { Ctx } from '@tapup/engine/game-sdk';
+import { playGame, type Played } from '@tapup/engine/testing';
 import { DONE_MS, HAND_MAX, HAND_START, HOME, STARS_TO_WIN, TOYS, TURN_MS, toyboxTussle } from './logic';
 
 type Game = Parameters<Parameters<typeof playGame<unknown, Input, Tv, Pad>>[2]>[0];
