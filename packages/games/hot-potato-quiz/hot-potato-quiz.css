@@ -26,10 +26,10 @@
   position: absolute; top: calc(1.8 * var(--hpq-u)); right: 3vw; padding: calc(0.3 * var(--hpq-u)) calc(1.4 * var(--hpq-u)); font-size: calc(2.4 * var(--hpq-u)); line-height: 1.2;
   color: var(--hpq-ink); background: var(--hpq-sun); border: calc(0.35 * var(--hpq-u)) solid var(--hpq-ink); border-radius: calc(1.2 * var(--hpq-u)); box-shadow: 0 calc(0.5 * var(--hpq-u)) 0 var(--hpq-ink);
 }
-/* The call is never cut: one too long for a line, as with two long names, takes a second, in the band above the card. */
+/* The call is never cut: one too long for a line takes a second, in the band above the card, and `Call` shrinks one too long for two. */
 .hpq__call {
-  position: absolute; top: calc(3.8 * var(--hpq-u)); left: 50%; translate: -50% -50%; width: max-content; max-width: 46vw; padding: calc(0.4 * var(--hpq-u)) calc(2 * var(--hpq-u));
-  text-align: center; text-wrap: balance; overflow-wrap: anywhere; font-size: calc(2.6 * var(--hpq-u)); line-height: 1.1;
+  position: absolute; top: calc(3.8 * var(--hpq-u)); left: 50%; translate: -50% -50%; width: max-content; max-width: 46vw; max-height: calc(2.2em + 0.8 * var(--hpq-u)); padding: calc(0.4 * var(--hpq-u)) calc(2 * var(--hpq-u));
+  text-align: center; text-wrap: balance; overflow-wrap: anywhere; font-size: calc(2.6 * var(--hpq-u) * var(--hpq-fit, 1)); line-height: 1.1;
   background: var(--hpq-ink); border-radius: calc(1.2 * var(--hpq-u));
 }
 .hpq[data-phase='swell'] .hpq__call { background: #ff5468; }
