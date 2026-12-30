@@ -3,14 +3,17 @@ import { controlInput, MAX_CONTROLS, type Control, type ControlInput, type Contr
 import type { GameInfo, PhoneText, PhoneView } from './game';
 
 /** What a game may ask of the engine. The clock and the results are the phases' business. */
-export type TableCtx = Pick<Ctx, 'now' | 'rng' | 'fx'>;
+export interface TableCtx extends Pick<Ctx, 'now' | 'rng' | 'fx'> {
+  /** Starts the phase's time over, for a player who goes on or takes over in the same phase. */
+  again(): void;
+}
 
 export interface TableDef<Table> {
   /** Sets the game up. Draw every random number from `rng`, so a seed always gives the same table. */
   deal(players: Player[], rng: () => number): Table;
   score(table: Table, playerId: string): number;
   /** A player left for good: take them out of whatever the table still waits for. */
-  leave?(table: Table, playerId: string, phase: string): void;
+  leave?(table: Table, playerId: string, phase: string, ctx: TableCtx): void;
 }
 
 /** One step of the game: everyone answering, one player's turn, or something to watch on the TV. */
@@ -102,16 +105,21 @@ export class TableBuilder<Table, Phase extends string> {
     const scoresOf = (s: S) => Object.fromEntries(s.players.map((p) => [p, tableDef.score(s.table, p)]));
     const acting = (s: S) => phases[s.phase].acts?.(s.table, s.players);
 
+    const begin = (s: S, ctx: Ctx) => {
+      s.since = ctx.now();
+      s.deadline = ctx.setTimer('phase', phases[s.phase].ms);
+    };
+    const tableCtx = (s: S, ctx: Ctx): TableCtx => ({ now: ctx.now, rng: ctx.rng, fx: ctx.fx, again: () => begin(s, ctx) });
+
     const enter = (s: S, ctx: Ctx, phase: Phase) => {
       s.phase = phase;
       s.turn += 1;
-      s.since = ctx.now();
-      s.deadline = ctx.setTimer('phase', phases[phase].ms);
-      phases[phase].start?.(s.table, ctx);
+      begin(s, ctx);
+      phases[phase].start?.(s.table, tableCtx(s, ctx));
     };
     const finish = (s: S, ctx: Ctx) => {
       ctx.clearTimer('phase');
-      phases[s.phase].end?.(s.table, ctx);
+      phases[s.phase].end?.(s.table, tableCtx(s, ctx));
       const next = phases[s.phase].next(s.table);
       if (next === 'results') ctx.end(scoresOf(s));
       else enter(s, ctx, next);
@@ -141,7 +149,7 @@ export class TableBuilder<Table, Phase extends string> {
           const { options } = views.phone(s.table, playerId, clockOf(s));
           if (!options?.some((option) => option.id === value)) return;
         }
-        handlers[control]!(s.table, playerId, value as never, ctx);
+        handlers[control]!(s.table, playerId, value as never, tableCtx(s, ctx));
         finishIfDone(s, ctx);
       },
 
@@ -150,24 +158,29 @@ export class TableBuilder<Table, Phase extends string> {
       onLeave(s, ctx, playerId) {
         if (!s.players.includes(playerId)) return;
         s.players = s.players.filter((p) => p !== playerId);
-        tableDef.leave?.(s.table, playerId, s.phase);
+        tableDef.leave?.(s.table, playerId, s.phase, tableCtx(s, ctx));
         if (s.players.length < Math.min(2, minPlayers)) ctx.end(scoresOf(s));
         else finishIfDone(s, ctx);
       },
 
       tvView: (s) => views.tv(s.table, clockOf(s)),
-      padView: (s, playerId) => ({
-        // Always on: a phase says for itself whose controls work.
-        startsAt: 0,
-        finishAt: Number.MAX_SAFE_INTEGER,
-        held: [],
-        made: {},
-        more: false,
-        turn: s.turn,
-        use: phases[s.phase].controls ?? [],
-        done: !acting(s)?.includes(playerId),
-        ...views.phone(s.table, playerId, clockOf(s)),
-      }),
+      padView: (s, playerId) => {
+        const phone = views.phone(s.table, playerId, clockOf(s));
+        const acts = !!acting(s)?.includes(playerId);
+        return {
+          // Always on: a phase says for itself whose controls work.
+          startsAt: 0,
+          finishAt: Number.MAX_SAFE_INTEGER,
+          held: [],
+          made: {},
+          more: false,
+          turn: s.turn,
+          // A phone with nothing to do has only its note to show, unless it still shows what its player chose.
+          use: acts || phone.chosen !== undefined ? (phases[s.phase].controls ?? []) : [],
+          done: !acts,
+          ...phone,
+        };
+      },
     });
     return { ...def, controls };
   }

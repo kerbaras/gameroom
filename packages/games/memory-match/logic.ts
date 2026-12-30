@@ -1,5 +1,4 @@
-import { z } from 'zod';
-import { defineGame, type Ctx } from '@tapup/engine/game-sdk';
+import { game, swipe, tap, type SwipeDir, type TableCtx } from '@tapup/engine';
 
 /** A turn passes if its player does not flip a card in time, so a pocketed phone never stalls the room. */
 export const TURN_MS = 20_000;
@@ -14,15 +13,13 @@ export const FACES = ['corgi', 'tabby', 'chick', 'turtle', 'bluebird', 'bee', 'k
 /** Cards sit in this many rows on the TV. */
 export const ROWS = 4;
 
-export type Dir = 'left' | 'right' | 'up' | 'down';
-
 /**
  * Where a swipe takes the cursor, among the cards still face down. Left and right walk them in reading
  * order, running on into the next row, so sideways swipes alone reach every one of them however few are
  * left. Up and down take the nearest one that way, in the same column when there is one. Returns `from`
  * when nothing lies that way.
  */
-export function step(open: readonly boolean[], from: number, dir: Dir): number {
+export function step(open: readonly boolean[], from: number, dir: SwipeDir): number {
   if (dir === 'right') {
     const next = open.indexOf(true, from + 1);
     return next < 0 ? from : next;
@@ -55,7 +52,7 @@ interface Card {
   owner: string | null;
 }
 
-interface State {
+interface Table {
   cards: Card[];
   /** Unmatched cards currently face up: at most two. */
   up: number[];
@@ -66,148 +63,109 @@ interface State {
   scores: Record<string, number>;
   /** The card each player points at; a player who has not moved yet is on the first card. */
   cursors: Record<string, number>;
-  phase: 'pick' | 'miss' | 'done';
-  /** When the current phase times out, in server epoch ms. */
-  deadline: number;
 }
 
-function startTurn(s: State, ctx: Ctx): void {
-  s.phase = 'pick';
-  s.deadline = ctx.setTimer('turn', TURN_MS);
+const inTurn = ({ order, turn }: Table) => order[turn]!;
+const isOpen = ({ cards, up }: Table) => cards.map((card, i) => card.owner === null && !up.includes(i));
+const isCleared = ({ cards }: Table) => cards.every((card) => card.owner !== null);
+
+function passTurn(table: Table): void {
+  table.up = [];
+  table.turn = (table.turn + 1) % table.order.length;
 }
 
-function passTurn(s: State, ctx: Ctx): void {
-  s.up = [];
-  s.turn = (s.turn + 1) % s.order.length;
-  startTurn(s, ctx);
+function flip(table: Table, playerId: string, ctx: TableCtx): void {
+  const at = table.cursors[playerId] ?? 0;
+  if (!isOpen(table)[at]) return;
+  table.up.push(at);
+  // A second card, or another go after a pair, gets a whole turn of its own.
+  ctx.again();
+  if (table.up.length < 2) return;
+  const [first, second] = table.up.map((i) => table.cards[i]!) as [Card, Card];
+  if (first.face !== second.face) {
+    ctx.fx('all', 'miss');
+    return;
+  }
+  first.owner = second.owner = playerId;
+  table.scores[playerId]! += 1;
+  table.up = [];
+  ctx.fx('all', 'match', { playerId });
 }
 
-function finish(s: State, ctx: Ctx): void {
-  ctx.clearTimer('turn');
-  ctx.clearTimer('hide');
-  s.up = [];
-  s.phase = 'done';
-  s.deadline = ctx.setTimer('end', DONE_MS);
-}
-
-function publicView(s: State) {
-  return {
-    cards: s.cards.map((c, i) => ({
-      face: c.owner !== null || s.up.includes(i) ? FACES[c.face]! : null,
-      owner: c.owner,
-    })),
-    turn: s.phase === 'done' ? null : (s.order[s.turn] ?? null),
-    /** Where the player whose turn it is points, so the room can watch them choose. */
-    cursor: s.phase === 'pick' ? (s.cursors[s.order[s.turn]!] ?? 0) : null,
-    phase: s.phase,
-    deadline: s.deadline,
-    scores: s.scores,
-  };
-}
-
-const CARD = z.number().int().min(0).max(FACES.length * 2 - 1);
-
-export const memoryMatch = defineGame({
+export const memoryMatch = game({
   id: 'memory-match',
   name: 'Memory Match',
   blurb: 'Take turns flipping two cards. Find a pair, keep it and go again.',
-  minPlayers: 2,
-  maxPlayers: 8,
-  input: z.union([z.object({ card: CARD }).strict(), z.object({ cursor: CARD }).strict()]),
-
-  init(ctx, players): State {
-    const pairs = pairsFor(players.length);
-    const cards: Card[] = Array.from({ length: pairs * 2 }, (_, i) => ({ face: i % pairs, owner: null }));
-    for (let i = cards.length - 1; i > 0; i--) {
-      const j = Math.floor(ctx.rng() * (i + 1));
-      [cards[i], cards[j]] = [cards[j]!, cards[i]!];
-    }
-    const s: State = {
-      cards,
-      up: [],
-      order: players.map((p) => p.id),
-      turn: 0,
-      names: Object.fromEntries(players.map((p) => [p.id, p.name])),
-      scores: Object.fromEntries(players.map((p) => [p.id, 0])),
-      cursors: {},
-      phase: 'pick',
-      deadline: 0,
-    };
-    startTurn(s, ctx);
-    return s;
-  },
-
-  onInput(s, ctx, playerId, input) {
-    if ('cursor' in input) {
-      if (input.cursor < s.cards.length && playerId in s.scores) s.cursors[playerId] = input.cursor;
-      return;
-    }
-    if (s.phase !== 'pick' || s.order[s.turn] !== playerId) return;
-    const card = s.cards[input.card];
-    if (!card || card.owner !== null || s.up.includes(input.card)) return;
-
-    s.cursors[playerId] = input.card;
-    s.up.push(input.card);
-    if (s.up.length < 2) {
-      s.deadline = ctx.setTimer('turn', TURN_MS);
-      return;
-    }
-
-    const first = s.cards[s.up[0]!]!;
-    if (first.face !== card.face) {
-      ctx.clearTimer('turn');
-      s.phase = 'miss';
-      s.deadline = ctx.setTimer('hide', MISS_MS);
-      ctx.fx('all', 'miss');
-      return;
-    }
-
-    first.owner = card.owner = playerId;
-    s.scores[playerId]! += 1;
-    s.up = [];
-    ctx.fx('all', 'match', { playerId });
-    if (s.cards.every((c) => c.owner !== null)) finish(s, ctx);
-    else startTurn(s, ctx);
-  },
-
-  onTimer(s, ctx, name) {
-    if (name === 'end') ctx.end(s.scores);
-    else if (name === 'turn' || name === 'hide') passTurn(s, ctx);
-  },
-
-  onLeave(s, ctx, playerId) {
-    const seat = s.order.indexOf(playerId);
-    if (seat < 0) return;
-    const wasTurn = seat === s.turn;
-    s.order.splice(seat, 1);
-    delete s.scores[playerId];
-    delete s.names[playerId];
-    delete s.cursors[playerId];
-    if (s.phase === 'done') return;
-    if (s.order.length < 2) {
-      finish(s, ctx);
-      return;
-    }
-    if (seat < s.turn) s.turn--;
-    if (wasTurn) {
-      ctx.clearTimer('hide');
-      s.up = [];
-      s.turn %= s.order.length;
-      startTurn(s, ctx);
-    }
-  },
-
-  tvView: publicView,
-  padView(s, playerId) {
-    const view = publicView(s);
-    return {
-      /** Which cards a tap can still flip. The phone never shows the table: the player watches the TV. */
-      open: s.cards.map((c, i) => c.owner === null && !s.up.includes(i)),
-      phase: view.phase,
-      myTurn: view.turn === playerId,
-      /** Where this phone pointed last, so a reloaded phone picks up where it was. */
-      cursor: s.cursors[playerId] ?? 0,
-      turnName: view.turn === null ? null : (s.names[view.turn] ?? null),
-    };
-  },
-});
+  players: [2, 8],
+})
+  .table({
+    deal(players, rng): Table {
+      const pairs = pairsFor(players.length);
+      const cards: Card[] = Array.from({ length: pairs * 2 }, (_, i) => ({ face: i % pairs, owner: null }));
+      for (let i = cards.length - 1; i > 0; i--) {
+        const j = Math.floor(rng() * (i + 1));
+        [cards[i], cards[j]] = [cards[j]!, cards[i]!];
+      }
+      return {
+        cards,
+        up: [],
+        order: players.map((p) => p.id),
+        turn: 0,
+        names: Object.fromEntries(players.map((p) => [p.id, p.name])),
+        scores: Object.fromEntries(players.map((p) => [p.id, 0])),
+        cursors: {},
+      };
+    },
+    score: ({ scores }, playerId) => scores[playerId]!,
+    leave(table, playerId, phase, ctx) {
+      const seat = table.order.indexOf(playerId);
+      const wasTurn = seat === table.turn;
+      table.order.splice(seat, 1);
+      delete table.scores[playerId];
+      // A miss they leave behind stays up for its time, and then passes the turn to whoever is next.
+      if (seat < table.turn || (wasTurn && phase === 'miss')) table.turn -= 1;
+      else if (wasTurn) {
+        table.up = [];
+        table.turn %= table.order.length || 1;
+        if (phase === 'pick') ctx.again();
+      }
+    },
+  })
+  .phases({
+    pick: {
+      ms: TURN_MS,
+      controls: ['move', 'flip'],
+      acts: (table) => (table.up.length === 2 || isCleared(table) ? [] : [inTurn(table)]),
+      end: (table) => {
+        if (table.up.length < 2 && !isCleared(table)) passTurn(table);
+      },
+      next: (table) => (isCleared(table) ? 'done' : table.up.length === 2 ? 'miss' : 'pick'),
+    },
+    miss: { ms: MISS_MS, end: passTurn, next: () => 'pick' },
+    done: { ms: DONE_MS, next: () => 'results' },
+  })
+  .control('move', swipe('Swipe to a card'), (table, playerId, dir) => {
+    table.cursors[playerId] = step(isOpen(table), table.cursors[playerId] ?? 0, dir);
+  })
+  .control('flip', tap('Tap to flip it'), (table, playerId, _, ctx) => flip(table, playerId, ctx))
+  .build({
+    tv: (table, { phase, deadline }) => ({
+      cards: table.cards.map((card, i) => ({
+        face: card.owner !== null || table.up.includes(i) ? FACES[card.face]! : null,
+        owner: card.owner,
+      })),
+      turn: phase === 'done' ? null : (table.order[table.turn] ?? null),
+      /** Where the player whose turn it is points, so the room can watch them choose. */
+      cursor: phase === 'pick' ? (table.cursors[inTurn(table)] ?? 0) : null,
+      phase,
+      deadline,
+      scores: table.scores,
+    }),
+    // The phone never shows the table: the player watches the TV.
+    phone(table, playerId, { phase }) {
+      if (phase === 'done') return { note: 'All pairs found!' };
+      if (phase === 'miss') return { note: 'No match. Remember them!' };
+      if (inTurn(table) === playerId) return { note: 'Your turn', buzz: true };
+      return { note: `${table.names[inTurn(table)]}'s turn. Watch the TV` };
+    },
+  });
