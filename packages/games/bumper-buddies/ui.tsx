@@ -63,7 +63,7 @@ export const bumperBuddiesUi: GameUi<never, TvView> = {
           ? winners.length > NAMED
             ? `${winners.length}-way tie${last === '!' ? '!' : ` in${last}`}`
             : winners.length
-              ? `${list(winners)} ${winners.length > 1 ? 'tie' : 'wins'}${last}`
+              ? `${list(winners)} ${view.tie ? (winners.length > 1 ? 'tie' : 'ties') : 'wins'}${last}`
               : null
           : t - view.startsAt < GO_MS
             ? 'Bump!'

@@ -81,6 +81,8 @@ interface Float {
   aims: number[];
   /** Who was last standing; several when the last ones fell together. Empty until the round is decided. */
   winners: string[];
+  /** The last ones fell together. It stays a tie when one of them then leaves. */
+  tie: boolean;
   decidedAt: number | null;
   /** How many buddies left the room during play; they still count as outlasted. */
   gone: number;
@@ -156,6 +158,7 @@ function settle(arena: Arena, now: number, fell: string[]): void {
   const left = standing(arena);
   if (left.length > 1) return;
   map.winners = left.length ? left.map(([id]) => id) : fell;
+  map.tie = map.winners.length > 1;
   map.decidedAt = now;
   for (const [, b] of left) {
     b.score += Object.keys(bodies).length + map.gone - 1;
@@ -201,6 +204,7 @@ export const bumperBuddies = game({
       turn: rng() * 2 * Math.PI,
       aims: Array.from({ length: 8 }, () => rng() * 2 * Math.PI),
       winners: [],
+      tie: false,
       decidedAt: null,
       gone: 0,
       kos: [],
@@ -265,13 +269,14 @@ export const bumperBuddies = game({
         ),
         scores,
         winners: map.winners,
+        tie: map.tie,
         kos: map.kos.map((ko) => ({ ...ko, at: startsAt + ko.at })),
         bumps: map.bumps.map(([at, x, y, speed]): Bump => [startsAt + at, round3(x), round3(y), round3(speed)]),
       };
     },
     phone(b, { map, bodies }) {
       const won = map.winners.some((id) => bodies[id] === b);
-      if (won && map.winners.length > 1) return { big: 'Tie!', done: true, buzz: true };
+      if (won && map.tie) return { big: 'Tie!', done: true, buzz: true };
       if (b.out !== null) return { big: 'Splash!', note: 'You are out', done: true, buzz: true };
       return won ? { big: 'You won!' } : {};
     },

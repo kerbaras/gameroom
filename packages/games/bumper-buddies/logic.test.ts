@@ -269,6 +269,10 @@ describe('bumper buddies', () => {
       g.leave(0);
       expect(g.tv().winners).toEqual(['p2', 'p3']);
       expect(g.tv().kos.map((ko) => ko.who)).toEqual(['p2', 'p3']);
+      // It is still a tie for whoever is left, down to the last of them.
+      g.leave(1);
+      expect(g.tv()).toMatchObject({ winners: ['p3'], tie: true });
+      expect(g.pad(2)).toMatchObject({ big: 'Tie!' });
     });
   });
 });
