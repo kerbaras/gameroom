@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { LAUNCH_MS, type ServerMsg } from '../../../packages/shared/protocol';
+import { LAUNCH_MS, type ServerMsg } from '@tapup/shared/protocol';
 import { Hub, type Conn } from './hub';
 import { HOST_GRACE_MS, RoomStore, SEAT_GRACE_MS } from './rooms';
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { playGame } from '../../engine/testing';
-import type { ControlInput } from '../../engine';
+import type { ControlInput } from '@tapup/engine';
 import { GATES, RUN_MS, STEP_MS, stepFlyer, updraft, type Flyer, type Mark } from './logic';
 
 type Game = Parameters<Parameters<typeof playGame<unknown, ControlInput, TvView, unknown>>[2]>[0];

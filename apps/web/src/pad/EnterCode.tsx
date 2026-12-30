@@ -1,7 +1,7 @@
 import { Logo } from '../Logo';
 import { useState } from 'react';
-import { codeFromLink } from '../../../../packages/shared/join-link';
-import { CODE_ALPHABET, CODE_LENGTH, RoomCode } from '../../../../packages/shared/protocol';
+import { codeFromLink } from '@tapup/shared/join-link';
+import { CODE_ALPHABET, CODE_LENGTH, RoomCode } from '@tapup/shared/protocol';
 import { joinPath } from '../site';
 
 const HELP = `The ${CODE_LENGTH} letters shown on the TV.`;

@@ -1,4 +1,4 @@
-import { game, hold } from '../../engine';
+import { game, hold } from '@tapup/engine';
 
 /**
  * Updraft: everyone flies the same canyon at the same speed. Holding the phone climbs, letting go
