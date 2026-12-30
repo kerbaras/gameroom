@@ -14,7 +14,6 @@ type PadView = ReturnType<typeof reactionDuel.padView>;
 const RESEND_MS = 1_000;
 /** How long the runners take to cover their distance on the reveal; the CSS transition lasts as long. */
 const RUN_MS = 900;
-const ORDINALS = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th'];
 
 /**
  * When this screen turned green, on the `performance.now()` clock; null while it is red.
@@ -201,6 +200,7 @@ export const reactionDuelUi: GameUi<Input, TvView, PadView> = {
     const run: Run =
       state === 'early' ? 'stun' : state === 'slow' ? 'sleep' : state !== 'done' ? 'ready' : !reveal ? 'runRight' : view.place === 1 ? 'win' : 'idle';
 
+    // The pad has no words: the round, the times and the points are on the TV, so nobody looks down.
     const tap = ({ at }: Press) => {
       if (!open) return;
       const input: Input =
@@ -214,30 +214,10 @@ export const reactionDuelUi: GameUi<Input, TvView, PadView> = {
 
     return (
       <GestureSurface className="rd-pad" data-state={state} data-testid="rd-pad" onPress={tap}>
-        <span className="rd-pad__round">
-          Round {view.round} of {view.rounds}
-        </span>
         <span className="rd-pad__runner">
           <Runner player={me} action={run} alert={state === 'go'} />
         </span>
-        <span className="rd-pad__big">
-          {state === 'wait' && 'Wait…'}
-          {state === 'go' && 'TAP!'}
-          {state === 'done' && status(result, true)}
-          {state === 'early' && 'Too soon!'}
-          {state === 'slow' && 'Too slow!'}
-        </span>
         {open && <CueSprite name="tap" className="rd-pad__cue" />}
-        <span className="rd-pad__hint">
-          {state === 'wait' && 'Tap when the screen flashes'}
-          {state === 'done' && !reveal && 'Locked in'}
-          {state === 'early' && !reveal && 'You are out this round'}
-          {reveal && view.place !== null && `${ORDINALS[view.place - 1]} · +${view.points}`}
-        </span>
-        <span className="rd-pad__total">
-          {view.total} {view.total === 1 ? 'point' : 'points'}
-          {view.best !== null && ` · best ${view.best} ms`}
-        </span>
       </GestureSurface>
     );
   },

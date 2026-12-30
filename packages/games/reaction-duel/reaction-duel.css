@@ -145,13 +145,8 @@
 }
 .rd-pad[data-state='wait'] { background: var(--accent); color: var(--accent-fg); }
 .rd-pad[data-state='go'] { background: var(--signal); color: var(--signal-fg); }
-.rd-pad[data-state='early'] .rd-pad__big, .rd-pad[data-state='slow'] .rd-pad__big { color: var(--danger); }
-.rd-pad__runner { position: relative; width: 9rem; margin-top: 5.5rem; }
-.rd-pad__cue { width: 6rem; margin-block: -1rem; }
-/* A phone on its side has room for the words only. */
-@media (max-height: 30rem) { .rd-pad .rd-pad__runner, .rd-pad .rd-pad__cue { display: none; } }
-.rd-pad__round { font-size: 1.15rem; font-weight: 550; }
-.rd-pad__big { font-size: 3.6rem; font-weight: 600; line-height: 1.05; font-variant-numeric: tabular-nums; }
-.rd-pad[data-state='go'] .rd-pad__big { font-size: 6rem; }
-.rd-pad__hint { font-size: 1.4rem; font-weight: 550; min-height: 1.7rem; }
-.rd-pad__total { font-size: 1.15rem; font-weight: 550; }
+/* Too soon is red; the avatar says the rest. The cue keeps its room, so the avatar does not jump when it goes. */
+.rd-pad[data-state='early'] { background: #ef476f; }
+.rd-pad__runner { position: relative; width: min(13rem, 36vh); margin-top: min(4rem, 10vh); }
+.rd-pad__cue { width: min(7rem, 20vh); }
+.rd-pad:not(:has(.rd-pad__cue))::after { content: ''; height: min(7rem, 20vh); }
