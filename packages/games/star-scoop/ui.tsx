@@ -24,9 +24,7 @@ interface PadView {
   startsAt: number;
   playUntil: number;
   lane: number;
-  score: number;
   last: Hit | null;
-  best: number;
 }
 type Input = { lane: number; at: number };
 
@@ -232,14 +230,17 @@ export const starScoopUi: GameUi<Input, TvView, PadView> = {
       steerTo(next, now() - Math.max(0, performance.now() - pressedAt));
     };
 
+    // Eyes stay on the TV, which has the score, the clock and the words: the phone answers a catch
+    // or a crash by feel and colour alone.
     const hit = view.last && t - view.last.at < FLASH_MS + 350 ? view.last : null;
-    const hint = waiting
-      ? `Lift off in ${secondsLeft(view.startsAt, t)}`
-      : over
-        ? 'Time!'
-        : hit
-          ? `${signed(POINTS[hit.kind])} ${hit.kind === 'rock' ? 'Ouch!' : 'Nice!'}`
-          : `${secondsLeft(view.playUntil, t)}s · best ${view.best}`;
+    const hitAt = view.last?.at;
+    const crashed = view.last?.kind === 'rock';
+    const felt = useRef(hitAt);
+    useEffect(() => {
+      if (hitAt === felt.current) return;
+      felt.current = hitAt;
+      if (hitAt !== undefined) navigator.vibrate?.(crashed ? [60, 40, 60] : 20);
+    }, [hitAt, crashed]);
     return (
       <div
         className="ss-pad"
@@ -262,19 +263,10 @@ export const starScoopUi: GameUi<Input, TvView, PadView> = {
             ‹
             <CueSprite className="ss-pad__cue" name="tap" />
           </span>
-          <span className="ss-pad__middle">
-            <span className="ss-pad__tally">
-              <PropSprite className="ss-pad__star" name="sunStar" play={!waiting && !over} />
-              <span className="ss-pad__score" data-testid="ss-score">
-                {view.score}
-              </span>
-            </span>
-            <span className="ss-pad__hint">{hint}</span>
-            <span className="ss-pad__lanes" data-testid="ss-lane" data-lane={lane}>
-              {Array.from({ length: LANES }, (_, i) => (
-                <i key={i} className={i === lane ? 'ss-pad__here' : undefined} />
-              ))}
-            </span>
+          <span className="ss-pad__lanes" data-testid="ss-lane" data-lane={lane}>
+            {Array.from({ length: LANES }, (_, i) => (
+              <i key={i} className={i === lane ? 'ss-pad__here' : undefined} />
+            ))}
           </span>
           <span className="ss-pad__half" aria-hidden>
             ›

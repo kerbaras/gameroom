@@ -178,9 +178,7 @@ export const starScoop = defineGame({
       startsAt: s.startsAt,
       playUntil: s.startsAt + PLAY_MS,
       lane: ship?.lane ?? 0,
-      score: ship?.score ?? 0,
       last: ship?.last ?? null,
-      best: Math.max(0, ...Object.values(s.ships).map((other) => other.score)),
     };
   },
 });
