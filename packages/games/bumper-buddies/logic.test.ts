@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ControlInput, PhoneView } from '@tapup/engine';
 import { playGame, type Played } from '@tapup/engine/testing';
-import { BUDDY_R, GRACE_MS, HOLD_MAX_MS, ROUNDS, SPIN_MS, aimAt, bumperBuddies, floorAt } from './logic';
+import { BUDDY_R, GRACE_MS, HOLD_MAX_MS, ROUNDS, SPIN_MS, TICK_MS, aimAt, bumperBuddies, floorAt } from './logic';
 
 type Game = Played<ControlInput, ReturnType<typeof bumperBuddies.tvView>, PhoneView>;
 
@@ -124,7 +124,7 @@ describe('bumper buddies', () => {
     const game = playGame(bumperBuddies, 3, (g) => {
       for (let round = 1; round <= ROUNDS; round++) {
         expect(g.tv().round).toBe(round);
-        g.advance(READY_MS);
+        g.advance(READY_MS + TICK_MS);
         for (let n = 0; n < 600 && g.tv().phase === 'play'; n++) g.advance(100);
         expect(g.tv().phase).toBe('over');
         expect(g.tv().winners.length).toBeGreaterThan(0);
@@ -154,6 +154,20 @@ describe('bumper buddies', () => {
     });
     expect(Object.keys(game.scores!)).toEqual(['p2', 'p3']);
     for (const score of Object.values(game.scores!)) expect(Number.isFinite(score)).toBe(true);
+  });
+
+  it('a finger down before the start charges from the start, and a phone says who is out and who won', () => {
+    playGame(bumperBuddies, 2, (g) => {
+      g.input(0, finger(true, g.now()));
+      g.advance(READY_MS + TICK_MS);
+      expect(g.tv().buddies.p1!.charge).toBe(g.tv().startsAt);
+      for (let n = 0; n < 600 && g.tv().phase === 'play'; n++) g.advance(100);
+      const [winner] = g.tv().winners;
+      g.players.forEach((p, i) => {
+        if (g.tv().buddies[p.id]!.out !== null) expect(g.pad(i)).toMatchObject({ big: 'Splash!', done: true });
+        else if (p.id === winner) expect(g.pad(i)).toMatchObject({ big: 'You won!', more: true });
+      });
+    });
   });
 
   it('a player leaving does not stall the round', () => {

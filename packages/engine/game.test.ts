@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { playGame } from './testing';
 import { Controller } from './Controller';
 import { blow, game, hold, mash, MAX_BATCH, shake, steer, swipe, tap, type PhoneView } from '.';
+import { LATE_MS } from './game';
 
 /** Runners on a random track: holding runs, a tap jumps. */
 const runners = () =>
@@ -142,6 +143,67 @@ describe('the engine', () => {
       .world({ map: () => null, spawn: () => null, physics: { stepMs: 20, step: () => {} } })
       .round({ readyMs: 0, playMs: 1, outroMs: 0, score: () => 0 });
     expect(() => bare.build({ tv: () => null, phone: () => ({ big: '' }) })).toThrow('needs a control');
+  });
+});
+
+describe('a game of rounds', () => {
+  const dates: number[] = [];
+  const rounds = game({ id: 'rounds', name: 'Rounds', blurb: '', players: [2, 8] })
+    .world({
+      map: (rng) => ({ start: rng(), done: false }),
+      spawn: (index, _count, map) => ({ x: map.start + index, presses: 0 }),
+      physics: { stepMs: 10, viewMs: 50, step: () => {} },
+    })
+    .round({ count: 2, readyMs: 1_000, playMs: 5_000, outroMs: 500, score: (body) => body.presses, over: ({ map }) => map.done })
+    .control('press', hold('Press', 'Pressed', 800), (body, down, { map }, { t, madeAt }) => {
+      dates.push(t - madeAt);
+      if (down) body.presses++;
+      if (body.presses === 3) map.done = true;
+    })
+    .build({ tv: ({ map, bodies }, { t, round }, scores) => ({ start: map.start, bodies, t, round, scores }) });
+  const press = (value: boolean, at: number) => ({ control: 'press', value, at });
+
+  it('plays each round in a new world and adds the scores up', () => {
+    const played = playGame(rounds, 2, (g) => {
+      const { start } = g.tv();
+      g.advance(1_050);
+      expect(g.tv().t).toBe(50);
+      for (let i = 0; i < 3; i++) g.input(0, press(true, g.now() + i - 10));
+      g.advance(50);
+      expect(g.pad(0)).toMatchObject({ finishAt: g.now(), more: true });
+      g.advance(500);
+      expect(g.tv()).toMatchObject({ round: 2, t: 0, scores: { p1: 3, p2: 0 }, bodies: { p1: { presses: 0 } } });
+      expect(g.tv().start).not.toBe(start);
+      expect(g.pad(0)).toMatchObject({ startsAt: g.now() + 1_000, held: [], more: false });
+      g.advance(1_000);
+      g.input(1, press(true, g.now()));
+      g.advance(5_500);
+    });
+    expect(played.scores).toEqual({ p1: 3, p2: 1 });
+  });
+
+  it('ends after the round in which too few players are left', () => {
+    const played = playGame(rounds, 2, (g) => {
+      g.leave(1);
+      expect(g.pad(0).more).toBe(false);
+      g.advance(6_500);
+    });
+    expect(played.scores).toEqual({ p1: 0 });
+  });
+
+  it('dates an input to when the phone made it, never far back or in the future', () => {
+    playGame(rounds, 2, (g) => {
+      g.advance(2_000);
+      dates.length = 0;
+      g.input(0, press(true, g.now() - 5_000));
+      g.input(0, press(false, g.now() - 200));
+      g.input(0, press(true, g.now() + 60_000));
+      expect(dates).toEqual([LATE_MS, 200, 0]);
+      // A clock that ran ahead once does not deafen the server to what the phone says next.
+      g.advance(100);
+      g.input(0, press(false, g.now()));
+      expect(g.pad(0).held).toEqual([]);
+    });
   });
 });
 
