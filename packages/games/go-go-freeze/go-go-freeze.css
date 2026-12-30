@@ -2,7 +2,6 @@
 .ggf {
   --ggf-u: min(1vw, 1.7778vh);
   --ggf-lit: #ff5468;
-  --ggf-line: #a68bff;
   position: relative; flex: 1; min-height: 0; overflow: hidden;
   display: flex; flex-direction: column;
   background: #3b2787;
@@ -10,7 +9,6 @@
 }
 .ggf[data-light='amber'] { --ggf-lit: var(--sun); }
 .ggf[data-light='green'] { --ggf-lit: #58ef7c; }
-.ggf-ink { fill: var(--ink); }
 
 /* ---- Heads-up display, in the dusk behind the track; it takes the height the lanes leave ---- */
 .ggf__hud {
@@ -31,45 +29,46 @@
   box-shadow: 0 calc(0.5 * var(--ggf-u)) 0 var(--ink);
   font-size: calc(3.2 * var(--ggf-u)); font-variant-numeric: tabular-nums;
 }
-.ggf__signal { align-self: end; height: calc(12.6 * var(--ggf-u)); }
-.ggf-lamp[data-on='false'] { fill: #4a3a86; }
-.ggf-lamp[data-on='false'] path + path { display: none; }
-.ggf-lamp[data-on='true'] { fill: var(--ggf-lit); }
-.ggf[data-light='amber'] .ggf-lamp[data-on='true'] { animation: ggf-blink 0.25s steps(2) infinite; }
+/* The kit's stoplight, standing on the grass. */
+.ggf__signal { position: relative; align-self: end; width: calc(12.6 * var(--ggf-u)); aspect-ratio: 1; }
+.ggf__signal .sprite { display: block; width: 100%; }
+.ggf[data-light='amber'] .ggf__signal [data-sprite='stoplight'] { animation: ggf-blink 0.25s steps(2) infinite; }
+.ggf__signal .ggf__alert { position: absolute; left: 50%; top: 0; }
 
-/* ---- The track: one lane per runner between two kerbs in the light's colour ---- */
+/* ---- The track: the kit's clay road on its meadow, one lane per runner, drawn in pixels the size of the runners' ---- */
 .ggf__lanes {
-  position: relative; flex: none; height: calc(42.4 * var(--ggf-u)); margin: 0; padding: calc(1.2 * var(--ggf-u)) 0; list-style: none;
+  position: relative; flex: none; height: calc(42.4 * var(--ggf-u)); margin: 0; padding: var(--ggf-verge) 0; list-style: none;
   display: grid; grid-template-rows: repeat(var(--ggf-lanes), 1fr);
-  background: repeating-linear-gradient(90deg, var(--ggf-lit) 0 calc(4 * var(--ggf-u)), #fff 0 calc(8 * var(--ggf-u)));
-  box-shadow: 0 calc(-0.4 * var(--ggf-u)) 0 var(--ink);
+  --ggf-verge: calc(1.2 * var(--ggf-u));
   --ggf-lane: calc(40 * var(--ggf-u) / var(--ggf-lanes));
   /* An avatar draws up to 9 of its 44 pixels above its box (ears, hats, a running stride), so 0.78 of a lane keeps all of it inside. */
   --ggf-size: min(calc(var(--ggf-lane) * 0.78), calc(16 * var(--ggf-u)));
+  --ggf-px: round(up, calc(var(--ggf-size) / 44), 1px);
+  background:
+    url('./art/kerb.png') left 0 top calc(var(--ggf-verge) - 5 * var(--ggf-px)) / calc(64 * var(--ggf-px)) calc(5 * var(--ggf-px)) repeat-x,
+    url('./art/kerb.png') left 0 bottom calc(var(--ggf-verge) - 5 * var(--ggf-px)) / calc(64 * var(--ggf-px)) calc(5 * var(--ggf-px)) repeat-x,
+    url('./art/grass.png') 0 0 / calc(32 * var(--ggf-px)) calc(32 * var(--ggf-px));
+  image-rendering: pixelated;
+  box-shadow: 0 calc(-0.4 * var(--ggf-u)) 0 var(--ink);
 }
 .ggf__lane {
   position: relative; display: grid; grid-template-columns: 1fr calc(27 * var(--ggf-u)); align-items: center;
-  background: #4a319f;
+  background:
+    url('./art/dash.png') 0 0 / calc(64 * var(--ggf-px)) calc(2 * var(--ggf-px)) repeat-x,
+    url('./art/clay.png') 0 0 / calc(64 * var(--ggf-px)) calc(12 * var(--ggf-px));
 }
-.ggf__lane:nth-child(even) { background: #3b2787; }
+.ggf__lane:first-child { background: url('./art/clay.png') 0 0 / calc(64 * var(--ggf-px)) calc(12 * var(--ggf-px)); }
 .ggf__track { position: relative; height: 100%; margin: 0 calc(1 * var(--ggf-u)); }
 /* Start and finish sit under the feet of a runner at 0 m and at 100 m. */
 .ggf__track::before {
-  content: ''; position: absolute; inset: 0 auto 0 calc(var(--ggf-size) / 2); width: calc(0.6 * var(--ggf-u)); translate: -50%;
-  background: var(--ggf-line);
+  content: ''; position: absolute; inset: 0 auto 0 calc(var(--ggf-size) / 2); width: calc(2 * var(--ggf-px)); translate: -50%;
+  background: #fff1ba;
 }
+/* The kit's chequered finish, two squares wide. */
 .ggf__finish {
-  position: absolute; inset: 0 calc(var(--ggf-size) / 2 - 2 * var(--ggf-u)) 0 auto; width: calc(4 * var(--ggf-u));
-  background: repeating-conic-gradient(var(--ink) 0 25%, #fff 0 50%) 0 0 / calc(2 * var(--ggf-u)) calc(var(--ggf-lane) / 2);
+  position: absolute; inset: 0 calc(var(--ggf-size) / 2 - 4 * var(--ggf-px)) 0 auto; width: calc(8 * var(--ggf-px));
+  background: url('./art/finish.png') 0 0 / calc(32 * var(--ggf-px)) calc(32 * var(--ggf-px));
 }
-
-/* The ground covered so far, drawn along the lane's floor in the player's colour, so the race reads from the couch. */
-.ggf__trail {
-  position: absolute; left: calc(var(--ggf-size) / 2); bottom: 3%; width: calc(var(--ggf-at) * (100% - var(--ggf-size)));
-  height: 6%; background: var(--player);
-  transition: width 0.12s linear;
-}
-.ggf__trail[data-pose='caught'] { transition: width 0.6s cubic-bezier(0.3, 1.4, 0.5, 1); }
 
 /* ---- Runner: standing on the floor of its own lane, never reaching into the one above ---- */
 .ggf__runner {
@@ -83,16 +82,20 @@
   content: ''; position: absolute; left: 18%; right: 18%; bottom: 0; height: 14%; border-radius: 50%;
   background: var(--player); border: calc(0.3 * var(--ggf-u)) solid var(--ink);
 }
-/* Dust kicked up behind the feet, in the avatar's own pixels. */
-.ggf__runner[data-pose='run']::after {
-  --ggf-px: calc(var(--ggf-size) / 44);
-  content: ''; position: absolute; left: 8%; bottom: 8%; width: calc(3 * var(--ggf-px)); height: calc(3 * var(--ggf-px));
-  background: #efe7ff;
-  box-shadow: calc(-5 * var(--ggf-px)) calc(-3 * var(--ggf-px)) 0 calc(-0.5 * var(--ggf-px)) #efe7ff, calc(-9 * var(--ggf-px)) 0 0 calc(-1 * var(--ggf-px)) #efe7ff;
-  animation: ggf-dust 0.32s steps(4) infinite;
+/* The kit's ice block around a frozen runner, ears and hats included: once behind it and once, faintly, over it. Its glint plays along a strip of ten frames. */
+.ggf-ice {
+  position: absolute; left: -8%; bottom: -1%; width: 116%; aspect-ratio: 29 / 30; overflow: hidden;
 }
-.ggf-ice { position: absolute; inset: 0; width: 100%; height: 100%; }
-.ggf-ice__block { fill: rgb(126 220 255 / 0.26); }
+.ggf-ice[data-layer='glaze'] { opacity: 0.4; clip-path: inset(4% round 12%); }
+.ggf-ice::before {
+  content: ''; position: absolute; inset: 0 auto 0 0; width: 1000%;
+  background: url('./art/ice.png') 0 0 / 100% 100%; image-rendering: pixelated;
+  animation: ggf-glint 2.9s steps(10) infinite;
+}
+/* An effect, centred on the spot of the runner's box it happened at. */
+.ggf-fx { position: absolute; width: 100%; height: 100%; translate: -50% -50%; pointer-events: none; }
+.ggf-fx .sprite { display: block; width: 100%; }
+.ggf-fx[data-fx='dust'] { width: 60%; height: 60%; }
 .ggf__oops {
   /* Centred on the lane's height, small enough to stay inside it while it slams in. */
   position: absolute; left: 96%; bottom: calc(var(--ggf-lane) * 0.47); translate: 0 50%; white-space: nowrap; rotate: -6deg; z-index: 1;
@@ -112,7 +115,7 @@
 
 @keyframes ggf-slam { from { scale: 1.4; } to { scale: 1; } }
 @keyframes ggf-blink { from { opacity: 1; } to { opacity: 0.45; } }
-@keyframes ggf-dust { from { translate: 0 0; opacity: 1; } to { translate: -90% -60%; opacity: 0.2; } }
+@keyframes ggf-glint { to { translate: -100%; } }
 
 /* ---- Phone: the console controller, one touch surface ---- */
 .ggf-pad {
@@ -126,7 +129,7 @@
 /* The avatar takes the height the words leave, and steps aside on a phone too short for both. */
 .ggf-pad__runner { position: relative; flex: none; height: min(13rem, 100cqh - 26rem); aspect-ratio: 1; }
 @container phone (max-height: 31rem) { .ggf-pad__runner { display: none; } }
-.ggf-pad__runner .avatar { width: 100%; height: 100%; }
+.ggf-pad__runner .avatar { position: relative; width: 100%; height: 100%; }
 .ggf-pad__big { font-family: var(--font-display); font-size: 4rem; line-height: 1; font-variant-numeric: tabular-nums; }
 .ggf-pad__hint { font-size: 1.4rem; font-weight: 800; min-height: 2.6em; }
 .ggf-pad__track { flex: none; width: 100%; height: 0.9rem; border-radius: 99rem; background: var(--line); overflow: hidden; }
@@ -134,5 +137,5 @@
 .ggf-pad__metres { font-size: 1.1rem; font-weight: 800; font-variant-numeric: tabular-nums; }
 
 @media (prefers-reduced-motion: reduce) {
-  .ggf .ggf-lamp, .ggf .ggf__headline, .ggf .ggf__oops, .ggf .ggf__runner::after { animation: none !important; }
+  .ggf [data-sprite='stoplight'], .ggf .ggf__headline, .ggf .ggf__oops, .ggf-ice::before { animation: none !important; }
 }
