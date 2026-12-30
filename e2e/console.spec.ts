@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { GAMES } from '@tapup/games';
-import { PHONE, buttonCount, buttons, chooseGame, endGame, expectApart, expectSeats, gesture, openPhone, openTv } from './harness';
+import { PHONE, buttonCount, buttons, chooseGame, endGame, expectApart, expectSeats, gesture, hold, openPhone, openTv } from './harness';
 
 // The first two games on the home screen, whichever they are: the menu grows with every game added.
 const [FIRST, SECOND] = GAMES as [(typeof GAMES)[number], (typeof GAMES)[number]];
@@ -58,7 +58,7 @@ test('the host swipes through the home screen, a game takes the whole TV, and Ho
   expect(await buttonCount(ann)).toBe(2);
   expect(await buttonCount(bob)).toBe(0);
 
-  await ann.getByRole('button', { name: 'Home' }).tap();
+  await hold(ann.getByRole('button', { name: 'Home' }));
   await expect(tv.getByTestId('home')).toBeVisible();
   // The console remembers the game that was just played.
   await expect(focus).toHaveText(/Count Up/);

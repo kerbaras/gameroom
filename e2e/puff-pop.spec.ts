@@ -1,5 +1,5 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
-import { PHONE, buttonCount, chooseGame, expectApart, expectSeats, gesture, openTv } from './harness';
+import { PHONE, buttonCount, chooseGame, expectSeats, gesture, openPhone as joinPhone, openTv } from './harness';
 
 type Mic = 'allowed' | 'refused';
 
@@ -86,8 +86,8 @@ test('Puff Pop: blowing into the microphone pops balloons, and a phone that refu
   expect(await popped(tv, 1)).toBeLessThan(await popped(tv, 0));
   expect((await popped(tv, 1)) + (await full(tv, 1))).toBeGreaterThan(0);
   await expect(tv.getByTestId('pf-seat').nth(0)).toHaveAttribute('data-leads', 'true');
-  // Her phone counts the same pops as the TV.
-  await expect.poll(async () => Number(await ann.getByTestId('controller-big').innerText())).toBe(await popped(tv, 0));
+  // The pops are counted on the TV only: her phone shows no score.
+  await expect(ann.getByTestId('controller-big')).toHaveCount(0);
 
   // Cy pumps with taps: five units of air each, the first balloon holds ninety.
   const pad = cy.getByTestId('gesture');
@@ -96,16 +96,68 @@ test('Puff Pop: blowing into the microphone pops balloons, and a phone that refu
   expect(await popped(tv, 2)).toBe(0);
   await gesture(pad);
   await expect.poll(() => popped(tv, 2)).toBe(1);
-  await expect(cy.getByTestId('controller-big')).toHaveText('1');
+  await expect(cy.getByTestId('controller-big')).toHaveCount(0);
   // The burst is the sprite kit's pop effect, and the phone acts out its gesture.
   await expect(tv.getByTestId('pf-seat').nth(2).locator('[data-sprite="pop"]')).toBeVisible();
   await expect(cy.locator('[data-sprite="tap"]')).toBeVisible();
-  // On its side, the phone keeps the count clear of the bar and still fits its cue.
+  // On its side, the phone still fits its cue.
   await cy.setViewportSize({ width: 740, height: 340 });
-  await expectApart(cy.getByTestId('controller-big'), cy.getByTestId('controller-fill'));
   await expect(cy.locator('[data-sprite="tap"]')).toBeInViewport({ ratio: 1 });
   await expect(ann.locator('[data-sprite="blow"]')).toBeVisible();
 
   await expect(tv.getByTestId('results')).toBeVisible({ timeout: 40_000 });
   await expect(tv.getByTestId('results')).toContainText('Ann');
+});
+
+test('Puff Pop: a full row keeps whole names, an even shake, calm balloons on request, and no burst or string nobody earned', async ({ browser }) => {
+  test.setTimeout(90_000);
+  const names = ['Maximiliano', 'Guillermina', 'Christopher', 'Ana Sofia', 'Bartholomew', 'Bob', 'Zed the Great', 'Q'].map((name) => name.slice(0, 12));
+  const { tv, joinUrl } = await openTv(browser);
+  const phones: Page[] = [];
+  for (const name of names) phones.push(await joinPhone(browser, joinUrl, name));
+  await expectSeats(tv, names);
+  await chooseGame(phones[0]!, 'Puff Pop');
+  await gesture(phones[0]!.getByTestId('gesture'));
+  await expect(tv.getByTestId('pf-seat')).toHaveCount(8);
+
+  // Every name is on its plate whole, not cut to a letter or two.
+  const cut = await tv.locator('.pf__name').evaluateAll((all) => all.filter((el) => el.scrollWidth > el.clientWidth).map((el) => el.textContent));
+  expect.soft(cut).toEqual([]);
+
+  // Taps fill the first balloon to where it strains; it shakes as far left as right.
+  await expect(tv.locator('.pf')).toHaveAttribute('data-state', 'blowing', { timeout: 10_000 });
+  const pad = phones[0]!.getByTestId('gesture');
+  await expect(async () => {
+    await gesture(pad);
+    await expect(tv.getByTestId('pf-seat').nth(0).locator('.pf__balloon--straining')).toBeVisible({ timeout: 300 });
+  }).toPass();
+  const balloon = tv.getByTestId('pf-seat').nth(0).locator('.pf__balloon');
+  await expect(balloon).toHaveClass(/pf__balloon--straining/);
+  const shake = await balloon.evaluate(async (el) => {
+    const seen = new Set<number>();
+    for (const until = performance.now() + 600; performance.now() < until; ) {
+      seen.add(Math.sign(Math.round(new DOMMatrix(getComputedStyle(el).transform).e * 10)));
+      await new Promise(requestAnimationFrame);
+    }
+    return [...seen].sort();
+  });
+  expect.soft(shake).toEqual([-1, 1]);
+  // A TV that asks for less motion gets still balloons.
+  await tv.emulateMedia({ reducedMotion: 'reduce' });
+  await expect.soft(balloon).toHaveCSS('animation-name', 'none');
+  await tv.emulateMedia({ reducedMotion: 'no-preference' });
+
+  // A TV reloaded after a pop draws the count, not the burst again.
+  await expect(async () => {
+    await gesture(pad);
+    await expect.poll(() => popped(tv, 0), { timeout: 300 }).toBe(1);
+  }).toPass();
+  await tv.reload();
+  await expect.poll(() => popped(tv, 0)).toBe(1);
+  expect.soft(await tv.locator('[data-sprite="pop"]').count()).toBe(0);
+
+  // At the bell the balloons go, and no string is left hanging beside the players.
+  await expect(tv.locator('.pf')).toHaveAttribute('data-state', 'over', { timeout: 40_000 });
+  const strings = await tv.locator('.pf__air').evaluateAll((all) => all.filter((el) => getComputedStyle(el, '::after').display !== 'none').length);
+  expect(strings).toBe(0);
 });
