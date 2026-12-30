@@ -4,7 +4,7 @@
   /* The scene's unit: 1vw on a 16:9 TV, smaller on a wider one so the scene keeps its shape. */
   --u: min(1vw, 1.78vh);
   --line: calc(0.4 * var(--u));
-  --seat: min(calc(14 * var(--u)), calc(74 * var(--u) / var(--spy-n)));
+  --seat: min(calc(12 * var(--u)), calc(74 * var(--u) / var(--spy-n)));
   --floor: calc(9 * var(--u));
   position: fixed; inset: 0; overflow: hidden;
   display: grid; grid-template-rows: auto minmax(0, 1fr) auto; justify-items: center;
