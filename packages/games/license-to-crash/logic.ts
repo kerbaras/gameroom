@@ -262,7 +262,9 @@ function set(driver: Driver, control: 'steer' | 'gas' | 'brake', v: number, race
   const at = Math.max(madeAt, car.m.freshFrom);
   // Over the line the controls are dead, but one made before it still counts.
   if ((car.m.finishedAt && at >= car.m.finishedAt) || valueAt(car[control], Infinity, car.m.freshFrom) === v) return;
+  // In time order: the last driver's release can get here after the next one's press.
   car[control].push({ at, v });
+  car[control].sort((a, b) => a.at - b.at);
   if (at < race.at) replayFrom(race, at);
 }
 
