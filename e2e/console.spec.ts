@@ -204,7 +204,7 @@ test('Memory Match is played by swiping the TV cursor to a card and tapping, wit
   await gesture(ann.getByTestId('gesture'));
   await expect(tv.getByTestId('stage')).toHaveAttribute('data-game', 'memory-match');
 
-  const [turn, other] = (await ann.getByText('Your turn').count()) ? [ann, bob] : [bob, ann];
+  const [turn, other] = (await ann.getByText(/turn/).innerText()).includes('Your turn') ? [ann, bob] : [bob, ann];
   await expect(turn.getByTestId('gesture')).toHaveText('Swipe to a cardTap to flip it');
   expect(await buttonCount(turn)).toBe(turn === ann ? 1 : 0);
 
@@ -279,7 +279,7 @@ test('a screen reader activating the surface flips the card under the cursor', a
   const { tv, ann, bob } = await room(browser);
   await chooseGame(ann, 'Memory Match');
   await gesture(ann.getByTestId('gesture'));
-  const turn = (await ann.getByText('Your turn').count()) ? ann : bob;
+  const turn = (await ann.getByText(/turn/).innerText()).includes('Your turn') ? ann : bob;
   // Assistive technology activates with a click that no pointer made.
   await turn.getByTestId('gesture').evaluate((el) => (el as HTMLElement).click());
   await expect(tv.locator('.mm-card').first()).toHaveClass(/mm-card--up/);
