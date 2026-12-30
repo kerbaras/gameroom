@@ -44,7 +44,8 @@ export const ClientMsg = z.discriminatedUnion('t', [
     ]),
   }),
   /** Forwarded to the running game, which validates `d` with its own schema. */
-  z.object({ t: z.literal('input'), d: z.unknown() }),
+  /** `n` numbers the input, so one that a phone sends again after a reconnect is counted once. */
+  z.object({ t: z.literal('input'), d: z.unknown(), n: z.number().optional() }),
   z.object({ t: z.literal('ping'), d: z.object({ c: z.number() }) }),
 ]);
 export type ClientMsg = z.infer<typeof ClientMsg>;
@@ -77,6 +78,8 @@ export const ErrorCode = z.enum([
   'bad_message',
   'cannot_start',
   'server_busy',
+  /** A newer connection took this one's seat or room; the server closes this one. */
+  'replaced',
 ]);
 export type ErrorCode = z.infer<typeof ErrorCode>;
 

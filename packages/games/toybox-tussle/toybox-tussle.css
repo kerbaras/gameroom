@@ -2,10 +2,11 @@
 
 .tt {
   --u: min(1vw, 1.7778vh);
-  --tt-red: #ff3b5c;
-  --tt-red-deep: #b3123a;
-  --tt-blue: #1e9bff;
-  --tt-blue-deep: #0a4fb8;
+  --px: calc(0.1125 * var(--u));
+  --tt-red: #ff5963;
+  --tt-red-deep: #bd2756;
+  --tt-blue: #37b0ff;
+  --tt-blue-deep: #3a65df;
   --tt-ink: #2a1650;
   --tt-sun: #ffd23f;
   --tt-paper: #fff8e7;
@@ -32,16 +33,16 @@
 .tt__team-name { margin: 0; white-space: nowrap; font-size: calc(2 * var(--u)); font-weight: 900; letter-spacing: 0.04em; text-transform: uppercase; }
 .tt__stars { margin: 0; display: flex; align-items: baseline; gap: calc(0.4 * var(--u)); font-size: calc(5 * var(--u)); font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; }
 .tt__stars small { font-size: calc(1.8 * var(--u)); opacity: 0.8; }
-.tt__star { color: var(--tt-sun); text-shadow: 0 calc(0.3 * var(--u)) 0 var(--tt-ink); }
+.tt__gem { align-self: center; width: calc(88 * var(--px)); margin: calc(-3.4 * var(--u)) calc(-2.4 * var(--u)) calc(-3 * var(--u)) calc(-3 * var(--u)); filter: drop-shadow(0 calc(0.3 * var(--u)) 0 var(--tt-ink)); }
 .tt__crew { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; align-items: stretch; align-self: stretch; }
 /* A name plate with its player standing on the left end; the margin above is the room for ears, hats and raised arms. */
 .tt__mate {
   position: relative; display: flex; align-items: center; justify-content: space-between; gap: calc(0.4 * var(--u)); min-width: 0;
-  margin-top: calc(3.4 * var(--u)); padding: calc(0.3 * var(--u)) calc(1 * var(--u)) calc(0.3 * var(--u)) calc(5 * var(--u));
+  margin-top: calc(3.4 * var(--u)); padding: calc(0.3 * var(--u)) calc(1 * var(--u)) calc(0.3 * var(--u)) calc(5.6 * var(--u));
   border-radius: 99em; background: var(--player, #fff); color: #14101f; font-size: calc(1.5 * var(--u)); font-weight: 800;
   border: calc(0.3 * var(--u)) solid var(--tt-ink); box-shadow: 0 calc(0.35 * var(--u)) 0 var(--tt-ink);
 }
-.tt__mate-avatar { position: absolute; left: calc(0.1 * var(--u)); bottom: calc(-0.2 * var(--u)); width: calc(4.8 * var(--u)); filter: drop-shadow(0 calc(0.25 * var(--u)) 0 rgb(27 13 60 / 0.4)); }
+.tt__mate-avatar { position: absolute; left: calc(0.1 * var(--u)); bottom: calc(-0.2 * var(--u)); width: calc(44 * var(--px)); filter: drop-shadow(0 calc(0.25 * var(--u)) 0 rgb(27 13 60 / 0.4)); }
 .tt__mate-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Toys in hand, pinned to the plate's corner so the name keeps the width. */
 .tt__mate i {
@@ -61,11 +62,14 @@
 /* The four gestures, in the corner the title leaves free. */
 .tt__how { position: absolute; left: calc(3 * var(--u)); top: calc(1.8 * var(--u)); margin: 0; display: grid; grid-template-columns: auto auto; justify-items: start; gap: calc(0.7 * var(--u)); font-size: calc(1.3 * var(--u)); font-weight: 700; white-space: nowrap; }
 .tt__how span { display: flex; align-items: center; gap: calc(0.6 * var(--u)); padding: calc(0.3 * var(--u)) calc(1 * var(--u)) calc(0.3 * var(--u)) calc(0.4 * var(--u)); border-radius: 99em; background: rgb(30 8 80 / 0.55); }
+.tt__how .sprite { width: calc(2.9 * var(--u)); margin: calc(-0.3 * var(--u)) calc(-0.15 * var(--u)); }
 .tt__how kbd {
   min-width: calc(2.6 * var(--u)); padding: 0 calc(0.6 * var(--u)); border-radius: calc(0.7 * var(--u)); text-align: center;
   background: var(--tt-paper); color: var(--tt-ink); font: inherit; font-weight: 900; line-height: calc(2.3 * var(--u));
   box-shadow: 0 calc(0.3 * var(--u)) 0 var(--tt-ink);
 }
+.tt__won { display: inline-flex; align-items: center; margin-left: calc(0.6 * var(--u)); }
+.tt__won .sprite { width: calc(44 * var(--px)); margin: calc(-1.6 * var(--u)) calc(-1.3 * var(--u)); }
 .tt__clock {
   grid-area: clock; margin: 0; width: calc(7 * var(--u)); height: calc(7 * var(--u)); display: grid; place-items: center; border-radius: 50%;
   background: var(--tt-paper); color: var(--tt-ink); font-size: calc(3.2 * var(--u)); font-weight: 900; font-variant-numeric: tabular-nums;
@@ -73,110 +77,105 @@
 }
 .tt__clock--low { background: var(--tt-red); color: #fff; animation: tt-bob 0.5s ease-in-out infinite; }
 
+/* The mat is kit pixel art, 512 x 320: one kit pixel is --px, the size of an avatar's pixel. */
 .tt__mat {
   /* The top margin is where a mover standing on a top-row toy fits, clear of the news line. */
-  grid-area: mat; position: relative; justify-self: center; align-self: center; margin-top: calc(2 * var(--u)); width: 100%; aspect-ratio: 100 / 64; min-height: 0;
-  border-radius: calc(3 * var(--u)); border: calc(0.7 * var(--u)) dashed var(--tt-paper);
-  outline: calc(1 * var(--u)) solid #19b36b; outline-offset: calc(-0.2 * var(--u));
-  background:
-    radial-gradient(circle at 20% 30%, rgb(255 255 255 / 0.12) 0 calc(0.5 * var(--u)), transparent calc(0.6 * var(--u))) 0 0 / calc(5 * var(--u)) calc(5 * var(--u)),
-    linear-gradient(160deg, #3fdc8a, #12a05e);
-  box-shadow: 0 calc(1.4 * var(--u)) 0 rgb(30 8 80 / 0.45), 0 calc(2.6 * var(--u)) calc(3 * var(--u)) rgb(30 8 80 / 0.5);
+  grid-area: mat; position: relative; justify-self: center; align-self: center; margin-top: calc(2 * var(--u)); width: calc(512 * var(--px)); aspect-ratio: 100 / 64;
+  background: url(./art/mat.png) 0 0 / 100% 100%; image-rendering: pixelated;
+  outline: calc(2 * var(--px)) solid var(--tt-ink);
+  box-shadow: 0 calc(8 * var(--px)) 0 #1f7a4d, 0 calc(8 * var(--px)) 0 calc(2 * var(--px)) var(--tt-ink), 0 calc(2.6 * var(--u)) calc(3 * var(--u)) rgb(30 8 80 / 0.5);
 }
-.tt__lines { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-.tt__path { stroke: var(--tt-paper); stroke-width: 0.9; stroke-linecap: round; stroke-dasharray: 0.2 2; opacity: 0.95; }
-.tt__patch { fill: rgb(255 255 255 / 0.1); stroke: none; transition: fill 0.4s; }
-.tt__patch--0 { fill: rgb(255 59 92 / 0.75); }
-.tt__patch--1 { fill: rgb(30 155 255 / 0.75); }
-.tt__prize {
-  position: absolute; transform: translate(-50%, -50%); font-size: calc(2 * var(--u)); letter-spacing: calc(-0.1 * var(--u));
-  color: rgb(255 255 255 / 0.75); text-shadow: 0 calc(0.2 * var(--u)) 0 rgb(0 0 0 / 0.3); white-space: nowrap;
-}
-.tt__prize--0, .tt__prize--1 { color: var(--tt-sun); font-size: calc(2.6 * var(--u)); animation: tt-pop 0.5s cubic-bezier(0.3, 1.6, 0.5, 1); }
+.tt__lines, .tt__paths { position: absolute; inset: 0; width: 100%; height: 100%; }
+.tt__paths { background: url(./art/paths.png) 0 0 / 100% 100%; }
+.tt__patch { fill: none; fill-opacity: 0.8; transition: fill 0.4s; }
+.tt__patch--0 { fill: #ff8a8f; }
+.tt__patch--1 { fill: #6cc4ff; }
+/* Each gem is drawn in a 44 px cell and is 18 px wide, so the cells overlap. */
+.tt__prize { position: absolute; display: flex; transform: translate(-50%, -50%); filter: drop-shadow(0 calc(1 * var(--px)) 0 rgb(27 13 60 / 0.45)); }
+.tt__prize .sprite { width: calc(44 * var(--px)); margin: 0 calc(-14 * var(--px)); }
+/* Three gems stack two and one, the pair on the patch's wide side, so they stay inside a triangle. */
+.tt__prize--3 { flex-wrap: wrap; justify-content: center; width: calc(40 * var(--px)); }
+.tt__prize--3.tt__prize--up { flex-wrap: wrap-reverse; }
+.tt__prize--3 .sprite { margin-block: calc(-14 * var(--px)); }
+.tt__prize--won { animation: tt-pop 0.5s steps(5); }
+.tt__prize .tt__prize-fx { position: absolute; left: 50%; top: 50%; margin: 0; translate: -50% -50%; }
 
-.tt__node {
-  position: absolute; width: calc(5.6 * var(--u)); height: calc(5.6 * var(--u)); transform: translate(-50%, -50%);
-  display: grid; place-items: center; border-radius: 50%;
-  background: var(--tt-paper); border: calc(0.45 * var(--u)) solid var(--tt-ink);
-  box-shadow: inset 0 calc(-0.6 * var(--u)) 0 rgb(42 22 80 / 0.18), 0 calc(0.5 * var(--u)) 0 var(--tt-ink);
-}
+.tt__node { position: absolute; width: calc(48 * var(--px)); height: calc(48 * var(--px)); transform: translate(-50%, -50%); }
 .tt__node--cursor::after {
-  content: ''; position: absolute; inset: calc(-1.3 * var(--u)); border-radius: 50%;
-  border: calc(0.6 * var(--u)) dashed var(--tt-sun); animation: tt-spin 4s linear infinite;
+  content: ''; position: absolute; inset: calc(-8 * var(--px)); background: url(./art/aim.png) 0 0 / 100% 100%;
+  animation: tt-aim 0.6s steps(2) infinite;
 }
 /* Every other spot the held toy may go. */
 .tt__node--open::after {
-  content: ''; position: absolute; inset: calc(-1.1 * var(--u)); border-radius: 50%;
-  border: calc(0.35 * var(--u)) dashed rgb(255 255 255 / 0.7);
+  content: ''; position: absolute; inset: calc(-4 * var(--px)); border-radius: 50%;
+  border: calc(2 * var(--px)) dashed rgb(255 255 255 / 0.8);
 }
-.tt__node--box.tt__node--open::after { border-radius: calc(2.4 * var(--u)); }
-.tt--turn0 .tt__node--cursor::after { border-color: #ffd0d8; }
-.tt--turn1 .tt__node--cursor::after { border-color: #cfe9ff; }
-.tt__node--box {
-  width: calc(8.4 * var(--u)); height: calc(8.4 * var(--u)); border-radius: calc(1.6 * var(--u));
-  border: calc(0.5 * var(--u)) solid #fff; box-shadow: 0 calc(0.8 * var(--u)) 0 var(--tt-ink);
-}
-.tt__node--box.tt__node--cursor::after { border-radius: calc(2.4 * var(--u)); animation: tt-bob 0.6s ease-in-out infinite; }
-.tt__node--box0 { background: repeating-linear-gradient(0deg, var(--tt-red) 0 calc(2.2 * var(--u)), var(--tt-red-deep) calc(2.2 * var(--u)) calc(2.5 * var(--u))); }
-.tt__node--box1 { background: repeating-linear-gradient(0deg, var(--tt-blue) 0 calc(2.2 * var(--u)), var(--tt-blue-deep) calc(2.2 * var(--u)) calc(2.5 * var(--u))); }
-.tt__box-label { font-size: calc(1.9 * var(--u)); font-weight: 900; letter-spacing: 0.06em; color: #fff; text-shadow: 0 calc(0.25 * var(--u)) 0 var(--tt-ink); transform: rotate(-6deg); }
+.tt__node--box.tt__node--open::after { inset: calc(-8 * var(--px)); }
+.tt__node--box { width: calc(64 * var(--px)); height: calc(64 * var(--px)); }
+.tt__node--box0 { background: url(./art/camp-0.png) 0 0 / 100% 100%; }
+.tt__node--box1 { background: url(./art/camp-1.png) 0 0 / 100% 100%; }
+.tt__node--box.tt__node--cursor::after { inset: calc(-12 * var(--px)); }
+/* The toy box is the kit's chest at twice the size, so it reads as the place both teams march from and to. */
+.tt__chest { position: absolute; left: 50%; top: 50%; width: calc(88 * var(--px)); translate: -50% -52%; filter: drop-shadow(0 calc(2 * var(--px)) 0 rgb(27 13 60 / 0.45)); }
 
-.tt-toy {
-  /* Above the aim rings, which would otherwise cross the strength badge. */
-  position: absolute; z-index: 1; inset: calc(-0.9 * var(--u)); display: grid; place-items: center; border-radius: 50%;
-  border: calc(0.6 * var(--u)) solid #fff; box-shadow: 0 calc(0.6 * var(--u)) 0 var(--tt-ink);
-  animation: tt-drop 0.45s cubic-bezier(0.3, 1.5, 0.5, 1);
-}
-.tt-toy--0 { background: radial-gradient(circle at 35% 30%, #ff8fa3, var(--tt-red) 60%, var(--tt-red-deep)); }
-.tt-toy--1 { background: radial-gradient(circle at 35% 30%, #8fd0ff, var(--tt-blue) 60%, var(--tt-blue-deep)); }
-.tt-toy__face { width: 76%; height: 76%; object-fit: contain; filter: drop-shadow(0 calc(0.25 * var(--u)) 0 rgb(0 0 0 / 0.35)); }
+.tt-unit { display: block; aspect-ratio: 1; background-repeat: no-repeat; image-rendering: pixelated; }
+/* Above the aim rings, which would otherwise cross the strength badge. */
+.tt-toy { position: absolute; z-index: 1; inset: 0; background: url(./art/pad-0.png) 0 0 / 100% 100%; }
+.tt-toy--1 { background-image: url(./art/pad-1.png); }
+/* A unit's cell is 72 px with its feet at (36, 60); they stand a little below the middle of the pad. */
+.tt-toy__unit { position: absolute; left: 50%; top: 50%; width: calc(72 * var(--px)); translate: -50% calc(-54 * var(--px)); filter: drop-shadow(0 calc(1 * var(--px)) 0 rgb(27 13 60 / 0.5)); }
+.tt-toy--1 .tt-toy__unit { scale: -1 1; }
+.tt-toy__unit--out { animation: tt-out 0.5s steps(6) forwards; }
+.tt-toy__fx { position: absolute; left: 50%; top: 50%; width: calc(44 * var(--px)); translate: -50% -50%; pointer-events: none; }
 .tt-toy__rank {
-  position: absolute; right: calc(-1 * var(--u)); bottom: calc(-1 * var(--u)); width: calc(3.2 * var(--u)); height: calc(3.2 * var(--u));
-  display: grid; place-items: center; border-radius: 50%; background: var(--tt-sun); color: var(--tt-ink);
-  border: calc(0.35 * var(--u)) solid var(--tt-ink); font-size: calc(1.9 * var(--u)); font-weight: 900;
+  position: absolute; right: calc(-6 * var(--px)); bottom: calc(-6 * var(--px)); width: calc(18 * var(--px)); height: calc(18 * var(--px));
+  display: grid; place-items: center; background: var(--tt-sun); color: var(--tt-ink);
+  border: calc(2 * var(--px)) solid var(--tt-ink); border-radius: calc(4 * var(--px));
+  font-family: var(--font-display); font-size: calc(1.7 * var(--u)); line-height: 1;
 }
 
 /* The player whose turn it is, feet just behind the spot they point at. */
 .tt__walker {
-  --lift: calc(2.3 * var(--u));
-  position: absolute; z-index: 2; width: calc(5 * var(--u)); transform: translate(-50%, calc(-100% - var(--lift))); pointer-events: none;
+  --lift: calc(14 * var(--px));
+  position: absolute; z-index: 2; width: calc(44 * var(--px)); transform: translate(-50%, calc(-100% - var(--lift))); pointer-events: none;
   transition: left 0.25s ease-out, top 0.25s ease-out;
   filter: drop-shadow(0 calc(0.3 * var(--u)) 0 rgb(27 13 60 / 0.45));
   animation: tt-arrive 0.35s cubic-bezier(0.3, 1.5, 0.5, 1);
 }
 /* The toy they hold, beside their head, so nobody has to read a phone to know what is about to land. */
 .tt__held {
-  position: absolute; left: 92%; top: -6%; width: calc(3.4 * var(--u)); height: calc(3.4 * var(--u));
-  animation: tt-pop-in 0.25s cubic-bezier(0.3, 1.6, 0.5, 1);
+  position: absolute; left: 86%; top: -10%; width: calc(30 * var(--px)); height: calc(30 * var(--px));
+  background: url(./art/pad-0.png) 0 0 / 100% 100%; image-rendering: pixelated;
+  animation: tt-pop-in 0.25s steps(4);
 }
-.tt__held .tt-toy { inset: 0; animation: none; border-width: calc(0.35 * var(--u)); box-shadow: 0 calc(0.35 * var(--u)) 0 var(--tt-ink); }
-.tt__held .tt-toy__rank { right: calc(-0.9 * var(--u)); bottom: calc(-0.9 * var(--u)); width: calc(2.2 * var(--u)); height: calc(2.2 * var(--u)); font-size: calc(1.4 * var(--u)); border-width: calc(0.25 * var(--u)); }
+.tt--turn1 .tt__held { background-image: url(./art/pad-1.png); }
+.tt__held .tt-unit { position: absolute; left: 50%; top: 50%; width: calc(36 * var(--px)); translate: -50% -62%; }
+.tt--turn1 .tt__held .tt-unit { scale: -1 1; }
+.tt__held .tt-toy__rank { right: calc(-7 * var(--px)); bottom: calc(-7 * var(--px)); width: calc(15 * var(--px)); height: calc(15 * var(--px)); font-size: calc(1.4 * var(--u)); }
 /* A toy with nowhere to go, and the bag: the two cards that leave the mover at their toy box. */
-.tt__held--stuck .tt-toy { border-style: dashed; }
-.tt__held--stuck .tt-toy__face { filter: grayscale(1) opacity(0.55); }
+.tt__held--stuck .tt-unit { filter: grayscale(1) opacity(0.55); }
 .tt__held-bag {
-  position: absolute; inset: 0; display: grid; place-items: center; border-radius: calc(0.8 * var(--u));
-  border: calc(0.35 * var(--u)) solid #fff; box-shadow: 0 calc(0.35 * var(--u)) 0 var(--tt-ink);
-  font-size: calc(1.7 * var(--u)); font-weight: 900; color: #fff; text-shadow: 0 calc(0.2 * var(--u)) 0 var(--tt-ink);
+  position: absolute; inset: 0; display: grid; place-items: center;
+  font-family: var(--font-display); font-size: calc(1.7 * var(--u)); color: #fff; text-shadow: 0 calc(0.2 * var(--u)) 0 var(--tt-ink);
 }
-.tt__walker--toy { --lift: calc(3.2 * var(--u)); }
-.tt__walker--box { --lift: calc(3.9 * var(--u)); }
+.tt__walker--toy { --lift: calc(26 * var(--px)); }
+.tt__walker--box { --lift: calc(24 * var(--px)); }
 
 .tt__legend { grid-area: legend; display: flex; justify-content: center; align-items: center; gap: calc(0.6 * var(--u)); font-size: calc(1.08 * var(--u)); white-space: nowrap; font-weight: 700; }
 .tt__legend-toy { display: flex; align-items: center; gap: calc(0.5 * var(--u)); padding: calc(0.3 * var(--u)) calc(1 * var(--u)) calc(0.3 * var(--u)) calc(0.4 * var(--u)); border-radius: 99em; background: rgb(30 8 80 / 0.55); }
-.tt__legend-toy img { width: calc(2.8 * var(--u)); height: calc(2.8 * var(--u)); object-fit: contain; }
+.tt__legend-toy .tt-unit { width: calc(36 * var(--px)); margin: calc(-0.9 * var(--u)) calc(-0.3 * var(--u)) calc(-0.3 * var(--u)); }
 .tt__legend-toy b { color: var(--tt-sun); }
 .tt__legend-toy small { font-size: calc(1 * var(--u)); opacity: 0.85; font-weight: 600; }
 
-@keyframes tt-drop { from { transform: translateY(calc(-9 * var(--u))) scale(1.3); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes tt-out { to { translate: calc(-50% + 30 * var(--px)) calc(-80 * var(--px)); opacity: 0; } }
+@keyframes tt-aim { 50% { transform: scale(1.125); } }
 @keyframes tt-arrive { from { opacity: 0; margin-top: calc(-3 * var(--u)); } to { opacity: 1; margin-top: 0; } }
 @keyframes tt-pop { from { transform: translate(-50%, -50%) scale(0.2); } to { transform: translate(-50%, -50%) scale(1); } }
 @keyframes tt-pop-in { from { transform: scale(0.2); } }
 @keyframes tt-bob { 50% { transform: translateY(calc(-0.4 * var(--u))) scale(1.05); } }
-@keyframes tt-spin { to { transform: rotate(360deg); } }
 
 @media (prefers-reduced-motion: reduce) {
-  .tt-toy, .tt__walker, .tt__held, .tt__prize--0, .tt__prize--1, .tt__clock--low, .tt__node--cursor::after { animation: none; }
+  .tt-toy__unit--out, .tt__walker, .tt__held, .tt__prize--won, .tt__clock--low, .tt__node--cursor::after { animation: none; }
   .tt__walker { transition: none; }
 }
 
@@ -195,7 +194,8 @@
 }
 .tt-pad--0 .tt-pad__card { background: radial-gradient(circle at 35% 30%, #ff8fa3, var(--tt-red) 60%, var(--tt-red-deep)); }
 .tt-pad--1 .tt-pad__card { background: radial-gradient(circle at 35% 30%, #8fd0ff, var(--tt-blue) 60%, var(--tt-blue-deep)); }
-.tt-pad__card img { width: 74%; height: 74%; object-fit: contain; filter: drop-shadow(0 0.3rem 0 rgb(0 0 0 / 0.35)); }
+/* The unit fills the middle 44 px of its 72 px cell. */
+.tt-pad__card .tt-unit { width: 130%; margin: -15%; translate: 0 -6%; filter: drop-shadow(0 0.3rem 0 rgb(0 0 0 / 0.35)); }
 .tt-pad__rank, .tt-pad__copies {
   position: absolute; bottom: -4%; height: 30%; aspect-ratio: 1; display: grid; place-items: center; border-radius: 50%;
   border: 0.35rem solid var(--tt-ink); font-family: var(--font-display); font-weight: 400; font-style: normal; line-height: 1;
@@ -209,7 +209,7 @@
 .tt-pad__plus { font-family: var(--font-display); font-weight: 400; font-size: min(30vw, 18vh); line-height: 1; color: #fff; text-shadow: 0 0.4rem 0 var(--tt-ink); transform: rotate(-6deg); }
 /* A toy with no spot to go to. */
 .tt-pad__card--stuck { border-style: dashed; }
-.tt-pad__card--stuck img { filter: grayscale(1) opacity(0.5); }
+.tt-pad__card--stuck .tt-unit { filter: grayscale(1) opacity(0.5); }
 .tt-pad__dots { list-style: none; margin: 0; padding: 0; display: flex; gap: 0.7rem; }
 .tt-pad__dot { width: 0.9rem; height: 0.9rem; border-radius: 50%; background: var(--line); }
 .tt-pad__dot--on { background: var(--text); transform: scale(1.35); }

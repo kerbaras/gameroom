@@ -1,36 +1,26 @@
-/** Original art drawn for this game (see CREDITS). The jar is drawn in code so it can fill up. */
+import type { CSSProperties } from 'react';
+import { useClipFrame } from '../../engine/client/pixel-art';
 
-const INK = '#3b1d2e';
-const CREAM = '#fff8e7';
+/** `art/churn.png`: the kit's barrel with butter rising out of it, one frame for each step from cream to full. */
+const FULL = 16;
 
-/** A jar of cream. `butter` is how much of it has turned, 0 to 1. */
-export function Jar({ butter }: { butter: number }) {
-  const top = 150 - Math.min(1, butter) * 96;
-  return (
-    <svg className="bc__jar-art" viewBox="0 0 120 170" aria-hidden="true">
-      <clipPath id="bc-glass">
-        <rect x="14" y="40" width="92" height="118" rx="22" />
-      </clipPath>
-      <rect x="10" y="36" width="100" height="126" rx="26" fill={INK} />
-      <g clipPath="url(#bc-glass)">
-        <rect x="14" y="40" width="92" height="118" fill="#bfeaff" />
-        <rect x="14" y="52" width="92" height="110" fill={CREAM} />
-        <path className="bc__butter" d={`M14 ${top}q23 -10 46 0t46 0V160H14z`} fill="#ffc81f" />
-        <path d={`M14 ${top + 16}q23 -10 46 0t46 0V160H14z`} fill="#ffab0f" opacity={butter > 0.04 ? 0.55 : 0} />
-        <rect x="22" y="48" width="12" height="74" rx="6" fill="#fff" opacity="0.75" />
-      </g>
-      <rect x="20" y="26" width="80" height="16" rx="6" fill="#bfeaff" stroke={INK} strokeWidth="6" />
-      <rect x="8" y="6" width="104" height="26" rx="10" fill="var(--player)" stroke={INK} strokeWidth="6" />
-      <path d="M22 14h76" stroke="#fff" strokeWidth="5" strokeLinecap="round" opacity="0.55" />
-    </svg>
-  );
+/** A barrel churn, with `butter` from 0 (cream) to 1 (heaped full). Its CSS box is the frame's, 36 by 56. */
+export function Churn({ butter }: { butter: number }) {
+  const step = Math.round(Math.min(1, Math.max(0, butter)) * FULL);
+  return <span className="bc__churn" style={{ '--step': step } as CSSProperties} data-step={step} />;
 }
 
-export function Crown({ on }: { on: boolean }) {
-  return (
-    <svg className="bc__crown" data-on={on} viewBox="0 0 80 54" aria-hidden="true">
-      <path d="M8 46L4 14l20 14L40 4l16 24l20-14l-4 32z" fill="#ffd23f" stroke={INK} strokeWidth="6" strokeLinejoin="round" />
-      <circle cx="40" cy="34" r="6" fill="#ff4d6d" stroke={INK} strokeWidth="4" />
-    </svg>
-  );
+/** `art/life.png`: a row for each animal, in cells of 72 by 72 that stand on (36, 60), with how long each frame is held. */
+const clip = (...ms: number[]) => ({ loop: true, frames: ms.map((one) => ({ ms: one })) });
+const ANIMALS = {
+  chick: { row: 0, clip: clip(450, 260, 320, 180, 490, 95, 250, 410, 270, 160) },
+  tabby: { row: 1, clip: clip(450, 115, 520, 170, 145, 550, 150) },
+  bluebird: { row: 2, clip: clip(72, 72, 72, 72, 72, 72) },
+};
+
+/** One of the farm's animals, going about its day. */
+export function Animal({ name, className }: { name: keyof typeof ANIMALS; className: string }) {
+  const { row, clip } = ANIMALS[name];
+  const frame = useClipFrame(clip, true);
+  return <span className={`bc__animal ${className}`} style={{ '--row': row, '--frame': frame } as CSSProperties} />;
 }

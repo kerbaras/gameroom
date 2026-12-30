@@ -3,6 +3,8 @@ import type { GameUi, Player } from '../../engine/game-sdk';
 import type { Action } from '../../engine/avatar';
 import { AvatarSprite } from '../../engine/client/avatar';
 import { useTicker } from '../../engine/client/clock';
+import { CueSprite, EffectSprite, PropSprite } from '../../engine/client/sprites';
+import type { Effect } from '../../engine/sprites';
 import { FACES, WILD, countFace, lowestRaise, raises, type Bid, type liarsDice } from './logic';
 import './liars-dice.css';
 
@@ -54,12 +56,17 @@ const counts = (die: number, face: number) => die === face || die === WILD;
 
 /**
  * A player on the TV: the avatar they built, standing beside their name. A player who has left the room keeps the name
- * they played under and has no avatar.
+ * they played under and has no avatar. `fx` plays a kit effect over the avatar once, as the player comes on.
  */
-function Mate({ player, name, action }: { player: Player | undefined; name: string; action: Action }) {
+function Mate({ player, name, action, fx }: { player: Player | undefined; name: string; action: Action; fx?: Effect }) {
   return (
     <span className="ld-mate" style={{ '--player': player?.color } as CSSProperties}>
       {player && <AvatarSprite className="ld-mate__avatar" avatar={player.avatar} action={action} play />}
+      {player && fx && (
+        <span className="ld-mate__fx">
+          <EffectSprite name={fx} />
+        </span>
+      )}
       <b>{name}</b>
     </span>
   );
@@ -67,7 +74,7 @@ function Mate({ player, name, action }: { player: Player | undefined; name: stri
 
 const DIRS = ['up', 'down', 'left', 'right'] as const;
 type Dir = (typeof DIRS)[number];
-const ARROWS: Record<Dir, string> = { up: '▲', down: '▼', left: '◀', right: '▶' };
+const SWIPES = { up: 'swipeUp', down: 'swipeDown', left: 'swipeLeft', right: 'swipeRight' } as const;
 const KEYS: Record<string, Dir> = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' };
 /** Finger travel that makes one step, so a long drag steps several times. */
 const SWIPE_PX = 36;
@@ -148,7 +155,7 @@ function Dial({ pick, to, onSwipe, onBid }: { pick: Bid; to: (dir: Dir) => Bid |
     >
       {DIRS.map((dir) => (
         <span key={dir} className={`ld-dial__hint ld-dial__hint--${dir}`} data-off={to(dir) === null} aria-hidden>
-          {ARROWS[dir]}
+          <CueSprite name={SWIPES[dir]} />
         </span>
       ))}
       <BidTag bid={pick} />
@@ -165,7 +172,7 @@ export const liarsDiceUi: GameUi<Input, TvView, PadView> = {
     useTicker(250);
     const byId = new Map(players.map((p) => [p.id, p]));
     const name = (id: string) => byId.get(id)?.name ?? view.names[id] ?? 'Someone';
-    const mate = (id: string, action: Action) => <Mate player={byId.get(id)} name={name(id)} action={action} />;
+    const mate = (id: string, action: Action, fx?: Effect) => <Mate player={byId.get(id)} name={name(id)} action={action} fx={fx} />;
     const { reveal, bid } = view;
     const total = view.players.reduce((n, p) => n + p.dice, 0);
 
@@ -176,19 +183,25 @@ export const liarsDiceUi: GameUi<Input, TvView, PadView> = {
           <p className="ld__round">
             Round {view.round} · {total} dice in play
           </p>
+          <i className="ld__fixture ld__fixture--lantern" aria-hidden />
+          <i className="ld__fixture ld__fixture--lantern ld__fixture--far" aria-hidden />
         </header>
         <section className="ld__stage" data-phase={view.phase}>
           {reveal ? (
             <>
               <p className="ld__who">
-                {mate(reveal.challenger, 'refuse')} calls <em>Liar!</em>
+                {mate(reveal.challenger, 'refuse', 'alert')}
+                <span className="ld__call">
+                  calls <em>Liar!</em>
+                  <PropSprite name="bell" play className="ld__bell" />
+                </span>
               </p>
               <BidTag bid={reveal.bid} />
               <p className="ld__count" data-testid="ld-count">
                 There {reveal.count === 1 ? 'is' : 'are'} <b>{reveal.count}</b>
               </p>
               <p className="ld__verdict" data-testid="ld-verdict">
-                {mate(reveal.loser, 'lose')} {reveal.final ? 'is out of dice!' : 'loses a die'}
+                {mate(reveal.loser, 'lose', 'shock')} {reveal.final ? 'is out of dice!' : 'loses a die'}
               </p>
             </>
           ) : bid ? (
@@ -206,6 +219,15 @@ export const liarsDiceUi: GameUi<Input, TvView, PadView> = {
               {mate(view.turn, 'look')}
               {bid ? ': raise it or call Liar!' : ' opens the bidding'} · {secondsLeft(view.deadline, now())}
             </p>
+          )}
+          {/* The chest the table plays for. When a bluff is caught it was a mimic all along. */}
+          {reveal && reveal.loser === reveal.bidder ? (
+            <i className="ld__mimic" data-testid="ld-mimic" aria-hidden />
+          ) : (
+            <span className="ld__loot" aria-hidden>
+              <PropSprite name="chest" />
+              <PropSprite name="coin" play className="ld__coin" />
+            </span>
           )}
         </section>
 

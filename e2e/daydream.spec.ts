@@ -54,16 +54,25 @@ test('each player sits at the table as the avatar they built, through to the res
       await expect(cast.nth(i)).toHaveAttribute('data-action', name === teller ? 'look' : 'idle');
     }
     await expect(tv.locator('.dd__title .avatar')).toHaveAttribute('data-avatar', look(teller));
+    // The stage is the kit's: its scenery behind a shore of its tiles, with its fixtures and wisps on it.
+    await expect(tv.locator('.dd')).toHaveCSS('background-image', /backdrop/);
+    await expect(tv.locator('.dd__ground i')).toHaveCount(40);
+    await expect(tv.locator('.dd__fixture')).toHaveCount(12);
+    await expect(tv.locator('.dd__wisp')).toHaveCount(2);
 
     const tellerPhone = phones[round]!;
     const others = phones.filter((phone) => phone !== tellerPhone);
     await tellerPhone.getByLabel('Your clue').fill(`Clue ${round + 1}`);
+    // Only whoever has a card to flick up is shown the cue for it.
+    await expect(tellerPhone.locator('[data-sprite="swipeUp"]')).toBeVisible();
+    await expect(others[0]!.locator('[data-sprite="swipeUp"]')).toHaveCount(0);
     await play(tellerPhone, /storyteller/);
     for (const phone of others) await play(phone, /Bluff/);
     await expect(sub).toContainText('Vote on your phone', { timeout: SLOW_LINK_MS });
     for (const phone of others) await play(phone, /Which card/);
 
     await expect(sub).toContainText('card was number', { timeout: SLOW_LINK_MS });
+    await expect(tv.locator('.dd-slot--story [data-sprite="star"]')).toBeVisible();
     await expect(tv.locator('[data-testid="dd-player"]:is([data-action="cheer"], [data-action="lose"])')).toHaveCount(CAST.length);
     const owners = tv.getByTestId('dd-owner');
     await expect(owners).toHaveCount(CAST.length);

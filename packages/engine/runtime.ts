@@ -24,6 +24,9 @@ export function seededRng(seed: bigint): () => number {
   return () => stream.update(zeros).readUInt32BE() / 4294967296;
 }
 
+/** How many numbered inputs a game remembers, to keep a player from growing it without end. */
+const TAKEN_MAX = 10_000;
+
 /** Runs one game: owns its state and timers, and sends each recipient its own view when it changes. */
 export class GameRuntime<S = unknown, In = unknown> {
   private readonly state: S;
@@ -33,6 +36,8 @@ export class GameRuntime<S = unknown, In = unknown> {
   private readonly players = new Set<string>();
   /** Players whose phone is away; they are still in the game. */
   private readonly away = new Set<string>();
+  /** The numbered inputs already taken, as `player:n`. */
+  private readonly taken = new Set<string>();
   private rev = 0;
   private over = false;
 
@@ -74,13 +79,20 @@ export class GameRuntime<S = unknown, In = unknown> {
     return this.players.has(playerId);
   }
 
-  /** Drops input from non-players and input that fails the game's schema. */
-  input(playerId: string, raw: unknown): void {
+  /** Drops input from non-players, input that fails the game's schema and a numbered input it already took. */
+  input(playerId: string, raw: unknown, n?: number): void {
     if (this.over || !this.players.has(playerId)) return;
     const parsed = this.def.input.safeParse(raw);
     if (!parsed.success) {
       this.host.log?.(`${this.def.id}: dropped invalid input`);
       return;
+    }
+    if (n !== undefined) {
+      const key = `${playerId}:${n}`;
+      if (this.taken.has(key)) return;
+      this.taken.add(key);
+      // A phone sends again only what it sent in the last minute, so the oldest can go.
+      if (this.taken.size > TAKEN_MAX) this.taken.delete(this.taken.values().next().value!);
     }
     this.step(() => this.def.onInput(this.state, this.ctx, playerId, parsed.data));
   }
