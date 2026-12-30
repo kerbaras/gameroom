@@ -96,11 +96,14 @@ export const peakPalsUi: GameUi<never, TvView> = {
     const coins = pals.reduce((sum, p) => sum + view.pals[p.id]!.coins, 0);
     // The view says a pal is in the air, not which way it is going: that is read off its last height.
     const air = useRef<Record<string, { x: number; y: number; falling: boolean; put: boolean }>>({});
-    for (const [id, { x, y }] of Object.entries(view.pals)) {
+    // Read once per view: the TV also draws between views, and that must not undo what the last one showed.
+    const read = useRef<TvView | null>(null);
+    for (const [id, { x, y }] of read.current === view ? [] : Object.entries(view.pals)) {
       const was = air.current[id];
       // Further than a step can take them, a pal was put back from the water: they are there at once, not slid there.
       air.current[id] = { x, y, falling: was && y !== was.y ? y > was.y : !!was?.falling, put: !!was && Math.hypot(x - was.x, y - was.y) > PUT };
     }
+    read.current = view;
 
     // What just happened is read off the last view, and shown with the kit's effects where it happened.
     const { live, start, end } = useEffects<Spot>();
