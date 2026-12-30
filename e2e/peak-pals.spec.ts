@@ -121,6 +121,15 @@ test('Peak Pals: one player stands on the other to reach the key, and both go th
   await expect(walkOn(bob)).toHaveAttribute('data-state', 'centre');
   await expect(bobPal).not.toHaveAttribute('data-pose', 'jump');
 
+  // Moving on to the other control with the key still down lets go of the first.
+  await walkOn(bob).focus();
+  await bob.keyboard.down('ArrowRight');
+  await expect(walkOn(bob)).toHaveAttribute('data-state', 'right');
+  await bob.keyboard.press('Tab');
+  await expect(jumpOn(bob)).toBeFocused();
+  await expect(walkOn(bob)).toHaveAttribute('data-state', 'centre');
+  await bob.keyboard.up('ArrowRight');
+
   // Two thumbs on the walking surface: the newest one leads, and lifting it hands back to the one still down.
   const surface = walkOn(bob);
   const box = (await surface.boundingBox())!;
