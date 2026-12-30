@@ -64,6 +64,7 @@ export function Controller({ controls, view, send, now, Scene, Option }: Props) 
   useTicker(beatMs ? 33 : timer ? 100 : undefined);
   const late = useSignal(signal?.at, now);
   const lastAt = useRef(0);
+  const flush = useRef<(() => void) | null>(null);
   const [shown, show] = useState<string>();
   const [pressed, setPressed] = useState<SceneProps['press']>();
   const t = now();
@@ -82,6 +83,7 @@ export function Controller({ controls, view, send, now, Scene, Option }: Props) 
     if (beat !== null && !over) navigator.vibrate?.(12);
   }, [beat]);
   const sendAs = (name: string) => (value: ControlInput['value'], madeAt = performance.now()) => {
+    if (controls[name]!.kind !== 'write') flush.current?.();
     // The server's clock, as this phone knows it, says when each input was made, not when a busy phone got to it; no two share a time.
     // To a player the signal comes when this screen shows it: an answer is timed from there, and anything sooner is too soon.
     const made = now() - Math.max(0, performance.now() - madeAt);
@@ -157,7 +159,7 @@ export function Controller({ controls, view, send, now, Scene, Option }: Props) 
         ) : control.kind === 'fling' ? (
           <FlingSurface key={name} label={control.label} flick={control.flick} disabled={over || waiting} send={sendAs(name)} />
         ) : control.kind === 'write' ? (
-          <WriteSurface key={name} label={control.label} max={control.max} share={control.share} back={view.back} turn={view.turn} disabled={over} send={sendAs(name)} />
+          <WriteSurface key={name} label={control.label} max={control.max} share={control.share} back={view.back} turn={view.turn} disabled={over} flush={flush} send={sendAs(name)} />
         ) : control.kind === 'draw' ? (
           <DrawSurface key={name} label={control.label} drawing={view.drawing ?? []} disabled={over} send={sendAs(name)} />
         ) : (

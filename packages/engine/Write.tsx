@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import type { Written } from './controls';
 import type { Returned } from './game';
 
@@ -6,7 +6,7 @@ import type { Returned } from './game';
 const SHARE_MS = 300;
 
 /** A line of text to send. It stays on the phone while there is nobody to write for, so the keyboard stays up between turns. */
-export function WriteSurface({ label, max, share, back, turn, disabled, send }: {
+export function WriteSurface({ label, max, share, back, turn, disabled, flush, send }: {
   label: string;
   max: number;
   /** Send what is being typed too. */
@@ -14,6 +14,8 @@ export function WriteSurface({ label, max, share, back, turn, disabled, send }: 
   back?: Returned;
   turn?: number;
   disabled: boolean;
+  /** Set to what sends the text not shared yet, for a control whose use may end the turn. */
+  flush: RefObject<(() => void) | null>;
   send: (written: Written) => void;
 }) {
   const field = useRef<HTMLInputElement>(null);
@@ -33,12 +35,18 @@ export function WriteSurface({ label, max, share, back, turn, disabled, send }: 
     // The TV shows why the text came back: it must not be typed over until the player changes it.
     if (back) shared.current = back.text;
   }, [back?.n]);
+  const shareNow = () => {
+    if (!share || disabled || shared.current === text) return;
+    shared.current = text;
+    send({ text, done: false });
+  };
+  useEffect(() => {
+    flush.current = shareNow;
+    return () => void (flush.current = null);
+  });
   useEffect(() => {
     if (!share || disabled || shared.current === text) return;
-    const id = window.setTimeout(() => {
-      shared.current = text;
-      send({ text, done: false });
-    }, SHARE_MS);
+    const id = window.setTimeout(shareNow, SHARE_MS);
     return () => clearTimeout(id);
   }, [text, share, disabled]);
   const ready = !disabled && !!text.trim();
@@ -64,12 +72,6 @@ export function WriteSurface({ label, max, share, back, turn, disabled, send }: 
         value={text}
         maxLength={max}
         onChange={(e) => setText(e.target.value)}
-        // The player goes on to something else, which may end the turn: say now what they typed.
-        onBlur={() => {
-          if (!share || disabled || shared.current === text) return;
-          shared.current = text;
-          send({ text, done: false });
-        }}
         type="text"
         enterKeyHint="send"
         autoCapitalize="none"
