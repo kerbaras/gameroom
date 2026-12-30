@@ -5,35 +5,52 @@
   --sky: linear-gradient(#1493ff, #7fe0ff 60%, #d8fff0);
   background: var(--sky);
 }
-.pp--level-1 { --sky: linear-gradient(#ff5a3c, #ff9e3d 45%, #ffe27a); }
-.pp--level-2 { --sky: linear-gradient(#5a2bd6, #d94bc0 55%, #ffb199); }
-.pp--level-3 { --sky: linear-gradient(#0b2a8f, #2f7bff 50%, #9ff3ff); }
-/* The pack's hills sit on white; multiplied, the white becomes the sky and the hills take its light. */
-.pp__backdrop {
-  position: absolute; inset: auto 0 0; height: 62%; mix-blend-mode: multiply;
-  background: var(--backdrop) repeat-x bottom / auto 100%; image-rendering: auto;
-}
+.pp--sunset { --sky: linear-gradient(#47239e, #fc77ad 60%, #ffcc72); }
+.pp--night { --sky: linear-gradient(#1a144a, #2f206b 60%, #933c95); }
+.pp--winter { --sky: linear-gradient(#565bd8, #7fc8ff 60%, #fff3ea); }
+/* Everything painted from the kit's sheets is a canvas of whole pixels, scaled as a picture. */
+.pp canvas { position: absolute; image-rendering: auto; }
+/* The kit's backdrop, half as big again as the ground's pixels, with its horizon behind the middle of the level. */
+.pp__backdrop { left: 50%; top: 0; translate: -50% 0; width: max(100%, calc(var(--u) * 27)); }
+.pp__sky { position: absolute; inset: 0; overflow: hidden; }
 .pp__world {
   position: absolute; left: 50%; bottom: 0; translate: -50% 0;
   width: calc(var(--u) * var(--cols)); height: calc(var(--u) * var(--rows));
 }
-.pp__tile {
-  position: absolute; left: calc(var(--x) * var(--u)); top: calc(var(--y) * var(--u));
-  /* A hair over one tile, so no seam shows between neighbours. */
-  width: calc(var(--u) + 0.6px); height: calc(var(--u) + 0.6px);
+.pp__scenery { inset: 0; width: 100%; height: 100%; }
+/* A fixture's cell is 80 x 96 kit pixels and stands on (40, 80); a creature's is 72 x 72 and stands on (36, 60). */
+.pp__fixture {
+  --k: calc(var(--u) / 32 * var(--size, 1)); width: calc(var(--k) * 80);
+  left: calc(var(--x) * var(--u) - var(--k) * 40); top: calc(var(--y) * var(--u) - var(--k) * 80);
 }
-.pp__tile--water { opacity: 0.92; animation: pp-bob 1.6s ease-in-out infinite alternate; }
-.pp__gate { transition: opacity 0.2s, scale 0.2s; }
+.pp__life {
+  --k: calc(var(--u) / 32 * var(--size, 1)); width: calc(var(--k) * 72);
+  left: calc(var(--x) * var(--u) - var(--k) * 36); top: calc(var(--y) * var(--u) - var(--k) * 60);
+}
+.pp__door { --size: 1.3; }
+.pp__gate { --size: 1.2; transition: opacity 0.2s, scale 0.2s; }
 .pp__gate--open { opacity: 0.22; scale: 0.8; }
-.pp__coin { scale: 0.62; animation: pp-bob 0.9s ease-in-out infinite alternate; }
-.pp__key { scale: 0.85; animation: pp-bob 0.7s ease-in-out infinite alternate; filter: drop-shadow(0 0 calc(var(--u) * 0.25) #fff38a); }
+.pp__drift { --x: 0; animation: pp-drift var(--lap) linear var(--from) infinite; opacity: 0.9; }
+.pp--night .pp__drift { opacity: 0.3; }
+.pp__flight { position: absolute; left: 50%; top: calc(var(--u) * 3.4); animation: pp-glide 19s ease-in-out infinite alternate; }
+.pp__flyer { --x: 0; --y: 0; animation: pp-bob 1.3s ease-in-out infinite alternate; }
+/* Props and effects from the shared kit: centred on the spot, in the avatars' own pixel size. */
+.pp__prop, .pp__effect {
+  position: absolute; left: calc(var(--x) * var(--u)); top: calc(var(--y) * var(--u)); width: calc(var(--u) * var(--size, 1.24)); translate: -50% -50%;
+  pointer-events: none;
+}
+.pp__prop .sprite, .pp__effect .sprite { display: block; width: 100%; }
+.pp__effect { translate: -50% -72%; }
+/* The key and the coins hang in the middle of their tiles. */
+.pp__coin { --size: 0.95; }
+.pp__key { --size: 1.6; filter: drop-shadow(0 0 calc(var(--u) * 0.25) #fff38a); }
 
 /* Things that move: placed by their feet, and eased between the server's steps. */
 .pp__body {
   position: absolute; left: 0; top: 0; width: 0; height: 0;
   transform: translate(calc(var(--x) * var(--u)), calc(var(--y) * var(--u))); transition: transform 70ms linear;
 }
-.pp__crate img { position: absolute; left: calc(var(--u) * -0.5); bottom: 0; width: var(--u); height: var(--u); }
+.pp__crate .pp__fixture { --x: 0; --y: 0; --size: 1.07; }
 .pp__need {
   position: absolute; left: 0; bottom: calc(var(--u) * 1.1); translate: -50% 0; padding: 0 calc(var(--u) * 0.18);
   font-size: calc(var(--u) * 0.42); line-height: 1.5; white-space: nowrap; border-radius: calc(var(--u) * 0.2);
@@ -50,10 +67,6 @@
   border-radius: calc(var(--u) * 0.14); background: var(--player); color: #fff; border: calc(var(--u) * 0.05) solid var(--ink);
 }
 .pp__pal[data-under] .pp__tag { bottom: calc(var(--u) * 0.06); scale: 0.8; transform-origin: bottom; }
-.pp__held {
-  position: absolute; left: calc(var(--u) * -0.35); bottom: calc(var(--u) * 1.5); width: calc(var(--u) * 0.7); height: calc(var(--u) * 0.7);
-  animation: pp-bob 0.5s ease-in-out infinite alternate; filter: drop-shadow(0 0 calc(var(--u) * 0.2) #fff38a);
-}
 
 .pp__hud {
   position: absolute; inset: 0 0 auto; display: flex; align-items: flex-start; gap: 2cqw; padding: 1.6cqh 2cqw;
@@ -63,7 +76,7 @@
 .pp__level strong { font-size: 3.4cqw; line-height: 1.1; color: #ffd21f; }
 .pp__level span { font-size: 2.1cqw; line-height: 1.3; }
 .pp__coins { display: flex; align-items: center; gap: 0.6cqw; font-size: 3.4cqw; line-height: 1.1; font-variant-numeric: tabular-nums; }
-.pp__coins img { width: 3.4cqw; height: 3.4cqw; }
+.pp__coins .sprite { width: 4.4cqw; margin: -0.5cqw; }
 .pp__clock { font-size: 3.4cqw; line-height: 1.1; font-variant-numeric: tabular-nums; color: #ffd21f; }
 .pp__door-list {
   position: absolute; right: 2cqw; top: 7.5cqh; list-style: none; margin: 0; padding: 0; display: flex; gap: 0.6cqw; font-size: 1.5cqw;
@@ -76,15 +89,21 @@
   position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
   background: rgb(29 26 58 / 0.55); -webkit-text-stroke: 0.9cqw var(--ink); paint-order: stroke fill; animation: pp-pop 0.35s ease-out;
 }
-.pp__banner img { width: 12cqw; height: 12cqw; }
+.pp__prize { width: 16cqw; }
+/* Confetti bursts either side of the prize, in the prize's own pixel size. */
+.pp__confetti { position: absolute; top: 30%; width: 22cqw; translate: -50% -50%; }
+.pp__confetti--left { left: 36%; }
+.pp__confetti--right { left: 64%; scale: -1 1; }
 .pp__banner p { margin: 0; font-size: 7cqw; line-height: 1.1; color: #ffd21f; }
 .pp__banner span { font-size: 3.2cqw; -webkit-text-stroke-width: 0.5cqw; }
 
 @keyframes pp-bob { to { translate: 0 calc(var(--u) * -0.12); } }
+@keyframes pp-drift { from { translate: -12cqw 0; } to { translate: 112cqw 0; } }
+@keyframes pp-glide { from { translate: -24cqw 0; } to { translate: 20cqw calc(var(--u) * 0.6); } }
 @keyframes pp-nudge { to { translate: -50% calc(var(--u) * -0.1); } }
 @keyframes pp-pop { from { opacity: 0; scale: 1.15; } }
 @media (prefers-reduced-motion: reduce) {
-  .pp__tile--water, .pp__coin, .pp__key, .pp__held, .pp__need--trying, .pp__banner { animation: none; }
+  .pp__drift, .pp__flight, .pp__flyer, .pp__need--trying, .pp__banner { animation: none; }
 }
 
 /* Phone: the console's look. Nothing to read: the left half walks, the right half jumps. */

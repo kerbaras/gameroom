@@ -1,0 +1,180 @@
+/* TV: a line-up on the Sunset Club boardwalk at dusk. Backdrop, deck, lamps and effects are the owner's sprite kit (see CREDITS); the suspects are the players' avatars. */
+.spy {
+  --spy-ink: #1b0d3c; --spy-paper: #fff4d6; --spy-sun: #ffdf4d; --spy-hot: #ff4f6d; --spy-mint: #57f5ce;
+  /* The scene's unit: 1vw on a 16:9 TV, smaller on a wider one so the scene keeps its shape. */
+  --u: min(1vw, 1.78vh);
+  --line: calc(0.4 * var(--u));
+  --seat: min(calc(14 * var(--u)), calc(74 * var(--u) / var(--spy-n)));
+  --floor: calc(9 * var(--u));
+  position: fixed; inset: 0; overflow: hidden;
+  display: grid; grid-template-rows: auto minmax(0, 1fr) auto; justify-items: center;
+  color: var(--spy-ink); font-weight: 900; background: #2a1560;
+}
+.spy__sky {
+  position: absolute; inset: 0 0 calc(var(--floor) - 1 * var(--u)) 0;
+  background: url('./art/dusk.webp') center bottom / cover no-repeat; image-rendering: pixelated;
+}
+.spy[data-phase='vote'] .spy__sky, .spy[data-phase='guess'] .spy__sky { filter: brightness(0.62) saturate(1.1); transition: filter 0.6s; }
+.spy__deck {
+  position: absolute; left: 0; right: 0; bottom: 0; height: var(--floor); image-rendering: pixelated;
+  background:
+    url('./art/deck-10.png') 0 0 / calc(4.5 * var(--u)) calc(4.5 * var(--u)) repeat-x,
+    url('./art/deck-15.png') 0 0 / calc(4.5 * var(--u)) calc(4.5 * var(--u)) repeat;
+}
+.spy__lamp {
+  position: absolute; bottom: calc(var(--floor) - 2.2 * var(--u)); width: calc(15 * var(--u)); height: calc(18 * var(--u));
+  background: url('./art/lamp.png') 0 0 / 800% 100% no-repeat; image-rendering: pixelated;
+  animation: spy-strip8 1.04s steps(8) infinite;
+}
+.spy__lamp--left { left: calc(1 * var(--u)); transform: scaleX(-1); }
+.spy__lamp--right { right: calc(1 * var(--u)); }
+
+.spy__head {
+  position: relative; width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: start;
+  padding: calc(1.4 * var(--u)) calc(2 * var(--u)) 0;
+}
+.spy__pill {
+  justify-self: start; display: flex; align-items: center; gap: calc(1 * var(--u)); padding: calc(0.5 * var(--u)) calc(1.4 * var(--u));
+  background: var(--spy-paper); border: var(--line) solid var(--spy-ink); border-radius: calc(1.4 * var(--u));
+  font-size: calc(2.2 * var(--u)); text-transform: uppercase; letter-spacing: 0.04em; white-space: nowrap;
+  box-shadow: 0 calc(0.5 * var(--u)) 0 var(--spy-ink);
+}
+.spy__pill--clock { justify-self: end; }
+.spy__pill b {
+  min-width: calc(4.2 * var(--u)); padding: calc(0.2 * var(--u)) calc(0.6 * var(--u)); border-radius: calc(1 * var(--u));
+  background: var(--spy-hot); color: #fff; text-align: center; font-size: calc(2.6 * var(--u)); font-variant-numeric: tabular-nums;
+}
+.spy__title {
+  font-family: var(--font-display); font-weight: 400; font-size: calc(4.6 * var(--u)); line-height: 1.2; white-space: nowrap; letter-spacing: 0.02em;
+  color: var(--spy-sun); -webkit-text-stroke: calc(0.9 * var(--u)) var(--spy-ink); paint-order: stroke fill;
+  text-shadow: 0 calc(0.6 * var(--u)) 0 var(--spy-ink);
+}
+
+.spy__board {
+  position: relative; align-self: start; margin-top: calc(1 * var(--u)); width: min(calc(80 * var(--u)), 94%);
+  display: flex; flex-direction: column; align-items: center; gap: calc(0.6 * var(--u));
+  padding: calc(1.1 * var(--u)) calc(3 * var(--u)) calc(1.3 * var(--u)); text-align: center;
+  background: var(--spy-paper); border: var(--line) solid var(--spy-ink); border-radius: calc(2.2 * var(--u));
+  box-shadow: 0 calc(0.8 * var(--u)) 0 var(--spy-ink);
+  animation: spy-drop 0.35s cubic-bezier(0.2, 1.4, 0.4, 1) backwards;
+}
+.spy__board h1 {
+  margin: 0; font-family: var(--font-display); font-weight: 400; font-size: calc(4.8 * var(--u)); line-height: 1.1;
+  max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.spy__topic { padding: 0 calc(1.2 * var(--u)); border-radius: calc(1 * var(--u)); background: var(--spy-ink); color: var(--spy-paper); font-size: calc(1.8 * var(--u)); line-height: 1.6; text-transform: uppercase; letter-spacing: 0.06em; }
+.spy__sub { font-size: calc(2.3 * var(--u)); line-height: 1.25; color: #5a3f8f; text-wrap: balance; }
+.spy__word { font-size: calc(3 * var(--u)); }
+.spy__word b {
+  display: inline-block; margin-left: calc(0.6 * var(--u)); padding: 0 calc(1.2 * var(--u)); border-radius: calc(1 * var(--u));
+  background: var(--spy-sun); border: var(--line) solid var(--spy-ink); font-family: var(--font-display); font-weight: 400; font-size: calc(4 * var(--u));
+  transform: rotate(-2deg);
+}
+.spy__options { display: flex; justify-content: center; gap: calc(1.2 * var(--u)); margin: calc(0.6 * var(--u)) 0 0; padding: 0; list-style: none; }
+.spy__options li {
+  padding: calc(0.4 * var(--u)) calc(1.3 * var(--u)); border: var(--line) solid var(--spy-ink); border-radius: calc(1.2 * var(--u));
+  background: #fff; font-size: calc(2.5 * var(--u)); white-space: nowrap; box-shadow: 0 calc(0.4 * var(--u)) 0 var(--spy-ink);
+}
+.spy[data-phase='guess'] .spy__board, .spy[data-phase='reveal'][data-caught='true'] .spy__board { background: #ffe1e6; }
+
+.spy__row {
+  position: relative; display: flex; justify-content: center; align-items: flex-end; margin: 0; padding: 0 0 calc(1.2 * var(--u)); list-style: none;
+}
+.spy__seat {
+  position: relative; width: var(--seat); margin: 0 calc(0.1 * var(--seat)); display: flex; flex-direction: column; align-items: center;
+  transform-origin: bottom; transition: transform 0.3s, filter 0.3s;
+}
+.spy__above { position: relative; width: 100%; height: calc(0.42 * var(--seat)); display: flex; flex-direction: column; align-items: center; justify-content: flex-end; }
+.spy__avatar { height: calc(0.72 * var(--seat)); margin-bottom: calc(0.9 * var(--u)); filter: drop-shadow(0 calc(0.5 * var(--u)) 0 rgb(27 13 60 / 0.45)); }
+.spy__name {
+  max-width: 96%; padding: calc(0.2 * var(--u)) calc(1 * var(--u)); border: var(--line) solid var(--spy-ink); border-radius: calc(1 * var(--u));
+  background: var(--spy-color); font-size: min(calc(2.1 * var(--u)), calc(0.2 * var(--seat))); line-height: 1.3;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.spy__name b { color: var(--spy-ink); background: #fff; border-radius: calc(0.6 * var(--u)); padding: 0 calc(0.5 * var(--u)); margin-left: calc(0.3 * var(--u)); }
+.spy__score { margin-top: calc(0.3 * var(--u)); font-size: calc(1.8 * var(--u)); color: var(--spy-paper); font-variant-numeric: tabular-nums; }
+.spy__score::before { content: '★ '; color: var(--spy-sun); }
+
+/* Who is up: the speaker steps forward under a speech bubble; the rest wait. */
+.spy[data-phase='clues'] .spy__seat:not([data-speaking]) { filter: brightness(0.72); }
+.spy__seat[data-speaking] { transform: translateY(calc(-1 * var(--u))) scale(1.18); z-index: 1; }
+.spy__bubble {
+  width: calc(0.42 * var(--seat)); height: calc(0.3 * var(--seat)); margin-bottom: calc(0.08 * var(--seat));
+  background: #fff; border: var(--line) solid var(--spy-ink); border-radius: 45%; position: relative;
+  animation: spy-bob 0.5s ease-in-out infinite alternate;
+}
+.spy__bubble::before { content: '…'; position: absolute; inset: 0; display: grid; place-items: center; font-size: calc(0.2 * var(--seat)); line-height: 0; padding-bottom: 28%; }
+.spy__bubble::after {
+  content: ''; position: absolute; left: 42%; bottom: calc(-0.07 * var(--seat)); width: calc(0.08 * var(--seat)); height: calc(0.08 * var(--seat));
+  background: #fff; border: solid var(--spy-ink); border-width: 0 var(--line) var(--line) 0; transform: rotate(45deg) translate(-30%, -30%);
+}
+/* Done with this step: peeked, spoke or voted. */
+.spy__seat[data-done] .spy__name::after { content: ' ✓'; }
+.spy[data-phase='vote'] .spy__seat:not([data-done]) .spy__avatar, .spy[data-phase='deal'] .spy__seat:not([data-done]) .spy__avatar { opacity: 0.8; }
+
+/* The spy, once known. */
+.spy__seat[data-spy] { transform: translateY(calc(-1 * var(--u))) scale(1.18); z-index: 1; }
+.spy__seat[data-spy] .spy__name { background: var(--spy-hot); color: #fff; }
+.spy__fx {
+  position: absolute; left: 50%; bottom: calc(-0.75 * var(--seat)); width: calc(0.9 * var(--seat)); height: calc(0.9 * var(--seat)); margin-left: calc(-0.45 * var(--seat));
+  background: 0 0 / 1000% 100% no-repeat; image-rendering: pixelated; pointer-events: none; z-index: 2;
+  animation: spy-strip10 0.6s steps(10) 3 forwards;
+}
+.spy__fx--alert { background-image: url('./art/fx-alert.png'); bottom: calc(-0.52 * var(--seat)); animation-iteration-count: infinite; animation-duration: 0.9s; }
+.spy__fx--confetti { background-image: url('./art/fx-confetti.png'); bottom: calc(-0.62 * var(--seat)); animation-iteration-count: infinite; animation-duration: 0.8s; }
+.spy__fx--smoke { background-image: url('./art/fx-smoke.png'); }
+.spy__votes { display: flex; justify-content: center; margin: 0 0 calc(0.4 * var(--u)); padding: calc(0.3 * var(--u)) calc(0.6 * var(--u)); background: var(--spy-paper); border: var(--line) solid var(--spy-ink); border-radius: calc(1 * var(--u)); animation: spy-drop 0.3s 0.2s backwards; }
+.spy__voter { height: min(calc(3.2 * var(--u)), calc(0.24 * var(--seat))); margin: calc(0.5 * var(--u)) calc(0.15 * var(--u)) 0; }
+
+@keyframes spy-strip8 { to { background-position-x: calc(100% * 8 / 7); } }
+@keyframes spy-strip10 { to { background-position-x: calc(100% * 10 / 9); } }
+@keyframes spy-drop { from { opacity: 0; transform: translateY(calc(-2 * var(--u))); } }
+@keyframes spy-bob { to { transform: translateY(calc(-0.5 * var(--u))); } }
+
+/* Phone: one secret card to press, or one suspect to swipe to. */
+.spy-pad { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 1rem; }
+.spy-pad__round { text-align: center; font-size: 1.05rem; font-weight: 800; color: var(--text-muted); }
+.spy-pad__round b { color: var(--text); font-variant-numeric: tabular-nums; }
+.spy-pad__prompt { text-align: center; font-size: 1.6rem; font-weight: 900; line-height: 1.2; }
+.spy-card, .spy-pick {
+  flex: 1; max-height: 22rem; min-height: 13rem; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.6rem;
+  padding: 1rem; border-radius: var(--radius); border: 3px solid var(--text); background: var(--surface); text-align: center;
+  box-shadow: 0 0.3rem 0 var(--text);
+}
+.spy-pick { justify-content: space-between; }
+.spy-card[data-state='shut'] {
+  background: repeating-linear-gradient(135deg, var(--surface) 0 1rem, var(--surface-2) 1rem 2rem);
+}
+.spy-card[data-state='open'] { background: var(--signal); color: var(--signal-fg); transform: translateY(0.2rem); box-shadow: 0 0.1rem 0 var(--text); }
+.spy-card__cue, .spy-pick__cue { display: block; width: 7rem; height: 7rem; margin: -1rem 0; background: 0 0 / 800% 100% no-repeat; image-rendering: pixelated; animation: spy-strip8 0.84s steps(8) infinite; }
+.spy-card__cue { background-image: url('./art/cue-hold.png'); }
+.spy-pick__cue { background-image: url('./art/cue-swipeUp.png'); width: 4.5rem; height: 4.5rem; }
+.spy-card__label { font-size: 1.1rem; font-weight: 800; }
+.spy-card__word { font-family: var(--font-display); font-size: 3rem; line-height: 1.05; overflow-wrap: anywhere; }
+.spy-card__word--shut { font-size: 2.2rem; text-transform: uppercase; letter-spacing: 0.06em; }
+.spy-pick--locked { background: var(--accent); color: var(--accent-fg); }
+.spy-pick__hint { font-size: 1rem; font-weight: 800; color: var(--text-muted); min-height: 2.6rem; display: grid; place-items: center; white-space: pre; }
+.spy-pick--locked .spy-pick__hint { color: inherit; }
+.spy-pick__avatar { height: 6rem; margin-top: 1.2rem; }
+.spy-pick__name { font-size: 2.3rem; font-weight: 900; line-height: 1.1; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.spy-pick__name--word { font-family: var(--font-display); font-weight: 400; font-size: 2.8rem; white-space: normal; }
+.spy-pick__dots { display: flex; gap: 0.45rem; }
+.spy-pick__dots i { width: 0.6rem; height: 0.6rem; border-radius: 50%; background: var(--text); opacity: 0.35; }
+.spy-pick__dots i.on { opacity: 1; transform: scale(1.5); }
+.spy-pick--locked .spy-pick__dots { visibility: hidden; }
+.spy-pad__go {
+  min-height: 60px; border: 0; border-radius: var(--radius); background: var(--accent); color: var(--accent-fg);
+  font: inherit; font-size: 1.25rem; font-weight: 900; touch-action: manipulation;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 1rem;
+}
+.spy-pad__status { text-align: center; font-size: 1.2rem; font-weight: 800; color: var(--text-muted); min-height: 1.6em; font-variant-numeric: tabular-nums; }
+.spy-pad__result { display: flex; flex-direction: column; gap: 0.8rem; padding: 1.4rem 1rem; border-radius: var(--radius); background: var(--surface); text-align: center; }
+.spy-pad__verdict { font-size: 1.6rem; font-weight: 900; line-height: 1.2; }
+.spy-pad__secret { font-size: 1.2rem; font-weight: 800; }
+.spy-pad__secret b { font-family: var(--font-display); font-weight: 400; font-size: 1.6rem; }
+.spy-pad__gain { font-size: 1.2rem; font-weight: 800; color: var(--text-muted); }
+.spy-pad__gain--yes { color: var(--text); }
+
+@media (prefers-reduced-motion: reduce) {
+  .spy__lamp, .spy__fx, .spy__bubble, .spy-card__cue, .spy-pick__cue { animation: none; }
+}

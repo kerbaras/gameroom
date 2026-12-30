@@ -1,0 +1,19 @@
+Auction House art
+
+The players are the console's own avatars (packages/engine/avatar).
+
+Everything under art/ is owner supplied: it comes from the Sunset Club sprite
+kit the repository owner provided for this project. No third-party pack is used.
+
+art/lots.png      the lots, one row of eight frames each: the kit's Props clips
+                  (balloon, bell, bomb, chest, crate, gem, gift, key, potion,
+                  soda, spring, trophy), the hand sprites of its Gear (beehive,
+                  boomerang, boxingMitt, fishingRod, wateringCan) and the idle
+                  clips of its pets (turtle, corgi, chick).
+art/hammer.png    the kit's Gear hammer, hand sprite: the auctioneer's hammer.
+art/coin.png      the kit's Props coin clip.
+art/confetti.png  the kit's Effects confetti clip.
+art/dusk.webp     the kit's backdrop, cropped to the dusk sky, lake and grass.
+
+The plinth, the paddles and the cards are drawn in auction-house.css.
+thumbnail.webp is composed from the same sprites.

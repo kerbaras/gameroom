@@ -161,6 +161,7 @@ test('shaking the phone gallops in Tap Derby', async ({ browser }) => {
   await chooseGame(ann, 'Tap Derby');
   await gesture(ann.getByTestId('gesture'));
   await expect(ann.getByText('Tap or shake to gallop!')).toBeVisible({ timeout: 8_000 });
+  await expect(ann.locator('[data-sprite="tap"], [data-sprite="shake"]')).toHaveCount(2);
   await shake(ann, 5);
   await expect.poll(() => derbyTaps(tv, 0)).toBeGreaterThan(0);
   expect(await derbyTaps(tv, 1)).toBe(0);
@@ -171,6 +172,8 @@ test('a phone that refuses motion access still plays Tap Derby by tapping', asyn
   await chooseGame(ann, 'Tap Derby');
   await gesture(ann.getByTestId('gesture'));
   await expect(ann.getByText('Tap anywhere to gallop!')).toBeVisible({ timeout: 8_000 });
+  await expect(ann.locator('[data-sprite="tap"]')).toBeVisible();
+  await expect(ann.locator('[data-sprite="shake"]')).toHaveCount(0);
   await shake(ann, 3);
   expect(await derbyTaps(tv, 0)).toBe(0);
   for (let i = 0; i < 4; i++) await gesture(ann.getByTestId('gesture'));
@@ -282,6 +285,7 @@ test('a reloaded phone is asked for motion on its next tap and can shake again',
   await chooseGame(ann, 'Tap Derby');
   await ann.getByTestId('gesture').click();
   await expect(ann.getByText('Tap or shake to gallop!')).toBeVisible({ timeout: 8_000 });
+  await expect(ann.locator('[data-sprite="tap"], [data-sprite="shake"]')).toHaveCount(2);
 });
 
 test('Play again is off, and says why, when too few players are left', async ({ browser }) => {
@@ -494,4 +498,29 @@ test('a held surface follows the thumb that is still down when the other one lif
   await expect(pad).toHaveAttribute('data-state', 'right');
   await pad.dispatchEvent('pointerup', thumb(3, 'right'));
   await expect(pad).toHaveAttribute('data-state', 'straight');
+});
+
+test('a thumb that slid across the surface holds the side it is on now, not the side it landed on', async ({ browser }) => {
+  const { ann, bob } = await room(browser);
+  await chooseGame(ann, 'Jetski Dash');
+  await gesture(ann.getByTestId('gesture'));
+  const pad = bob.getByTestId('gesture');
+  await expect(pad).toHaveAttribute('data-state', 'straight');
+  const box = (await pad.boundingBox())!;
+  const thumb = (pointerId: number, across: number) => ({
+    pointerId,
+    pointerType: 'touch',
+    bubbles: true,
+    clientX: box.x + box.width * across,
+    clientY: box.y + box.height / 2,
+  });
+
+  await pad.dispatchEvent('pointerdown', thumb(1, 0.25));
+  await pad.dispatchEvent('pointermove', thumb(1, 0.5));
+  await pad.dispatchEvent('pointermove', thumb(1, 0.75));
+  await pad.dispatchEvent('pointerdown', thumb(2, 0.25));
+  await expect(pad).toHaveAttribute('data-state', 'left');
+  // The second thumb lifts: the first one is over the right side by now.
+  await pad.dispatchEvent('pointerup', thumb(2, 0.25));
+  await expect(pad).toHaveAttribute('data-state', 'right');
 });
