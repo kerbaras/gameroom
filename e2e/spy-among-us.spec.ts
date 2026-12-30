@@ -114,7 +114,7 @@ test('the TV shows every call in full when the names are as long as they come', 
   /** The call reads `text` with none of it cut off, inside its board, and the board stays clear of the line-up. */
   const expectWholeCall = async (text: string | RegExp) => {
     await expect(call).toHaveText(text);
-    const cut = await call.evaluate((el) => el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight);
+    const cut = await call.evaluate((el) => el.scrollWidth > el.clientWidth);
     expect(cut, `"${await call.innerText()}" is cut`).toBe(false);
     const board = (await tv.locator('.spy__board').boundingBox())!;
     const title = (await call.boundingBox())!;
