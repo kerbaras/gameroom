@@ -316,4 +316,17 @@ describe('Toybox Tussle', () => {
       expect(g.tv().ending).toBe('left');
     });
   });
+
+  it('ranks a player who left with the stars their team had', () => {
+    const game = play(2, (g) => {
+      while (g.tv().stars[0] === 0) {
+        if (turn(g) === 0) step(g, (_t, node) => (node === 1 || node === 3) && !g.tv().spots[node]);
+        else draw(g);
+      }
+      g.leave(0);
+      g.advance(DONE_MS);
+    });
+    expect(game.left).toEqual({ p1: 1 });
+    expect(Object.keys(game.scores!)).toEqual(['p2']);
+  });
 });

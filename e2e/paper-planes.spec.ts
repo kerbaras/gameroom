@@ -51,6 +51,7 @@ for (const transport of ['ws', 'sse'] as const) {
     const bobPad = bob.getByTestId('gesture');
     await expect(ann.getByTestId('controller-stick')).toHaveAttribute('data-by', 'touch');
     await expect(annPad).toHaveAccessibleName('Hold the top to climb, the bottom to dive');
+    await expect(annPad).toContainText('Hold the top to climb, the bottom to dive');
     // Bob's phone settles in his hand before the throw: that is where level is.
     await hold(bob, 40);
     await expect(bob.getByTestId('controller-stick')).toHaveAttribute('data-by', 'tilt');
@@ -59,9 +60,9 @@ for (const transport of ['ws', 'sse'] as const) {
     await expect(bobPad).toHaveAttribute('data-state', 'centre');
     // The countdown is on the TV: the phone shows the stick and the cue, with no words.
     await expect(ann.getByTestId('controller-big')).toHaveCount(0);
-    await expect(annPad).toHaveText('▼▲');
     await expect(tv.locator('.pln__how')).toBeVisible();
     await expect(tv.getByTestId('pln-banner')).toHaveText('Throw!', { timeout: 10_000 });
+    await expect(annPad).toHaveText('▼▲');
 
     // Bob tips his phone back and the nose comes up, forward and it goes down, level and it levels.
     await hold(bob, 65);

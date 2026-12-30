@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { cleanName, clipName, nameKey, numberedName } from './protocol';
+import { ServerMsg, cleanName, clipName, nameKey, numberedName } from './protocol';
 
 describe('cleanName', () => {
   it.each([
@@ -120,5 +120,18 @@ describe('without Intl.Segmenter', () => {
       vi.unstubAllGlobals();
       vi.resetModules();
     }
+  });
+});
+
+describe('ServerMsg', () => {
+  it('accepts an effect fired without a payload, as it arrives off the wire', () => {
+    const wire = JSON.stringify({ t: 'fx', d: { name: 'miss', d: undefined } });
+    expect(wire).toBe('{"t":"fx","d":{"name":"miss"}}');
+    expect(ServerMsg.safeParse(JSON.parse(wire))).toMatchObject({ success: true, data: { t: 'fx', d: { name: 'miss' } } });
+  });
+
+  it('keeps the payload of an effect fired with one', () => {
+    const parsed = ServerMsg.parse({ t: 'fx', d: { name: 'match', d: { playerId: 'p1' } } });
+    expect(parsed).toEqual({ t: 'fx', d: { name: 'match', d: { playerId: 'p1' } } });
   });
 });
