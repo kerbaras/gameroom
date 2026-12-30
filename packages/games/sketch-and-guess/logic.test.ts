@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import type { ControlInput, InkOp, PhoneView } from '@tapup/engine';
 import { playGame, type Played } from '@tapup/engine/testing';
-import { MAX_BATCH, MAX_POINTS, applyInk, encodePoint, inkOps, pointCount, svgPoints, type Stroke } from './ink';
 import {
   CHOOSE_MS,
   DRAW_MS,
@@ -15,24 +15,27 @@ import {
 } from './logic';
 import { WORDS } from './words';
 
-type Input = Parameters<typeof sketchAndGuess.onInput>[3];
 type TvView = ReturnType<typeof sketchAndGuess.tvView>;
-type PadView = ReturnType<typeof sketchAndGuess.padView>;
-type Game = Played<Input, TvView, PadView>;
+type Game = Played<ControlInput, TvView, PhoneView>;
 
 const seat = (g: Game, id: string) => g.players.findIndex((p) => p.id === id);
 const drawerSeat = (g: Game) => seat(g, g.tv().drawer);
 const guesserSeats = (g: Game) => g.players.map((_, i) => i).filter((i) => i !== drawerSeat(g));
-/** Picks the first word and returns it. */
-function pick(g: Game): string {
-  const d = drawerSeat(g);
-  const word = g.pad(d).choices[0]!;
-  g.input(d, { pick: 0 });
+/** The words a phone offers. */
+const choices = (g: Game, player: number) => (g.pad(player).options ?? []).map(({ id }) => id);
+/** The drawer picks a word, the first one by default. Returns it. */
+function pick(g: Game, at = 0, player = drawerSeat(g)): string {
+  const word = choices(g, drawerSeat(g))[at]!;
+  g.input(player, { control: 'word', value: word, at: g.now(), turn: g.pad(player).turn });
   return word;
 }
-const guess = (g: Game, player: number, text: string) => g.input(player, { guess: text, turn: g.tv().turn });
+const guess = (g: Game, player: number, text: string, turn = g.pad(player).turn) =>
+  g.input(player, { control: 'guess', value: { text, done: true }, at: g.now(), turn });
+const ink = (g: Game, player: number, value: InkOp) => g.input(player, { control: 'ink', value, at: g.now(), turn: g.pad(player).turn });
+const rawInk = (g: Game, player: number, value: unknown) => g.rawInput(player, { control: 'ink', value, at: g.now(), turn: g.pad(player).turn });
+/** `points` dots in a row, from `from` across. */
 const line = (points: number, from = 0) =>
-  Array.from({ length: points }, (_, i) => encodePoint((from + i) % 256, 7)).join('');
+  Array.from({ length: points }, (_, i) => `${(from + i).toString(16).padStart(2, '0')}07`).join('');
 
 describe('words', () => {
   it('are unique, lowercase and typeable', () => {
@@ -74,83 +77,22 @@ describe('scoring', () => {
   });
 });
 
-describe('ink', () => {
-  it('appends to the last stroke, starts the next one, and ignores repeats and gaps', () => {
-    const strokes: Stroke[] = [];
-    applyInk(strokes, { ink: { stroke: 0, at: 0, color: 1, p: line(3) } });
-    applyInk(strokes, { ink: { stroke: 0, at: 3, color: 1, p: line(2, 3) } });
-    expect(strokes).toEqual([{ c: 1, p: line(5) }]);
-
-    applyInk(strokes, { ink: { stroke: 0, at: 0, color: 1, p: line(3) } }); // sent twice
-    applyInk(strokes, { ink: { stroke: 0, at: 9, color: 1, p: line(2, 9) } }); // a batch before it was lost
-    applyInk(strokes, { ink: { stroke: 2, at: 0, color: 1, p: line(2) } }); // stroke 1 never arrived
-    expect(strokes).toEqual([{ c: 1, p: line(5) }]);
-
-    applyInk(strokes, { ink: { stroke: 0, at: 3, color: 1, p: line(4, 3) } }); // overlaps what is there
-    expect(strokes).toEqual([{ c: 1, p: line(7) }]);
-
-    applyInk(strokes, { ink: { stroke: 1, at: 0, color: 2, p: line(1) } });
-    applyInk(strokes, { trim: 1 });
-    expect(strokes).toEqual([{ c: 1, p: line(7) }]);
-    applyInk(strokes, { trim: 0 });
-    expect(strokes).toEqual([]);
-  });
-
-  it('runs out of ink at the cap', () => {
-    const strokes: Stroke[] = [];
-    for (let at = 0; at < MAX_POINTS + MAX_BATCH; at += MAX_BATCH) {
-      applyInk(strokes, { ink: { stroke: 0, at, color: 0, p: line(MAX_BATCH, at) } });
-    }
-    expect(pointCount(strokes)).toBe(MAX_POINTS);
-    applyInk(strokes, { ink: { stroke: 1, at: 0, color: 0, p: line(1) } });
-    expect(strokes).toHaveLength(1);
-  });
-
-  it('works out what the server is missing, whatever was lost on the way', () => {
-    const local: Stroke[] = [
-      { c: 0, p: line(4) },
-      { c: 2, p: line(MAX_BATCH + 5) },
-    ];
-    const cases: Stroke[][] = [
-      [],
-      [{ c: 0, p: line(2) }],
-      [{ c: 0, p: line(4) }],
-      [{ c: 0, p: line(4) }, { c: 2, p: line(30) }],
-      [{ c: 0, p: line(4) }, { c: 2, p: line(MAX_BATCH + 5) }, { c: 1, p: line(3) }], // an undo was lost
-      [{ c: 3, p: line(9) }, { c: 3, p: line(9) }], // a clear was lost
-      [{ c: 0, p: line(2) }, { c: 2, p: line(30) }], // a stroke's tail was lost before the next began
-    ];
-    for (const server of cases) {
-      const copy = structuredClone(server);
-      for (const op of inkOps(copy, local)) applyInk(copy, op);
-      expect(copy).toEqual(local);
-    }
-    expect(inkOps(local, local)).toEqual([]);
-    expect(inkOps(local, [])).toEqual([{ trim: 0 }]);
-  });
-
-  it('draws a single point as a dot', () => {
-    expect(svgPoints(encodePoint(10, 255))).toBe('10,255 10,255');
-    expect(svgPoints(encodePoint(0, 1) + encodePoint(2, 3))).toBe('0,1 2,3');
-  });
-});
-
 describe('Sketch and Guess', () => {
   it('lets only the drawer see the three words, then hides the picked one from the TV and the guessers', () => {
     playGame(sketchAndGuess, ['Ann', 'Bob', 'Cy'], (g) => {
       expect(g.tv()).toMatchObject({ phase: 'choose', turn: 1, turnsLeft: 5, drawer: 'p1', mask: '' });
-      expect(g.pad(0).choices).toHaveLength(3);
-      expect(g.pad(1)).toMatchObject({ drawing: false, choices: [], word: null });
+      expect(choices(g, 0)).toHaveLength(3);
+      expect(g.pad(1)).toMatchObject({ done: true, note: 'Ann is picking a word', use: [] });
+      expect(choices(g, 1)).toEqual([]);
 
-      g.input(1, { pick: 1 }); // not the drawer
+      pick(g, 1, 1); // not the drawer
       expect(g.tv().phase).toBe('choose');
 
-      const word = g.pad(0).choices[2]!;
-      g.input(0, { pick: 2 });
+      const word = pick(g, 2);
       expect(g.tv()).toMatchObject({ phase: 'draw', mask: word.replace(/[a-z]/g, '_') });
       expect(g.tv().deadline - g.now()).toBe(DRAW_MS);
-      expect(g.pad(0).word).toBe(word);
-      expect(g.pad(1)).toMatchObject({ word: null, mask: g.tv().mask });
+      expect(g.pad(0)).toMatchObject({ big: word, use: ['ink'] });
+      expect(g.pad(1)).toMatchObject({ done: false, use: ['guess'] });
       expect(JSON.stringify(g.tv())).not.toContain(word);
       expect(JSON.stringify(g.pad(2))).not.toContain(word);
     });
@@ -158,28 +100,28 @@ describe('Sketch and Guess', () => {
 
   it('picks the first word for a drawer who does not choose in time', () => {
     playGame(sketchAndGuess, 2, (g) => {
-      const first = g.pad(0).choices[0];
+      const first = choices(g, 0)[0];
       g.advance(CHOOSE_MS);
       expect(g.tv().phase).toBe('draw');
-      expect(g.pad(0).word).toBe(first);
+      expect(g.pad(0).big).toBe(first);
     });
   });
 
   it('shows the drawing on the TV and to the drawer only, and takes ink from nobody else', () => {
     playGame(sketchAndGuess, 3, (g) => {
-      g.input(0, { ink: { stroke: 0, at: 0, color: 0, p: line(2) } }); // still choosing
+      ink(g, 0, { ink: { stroke: 0, at: 0, color: 0, p: line(2) } }); // still choosing
       pick(g);
-      g.input(0, { ink: { stroke: 0, at: 0, color: 3, p: line(2) } });
-      g.input(0, { ink: { stroke: 0, at: 2, color: 3, p: line(2, 2) } });
-      g.input(1, { ink: { stroke: 1, at: 0, color: 1, p: line(2) } });
-      g.input(1, { trim: 0 });
-      g.rawInput(0, { ink: { stroke: 1, at: 0, color: 0, p: 'not hex!' } });
-      g.rawInput(0, { ink: { stroke: 1, at: 0, color: 99, p: line(1) } });
+      ink(g, 0, { ink: { stroke: 0, at: 0, color: 3, p: line(2) } });
+      ink(g, 0, { ink: { stroke: 0, at: 2, color: 3, p: line(2, 2) } });
+      ink(g, 1, { ink: { stroke: 1, at: 0, color: 1, p: line(2) } });
+      ink(g, 1, { trim: 0 });
+      rawInk(g, 0, { ink: { stroke: 1, at: 0, color: 0, p: 'not hex!' } });
+      rawInk(g, 0, { ink: { stroke: 1, at: 0, color: 99, p: line(1) } });
       expect(g.tv().strokes).toEqual([{ c: 3, p: line(4) }]);
-      expect(g.pad(0).strokes).toEqual(g.tv().strokes);
-      expect(g.pad(1).strokes).toEqual([]);
+      expect(g.pad(0).drawing).toEqual(g.tv().strokes);
+      expect(g.pad(1).drawing).toBeUndefined();
 
-      g.input(0, { trim: 0 });
+      ink(g, 0, { trim: 0 });
       expect(g.tv().strokes).toEqual([]);
     });
   });
@@ -188,33 +130,32 @@ describe('Sketch and Guess', () => {
     playGame(sketchAndGuess, ['Ann', 'Bob', 'Cy'], (g) => {
       const word = pick(g);
       guess(g, 1, 'definitely wrong');
-      expect(g.pad(1).last).toEqual({ text: 'definitely wrong', close: false });
+      expect(g.pad(1).note).toBe('Not “definitely wrong”. Keep going!');
       expect(g.tv().feed).toMatchObject([{ by: 'p2', text: 'definitely wrong', kind: 'wrong' }]);
 
       g.advance(DRAW_MS / 2);
       guess(g, 1, ` ${word.toUpperCase()}! `);
-      expect(g.pad(1)).toMatchObject({ gained: 75, score: 75, word, last: null });
+      expect(g.pad(1)).toMatchObject({ done: true, use: [], big: '+75', note: `You got it! It is ${word}` });
       expect(g.tv().feed.at(-1)).toMatchObject({ by: 'p2', text: null, kind: 'solved' });
       expect(g.tv()).toMatchObject({ phase: 'draw', gained: { p2: 75 } });
-      expect(g.pad(0)).toMatchObject({ solved: 1, guessers: 2 });
+      expect(g.pad(0).note).toBe('1 of 2 got it');
       expect(g.fx).toContainEqual({ to: 'all', name: 'solved', d: { playerId: 'p2' } });
 
       guess(g, 1, 'again'); // already solved
       guess(g, 0, word); // the drawer cannot guess
       expect(g.tv().feed).toHaveLength(2);
       expect(JSON.stringify(g.tv())).not.toContain(word);
-      expect(g.pad(2).word).toBeNull();
+      expect(JSON.stringify(g.pad(2))).not.toContain(word);
     });
   });
 
   it('tells a guesser they are close without putting the near miss on the TV', () => {
     playGame(sketchAndGuess, 3, (g) => {
-      const choice = g.pad(0).choices.findIndex((w) => normalize(w).length >= 4);
-      const word = g.pad(0).choices[choice]!;
-      g.input(0, { pick: choice });
+      const choice = choices(g, 0).findIndex((w) => normalize(w).length >= 4);
+      const word = pick(g, choice);
       const near = word.slice(0, -1);
       guess(g, 1, near);
-      expect(g.pad(1).last).toEqual({ text: near, close: true });
+      expect(g.pad(1).note).toBe(`“${near}” is so close!`);
       expect(g.tv().feed).toMatchObject([{ by: 'p2', text: null, kind: 'close' }]);
       expect(JSON.stringify(g.tv())).not.toContain(near);
     });
@@ -232,7 +173,7 @@ describe('Sketch and Guess', () => {
         gained: { p1: 100, p2: 100, p3: 75 },
         scores: { p1: 100, p2: 100, p3: 75 },
       });
-      expect(g.pad(0)).toMatchObject({ word, gained: 100 });
+      expect(g.pad(0)).toMatchObject({ big: word, note: '+100 points' });
       expect(g.tv().deadline - g.now()).toBe(REVEAL_MS);
 
       g.advance(REVEAL_MS);
@@ -245,7 +186,7 @@ describe('Sketch and Guess', () => {
       const word = pick(g);
       g.advance(DRAW_MS);
       expect(g.tv()).toMatchObject({ phase: 'reveal', mask: word, gained: { p1: 0 }, scores: { p1: 0, p2: 0 } });
-      expect(g.pad(1)).toMatchObject({ word, gained: null });
+      expect(g.pad(1)).toMatchObject({ big: word, note: 'You missed it' });
     });
   });
 
@@ -253,13 +194,12 @@ describe('Sketch and Guess', () => {
     playGame(sketchAndGuess, 2, (g) => {
       // Play turns until a word long enough for two hints comes up.
       for (;;) {
-        const d = drawerSeat(g);
-        const choice = g.pad(d).choices.findIndex((w) => hintsFor(w) === 2);
+        const choice = choices(g, drawerSeat(g)).findIndex((w) => hintsFor(w) === 2);
         if (choice >= 0) {
-          g.input(d, { pick: choice });
+          pick(g, choice);
           break;
         }
-        g.input(d, { pick: 0 });
+        pick(g);
         g.advance(DRAW_MS + REVEAL_MS);
       }
       const shown = () => [...g.tv().mask].filter((ch) => /[a-z]/.test(ch)).length;
@@ -270,20 +210,20 @@ describe('Sketch and Guess', () => {
       expect(shown()).toBe(2);
       g.advance(DRAW_MS / 4 - 1);
       expect(shown()).toBe(2);
-      expect(g.pad(1 - drawerSeat(g)).mask).toBe(g.tv().mask);
     }, { seed: 7 });
   });
 
   it('drops a guess that was sent during an earlier turn', () => {
     playGame(sketchAndGuess, 3, (g) => {
       pick(g);
+      const { turn } = g.pad(2);
       g.advance(DRAW_MS + REVEAL_MS);
       const word = pick(g);
-      g.input(2, { guess: word, turn: 1 });
+      guess(g, 2, word, turn);
       expect(g.tv().feed).toEqual([]);
-      g.rawInput(2, { guess: '', turn: 2 });
-      g.rawInput(2, { guess: 'x'.repeat(41), turn: 2 });
-      g.input(2, { guess: ' ?! ', turn: 2 });
+      guess(g, 2, '');
+      g.rawInput(2, { control: 'guess', value: { text: 'x'.repeat(41), done: true }, at: g.now(), turn: g.pad(2).turn });
+      guess(g, 2, ' ?! ');
       expect(g.tv().feed).toEqual([]);
     });
   });
@@ -309,7 +249,7 @@ describe('Sketch and Guess', () => {
     const seen: string[] = [];
     playGame(sketchAndGuess, 4, (g) => {
       while (g.scores === null) {
-        seen.push(...g.pad(drawerSeat(g)).choices);
+        seen.push(...choices(g, drawerSeat(g)));
         pick(g);
         g.advance(DRAW_MS + REVEAL_MS);
       }

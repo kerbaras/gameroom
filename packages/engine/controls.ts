@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { Avatar } from './avatar';
+import { MAX_STROKES, PENS, POINTS, type InkOp } from './ink';
 
 /** A hold that builds up: full after `fullMs`. The game lets it go by itself after `mostMs`, and the phone shows it as let go. */
 export interface Charge {
@@ -20,7 +21,8 @@ export type Control =
   | { kind: 'peek'; label: string }
   | { kind: 'aim'; label: string }
   | { kind: 'fling'; label: string; flick: string }
-  | ({ kind: 'write'; label: string } & WriteOptions);
+  | ({ kind: 'write'; label: string } & WriteOptions)
+  | { kind: 'draw'; label: string };
 
 /** One of the things to choose from with a `pick`. */
 export interface PickOption {
@@ -102,6 +104,7 @@ export interface ControlValues {
   aim: Aim & { fire: boolean };
   fling: Fling;
   write: Written;
+  draw: InkOp;
 }
 
 /** On while a finger is down. `label` shows when it is up, `held` while it is down. With `charge`, a bar fills as it goes on. */
@@ -138,6 +141,9 @@ export const fling = (label: string, flick: string) => ({ kind: 'fling', label, 
 /** A line of text from the phone's keyboard. For a game with a table. */
 export const write = (label: string, options: WriteOptions) => ({ kind: 'write', label, ...options }) as const;
 
+/** A sheet of paper with pens to draw with. For a game with a table, which keeps the strokes with `applyInk`. */
+export const draw = (label: string) => ({ kind: 'draw', label }) as const;
+
 export type Controls = Readonly<Record<string, Control>>;
 
 /** A phone is played without looking at it, which stops working past two controls. */
@@ -153,7 +159,7 @@ export const areasOf = (controls: Control[]): number => {
 export interface ControlInput {
   control: string;
   /** The `id` of the option for a pick. */
-  value: boolean | string | number | (Aim & { fire: boolean }) | Fling | Written;
+  value: boolean | string | number | (Aim & { fire: boolean }) | Fling | Written | InkOp;
   at: number;
   /** The phase it was made in, for a game with a table. */
   turn?: number;
@@ -177,6 +183,17 @@ const VALUES = {
   aim: z.object({ angle: z.number().int().min(0).max(180), power: z.number().int().min(MIN_POWER).max(MAX_POWER), fire: z.boolean() }),
   fling: z.object({ power: z.number().min(0).max(1), aim: z.number().min(-1).max(1) }),
   write: z.object({ text: z.string(), done: z.boolean() }),
+  draw: z.union([
+    z.object({ trim: z.number().int().min(0).max(MAX_STROKES) }),
+    z.object({
+      ink: z.object({
+        stroke: z.number().int().min(0).max(MAX_STROKES),
+        at: z.number().int().min(0),
+        color: z.number().int().min(0).max(PENS.length - 1),
+        p: z.string().regex(POINTS),
+      }),
+    }),
+  ]),
 };
 
 /** Accepts only the inputs these controls can send. */

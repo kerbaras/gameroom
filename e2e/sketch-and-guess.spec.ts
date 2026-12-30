@@ -10,7 +10,7 @@ const look = (i: number) => Object.values(CAST[i]!.avatar).join('.');
 
 async function guess(phone: Page, text: string) {
   await phone.getByLabel('Your guess').fill(text);
-  await phone.getByRole('button', { name: 'Guess' }).tap();
+  await phone.getByRole('button', { name: 'Send' }).tap();
 }
 
 test('each player stands by the board as the avatar they built, through to the results', async ({ browser }) => {
@@ -46,10 +46,21 @@ test('each player stands by the board as the avatar they built, through to the r
     const [first, second] = [0, 1, 2].filter((i) => i !== d) as [number, number];
     await expect(actors.nth(d)).toHaveAttribute('data-action', 'look');
 
-    await phones[d]!.getByRole('button', { name: 'Draw this' }).tap();
-    const word = await phones[d]!.getByTestId('sg-draw-word').locator('b').innerText();
+    const word = await phones[d]!.getByTestId('controller-option').innerText();
+    await gesture(phones[d]!.getByTestId('gesture'), 'up');
+    await expect(phones[d]!.getByTestId('controller-big')).toHaveText(word);
     await expect(actors.nth(d)).toHaveAttribute('data-action', 'ready');
     await expect(actors.nth(first)).toHaveAttribute('data-action', 'idle');
+
+    // What the finger draws shows up on the TV, and undo takes it off again.
+    const box = (await phones[d]!.getByTestId('controller-paper').boundingBox())!;
+    await phones[d]!.mouse.move(box.x + 40, box.y + 40);
+    await phones[d]!.mouse.down();
+    await phones[d]!.mouse.move(box.x + 200, box.y + 160, { steps: 5 });
+    await phones[d]!.mouse.up();
+    await expect(tv.locator('.drawing polyline')).toHaveCount(1);
+    await phones[d]!.getByRole('button', { name: 'Undo' }).tap();
+    await expect(tv.locator('.drawing polyline')).toHaveCount(0);
 
     // A wrong guess is said by the guesser's own avatar; a right one makes them cheer.
     await guess(phones[second]!, 'no idea');
@@ -112,12 +123,11 @@ test('what the phone says reads on every player colour', async ({ browser }) => 
     await expect(status).toContainText('is picking a word', { timeout: 15_000 });
     const d = Number((await status.innerText()).match(/P(\d)/)![1]);
     const drawer = phones[d]!;
-    await legible(drawer.locator('.sg-pad__status'), `P${d}: "Your turn to draw" and its timer`);
-    await drawer.getByRole('button', { name: 'Draw this' }).tap();
-    const drawWord = drawer.getByTestId('sg-draw-word');
-    await legible(drawWord, `P${d}: "Draw" and its timer`);
-    await legible(drawWord.locator('b'), `P${d}: the word to draw`);
-    const word = await drawWord.locator('b').innerText();
+    await legible(drawer.locator('.controller__note'), `P${d}: "Your turn to draw"`);
+    const word = await drawer.getByTestId('controller-option').innerText();
+    await gesture(drawer.getByTestId('gesture'), 'up');
+    await expect(drawer.getByTestId('controller-big')).toHaveText(word);
+    await legible(drawer.getByTestId('controller-big'), `P${d}: the word to draw`);
 
     const guessers = phones.filter((_, i) => i !== d);
     for (const [i, phone] of guessers.entries()) {
@@ -125,9 +135,9 @@ test('what the phone says reads on every player colour', async ({ browser }) => 
       if (i === guessers.length - 1) break;
       const who = `P${phones.indexOf(phone)}`;
       await legible(phone.getByText('You got it!'), `${who}: "You got it!"`);
-      await legible(phone.locator('.sg-pad__gain'), `${who}: the points gained`);
+      await legible(phone.getByTestId('controller-big'), `${who}: the points gained`);
     }
     await expect(status).toHaveText('The word was');
-    for (const [i, phone] of phones.entries()) await legible(phone.locator('.sg-pad__gain'), `P${i}: the points for the turn`);
+    for (const [i, phone] of phones.entries()) await legible(phone.locator('.controller__note'), `P${i}: the points for the turn`);
   }
 });

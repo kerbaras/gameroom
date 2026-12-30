@@ -1,5 +1,6 @@
 import { defineGame, type Ctx, type GameDef, type Player } from './game-sdk';
 import { areasOf, controlInput, MAX_CONTROLS, type Aim, type Control, type ControlInput, type Controls, type ControlValues, type PickOption, type Written } from './controls';
+import type { Stroke } from './ink';
 import { LATE_MS, type GameInfo, type HandDie, type PhoneText, type PhoneView, type Returned, type Secret, type Signal, type Timer } from './game';
 
 /** What a game may ask of the engine. The clock and the results are the phases' business. */
@@ -28,6 +29,8 @@ export interface PhaseDef<Table, Phase extends string> {
   lateMs?: number;
   /** The controls the phone has in this phase; none without it. */
   controls?: string[];
+  /** What happens on the way without ending the phase, each so many ms after its start. Read once the phase has started. */
+  cues?(table: Table): Cue<Table>[];
   /**
    * Who still has something to do, of the players in the game. Only their controls work, and the phase ends as soon as
    * there is nobody left. Without it nobody acts and the phase lasts its `ms`.
@@ -38,6 +41,11 @@ export interface PhaseDef<Table, Phase extends string> {
   end?(table: Table, ctx: TableCtx): void;
   /** What comes after it: a phase, this one included, or the results. */
   next(table: Table): Phase | 'results';
+}
+
+export interface Cue<Table> {
+  at: number;
+  run(table: Table): void;
 }
 
 export interface TableClock<Phase extends string = string> {
@@ -54,6 +62,8 @@ export interface TablePhone extends Pick<PhoneText, 'big' | 'note' | 'buzz'> {
   timer?: Timer;
   /** The last text of a `write` that the game turned down, for its player to change. */
   back?: Returned;
+  /** What this player has drawn so far with a `draw`. */
+  drawing?: Stroke[];
   /** Drawn as a die after `big`. */
   die?: number;
   /** The dice only this player sees. */
@@ -133,10 +143,13 @@ export class TableBuilder<Table, Phase extends string> {
     const scoresOf = (s: S) => Object.fromEntries(s.players.map((p) => [p, tableDef.score(s.table, p)]));
     const acting = (s: S) => phases[s.phase].acts?.(s.table, s.players);
 
+    const cuesOf = (s: S) => phases[s.phase].cues?.(s.table) ?? [];
+
     const begin = (s: S, ctx: Ctx) => {
       s.since = ctx.now();
       const { ms } = phases[s.phase];
       s.deadline = ctx.setTimer('phase', typeof ms === 'number' ? ms : ms(s.table, s.since));
+      cuesOf(s).forEach(({ at }, i) => ctx.setTimer(`cue ${i}`, at));
     };
     const tableCtx = (s: S, ctx: Ctx, at = ctx.now()): TableCtx => ({
       now: ctx.now,
@@ -155,6 +168,7 @@ export class TableBuilder<Table, Phase extends string> {
     };
     const finish = (s: S, ctx: Ctx) => {
       ctx.clearTimer('phase');
+      cuesOf(s).forEach((_, i) => ctx.clearTimer(`cue ${i}`));
       phases[s.phase].end?.(s.table, tableCtx(s, ctx));
       const next = phases[s.phase].next(s.table);
       if (next === 'results') ctx.end(scoresOf(s));
@@ -195,7 +209,10 @@ export class TableBuilder<Table, Phase extends string> {
         finishIfDone(s, ctx);
       },
 
-      onTimer: finish,
+      onTimer(s, ctx, timer) {
+        if (timer === 'phase') finish(s, ctx);
+        else cuesOf(s)[Number(timer.slice('cue '.length))]?.run(s.table);
+      },
 
       onLeave(s, ctx, playerId) {
         if (!s.players.includes(playerId)) return;

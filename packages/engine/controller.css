@@ -83,6 +83,36 @@
 .controller__send { background: var(--sun); box-shadow: var(--drop); }
 .controller__send:active { box-shadow: none; transform: translateY(0.3rem); }
 .controller__send:disabled { background: #fff8de; box-shadow: none; opacity: 0.6; }
+/* A square sheet as large as fits, with the word to draw above it and the pens below. */
+.controller--draw { flex-direction: column; gap: 0.75rem; }
+.controller--draw .controller__status { position: static; }
+.controller--draw .controller__controls { flex: none; }
+.controller__draw { display: grid; gap: 0.75rem; justify-items: center; }
+.controller__paper {
+  width: min(100%, 100vh - 27rem); aspect-ratio: 1; box-sizing: border-box; overflow: hidden;
+  background: #fff; border: var(--block); border-radius: var(--radius); box-shadow: var(--drop); touch-action: none; cursor: crosshair;
+}
+.controller__tools { width: 100%; display: grid; gap: 0.75rem; }
+.controller__tray {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-around; gap: 0.9rem 0; padding: 1rem 0.75rem 0.6rem;
+  background: #fff8de; border: var(--block); border-radius: var(--radius); touch-action: none;
+}
+.controller__tray i { width: 1.5rem; height: 1.5rem; border: 2px solid var(--ink); border-radius: 50%; transition: transform 0.15s; }
+.controller__tray i.on { transform: scale(1.6); }
+.controller__ink { flex: 0 0 100%; height: 0.5rem; overflow: hidden; background: color-mix(in srgb, var(--ink) 20%, transparent); border-radius: 99rem; }
+.controller__ink span { display: block; height: 100%; }
+.controller__undo {
+  min-height: 3.5rem; background: #fff8de; border: var(--block); border-radius: var(--radius);
+  color: var(--ink); font-family: var(--font-display); font-size: 1.3rem; touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+}
+.controller__undo:disabled { opacity: 0.6; }
+@media (max-height: 46rem) {
+  .controller--draw .controller__big { --size: 2.2rem; }
+  .controller__paper { width: min(100%, 100vh - 21.5rem); }
+  .controller__tools { grid-template-columns: minmax(0, 1fr) 6rem; }
+  .controller__tray i { width: 1.1rem; height: 1.1rem; }
+  .controller__undo { font-size: 1rem; }
+}
 /* Dice to keep an eye on take more room than a control can spare, so they get their own, above the controls. */
 .controller--hand:not(.controller--idle) { flex-direction: column; gap: 1rem; }
 .controller--hand:not(.controller--idle) .controller__status { position: static; }
@@ -157,4 +187,14 @@
   .controller--write .controller__note { padding: 0; }
   .controller--write .controller__status .controller__bar { width: 100%; margin: 0; }
   .controller__write { grid-template-columns: minmax(0, 1fr) 9rem; }
+}
+@media (max-height: 30rem) {
+  .controller--draw { flex-direction: row; }
+  .controller--draw .controller__status { flex: 0 0 25%; max-width: none; align-self: center; text-align: center; }
+  .controller--draw .controller__big { --size: 1.8rem; --room: calc(25cqw - 2rem); min-width: 0; }
+  .controller--draw .controller__status .controller__bar { width: 100%; }
+  .controller--draw .controller__controls { flex: 1; }
+  .controller__draw { grid-template-columns: auto minmax(0, 1fr); align-items: center; }
+  .controller__paper { width: calc(100vh - 6rem); }
+  .controller__tools { grid-template-columns: minmax(0, 1fr); }
 }

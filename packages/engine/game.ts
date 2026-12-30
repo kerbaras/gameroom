@@ -1,5 +1,6 @@
 import { defineGame, type Ctx, type GameDef, type Player } from './game-sdk';
 import { controlInput, MAX_BATCH, MAX_CONTROLS, type Control, type ControlInput, type Controls, type Aim, type ControlValues, type PickOption } from './controls';
+import type { Stroke } from './ink';
 import { TableBuilder, type PhaseDef, type TableDef } from './table';
 
 /** How often the TV and the phones get a new view while the world moves. */
@@ -119,6 +120,7 @@ export interface PhoneView extends PhoneText {
   signal?: Signal;
   timer?: Timer;
   back?: Returned;
+  drawing?: Stroke[];
   /** What the game's `Scene` draws on this phone. */
   scene?: unknown;
 }

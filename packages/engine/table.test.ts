@@ -211,4 +211,33 @@ describe('a game with a table', () => {
       expect(g.tv()).toEqual({ typing: '', sent: ['cat', 'dog'] });
     });
   });
+
+  it('runs the cues of a phase on the way, and none of one that ended early', () => {
+    const lamp = game({ id: 'lamp', name: 'Lamp', blurb: '', players: [2, 2] })
+      .table({ deal: () => ({ lit: 0, done: false }), score: () => 0 })
+      .phases({
+        dim: {
+          ms: 1_000,
+          controls: ['skip'],
+          acts: ({ done }) => (done ? [] : ['p1']),
+          start: (table) => void (table.done = false),
+          cues: () => [200, 600].map((at) => ({ at, run: (table) => void table.lit++ })),
+          next: ({ lit }) => (lit < 3 ? 'dim' : 'results'),
+        },
+      })
+      .control('skip', tap('Skip'), (table) => void (table.done = true))
+      .build({ tv: ({ lit }) => lit, phone: () => ({}) });
+    playGame(lamp, 2, (g) => {
+      g.advance(199);
+      expect(g.tv()).toBe(0);
+      g.advance(1);
+      expect(g.tv()).toBe(1);
+      g.input(0, { control: 'skip', value: true, at: g.now(), turn: 1 });
+      // The phase starts over here, and so do its cues.
+      g.advance(199);
+      expect(g.tv()).toBe(1);
+      g.advance(401);
+      expect(g.tv()).toBe(3);
+    });
+  });
 });
