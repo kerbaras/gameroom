@@ -107,7 +107,7 @@ function finish({ map, bodies }: Race, lit: Lit, t: number): void {
   for (const { id, r } of home) {
     stand(r, GOAL);
     map.finished.push(id);
-    map.lastCall = t + STRAGGLER_MS;
+    map.lastCall ??= t + STRAGGLER_MS;
   }
 }
 
@@ -202,6 +202,7 @@ export const goGoFreeze = game({
           Object.entries(bodies).map(([id, { pos, since, out, busts }]) => [id, { pos, since: since === null ? null : startsAt + since, out, busts }]),
         ),
         finished: map.finished,
+        over: map.over,
       };
     },
     phone(r, { map, bodies }) {

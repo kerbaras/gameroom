@@ -121,25 +121,6 @@
 @keyframes ggf-blink { from { opacity: 1; } to { opacity: 0.45; } }
 @keyframes ggf-glint { to { translate: -100%; } }
 
-/* ---- Phone: the console controller, one touch surface ---- */
-.ggf-pad {
-  flex: 1; width: 100%; min-height: 0; border-radius: var(--radius); border: 0.5rem solid transparent; color: var(--text);
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.75rem; padding: 1rem 1.5rem; text-align: center;
-}
-.ggf-pad[data-state='green'] { background: var(--signal); color: var(--signal-fg); }
-.ggf-pad[data-state='amber'] { border-color: var(--signal); }
-.ggf-pad[data-state='red'], .ggf-pad[data-state='caught'] { background: var(--surface); border-color: var(--danger); }
-.ggf-pad[data-state='over'] { background: var(--surface); color: var(--text-muted); }
-/* The avatar takes the height the words leave, and steps aside on a phone too short for both. */
-.ggf-pad__runner { position: relative; flex: none; height: min(13rem, 100cqh - 26rem); aspect-ratio: 1; }
-@container phone (max-height: 31rem) { .ggf-pad__runner { display: none; } }
-.ggf-pad__runner .avatar { position: relative; width: 100%; height: 100%; }
-.ggf-pad__big { font-family: var(--font-display); font-size: 4rem; line-height: 1; font-variant-numeric: tabular-nums; }
-.ggf-pad__hint { font-size: 1.4rem; font-weight: 800; min-height: 2.6em; }
-.ggf-pad__track { flex: none; width: 100%; height: 0.9rem; border-radius: 99rem; background: var(--line); overflow: hidden; }
-.ggf-pad__fill { display: block; height: 100%; background: currentColor; border-radius: inherit; }
-.ggf-pad__metres { font-size: 1.1rem; font-weight: 800; font-variant-numeric: tabular-nums; }
-
 @media (prefers-reduced-motion: reduce) {
   .ggf [data-sprite='stoplight'], .ggf .ggf__headline, .ggf .ggf__oops, .ggf-ice::before { animation: none !important; }
   /* Amber has no blink and no alert to tell it from green, so its lamp stays dim. */

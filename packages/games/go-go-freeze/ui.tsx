@@ -24,6 +24,7 @@ interface Running {
 interface TvView extends Lights {
   runners: Record<string, Running>;
   finished: string[];
+  over: boolean;
 }
 type Pose = 'idle' | 'frozen' | 'run' | 'caught' | 'cheer';
 
@@ -120,12 +121,14 @@ export const goGoFreezeUi: GameUi<never, TvView> = {
     useTicker(50);
     const t = now();
     const waiting = t < view.startsAt;
-    const light = waiting ? 'red' : lightAt(view, t);
+    const light = waiting || view.over ? 'red' : lightAt(view, t);
     const racers = players.filter((p) => p.id in view.runners);
     const headline = waiting
       ? `Ready… ${secondsLeft(view.startsAt, t)}`
       : view.finished.length === racers.length
         ? 'All home!'
+        : view.over
+          ? 'Time’s up!'
         : light === 'red'
           ? 'Freeze!'
           : light === 'amber'
