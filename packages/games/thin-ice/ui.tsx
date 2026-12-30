@@ -172,7 +172,8 @@ export const thinIceUi: GameUi<Input, TvView, PadView> = {
       breaking: ['Hop!', 'The ice is going!'],
       skating: ['Swipe', ready ? 'or tap to stomp' : 'Catching your breath…'],
     }[state] as [string, string];
-    const cue = over ? null : wet || state === 'skating' ? (ready ? 'tap' : null) : 'swipeRight';
+    // No arrow while the floe breaks: the phone does not know which way still has ice.
+    const cue = over || view.breaking ? null : waiting ? 'swipeRight' : ready ? 'tap' : null;
     const lit = swiped && t - swiped.at < 260 ? swiped.dir : null;
 
     return (
