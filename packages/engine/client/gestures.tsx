@@ -41,12 +41,24 @@ export function swipeDir(dx: number, dy: number): SwipeDir | null {
   return null;
 }
 
+/** Where a pointer is on `surface`, 0..1 across and down it. */
+function placeOn(surface: Element, at: { clientX: number; clientY: number }): { x: number; y: number } {
+  const box = surface.getBoundingClientRect();
+  return {
+    x: box.width ? (at.clientX - box.left) / box.width : 0,
+    y: box.height ? (at.clientY - box.top) / box.height : 0,
+  };
+}
+
 export interface GestureSurfaceProps {
   /** The finger touched down. Fires at once: use it where speed counts (mashing, reaction time). */
   onPress?: (press: Press) => void;
   /** The last finger lifted, however long it stayed. With `onPress`, a hold with no wait. */
   onRelease?: () => void;
-  /** A finger lifted while others stay down: `press` is the latest one still down, which now speaks for the hold. */
+  /**
+   * A finger lifted while others stay down: `press` is the latest one still down, which now speaks for the hold.
+   * Its `x` and `y` are where that finger is now, which is not where it landed if it has slid since.
+   */
   onHandover?: (press: Press) => void;
   /** A short touch that did not move. */
   onTap?: () => void;
@@ -115,14 +127,9 @@ export function GestureSurface(props: GestureSurfaceProps) {
       data-state={props['data-state']}
       onPointerDown={(e) => {
         if (props.disabled) return;
-        const box = e.currentTarget.getBoundingClientRect();
         // The event carries when the finger landed, which is earlier than when this handler runs.
         const at = e.timeStamp > 0 && e.timeStamp <= performance.now() ? e.timeStamp : performance.now();
-        const press = {
-          at,
-          x: box.width ? (e.clientX - box.left) / box.width : 0,
-          y: box.height ? (e.clientY - box.top) / box.height : 0,
-        };
+        const press = { at, ...placeOn(e.currentTarget, e) };
         fingers.current.set(e.pointerId, press);
         try {
           e.currentTarget.setPointerCapture(e.pointerId);
@@ -141,6 +148,9 @@ export function GestureSurface(props: GestureSurfaceProps) {
         touch.current = { id: e.pointerId, x: e.clientX, y: e.clientY, at, moved: false, stroked: false, done: false, hold };
       }}
       onPointerMove={(e) => {
+        const finger = fingers.current.get(e.pointerId);
+        // Kept in place, so the order the fingers came down in still tells which one is the latest.
+        if (finger) fingers.current.set(e.pointerId, { at: finger.at, ...placeOn(e.currentTarget, e) });
         const t = touch.current;
         if (!t || t.id !== e.pointerId || t.done) return;
         const dx = e.clientX - t.x;
