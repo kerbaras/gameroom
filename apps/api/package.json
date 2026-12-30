@@ -1,0 +1,19 @@
+{
+  "name": "@tapup/api",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "dependencies": {
+    "@fastify/static": "^11.0.0",
+    "@tapup/engine": "*",
+    "@tapup/games": "*",
+    "@tapup/shared": "*",
+    "fastify": "^5.12.10",
+    "ws": "^8.23.4"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261225.1",
+    "@types/ws": "^8.18.2",
+    "wrangler": "^4.177.0"
+  }
+}

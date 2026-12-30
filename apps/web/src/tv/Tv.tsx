@@ -1,9 +1,9 @@
 import { useEffect } from 'react';
-import { gameById } from '../../../../packages/games';
-import type { RoomState } from '../../../../packages/shared/protocol';
-import { hasWinner, placeOf } from '../../../../packages/shared/results';
-import { AvatarSprite, showAway } from '../../../../packages/engine/client/avatar';
-import { serverNow } from '../../../../packages/engine/client/clock';
+import { gameById } from '@tapup/games';
+import type { RoomState } from '@tapup/shared/protocol';
+import { hasWinner, placeOf } from '@tapup/shared/results';
+import { AvatarSprite, showAway } from '@tapup/engine/client/avatar';
+import { serverNow } from '@tapup/engine/client/clock';
 import { GAME_UI } from '../games';
 import { Logo } from '../Logo';
 import { storage } from '../storage';
