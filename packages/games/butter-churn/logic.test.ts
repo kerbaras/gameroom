@@ -27,12 +27,12 @@ describe('Butter Churn', () => {
       }
       expect(g.tv().butter).toEqual({ p1: 200, p2: 500, p3: 0 });
       expect(g.scores).toBeNull();
-      g.advance(1_500);
+      g.advance(3_000);
     });
     expect(game.scores).toEqual({ p1: 200, p2: 500, p3: 0 });
   });
 
-  it('counts a batch that a slow link delivers just after the bell, and none after the weighing', () => {
+  it('counts a batch that a slow link delivers just after the bell, and none once the winner shows', () => {
     const game = playGame(butterChurn, 2, (g) => {
       g.advance(3_000 + CHURN_MS);
       g.input(0, churn(30));
@@ -40,9 +40,31 @@ describe('Butter Churn', () => {
       g.input(0, churn(30));
       expect(g.tv().butter.p1).toBe(60);
       g.advance(500);
+      expect(g.now()).toBe(g.tv().weighedAt);
       g.input(0, churn(30));
+      expect(g.tv().butter.p1).toBe(60);
+      expect(g.scores).toBeNull();
+      g.advance(5_000);
     });
     expect(game.scores).toEqual({ p1: 60, p2: 0 });
+  });
+
+  it('ends the round once there is nobody left to beat', () => {
+    const game = playGame(butterChurn, 3, (g) => {
+      g.advance(4_000);
+      g.input(0, churn(8));
+      g.leave(1);
+      expect(g.tv().endsAt).toBeGreaterThan(g.now());
+      g.leave(2);
+      expect(g.tv().endsAt).toBe(g.now());
+      // The butter is final: more of it changes nothing, not even while the last player cheers.
+      g.input(0, churn(12));
+      g.advance(g.tv().weighedAt - g.now());
+      g.input(0, churn(12));
+      expect(g.tv().butter).toEqual({ p1: 8 });
+      g.advance(4_000);
+    });
+    expect(game.scores).toEqual({ p1: 8 });
   });
 
   it('does not count more than a phone can be shaken', () => {
@@ -74,7 +96,7 @@ describe('Butter Churn', () => {
       expect(g.tv().butter).toEqual({ p1: 8, p3: 0 });
       g.input(1, churn(12));
       expect(g.tv().butter).toEqual({ p1: 8, p3: 0 });
-      g.advance(CHURN_MS + 1_500);
+      g.advance(CHURN_MS + 3_000);
     });
     expect(game.scores).toEqual({ p1: 8, p3: 0 });
   });

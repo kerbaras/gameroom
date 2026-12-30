@@ -236,6 +236,47 @@ describe('thin ice', () => {
     expect(game.scores).toEqual({ p3: expect.any(Number) });
   });
 
+  it('counts a player who left as outlasted by whoever is still dry', () => {
+    playGame(thinIce, 3, (g) => {
+      start(g);
+      g.advance(STAND_MS * CRACKS);
+      go(g, 0, 'down');
+      go(g, 1, 'down');
+      g.advance(BREAK_MS + LAG_MS);
+      // The third stood still and is in the water; they did not outlast the one who now leaves.
+      expect(skater(g, 2).fellAt).toBeGreaterThan(0);
+      g.leave(1);
+      expect(g.tv().overAt).toBe(g.now());
+      expect(skater(g, 0).won).toBe(2);
+      expect(skater(g, 2).won).toBe(0);
+    });
+  });
+
+  it('gives the last one dry a point when the only other player leaves', () => {
+    const game = playGame(thinIce, 2, (g) => {
+      start(g);
+      g.leave(1);
+      expect(g.pad(0)).toMatchObject({ big: '+1', outcomeNote: 'You stayed dry!' });
+      g.advance(6_000);
+    });
+    expect(game.scores).toEqual({ p1: 1 });
+  });
+
+  it('stops telling the phone to hop once a hop can no longer save the skater', () => {
+    playGame(thinIce, 2, (g) => {
+      start(g);
+      g.advance(STAND_MS * CRACKS);
+      const goneAt = g.tv().tiles.find(([, at]) => at > 0)![1];
+      expect(g.pad(0)).toMatchObject({ big: 'Hop!', buzz: true });
+      g.advance(goneAt - g.now() + LAG_MS - 50);
+      expect(skater(g, 0).fellAt).toBe(0);
+      const before = skater(g, 0);
+      go(g, 0, 'down');
+      expect(skater(g, 0)).toMatchObject({ x: before.x, y: before.y });
+      expect(g.pad(0).big).toBeUndefined();
+    });
+  });
+
   it('ignores input that is not a move', () => {
     playGame(thinIce, 2, (g) => {
       start(g);

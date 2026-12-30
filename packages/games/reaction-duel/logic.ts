@@ -8,7 +8,7 @@ const MAX_WAIT_MS = 6_000;
 export const WINDOW_MS = 2_000;
 /** Extra time for a tap made in the window to arrive over a slow link. */
 const GRACE_MS = 2_500;
-const REVEAL_MS = 4_500;
+export const REVEAL_MS = 4_500;
 /** Nobody reacts faster than this: it was a guess. */
 const MIN_REACTION_MS = 80;
 /** How far a phone's idea of the server clock may be off. */
@@ -56,7 +56,6 @@ export const reactionDuel = game({
       totals: Object.fromEntries(players.map((p) => [p.id, 0])),
     }),
     score: ({ totals }, playerId) => totals[playerId] ?? 0,
-    fewest: 1,
     leave(table, playerId) {
       table.players = table.players.filter((id) => id !== playerId);
       delete table.results[playerId];
@@ -112,6 +111,8 @@ export const reactionDuel = game({
       if (ms === null) return { note: mine ? 'Too soon!' : 'Too slow' };
       if (phase === 'wait') return { big: `${ms} ms`, note: 'Locked in' };
       const place = 1 + players.filter((id) => (time(results[id]) ?? Infinity) < ms).length;
-      return { big: `${ms} ms`, note: `${place === 1 ? 'Fastest! ' : ''}+${points[playerId] ?? 0}` };
+      const gain = points[playerId] ?? 0;
+      // A tie between everyone who ran beats nobody: it is not a win.
+      return { big: `${ms} ms`, note: `${place > 1 ? '' : gain ? 'Fastest! ' : 'Tie! '}+${gain}` };
     },
   });

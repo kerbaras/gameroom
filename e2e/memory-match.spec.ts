@@ -76,7 +76,7 @@ test('each player is the avatar they built: in turn, on the scores and on the pa
 
     // The player in turn stands in the turn panel and at the card their phone points at.
     await expect(tv.locator('.mm__turn .avatar')).toHaveAttribute('data-avatar', look(name));
-    await expect(tv.getByTestId('mm-cursor').locator('.mm-card__pointer')).toHaveAttribute('data-avatar', look(name));
+    await expect(tv.locator('.mm__pointer .avatar')).toHaveAttribute('data-avatar', look(name));
 
     const won = await cards.evaluateAll((all) => all.map((card) => card.classList.contains('mm-card--won')));
     const open = [...won.keys()].filter((i) => !won[i]);

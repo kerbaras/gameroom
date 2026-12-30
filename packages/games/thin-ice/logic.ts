@@ -97,6 +97,8 @@ interface Rink {
   thawAt: number;
   /** When the round was decided; 0 while it is on. */
   overAt: number;
+  /** How long each player who left this round lasted: until they fell in or left. */
+  left: number[];
 }
 
 type Lake = World<Rink, Skater>;
@@ -140,9 +142,9 @@ function settle(lake: Lake, t: number): void {
   const { map, bodies } = lake;
   if (map.overAt || dry(lake).length > 1) return;
   map.overAt = t;
-  const all = Object.values(bodies);
   const until = (k: Skater) => k.fellAt || Infinity;
-  for (const k of all) k.won = all.filter((other) => until(other) < until(k)).length;
+  const lasted = [...Object.values(bodies).map(until), ...map.left];
+  for (const k of Object.values(bodies)) k.won = lasted.filter((other) => other < until(k)).length;
   for (const k of dry(lake)) {
     const tile = tileAt(map, k.x, k.y);
     // Whoever is left keeps the ice under their feet.
@@ -259,7 +261,7 @@ export const thinIce = game({
     map(_rng, players, round): Rink {
       const { cols, rows } = rinkFor(players);
       const tiles = Array.from({ length: cols * rows }, () => ({ cracks: 0, goneAt: 0 }));
-      return { round, cols, rows, tiles, balls: [], thrown: 0, thawAt: THAW_AFTER_MS, overAt: 0 };
+      return { round, cols, rows, tiles, balls: [], thrown: 0, thawAt: THAW_AFTER_MS, overAt: 0, left: [] };
     },
     spawn(i, count, { round, cols, rows }): Skater {
       return {
@@ -271,8 +273,11 @@ export const thinIce = game({
       };
     },
     leave(lake, playerId, { t }) {
+      const at = Math.max(1, t);
+      const k = lake.bodies[playerId];
+      if (k && !lake.map.overAt) lake.map.left.push(k.fellAt || at);
       delete lake.bodies[playerId];
-      settle(lake, Math.max(1, t));
+      settle(lake, at);
     },
     physics: { stepMs: STEP_MS, viewMs: VIEW_MS, step: (lake, t, rng) => step(lake, t + STEP_MS, rng) },
   })
@@ -328,7 +333,9 @@ export const thinIce = game({
           buzz: t < k.fellAt + SPLASH_MS,
         };
       }
-      const breaking = !!tileAt(map, k.x, k.y)?.goneAt;
+      // Only while a hop still counts: once the tile is gone the fall is on its way.
+      const goneAt = tileAt(map, k.x, k.y)?.goneAt ?? 0;
+      const breaking = goneAt > 0 && t <= goneAt;
       return {
         big: breaking ? 'Hop!' : undefined,
         note: breaking ? 'The ice is going!' : undefined,

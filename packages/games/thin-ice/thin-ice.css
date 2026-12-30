@@ -7,13 +7,15 @@
   position: relative; display: flex; align-items: center; gap: 0.6vw; padding: 0.3vh 1.1vw 0.3vh 0.5vw; border-radius: 99rem;
   background: var(--player); color: #1b0d3c; border: 0.35vh solid #1b0d3c; box-shadow: 0 0.5vh 0 #1b0d3c;
   font-size: 3.6vh; font-weight: 400; line-height: 1.1; min-width: 0; max-width: 23vw;
+  /* Long names give way first: a short one is never squeezed to a letter. */
+  flex: 0 var(--spare, 1) auto;
 }
 .ti__skater--wet { background: #6d63b8; color: #e8dcff; }
 .ti__face { flex: none; height: 5.4vh; margin: -1.4vh 0 -0.2vh; }
 .ti__name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ti__score { font-variant-numeric: tabular-nums; }
 .ti__won {
-  position: absolute; right: -0.6vw; top: 4.4vh; font-size: 4.6vh; color: #fff36b;
+  position: absolute; right: -0.6vw; top: 4.2vh; font-size: 3.8vh; line-height: 1; color: #fff36b;
   -webkit-text-stroke: 0.7vh #1b0d3c; paint-order: stroke fill; animation: ti-pop 0.4s cubic-bezier(0.2, 1.6, 0.4, 1) both;
 }
 .ti__banner {
@@ -22,7 +24,8 @@
   -webkit-text-stroke: 1.2vh #1b0d3c; paint-order: stroke fill;
   animation: ti-pop 0.45s cubic-bezier(0.2, 1.6, 0.4, 1) both;
 }
-.ti__banner--long { top: 12vh; font-size: 11vh; }
+.ti__banner--long { top: 13.5vh; font-size: 11vh; }
+.ti__words { display: inline-block; white-space: nowrap; transform-origin: 50% 0; }
 .ti__how {
   position: absolute; left: 0; right: 0; top: 25vh; text-align: center;
   font-size: 4.6vh; font-weight: 400; -webkit-text-stroke: 0.7vh #1b0d3c; paint-order: stroke fill;

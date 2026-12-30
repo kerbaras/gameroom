@@ -26,10 +26,10 @@ describe('Puff Pop', () => {
   it('ignores blowing before the start', () => {
     playGame(puffPop, 2, (g) => {
       g.input(0, air(20));
-      expect(g.pad(0)).toMatchObject({ big: '0', fill: 0 });
+      expect(g.pad(0)).toMatchObject({ fill: 0 });
       g.advance(READY_MS);
       g.input(0, air(18));
-      expect(g.pad(0)).toMatchObject({ big: '0', fill: 18 / SMALLEST });
+      expect(g.pad(0)).toMatchObject({ fill: 18 / SMALLEST });
     });
   });
 

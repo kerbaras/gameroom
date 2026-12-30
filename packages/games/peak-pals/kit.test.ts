@@ -25,6 +25,15 @@ describe('Peak Pals on the sprite kit', () => {
     expect(solidAt(PARSED[2]!, COLS - 1 + MARGIN, 8)).toBe(true);
   });
 
+  it('carries a wall that reaches the top of the level on above it, and leaves open sky open', () => {
+    const map = PARSED[1]!;
+    const wall = map.solid[0]!.findIndex(Boolean);
+    expect(wall).toBeGreaterThan(-1);
+    expect(solidAt(map, wall, -3)).toBe(true);
+    expect(groundMask(map, wall, 0) & 1).toBe(1);
+    expect(solidAt(map, map.solid[0]!.findIndex((solid) => !solid), -3)).toBe(false);
+  });
+
   it('gives water a surface only where it is open to the air', () => {
     expect(waterMask(PARSED[1]!, 9, 12)).toBe(14);
   });
