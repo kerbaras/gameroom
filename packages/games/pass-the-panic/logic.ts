@@ -40,6 +40,8 @@ interface Body {
   shield: boolean;
   /** Blown up, in this round or one before it. */
   out: boolean;
+  /** How many blew up or left this round while they stood: their points. */
+  outlasted: number;
 }
 
 /** One bomb. Times are in ms since it went live. */
@@ -72,6 +74,11 @@ type Row = World<Bomb, Body>;
 
 const alive = ({ bodies }: Row) => Object.keys(bodies).filter((id) => !bodies[id]!.out);
 const holderOf = ({ bodies }: Row) => Object.keys(bodies).find((id) => bodies[id]!.has) ?? null;
+
+/** One player fewer: a point for everyone still standing. */
+function outlast(world: Row): void {
+  for (const id of alive(world)) world.bodies[id]!.outlasted++;
+}
 
 /** The next player still standing on that side, around the ends of the row, and whether the throw goes around. */
 export function neighbour(bodies: Record<string, Pick<Body, 'out'>>, id: string, dir: Dir): { id: string; wraps: boolean } | null {
@@ -121,6 +128,7 @@ function pass(world: Row, from: string, dir: Dir, at: number): void {
 function explode(world: Row, id: string, at: number): void {
   Object.assign(world.bodies[id]!, { has: false, out: true });
   Object.assign(world.map, { flight: null, swell: false, boom: id, boomAt: at });
+  outlast(world);
   // The last bomb gets its moment before the round is called: the winner comes after it.
   world.map.over = alive(world).length > 1;
 }
@@ -154,7 +162,7 @@ export const passThePanic = game({
         boom: null, boomAt: 0, over: false,
       };
     },
-    spawn: (index, _count, { first }, before, { name }) => ({ name, has: index === first, shield: !before?.out, out: !!before?.out }),
+    spawn: (index, _count, { first }, before, { name }) => ({ name, has: index === first, shield: !before?.out, out: !!before?.out, outlasted: 0 }),
     leave(world, playerId, { t }) {
       const { map, bodies } = world;
       const { has, out } = bodies[playerId]!;
@@ -164,6 +172,7 @@ export const passThePanic = game({
       delete bodies[playerId];
       if (map.cameFrom === playerId) map.cameFrom = null;
       if (out) return;
+      outlast(world);
       if (alive(world).length < 2) {
         if (!map.boom) Object.assign(map, { flight: null, over: true });
       } else if (theirs) hold(world, heir!, null, Math.max(0, t));
@@ -197,8 +206,7 @@ export const passThePanic = game({
     playMs: PLAY_MS,
     outroMs: BOOM_MS,
     lateMs: LAG_MS,
-    // One point for every player outlasted.
-    score: ({ out }, { map }) => (map.boom && !out ? 1 : 0),
+    score: ({ outlasted }) => outlasted,
     over: ({ map }) => map.over,
   })
   .control('pass', swipe('Swipe to pass', ['left', 'right']), (body, dir, world, { t, madeAt }) => {
