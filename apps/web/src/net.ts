@@ -64,8 +64,8 @@ function openSse(ev: TransportEvents): Transport {
   return {
     send: (msg, replay = false) => {
       // POSTs can overtake each other. A ping waits for those before it, so its pong still means they arrived;
-      // replayed inputs, and whatever is sent while they drain, go one at a time to arrive in the order made.
-      const inOrder = replay || replaying > 0 || msg.t === 'ping';
+      // replayed inputs, whatever is sent while they drain, and inputs of a turn go one at a time to arrive in the order made.
+      const inOrder = replay || replaying > 0 || msg.t === 'ping' || (msg.t === 'input' && ofTurn(msg.d));
       if (replay) replaying++;
       const sent = inOrder ? posted.then(() => post(msg)) : post(msg);
       if (replay) void sent.finally(() => replaying--);
@@ -74,6 +74,9 @@ function openSse(ev: TransportEvents): Transport {
     close,
   };
 }
+
+/** Turn-based games build on the swipe before; the others say when each input was made, and cannot wait for it. */
+const ofTurn = (d: unknown) => typeof d === 'object' && d !== null && 'turn' in d && d.turn !== undefined;
 
 const OPEN_TIMEOUT_MS = 5_000;
 const PING_MS = 15_000;
