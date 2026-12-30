@@ -1,5 +1,4 @@
-import { z } from 'zod';
-import { defineGame, type Ctx } from '@tapup/engine/game-sdk';
+import { game, tap, type EngineCtx } from '@tapup/engine';
 
 export const LANES = 7;
 const READY_MS = 4_000;
@@ -13,6 +12,10 @@ export const FALL_MS = 2_600;
  * in time on the phone therefore counts even when the internet delivers it late.
  */
 export const GRACE_MS = 350;
+const STEP_MS = 10;
+const VIEW_MS = 50;
+/** How long a phone counts as crashed, to buzz once per rock. */
+const CRASH_MS = 250;
 const FIRST_GAP_MS = 1_000;
 const LAST_GAP_MS = 520;
 
@@ -24,32 +27,32 @@ const KINDS: Kind[] = ['star', 'gold', 'rock'];
 export type Drop = [lane: number, kind: number, at: number];
 
 interface Ship {
-  lane: number;
+  /** The lane it was in before `moves`. */
+  from: number;
+  /** One lane left (-1) or right (1) each, oldest first. */
+  moves: Array<{ at: number; by: -1 | 1 }>;
   score: number;
-  /** Where the ship has been, oldest first: it was in `lane` from `at` on. */
-  moves: Array<{ at: number; lane: number }>;
-  /** The latest thing that hit this ship. */
+  /** The latest thing that hit this ship, `at` ms into the round. */
   last: { at: number; kind: Kind } | null;
 }
 
-interface State {
-  startsAt: number;
+/** The whole round's drops, and what became of those that landed. */
+interface Sky {
   drops: Drop[];
   /** Drops before this index have been judged. */
   judged: number;
   /** Indexes of judged drops that at least one ship caught or hit. */
   taken: number[];
-  ships: Record<string, Ship>;
 }
 
-const pick = (ctx: Ctx, n: number) => Math.floor(ctx.rng() * n);
+const pick = (rng: () => number, n: number) => Math.floor(rng() * n);
 
 /**
  * The whole sky, decided up front so every screen can draw it ahead of time. Each wave has one
  * star within reach of the previous one; rocks appear more often as the round goes on and aim at
  * where the last star was, so standing still stops being safe.
  */
-function sky(ctx: Ctx): Drop[] {
+function sky(rng: () => number): Drop[] {
   const drops: Drop[] = [];
   let starLane = Math.floor(LANES / 2);
   for (let at = FIRST_GAP_MS; at <= PLAY_MS; ) {
@@ -57,14 +60,14 @@ function sky(ctx: Ctx): Drop[] {
     const reach = progress < 0.4 ? 2 : 3;
     const before = starLane;
     const lo = Math.max(0, before - reach);
-    starLane = lo + pick(ctx, Math.min(LANES - 1, before + reach) - lo + 1);
-    drops.push([starLane, ctx.rng() < 0.14 ? 1 : 0, at]);
+    starLane = lo + pick(rng, Math.min(LANES - 1, before + reach) - lo + 1);
+    drops.push([starLane, rng() < 0.14 ? 1 : 0, at]);
 
-    const rocks = ctx.rng() < 0.2 + 0.6 * progress ? 1 + (ctx.rng() < progress ? 1 : 0) : 0;
+    const rocks = rng() < 0.2 + 0.6 * progress ? 1 + (rng() < progress ? 1 : 0) : 0;
     const free = Array.from({ length: LANES }, (_, lane) => lane).filter((lane) => lane !== starLane);
     for (let i = 0; i < rocks; i++) {
-      const aimed = i === 0 && before !== starLane && ctx.rng() < 0.6;
-      const lane = aimed ? before : free[pick(ctx, free.length)]!;
+      const aimed = i === 0 && before !== starLane && rng() < 0.6;
+      const lane = aimed ? before : free[pick(rng, free.length)]!;
       free.splice(free.indexOf(lane), 1);
       drops.push([lane, 2, at]);
     }
@@ -73,112 +76,63 @@ function sky(ctx: Ctx): Drop[] {
   return drops;
 }
 
-/** The lane a ship was in at `at`. */
-function laneAt(ship: Ship, at: number): number {
-  let lane = ship.moves[0]!.lane;
-  for (const move of ship.moves) {
-    if (move.at > at) break;
-    lane = move.lane;
-  }
-  return lane;
-}
+const beside = (lane: number, by: -1 | 1) => Math.min(LANES - 1, Math.max(0, lane + by));
 
-/** Judges every drop that landed at least `GRACE_MS` ago, then waits for the next wave. */
-function judge(s: State, ctx: Ctx): void {
-  const now = ctx.now();
-  while (s.judged < s.drops.length) {
-    const [lane, kind, offset] = s.drops[s.judged]!;
-    const at = s.startsAt + offset;
-    if (at + GRACE_MS > now) break;
-    const what = KINDS[kind]!;
-    let hit = false;
-    for (const ship of Object.values(s.ships)) {
-      if (laneAt(ship, at) !== lane) continue;
-      hit = true;
-      ship.score = Math.max(0, ship.score + POINTS[what]);
-      ship.last = { at, kind: what };
+/** The lane a ship was in at `at`. */
+const laneAt = ({ from, moves }: Ship, at = Infinity): number =>
+  moves.filter((move) => move.at <= at).reduce((lane, { by }) => beside(lane, by), from);
+
+/** Judges every drop that landed at least `GRACE_MS` before `t`. */
+function judge(map: Sky, ships: Ship[], t: number): void {
+  for (let drop; (drop = map.drops[map.judged]) && drop[2] + GRACE_MS <= t; map.judged++) {
+    const [lane, index, at] = drop;
+    const kind = KINDS[index]!;
+    const hit = ships.filter((ship) => laneAt(ship, at) === lane);
+    for (const ship of hit) {
+      ship.score = Math.max(0, ship.score + POINTS[kind]);
+      ship.last = { at, kind };
     }
-    if (hit) s.taken.push(s.judged);
-    s.judged++;
+    if (hit.length) map.taken.push(map.judged);
   }
   // Only what is still on screen matters to the TV.
-  s.taken = s.taken.filter((i) => s.startsAt + s.drops[i]![2] > now - 3_000);
-  for (const ship of Object.values(s.ships)) {
-    // Keep the newest move that is older than anything still to be judged, and all after it.
-    while (ship.moves.length > 1 && ship.moves[1]!.at <= now - 2 * GRACE_MS) ship.moves.shift();
+  map.taken = map.taken.filter((i) => map.drops[i]![2] > t - 3_000);
+  for (const ship of ships) {
+    // A move older than anything still to be judged is part of where the ship started.
+    while (ship.moves[0] && ship.moves[0].at <= t - 2 * GRACE_MS) ship.from = beside(ship.from, ship.moves.shift()!.by);
   }
-  const next = s.drops[s.judged];
-  if (next) ctx.setTimer('wave', s.startsAt + next[2] + GRACE_MS - now);
-  else ctx.setTimer('end', OUTRO_MS);
 }
 
-export const starScoop = defineGame({
+/** Dates a move to the touch itself. Moves can overtake each other on the way here, so each goes where its time puts it. */
+function steer(ship: Ship, by: -1 | 1, { t, madeAt }: EngineCtx): void {
+  ship.moves.push({ at: Math.max(madeAt, t - GRACE_MS), by });
+  ship.moves.sort((a, b) => a.at - b.at);
+}
+
+export const starScoop = game({
   id: 'star-scoop',
   name: 'Star Scoop',
   blurb: 'Steer left and right. Scoop the stars, dodge the rocks.',
-  minPlayers: 1,
-  maxPlayers: 8,
-  /** The lane the ship moved to and when, on the server clock as the phone knows it. */
-  input: z.object({ lane: z.number().int().min(0).max(LANES - 1), at: z.number().finite() }),
-
-  init(ctx, players): State {
-    const now = ctx.now();
-    const startsAt = now + READY_MS;
-    const drops = sky(ctx);
-    ctx.setTimer('wave', READY_MS + drops[0]![2] + GRACE_MS);
-    return {
+  players: [1, 8],
+})
+  .world({
+    map: (rng): Sky => ({ drops: sky(rng), judged: 0, taken: [] }),
+    // Ships start spread out so everyone can find theirs.
+    spawn: (i, count): Ship => ({ from: Math.floor(((i + 0.5) * LANES) / count), moves: [], score: 0, last: null }),
+    physics: { stepMs: STEP_MS, viewMs: VIEW_MS, step: ({ map, bodies }, t) => judge(map, Object.values(bodies), t + STEP_MS) },
+  })
+  .round({ readyMs: READY_MS, playMs: PLAY_MS, outroMs: GRACE_MS + OUTRO_MS, score: (ship) => ship.score })
+  .control('left', tap('Left'), (ship, _, _world, ctx) => steer(ship, -1, ctx))
+  .control('right', tap('Right'), (ship, _, _world, ctx) => steer(ship, 1, ctx))
+  .build({
+    tv: ({ map, bodies }, { startsAt, finishAt }) => ({
       startsAt,
-      drops,
-      judged: 0,
-      taken: [],
-      // Ships start spread out so everyone can find theirs.
-      ships: Object.fromEntries(
-        players.map((p, i) => {
-          const lane = Math.floor(((i + 0.5) * LANES) / players.length);
-          return [p.id, { lane, score: 0, moves: [{ at: now, lane }], last: null }];
-        }),
-      ),
-    };
-  },
-
-  onInput(s, ctx, playerId, input) {
-    const ship = s.ships[playerId];
-    if (!ship) return;
-    const now = ctx.now();
-    // The phone's own time is trusted only within the grace window.
-    const at = Math.min(now, Math.max(now - GRACE_MS, input.at));
-    // Moves can overtake each other on the way here, so each goes where its time puts it.
-    const after = ship.moves.findIndex((move) => move.at > at);
-    ship.moves.splice(after < 0 ? ship.moves.length : after, 0, { at, lane: input.lane });
-    ship.lane = ship.moves.at(-1)!.lane;
-  },
-
-  onTimer(s, ctx, name) {
-    if (name === 'wave') judge(s, ctx);
-    else if (name === 'end') ctx.end(Object.fromEntries(Object.entries(s.ships).map(([id, ship]) => [id, ship.score])));
-  },
-
-  onLeave(s, _ctx, playerId) {
-    delete s.ships[playerId];
-  },
-
-  tvView: (s) => ({
-    startsAt: s.startsAt,
-    playUntil: s.startsAt + PLAY_MS,
-    drops: s.drops,
-    judged: s.judged,
-    taken: s.taken,
-    ships: Object.fromEntries(
-      Object.entries(s.ships).map(([id, ship]) => [id, { lane: ship.lane, score: ship.score, last: ship.last }]),
-    ),
-  }),
-  padView: (s, playerId) => {
-    const ship = s.ships[playerId];
-    return {
-      startsAt: s.startsAt,
-      playUntil: s.startsAt + PLAY_MS,
-      lane: ship?.lane ?? 0,
-      last: ship?.last ?? null,
-    };
-  },
-});
+      playUntil: finishAt,
+      ...map,
+      ships: Object.fromEntries(Object.entries(bodies).map(([id, ship]) => [id, { lane: laneAt(ship), score: ship.score, last: ship.last }])),
+    }),
+    // The score and the clock are the TV's to show.
+    phone({ last }, _world, { t }) {
+      const crashed = last?.kind === 'rock' && t - last.at < GRACE_MS + CRASH_MS;
+      return { note: crashed ? 'Crash!' : undefined, buzz: crashed };
+    },
+  });
