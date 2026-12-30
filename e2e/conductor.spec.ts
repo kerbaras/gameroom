@@ -51,7 +51,8 @@ test('Conductor: a player who taps on every cue outscores one who never taps, th
   await expect(tv.getByTestId('seat-0').locator('.cnd-seat__call')).toHaveAttribute('data-grade', /[pg]/, { timeout: 15_000 });
   await expect(ann.locator('.cnd-pad__flash')).toHaveAttribute('data-grade', /[pgo]/);
   // Each phone names its own instrument.
-  const roles = await Promise.all([ann, bob].map((phone) => phone.getByTestId('controller-big').innerText()));
+  const roles = await Promise.all([ann, bob].map((phone) => phone.locator('.cnd-pad').getAttribute('aria-label')));
+  expect(roles[0]).toBeTruthy();
   expect(roles[0]).not.toBe(roles[1]);
   await expect(tv.getByTestId('seat-0')).toContainText('in a row', { timeout: 20_000 });
   await expect(tv.locator('.cnd__headline')).toContainText('solo', { timeout: 30_000 });

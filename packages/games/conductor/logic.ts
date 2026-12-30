@@ -1,5 +1,5 @@
 import { game, tap, type World } from '@tapup/engine';
-import { INSTRUMENTS, INSTRUMENT_NAMES, SONGS, buildChart, type Chart, type Cue } from './song';
+import { INSTRUMENTS, SONGS, buildChart, type Chart, type Cue } from './song';
 
 /** From the game starting to the first beat: the launch card, then a bar counted in. */
 export const LEAD_IN_MS = 5_000;
@@ -161,9 +161,6 @@ export const conductor = game({
         hype: hype(world),
       };
     },
-    phone: (musician, { map }) => ({
-      big: INSTRUMENT_NAMES[INSTRUMENTS[map.instruments[musician.slot]!]!],
-    }),
     /** Enough for the phone to build the same chart and judge its own taps at once. */
     scene: ({ slot, grades }, { map }, { startsAt }) => ({ ...map, slot, grades, startsAt }),
   });
