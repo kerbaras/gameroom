@@ -55,7 +55,7 @@ export const SPIN_MS = 400;
 export const MAX_BEHIND_MS = 1_080;
 /** The least water between two riders side by side, in bay widths: enough of each jetski shows that nobody is hidden. */
 export const APART = 0.085;
-/** Riders closer than this along the course are side by side. */
+/** Riders closer than this along the course are side by side: at this distance one is drawn clear of the other. */
 export const ABREAST_MS = 500;
 /** Steering nobody has confirmed for this long straightens out: the phone dropped off or fell asleep. */
 export const STALE_MS = 1_500;
@@ -158,24 +158,26 @@ function steerRider(f: Rider, t: number, ms: number): void {
 
 /**
  * Keeps riders side by side at least `APART` apart, so no jetski hides another on the TV and each is hit where it is.
- * Two that meet give way equally; one against a bank holds its water.
+ * The further apart two are along the course the closer they may be across it, so one dropping back into the pack is eased aside, not thrown.
+ * Two that steer into each other give way equally, one going straight gives way to one who steers, and one against a bank holds its water.
  */
 function keepApart(riders: readonly Rider[]): void {
   const abreast = [...riders].sort((a, b) => a.x - b.x);
-  const beside = (a: Rider, b: Rider) => Math.abs(a.d - b.d) < ABREAST_MS;
+  const room = (a: Rider, b: Rider) => APART * Math.max(0, 1 - Math.abs(a.d - b.d) / ABREAST_MS);
   /** Everyone moved as little as it takes, giving way towards `to` (1 is right) and then back off the bank on that side. */
   const givingWay = (to: 1 | -1) => {
     const order = to === 1 ? abreast : [...abreast].reverse();
     const at = order.map((f) => f.x);
     for (const back of [false, true]) {
       const dir = back ? -to : to;
-      const bank = dir === 1 ? LEFT_BANK : RIGHT_BANK;
-      for (let k = 0; k < order.length; k++) {
-        const i = back ? order.length - 1 - k : k;
-        let limit = back ? bank : at[i]!;
+      const last = order.length - 1;
+      for (let k = 0; k <= last; k++) {
+        const i = back ? last - k : k;
+        let limit = back ? (dir === 1 ? LEFT_BANK : RIGHT_BANK) : at[i]!;
         for (let n = 0; n < k; n++) {
-          const j = back ? order.length - 1 - n : n;
-          if (beside(order[i]!, order[j]!)) limit = dir === 1 ? Math.max(limit, at[j]! + APART) : Math.min(limit, at[j]! - APART);
+          const j = back ? last - n : n;
+          const gap = room(order[i]!, order[j]!);
+          if (gap > 0) limit = dir === 1 ? Math.max(limit, at[j]! + gap) : Math.min(limit, at[j]! - gap);
         }
         at[i] = dir === 1 ? Math.max(at[i]!, limit) : Math.min(at[i]!, limit);
       }
@@ -183,7 +185,11 @@ function keepApart(riders: readonly Rider[]): void {
     return to === 1 ? at : at.reverse();
   };
   const [right, left] = [givingWay(1), givingWay(-1)];
-  abreast.forEach((f, i) => (f.x = (right[i]! + left[i]!) / 2));
+  // Whoever is steering has the right of way over whoever is not: the share of the push going each way decides who gives.
+  const pushing = abreast.filter((_, i) => right[i] !== left[i]);
+  const [goingRight, goingLeft] = [1, -1].map((dir) => pushing.reduce((sum, f) => sum + Math.max(0, f.v * dir), 0)) as [number, number];
+  const share = goingRight + goingLeft > 0 ? goingRight / (goingRight + goingLeft) : 0.5;
+  abreast.forEach((f, i) => (f.x = clamp(right[i]! * share + left[i]! * (1 - share), LEFT_BANK, RIGHT_BANK)));
 }
 
 /** Where each rider will be across the bay `ms` (under a step) after race time `t`: what the TV draws between steps. */
@@ -194,10 +200,8 @@ export function acrossIn(riders: readonly Rider[], t: number, ms: number): numbe
   return ahead.map((f) => f.x);
 }
 
-/** Rides one rider down the course from race time `t` to `t + STEP_MS`, into whatever is in the way. */
-function rideOn(f: Rider, course: readonly Mark[], t: number): void {
-  if (t < f.spinUntil) return;
-  f.d += STEP_MS;
+/** Spins out a rider who has reached something in the way at race time `t + STEP_MS`. */
+function meet(f: Rider, course: readonly Mark[], t: number): void {
   let hit = false;
   for (let mark = course[f.next]; mark && mark.at <= f.d; mark = course[++f.next]) {
     if (Math.abs(f.x - mark.x) <= mark.r + HULL) hit = true;
@@ -208,13 +212,18 @@ function rideOn(f: Rider, course: readonly Mark[], t: number): void {
   }
 }
 
-/** Moves every rider one step, then pulls up anyone the leader has left too far behind. */
+/**
+ * Moves every rider one step: across the bay, then down the course (pulling up anyone the leader has left too far behind),
+ * then apart, and only then into whatever is in the way, so a rider is hit where the step leaves them.
+ */
 export function stepRace(riders: readonly Rider[], course: readonly Mark[], t: number): void {
+  const riding = riders.filter((f) => t >= f.spinUntil);
   for (const f of riders) steerRider(f, t, STEP_MS);
-  keepApart(riders);
-  for (const f of riders) rideOn(f, course, t);
+  for (const f of riding) f.d += STEP_MS;
   const lead = Math.max(...riders.map((f) => f.d));
   for (const f of riders) f.d = Math.max(f.d, lead - MAX_BEHIND_MS);
+  keepApart(riders);
+  for (const f of riding) meet(f, course, t);
 }
 
 /** A rider's score, to the tenth of a metre: one step of the race is 0.6 m, so only riders level on the water tie. */

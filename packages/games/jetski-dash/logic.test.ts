@@ -52,6 +52,48 @@ function raceWith(seed: number, lagMs: number, players = 2) {
   );
 }
 
+/** A full race of eight, each steering for the nearest open water with no thought for the others: the tightest the bay gets. */
+function crowdedRace(seed: number, lagMs: number) {
+  const seen = { gapShort: 0, offBank: 0, longestOnBank: 0, swaps: 0, reach: [] as number[], hits: [] as number[] };
+  const game = playGame(
+    jetskiDash,
+    8,
+    (played) => {
+      const g = played as unknown as Game;
+      g.advance(READY);
+      const pilots = g.players.map((_, i) => autopilot({ ...g, advance: () => {} } as Game, i, 100, lagMs));
+      const onBank = g.players.map(() => 0);
+      const [lo, hi] = [g.players.map(() => 1), g.players.map(() => 0)];
+      let order = '';
+      while (g.scores === null && g.now() < 1_000_000 + READY + RUN_MS * 3) {
+        pilots.forEach((pilot) => pilot());
+        // Step by step, so nothing between two views is missed.
+        for (let ms = 0; ms < 100 && g.scores === null; ms += STEP_MS) {
+          g.advance(STEP_MS);
+          const riders = g.players.map((p) => g.tv().riders[p.id]!);
+          riders.forEach((f, i) => {
+            if (f.x < 0.045 || f.x > 0.955) seen.offBank++;
+            onBank[i] = f.x <= 0.045 || f.x >= 0.955 ? onBank[i]! + STEP_MS : 0;
+            seen.longestOnBank = Math.max(seen.longestOnBank, onBank[i]!);
+            lo[i] = Math.min(lo[i]!, f.x);
+            hi[i] = Math.max(hi[i]!, f.x);
+            for (const o of riders.slice(i + 1)) {
+              if (Math.abs(f.x - o.x) < APART * (1 - Math.abs(f.d - o.d) / ABREAST_MS) - 1e-9) seen.gapShort++;
+            }
+          });
+          const now = riders.map((f, i) => [f.x, i] as const).sort((a, b) => a[0] - b[0]).map(([, i]) => i).join('');
+          if (order && now !== order) seen.swaps++;
+          order = now;
+          seen.hits = riders.map((f) => f.hits);
+        }
+      }
+      seen.reach = hi.map((x, i) => x - lo[i]!);
+    },
+    { seed },
+  );
+  return { game, seen };
+}
+
 describe('Jetski Dash', () => {
   it('leaning steers that way and nobody moves forward before the start', () => {
     playGame(jetskiDash, 2, (g) => {
@@ -188,6 +230,25 @@ describe('Jetski Dash', () => {
     expect(inner!.x).toBeCloseTo(0.955 - 2 * APART, 9);
     expect(Math.abs(inner!.x - mark.x)).toBeGreaterThan(mark.r + HULL);
     expect([inner!.hits, middle!.hits, outer!.hits]).toEqual([0, 1, 1]);
+  });
+
+  it('a full bay of eight stays a race, with and without lag: nobody held on a bank, stuck in place or out of the results', () => {
+    for (const lagMs of [0, 250]) {
+      for (const seed of [1, 7, 42, 99, 1234]) {
+        const { game, seen } = crowdedRace(seed, lagMs);
+        // Everyone stays in the water and clear of each other at every step of the race.
+        expect([seen.offBank, seen.gapShort]).toEqual([0, 0]);
+        // Nobody is pinned: no one sits on a bank for long, everyone gets across a good part of the bay, and riders keep changing places across it.
+        expect(seen.longestOnBank).toBeLessThan(6_000);
+        expect(Math.min(...seen.reach)).toBeGreaterThan(0.25);
+        expect(seen.swaps).toBeGreaterThan(50);
+        // A crowd costs hits, but nobody spends the race spinning: under half the rows, and all eight finish with the pack.
+        expect(Math.max(...seen.hits)).toBeLessThan(ROWS / 2);
+        const scores = Object.values(game.scores!);
+        expect(scores).toHaveLength(8);
+        expect(Math.min(...scores)).toBeGreaterThanOrEqual(Math.round((RUN_MS - MAX_BEHIND_MS) * METRES_PER_MS * 10) / 10);
+      }
+    }
   });
 
   it('every row has a gap of open water that a hull fits through with room to spare', () => {
