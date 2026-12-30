@@ -35,10 +35,10 @@ test('Bumper Buddies: holding charges, letting go launches, and the game plays t
     const at = await buddies.nth(i).evaluate((el) => [Number(el.getAttribute('data-x')), Number(el.getAttribute('data-y'))]);
     return at as [number, number];
   };
-  await expect(ann.getByTestId('gesture')).toHaveAttribute('data-state', 'playing', { timeout: 10_000 });
+  await expect(tv.getByTestId('bump')).toHaveAttribute('data-phase', 'play', { timeout: 10_000 });
   const annFrom = await spot(0);
   await ann.getByTestId('gesture').dispatchEvent('pointerdown', pointer);
-  await expect(ann.getByTestId('bump-hint')).toHaveText('Let go!', { timeout: 5_000 });
+  await expect(ann.getByTestId('controller-fill').locator('span')).toHaveAttribute('style', /width: ?100%/, { timeout: 5_000 });
   await ann.getByTestId('gesture').dispatchEvent('pointerup', pointer);
   // Ann shot off.
   await expect.poll(async () => Math.hypot((await spot(0))[0] - annFrom[0], (await spot(0))[1] - annFrom[1])).toBeGreaterThan(0.2);
@@ -47,7 +47,7 @@ test('Bumper Buddies: holding charges, letting go launches, and the game plays t
   for (let round = 1; round <= 3; round++) {
     await expect(tv.getByTestId('bump')).toHaveAttribute('data-round', String(round), { timeout: 20_000 });
     await expect(async () => {
-      if ((await ann.getByTestId('gesture').getAttribute('data-state')) === 'playing') await ram(ann, 300);
+      if ((await ann.getByTestId('gesture').getAttribute('aria-disabled')) === null) await ram(ann, 300);
       await expect(tv.getByTestId('bump')).toHaveAttribute('data-phase', 'over', { timeout: 200 });
     }).toPass({ timeout: 70_000, intervals: [400] });
     await expect(tv.getByTestId('bump-banner')).toContainText(/wins|tie/);
