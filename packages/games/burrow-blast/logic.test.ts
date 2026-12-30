@@ -381,6 +381,25 @@ describe('Burrow Blast', () => {
     expect(Object.keys(game.scores!)).toHaveLength(1);
   });
 
+  it('keeps the win of the last mole standing when their own shot was still coming down on them', () => {
+    const game = playGame(burrowBlast, 2, (g) => {
+      const me = turn(g);
+      const foe = 1 - me;
+      fire(g, me, aimAt(g, me, me));
+      g.advance(BOOM_MS + TURN_MS);
+      expect(turn(g)).toBe(me);
+      expect(mole(g, me).hp).toBeLessThan(MAX_DAMAGE * 0.9);
+
+      send(g, me, aimAt(g, me, me));
+      g.leave(foe);
+      g.advance(g.tv().deadline - g.now());
+      expect(g.tv()).toMatchObject({ phase: 'done', blast: null, winner: g.players[me]!.id });
+      expect(mole(g, me).out).toBeNull();
+      g.advance(DONE_MS);
+    });
+    expect(Object.values(game.scores!)).toEqual([MAX_HP]);
+  });
+
   it('ranks a mole who left with the damage they dealt', () => {
     const game = playGame(burrowBlast, 3, (g) => {
       const me = turn(g);
