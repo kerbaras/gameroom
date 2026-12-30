@@ -1,6 +1,6 @@
 import { z } from 'zod';
-import type { Avatar } from '../../engine/avatar';
-import { defineGame, type Ctx, type Player } from '../../engine/game-sdk';
+import type { Avatar } from '@tapup/engine/avatar';
+import { defineGame, type Ctx, type Player } from '@tapup/engine/game-sdk';
 
 /**
  * Sardines: hide and seek backwards. One player hides in a dark vault that only their phone shows;

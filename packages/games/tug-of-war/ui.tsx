@@ -1,9 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
-import type { GameUi, Player } from '../../engine/game-sdk';
-import type { Action } from '../../engine/avatar';
-import { AvatarSprite } from '../../engine/client/avatar';
-import { useTicker } from '../../engine/client/clock';
-import { GestureSurface } from '../../engine/client/gestures';
+import type { GameUi, Player } from '@tapup/engine/game-sdk';
+import type { Action } from '@tapup/engine/avatar';
+import { AvatarSprite } from '@tapup/engine/client/avatar';
+import { useTicker } from '@tapup/engine/client/clock';
+import { GestureSurface } from '@tapup/engine/client/gestures';
 import { COUNT_IN, GOOD_MS, beatAt, judge, type Pull, type Team } from './logic';
 import './tug-of-war.css';
 

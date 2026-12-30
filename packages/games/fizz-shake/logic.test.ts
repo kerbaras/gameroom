@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { playGame } from '../../engine/testing';
+import { playGame } from '@tapup/engine/testing';
 import { BOTTLE_FIZZ, fizzShake, MAX_BATCH, popsOf, pressureOf, SHAKE_MS } from './logic';
 
 describe('Fizz Shake', () => {

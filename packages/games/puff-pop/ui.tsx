@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import type { GameUi, Player } from '../../engine/game-sdk';
-import { clips, duration, type Action } from '../../engine/avatar';
-import { AvatarSprite } from '../../engine/client/avatar';
-import { useTicker } from '../../engine/client/clock';
-import { GestureSurface } from '../../engine/client/gestures';
-import { CueSprite, EffectSprite } from '../../engine/client/sprites';
+import type { GameUi, Player } from '@tapup/engine/game-sdk';
+import { clips, duration, type Action } from '@tapup/engine/avatar';
+import { AvatarSprite } from '@tapup/engine/client/avatar';
+import { useTicker } from '@tapup/engine/client/clock';
+import { GestureSurface } from '@tapup/engine/client/gestures';
+import { CueSprite, EffectSprite } from '@tapup/engine/client/sprites';
 import { Balloon } from './art';
 import { MAX_BATCH, puff } from './logic';
 import { useBlow } from './mic';

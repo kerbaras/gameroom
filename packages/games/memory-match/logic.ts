@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { defineGame, type Ctx } from '../../engine/game-sdk';
+import { defineGame, type Ctx } from '@tapup/engine/game-sdk';
 
 /** A turn passes if its player does not flip a card in time, so a pocketed phone never stalls the room. */
 export const TURN_MS = 20_000;

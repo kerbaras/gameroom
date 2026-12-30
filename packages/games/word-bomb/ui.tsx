@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react';
-import type { GameUi } from '../../engine/game-sdk';
-import { AvatarSprite } from '../../engine/client/avatar';
-import { useTicker } from '../../engine/client/clock';
-import { EffectSprite, PropSprite, useEffects } from '../../engine/client/sprites';
-import type { Action } from '../../engine/avatar';
-import type { Effect } from '../../engine/sprites';
+import type { GameUi } from '@tapup/engine/game-sdk';
+import { AvatarSprite } from '@tapup/engine/client/avatar';
+import { useTicker } from '@tapup/engine/client/clock';
+import { EffectSprite, PropSprite, useEffects } from '@tapup/engine/client/sprites';
+import type { Action } from '@tapup/engine/avatar';
+import type { Effect } from '@tapup/engine/sprites';
 import type { Reason, wordBomb } from './logic';
 import './word-bomb.css';
 

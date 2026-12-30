@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { defineGame, type Ctx } from '../../engine/game-sdk';
+import { defineGame, type Ctx } from '@tapup/engine/game-sdk';
 import { ALL_PINS, PIN_COUNT, pinsIn, roll } from './physics';
 
 export const FRAMES = 5;

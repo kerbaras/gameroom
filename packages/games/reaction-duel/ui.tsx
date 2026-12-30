@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
-import type { GameUi, Player } from '../../engine/game-sdk';
-import { AvatarSprite, socketPosition } from '../../engine/client/avatar';
-import { CueSprite, EffectSprite, PropSprite, useEffects } from '../../engine/client/sprites';
-import { useTicker } from '../../engine/client/clock';
+import type { GameUi, Player } from '@tapup/engine/game-sdk';
+import { AvatarSprite, socketPosition } from '@tapup/engine/client/avatar';
+import { CueSprite, EffectSprite, PropSprite, useEffects } from '@tapup/engine/client/sprites';
+import { useTicker } from '@tapup/engine/client/clock';
 import { WINDOW_MS, type reactionDuel, type Result } from './logic';
-import { GestureSurface, type Press } from '../../engine/client/gestures';
+import { GestureSurface, type Press } from '@tapup/engine/client/gestures';
 import './reaction-duel.css';
 
 type Input = Parameters<typeof reactionDuel.onInput>[3];

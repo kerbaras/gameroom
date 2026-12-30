@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { playGame } from '../../engine/testing';
+import { playGame } from '@tapup/engine/testing';
 import { REVEAL_MS, TURN_MS, countFace, diceFor, liarsDice, lowestRaise, raises } from './logic';
 
 type TvView = ReturnType<typeof liarsDice.tvView>;

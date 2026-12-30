@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { defineGame } from '../../engine/game-sdk';
+import { defineGame } from '@tapup/engine/game-sdk';
 
 /** Rounds in a match; the team that takes more of them wins. */
 export const ROUNDS = 3;

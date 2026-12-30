@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { WORDS } from '../packages/games/word-bomb/words';
+import { WORDS } from '@tapup/games/word-bomb/words';
 import { PHONE, chooseGame, gesture, openTv } from './harness';
 
 const CAST = [

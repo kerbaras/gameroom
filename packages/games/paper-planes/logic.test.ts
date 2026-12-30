@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { playGame } from '../../engine/testing';
+import { playGame } from '@tapup/engine/testing';
 import { buildCourse, CEILING, MAX_RISE, MAX_SPEED, paperPlanes, RING_R, RINGS, STALE_MS, STALL_SPEED, STEP_MS, STORM_R, stepPlane, type Mark, type Plane } from './logic';
 
 interface TvView {

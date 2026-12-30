@@ -1,10 +1,10 @@
 import { useEffect, useRef, type CSSProperties } from 'react';
-import type { GameUi, Player } from '../../engine/game-sdk';
-import type { Action } from '../../engine/avatar';
-import { AvatarSprite } from '../../engine/client/avatar';
-import { useTicker } from '../../engine/client/clock';
-import { GestureSurface } from '../../engine/client/gestures';
-import { CueSprite, EffectSprite, PropSprite } from '../../engine/client/sprites';
+import type { GameUi, Player } from '@tapup/engine/game-sdk';
+import type { Action } from '@tapup/engine/avatar';
+import { AvatarSprite } from '@tapup/engine/client/avatar';
+import { useTicker } from '@tapup/engine/client/clock';
+import { GestureSurface } from '@tapup/engine/client/gestures';
+import { CueSprite, EffectSprite, PropSprite } from '@tapup/engine/client/sprites';
 import { Badge, Bomb, Meadow, Repeat } from './art';
 import { WRAP_MS, type Dir, type passThePanic } from './logic';
 import './pass-the-panic.css';

@@ -1,6 +1,6 @@
 import type { CSSProperties } from 'react';
-import { EffectSprite, PropSprite } from '../../engine/client/sprites';
-import type { Effect } from '../../engine/sprites';
+import { EffectSprite, PropSprite } from '@tapup/engine/client/sprites';
+import type { Effect } from '@tapup/engine/sprites';
 import type { Heat } from './logic';
 
 /** A one-shot effect of the kit, played again every `every` ms of the clock `t`. */

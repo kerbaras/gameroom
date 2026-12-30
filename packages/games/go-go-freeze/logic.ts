@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { defineGame, type Ctx } from '../../engine/game-sdk';
+import { defineGame, type Ctx } from '@tapup/engine/game-sdk';
 
 const READY_MS = 4_000;
 /** Metres from the start to the flag. */

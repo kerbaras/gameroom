@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import type { GameUi } from '../../engine/game-sdk';
-import type { Player } from '../../shared/protocol';
-import { clips, duration } from '../../engine/avatar';
-import { AvatarSprite, socketPosition, type Attachment } from '../../engine/client/avatar';
-import { useTicker } from '../../engine/client/clock';
-import { GestureSurface, useMotionAccess, useShake } from '../../engine/client/gestures';
-import { CueSprite, EffectSprite, PropSprite, useEffects } from '../../engine/client/sprites';
+import type { GameUi } from '@tapup/engine/game-sdk';
+import type { Player } from '@tapup/shared/protocol';
+import { clips, duration } from '@tapup/engine/avatar';
+import { AvatarSprite, socketPosition, type Attachment } from '@tapup/engine/client/avatar';
+import { useTicker } from '@tapup/engine/client/clock';
+import { GestureSurface, useMotionAccess, useShake } from '@tapup/engine/client/gestures';
+import { CueSprite, EffectSprite, PropSprite, useEffects } from '@tapup/engine/client/sprites';
 import { HobbyHorse } from './hobby-horse';
 import './tap-derby.css';
 

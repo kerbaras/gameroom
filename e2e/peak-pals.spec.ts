@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
-import { COLS } from '../packages/games/peak-pals/levels';
-import { PLAYER_H, PLAYER_W } from '../packages/games/peak-pals/logic';
+import { COLS } from '@tapup/games/peak-pals/levels';
+import { PLAYER_H, PLAYER_W } from '@tapup/games/peak-pals/logic';
 import { buttonCount, chooseGame, expectSeats, gesture, openPhone, openTv } from './harness';
 
 /** The left end of the first level's ledge, in tiles. */

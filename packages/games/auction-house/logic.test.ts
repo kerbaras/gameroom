@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { playGame } from '../../engine/testing';
+import { playGame } from '@tapup/engine/testing';
 import { BID_MS, REVEAL_MS, ROUNDS, STEP, TIP_SPREAD, WALLET, auctionHouse } from './logic';
 import { LOTS } from './lots';
 

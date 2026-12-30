@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { defineGame, type Ctx } from '../../engine/game-sdk';
+import { defineGame, type Ctx } from '@tapup/engine/game-sdk';
 
 /** A player who does not act in time gets the lowest raise made for them, so a pocketed phone never stalls the room. */
 export const TURN_MS = 30_000;

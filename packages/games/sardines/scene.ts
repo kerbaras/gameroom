@@ -1,5 +1,5 @@
-import { avatarCanvas } from '../../engine/client/avatar';
-import { clips, frameAt, type Action, type Avatar } from '../../engine/avatar';
+import { avatarCanvas } from '@tapup/engine/client/avatar';
+import { clips, frameAt, type Action, type Avatar } from '@tapup/engine/avatar';
 import { isFloor, LIGHT, STEP_MS, type Dir, type Spot, type Walker } from './logic';
 
 /** The vault as a canvas: sprite kit dungeon tiles at twice their size, the players' avatars at their own. */

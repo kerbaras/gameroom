@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { defineGame, type Ctx } from '../../engine/game-sdk';
+import { defineGame, type Ctx } from '@tapup/engine/game-sdk';
 
 /** Every phase has a deadline, so a pocketed phone never stalls the room. */
 export const CLUE_MS = 90_000;

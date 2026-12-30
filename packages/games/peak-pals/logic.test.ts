@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { playGame, type Played } from '../../engine/testing';
+import { playGame, type Played } from '@tapup/engine/testing';
 import { COIN_POINTS, CRATE_PUSHERS, GAME_MS, LEVEL_POINTS, TICK_MS, peakPals } from './logic';
 import { LEVELS, PARSED } from './levels';
 

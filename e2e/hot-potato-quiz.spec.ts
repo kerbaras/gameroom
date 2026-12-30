@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { QUESTIONS } from '../packages/games/hot-potato-quiz/questions';
+import { QUESTIONS } from '@tapup/games/hot-potato-quiz/questions';
 import { buttonCount, chooseGame, gesture, openPhone, openTv } from './harness';
 
 const NAMES = ['Ann', 'Bob', 'Cy', 'Dee'];

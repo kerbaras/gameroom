@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react';
-import { useClipFrame } from '../../engine/client/pixel-art';
+import { useClipFrame } from '@tapup/engine/client/pixel-art';
 import { TOYS } from './logic';
 import sheet from './art/units.png';
 

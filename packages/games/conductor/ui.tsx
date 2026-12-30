@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import type { GameUi } from '../../engine/game-sdk';
-import type { Player } from '../../shared/protocol';
-import { AvatarSprite } from '../../engine/client/avatar';
-import { GestureSurface, type Press } from '../../engine/client/gestures';
-import { CueSprite, EffectSprite, PropSprite } from '../../engine/client/sprites';
+import type { GameUi } from '@tapup/engine/game-sdk';
+import type { Player } from '@tapup/shared/protocol';
+import { AvatarSprite } from '@tapup/engine/client/avatar';
+import { GestureSurface, type Press } from '@tapup/engine/client/gestures';
+import { CueSprite, EffectSprite, PropSprite } from '@tapup/engine/client/sprites';
 import { Pixels } from './art';
 import { Band } from './audio';
 import { MAX_SCORE, OK_MS, gradeOf, type Grade, type Input, type PadView, type TvView } from './logic';

@@ -1,10 +1,10 @@
 import { useEffect, useState, type CSSProperties } from 'react';
-import type { GameUi } from '../../engine/game-sdk';
-import { useTicker } from '../../engine/client/clock';
-import { GestureSurface, type SwipeDir } from '../../engine/client/gestures';
+import type { GameUi } from '@tapup/engine/game-sdk';
+import { useTicker } from '@tapup/engine/client/clock';
+import { GestureSurface, type SwipeDir } from '@tapup/engine/client/gestures';
 import type { hotSeatPolls } from './logic';
-import { AvatarSprite } from '../../engine/client/avatar';
-import { CueSprite, EffectSprite, PropSprite } from '../../engine/client/sprites';
+import { AvatarSprite } from '@tapup/engine/client/avatar';
+import { CueSprite, EffectSprite, PropSprite } from '@tapup/engine/client/sprites';
 import './hot-seat-polls.css';
 
 type TvView = ReturnType<typeof hotSeatPolls.tvView>;

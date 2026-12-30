@@ -1,9 +1,9 @@
 import { memo, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
-import type { GameUi, Player } from '../../engine/game-sdk';
-import { AvatarSprite } from '../../engine/client/avatar';
-import { useTicker } from '../../engine/client/clock';
-import { CueSprite, EffectSprite } from '../../engine/client/sprites';
-import type { Action } from '../../engine/avatar';
+import type { GameUi, Player } from '@tapup/engine/game-sdk';
+import { AvatarSprite } from '@tapup/engine/client/avatar';
+import { useTicker } from '@tapup/engine/client/clock';
+import { CueSprite, EffectSprite } from '@tapup/engine/client/sprites';
+import type { Action } from '@tapup/engine/avatar';
 import { CardArt, CardBack } from './art';
 import { FIXTURES, GROUND, SHORE, WISPS, variantAt } from './kit';
 import { MAX_CLUE, type daydream } from './logic';

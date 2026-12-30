@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import type { GameUi, Player } from '../../engine/game-sdk';
-import { AvatarSprite } from '../../engine/client/avatar';
-import { useTicker } from '../../engine/client/clock';
-import { GestureSurface } from '../../engine/client/gestures';
-import { CueSprite, EffectSprite, PropSprite } from '../../engine/client/sprites';
+import type { GameUi, Player } from '@tapup/engine/game-sdk';
+import { AvatarSprite } from '@tapup/engine/client/avatar';
+import { useTicker } from '@tapup/engine/client/clock';
+import { GestureSurface } from '@tapup/engine/client/gestures';
+import { CueSprite, EffectSprite, PropSprite } from '@tapup/engine/client/sprites';
 import { FALL_MS, LANES, POINTS, type Drop, type Kind } from './logic';
 import { SKY, creature, fixture, shipFrame, useGround, useShip, type Fixture } from './sprites';
 import './star-scoop.css';

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { defineGame } from '../../engine/game-sdk';
+import { defineGame } from '@tapup/engine/game-sdk';
 
 /** Long enough to answer the phone's microphone question before the first balloon. */
 export const READY_MS = 5_000;

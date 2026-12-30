@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { defineGame } from '../../engine/game-sdk';
+import { defineGame } from '@tapup/engine/game-sdk';
 
 const READY_MS = 3_000;
 /** How long everyone churns. */

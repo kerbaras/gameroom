@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import type { Action } from '../../engine/avatar';
-import type { Effect } from '../../engine/sprites';
-import type { GameUi } from '../../engine/game-sdk';
-import { AvatarSprite, type Attachment } from '../../engine/client/avatar';
-import { useTicker } from '../../engine/client/clock';
-import { GestureSurface } from '../../engine/client/gestures';
-import { EffectSprite, PropSprite, useEffects } from '../../engine/client/sprites';
+import type { Action } from '@tapup/engine/avatar';
+import type { Effect } from '@tapup/engine/sprites';
+import type { GameUi } from '@tapup/engine/game-sdk';
+import { AvatarSprite, type Attachment } from '@tapup/engine/client/avatar';
+import { useTicker } from '@tapup/engine/client/clock';
+import { GestureSurface } from '@tapup/engine/client/gestures';
+import { EffectSprite, PropSprite, useEffects } from '@tapup/engine/client/sprites';
 import { COLS, LEVELS, PARSED, ROWS } from './levels';
 import { CRATE_PUSHERS, type peakPals } from './logic';
 import { FIXTURE, MARGIN, MATERIALS, THEMES, TILE, VARIANTS, dress, groundMask, solidAt, variantAt, waterAt, waterMask, type Material } from './kit';

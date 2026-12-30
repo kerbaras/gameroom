@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import type { GameUi } from '../../engine/game-sdk';
-import type { Action } from '../../engine/avatar';
-import { AvatarSprite, type Attachment } from '../../engine/client/avatar';
-import { useTicker } from '../../engine/client/clock';
-import { GestureSurface, SHAKE_MIN, useMotionAccess, useShake } from '../../engine/client/gestures';
-import { CueSprite, EffectSprite, PropSprite } from '../../engine/client/sprites';
+import type { GameUi } from '@tapup/engine/game-sdk';
+import type { Action } from '@tapup/engine/avatar';
+import { AvatarSprite, type Attachment } from '@tapup/engine/client/avatar';
+import { useTicker } from '@tapup/engine/client/clock';
+import { GestureSurface, SHAKE_MIN, useMotionAccess, useShake } from '@tapup/engine/client/gestures';
+import { CueSprite, EffectSprite, PropSprite } from '@tapup/engine/client/sprites';
 import { Bottle, FlyingCap, Scenery } from './art';
 import { MAX_BATCH, popsOf, pressureOf } from './logic';
 import './fizz-shake.css';

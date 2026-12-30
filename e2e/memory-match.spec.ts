@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { step, type Dir } from '../packages/games/memory-match/logic';
+import { step, type Dir } from '@tapup/games/memory-match/logic';
 import { PHONE, buttonCount, chooseGame, gesture, openTv } from './harness';
 
 const CAST = [

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { defineGame, type Ctx } from '../../engine/game-sdk';
+import { defineGame, type Ctx } from '@tapup/engine/game-sdk';
 
 export const ROUNDS = 5;
 /** The light turns green a random time after the round starts, so nobody can count it in. */

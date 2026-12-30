@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { playGame, type Played } from '../../engine/testing';
+import { playGame, type Played } from '@tapup/engine/testing';
 import { COLS, HIDDEN_POINTS, isFloor, MAX_ROUNDS, REVEAL_MS, ROWS, sardines, SEEK_MS, STEP_MS, vault, type Dir, type Go, type Spot } from './logic';
 
 type Game = Played<{ go: Go }, ReturnType<typeof sardines.tvView>, ReturnType<typeof sardines.padView>>;

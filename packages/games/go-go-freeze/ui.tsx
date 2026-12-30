@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import type { GameUi } from '../../engine/game-sdk';
-import type { Action, Avatar } from '../../engine/avatar';
-import type { Effect } from '../../engine/sprites';
-import { AvatarSprite, socketPosition } from '../../engine/client/avatar';
-import { useTicker } from '../../engine/client/clock';
-import { GestureSurface } from '../../engine/client/gestures';
-import { EffectSprite, PropSprite, useEffects } from '../../engine/client/sprites';
+import type { GameUi } from '@tapup/engine/game-sdk';
+import type { Action, Avatar } from '@tapup/engine/avatar';
+import type { Effect } from '@tapup/engine/sprites';
+import { AvatarSprite, socketPosition } from '@tapup/engine/client/avatar';
+import { useTicker } from '@tapup/engine/client/clock';
+import { GestureSurface } from '@tapup/engine/client/gestures';
+import { EffectSprite, PropSprite, useEffects } from '@tapup/engine/client/sprites';
 import { GOAL, SPEED, type Light } from './logic';
 import './go-go-freeze.css';
 

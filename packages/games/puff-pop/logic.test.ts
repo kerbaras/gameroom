@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { playGame } from '../../engine/testing';
+import { playGame } from '@tapup/engine/testing';
 import { BLOW_MS, MAX_BATCH, READY_MS, puff, puffPop } from './logic';
 
 /** Sends `air` as player `i` in whole batches. */

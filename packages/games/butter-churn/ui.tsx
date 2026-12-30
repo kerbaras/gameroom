@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import type { GameUi } from '../../engine/game-sdk';
-import type { Player } from '../../shared/protocol';
-import type { Action } from '../../engine/avatar';
-import { AvatarSprite } from '../../engine/client/avatar';
-import { useTicker } from '../../engine/client/clock';
-import { GestureSurface, SHAKE_MIN, useMotionAccess, useShake } from '../../engine/client/gestures';
-import { CueSprite, EffectSprite, PropSprite } from '../../engine/client/sprites';
-import { effectClips } from '../../engine/sprites';
+import type { GameUi } from '@tapup/engine/game-sdk';
+import type { Player } from '@tapup/shared/protocol';
+import type { Action } from '@tapup/engine/avatar';
+import { AvatarSprite } from '@tapup/engine/client/avatar';
+import { useTicker } from '@tapup/engine/client/clock';
+import { GestureSurface, SHAKE_MIN, useMotionAccess, useShake } from '@tapup/engine/client/gestures';
+import { CueSprite, EffectSprite, PropSprite } from '@tapup/engine/client/sprites';
+import { effectClips } from '@tapup/engine/sprites';
 import { Animal, Churn } from './art';
 import './butter-churn.css';
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { playGame } from '../../engine/testing';
+import { playGame } from '@tapup/engine/testing';
 import { MIN_SEAT_VOTES, REVEAL_MS, ROUNDS, VOTE_MS, hotSeatPolls } from './logic';
 import { PROMPTS } from './prompts';
 

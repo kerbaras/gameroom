@@ -1,7 +1,7 @@
-import { CELL, clips, colors, duration, frameAt, type Action, type Avatar } from '../../engine/avatar';
-import { avatarCanvas } from '../../engine/client/avatar';
-import { effectCanvas } from '../../engine/client/sprites';
-import { effectClips, type Effect } from '../../engine/sprites';
+import { CELL, clips, colors, duration, frameAt, type Action, type Avatar } from '@tapup/engine/avatar';
+import { avatarCanvas } from '@tapup/engine/client/avatar';
+import { effectCanvas } from '@tapup/engine/client/sprites';
+import { effectClips, type Effect } from '@tapup/engine/sprites';
 import { BUDDY_R, TICK_MS, aimAt, floorAt, powerOf, type Bump } from './logic';
 import { EAST, NORTH, SOUTH, TILE, WEST, fish, fixture, ready, tile, type Fish, type Fixture } from './sprites';
 

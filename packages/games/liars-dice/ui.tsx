@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState, type CSSProperties, type RefObject } from 'react';
-import type { GameUi, Player } from '../../engine/game-sdk';
-import type { Action } from '../../engine/avatar';
-import { AvatarSprite } from '../../engine/client/avatar';
-import { useTicker } from '../../engine/client/clock';
-import { CueSprite, EffectSprite, PropSprite } from '../../engine/client/sprites';
-import type { Effect } from '../../engine/sprites';
+import type { GameUi, Player } from '@tapup/engine/game-sdk';
+import type { Action } from '@tapup/engine/avatar';
+import { AvatarSprite } from '@tapup/engine/client/avatar';
+import { useTicker } from '@tapup/engine/client/clock';
+import { CueSprite, EffectSprite, PropSprite } from '@tapup/engine/client/sprites';
+import type { Effect } from '@tapup/engine/sprites';
 import { FACES, WILD, countFace, lowestRaise, raises, type Bid, type liarsDice } from './logic';
 import './liars-dice.css';
 

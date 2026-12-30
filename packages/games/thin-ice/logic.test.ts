@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { Ctx } from '../../engine/game-sdk';
-import { playGame, type Played } from '../../engine/testing';
+import type { Ctx } from '@tapup/engine/game-sdk';
+import { playGame, type Played } from '@tapup/engine/testing';
 import { BALL_MS, BREAK_MS, CRACKS, HOP_MS, LAG_MS, ROUNDS, rinkFor, spawns, STAND_MS, STOMP_MS, THAW_AFTER_MS, thinIce, type Go } from './logic';
 
 type Game = Played<{ go: Go; at: number }, ReturnType<typeof thinIce.tvView>, ReturnType<typeof thinIce.padView>>;

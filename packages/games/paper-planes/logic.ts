@@ -1,6 +1,6 @@
 import { z } from 'zod';
-import { placeOf } from '../../shared/results';
-import { defineGame } from '../../engine/game-sdk';
+import { placeOf } from '@tapup/shared/results';
+import { defineGame } from '@tapup/engine/game-sdk';
 
 /**
  * Paper Planes: everyone is thrown off the same hilltop at the same moment and gets one glide.

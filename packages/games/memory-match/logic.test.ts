@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { playGame } from '../../engine/testing';
+import { playGame } from '@tapup/engine/testing';
 import { DONE_MS, MISS_MS, TURN_MS, memoryMatch, pairsFor, step } from './logic';
 
 type Game = Parameters<Parameters<typeof playGame<unknown, { card: number } | { cursor: number }, TvView, PadView>>[2]>[0];

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { defineGame, type Ctx } from '../../engine/game-sdk';
+import { defineGame, type Ctx } from '@tapup/engine/game-sdk';
 
 /** The world is 320 x 180 units, y up, with the ground stored as one height per column. */
 export const WIDTH = 320;

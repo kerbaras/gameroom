@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { SONGS } from '../packages/games/conductor/song';
+import { SONGS } from '@tapup/games/conductor/song';
 import { buttonCount, chooseGame, gesture, openPhone, openTv } from './harness';
 
 test('Conductor: a player who taps on every cue outscores one who never taps, through to the results', async ({ browser }) => {

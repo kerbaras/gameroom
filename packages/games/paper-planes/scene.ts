@@ -1,6 +1,6 @@
-import { avatarCanvas } from '../../engine/client/avatar';
-import { CELL, clips, frameAt, type Action, type Avatar } from '../../engine/avatar';
-import type { Player } from '../../shared/protocol';
+import { avatarCanvas } from '@tapup/engine/client/avatar';
+import { CELL, clips, frameAt, type Action, type Avatar } from '@tapup/engine/avatar';
+import type { Player } from '@tapup/shared/protocol';
 import { buildCourse, CEILING, climbOf, RING_R, STALL_SPEED, STEP_MS, STORM_R, stepPlane, type Mark, type Plane } from './logic';
 import { sprite } from './sprites';
 

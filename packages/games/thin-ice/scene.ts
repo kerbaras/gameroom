@@ -1,8 +1,8 @@
-import { avatarCanvas } from '../../engine/client/avatar';
-import { effectCanvas } from '../../engine/client/sprites';
-import { CELL, clips, duration, frameAt, type Action, type Avatar } from '../../engine/avatar';
-import { effectClips, type Effect } from '../../engine/sprites';
-import type { Player } from '../../shared/protocol';
+import { avatarCanvas } from '@tapup/engine/client/avatar';
+import { effectCanvas } from '@tapup/engine/client/sprites';
+import { CELL, clips, duration, frameAt, type Action, type Avatar } from '@tapup/engine/avatar';
+import { effectClips, type Effect } from '@tapup/engine/sprites';
+import type { Player } from '@tapup/shared/protocol';
 import { DUSK, INK, noise, paintSky, SKY_H, SKY_W } from './backdrop';
 import { fixture, floe, iceBlock, sheet, tile, TILE, WATER_SHEETS, type Fixture, type Rect } from './sprites';
 import { BALL_MS, BREAK_MS, type Ball, type Dir, type Move, type Skater } from './logic';

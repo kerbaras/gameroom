@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { playGame } from '../../engine/testing';
+import { playGame } from '@tapup/engine/testing';
 import { AIM_MAX, BOUNDS, PLAY_MS, SHIP_SPEED, SWAP_MS, WAVE_MS, crewSizes, passedWithin, starCrew, stationOf, timeline, type Flash, type Station } from './logic';
 
 interface TvShip { x: number; y: number; a: number; dx: number; dy: number; rot: number; score: number; hitAt: number; crew: string[] }

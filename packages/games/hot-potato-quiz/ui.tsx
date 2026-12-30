@@ -1,10 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
-import type { GameUi, Player } from '../../engine/game-sdk';
-import type { Action } from '../../engine/avatar';
-import type { Cue, Effect } from '../../engine/sprites';
-import { AvatarSprite } from '../../engine/client/avatar';
-import { GestureSurface } from '../../engine/client/gestures';
-import { CueSprite, EffectSprite, PropSprite } from '../../engine/client/sprites';
+import type { GameUi, Player } from '@tapup/engine/game-sdk';
+import type { Action } from '@tapup/engine/avatar';
+import type { Cue, Effect } from '@tapup/engine/sprites';
+import { AvatarSprite } from '@tapup/engine/client/avatar';
+import { GestureSurface } from '@tapup/engine/client/gestures';
+import { CueSprite, EffectSprite, PropSprite } from '@tapup/engine/client/sprites';
 import { Potato } from './art';
 import { DIRS, type Dir, type hotPotatoQuiz } from './logic';
 import './hot-potato-quiz.css';
