@@ -19,7 +19,7 @@ test('the kit draws the same sheets', () => {
   expect(Object.fromEntries(names.map((name) => [name, digest(name)]))).toMatchInlineSnapshot(`
     {
       "Cast": "038919c16059a244",
-      "Controls": "4b74efcb5bcca7e9",
+      "Controls": "262f57779c5ef0e1",
       "Effects": "70a3859c9bb7197c",
       "Examples": "d8e6ac44c399a209",
       "Garage": "d749254f67c1f813",

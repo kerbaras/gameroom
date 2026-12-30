@@ -28,9 +28,9 @@ describe('effects', () => {
 });
 
 describe('props and cues', () => {
-  it('has the kit\'s 24 props and 12 cues, each drawn in all eight frames', () => {
+  it('has the kit\'s 24 props and 13 cues, each drawn in all eight frames', () => {
     expect(props).toHaveLength(24);
-    expect(cues).toHaveLength(12);
+    expect(cues).toHaveLength(13);
     for (const name of [...props, ...cues]) {
       const clip = itemClip(name);
       expect(clip.loop).toBe(true);

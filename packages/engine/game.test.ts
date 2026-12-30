@@ -182,7 +182,7 @@ describe('a game of rounds', () => {
       physics: { stepMs: 10, viewMs: 50, step: () => {} },
     })
     .round({ count: 2, readyMs: 1_000, playMs: 5_000, outroMs: 500, score: (body) => body.presses, over: ({ map }) => map.done })
-    .control('press', hold('Press', 'Pressed', 800), (body, down, { map }, { t, madeAt }) => {
+    .control('press', hold('Press', 'Pressed', { fullMs: 800, mostMs: 2_000 }), (body, down, { map }, { t, madeAt }) => {
       dates.push(t - madeAt);
       if (down) body.presses++;
       if (body.presses === 3) map.done = true;
@@ -417,6 +417,14 @@ describe('the phone', () => {
     expect(draw(controls, 2_000)).toContain('>7</p>');
     expect(draw(controls, 2_000)).not.toContain('aria-disabled');
     expect(draw(controls, 5_000)).toContain('aria-disabled="true"');
+  });
+
+  it('says how it ended in the words the game gives, or else that it ended', () => {
+    const controls = { a: tap('Jump') };
+    const said = { note: 'Hurry!', outcome: 'Won!', outcomeNote: 'You stayed dry!' };
+    expect(draw(controls, 2_000, said)).toMatch(/>7<.*>Hurry!</);
+    expect(draw(controls, 5_000, said)).toMatch(/>Won!<.*>You stayed dry!</);
+    expect(draw(controls, 5_000, { more: true })).toMatch(/>7<.*>Round over</);
   });
 
   it("has only the touch areas of the player's seat", () => {

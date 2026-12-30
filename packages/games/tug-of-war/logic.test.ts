@@ -138,8 +138,8 @@ describe('Tug of War', () => {
       countIn(g);
       pullUntilWon(g, [1, 3]);
       expect(g.tv()).toMatchObject({ round: 1, rope: 1 });
-      expect(g.pad(0).big).toBe('Splash!');
-      expect(g.pad(3).big).toBe('Round won!');
+      expect(g.pad(0).outcome).toBe('Splash!');
+      expect(g.pad(3).outcome).toBe('Round won!');
       g.advance(SETTLE_MS + SHOW_MS);
       expect(g.tv()).toMatchObject({ round: 2, wins: [0, 1], rope: 0, beatMs: BEAT_MS[1] });
       countIn(g);
@@ -154,8 +154,10 @@ describe('Tug of War', () => {
       countIn(g);
       g.advance(BEAT_MS[0]);
       tapAt(g, 0, 1, 0);
+      expect([0, 1].map((p) => g.pad(p).outcome)).toEqual(['Round won!', 'Splash!']);
       g.advance(ROUND_MS + SETTLE_MS + SHOW_MS - BEAT_MS[0]);
       expect(g.tv()).toMatchObject({ round: 2, wins: [1, 0] });
+      expect(g.pad(0).outcome).toBe('Level!');
       countIn(g);
       g.advance(ROUND_MS + SETTLE_MS + SHOW_MS);
       expect(g.tv()).toMatchObject({ round: 3, wins: [1, 0] });
@@ -175,6 +177,23 @@ describe('Tug of War', () => {
       g.advance(ROUND_MS + SETTLE_MS + SHOW_MS - BEAT_MS[0]);
       expect(g.tv()).toMatchObject({ round: 2, wins: [0, 0] });
     });
+  });
+
+  it.each(['pulled over', 'out of time'])('gives the match to whoever is left when the winners of a round %s leave as it is shown', (how) => {
+    const g = playGame(tugOfWar, 2, (g) => {
+      countIn(g);
+      if (how === 'pulled over') pullUntilWon(g, [1]);
+      else {
+        g.advance(BEAT_MS[0]);
+        tapAt(g, 1, 1, 0);
+        g.advance(ROUND_MS + SETTLE_MS - BEAT_MS[0]);
+      }
+      g.advance(1_000);
+      g.leave(1);
+      expect(g.scores).toBeNull();
+      g.advance(SHOW_MS);
+    });
+    expect(g.scores).toEqual({ p1: 1 });
   });
 
   it('ends when a team has nobody left, and plays on when it still has', () => {

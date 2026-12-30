@@ -1,9 +1,15 @@
 import { z } from 'zod';
 import type { Avatar } from './avatar';
 
+/** A hold that builds up: full after `fullMs`. The game lets it go by itself after `mostMs`, and the phone shows it as let go. */
+export interface Charge {
+  fullMs: number;
+  mostMs: number;
+}
+
 /** What a player can do on the phone. The game says what a control means; the engine draws it and carries its input. */
 export type Control =
-  | { kind: 'hold'; label: string; held: string; chargeMs?: number }
+  | { kind: 'hold'; label: string; held: string; charge?: Charge }
   | { kind: 'tap'; label: string }
   | { kind: 'swipe'; label: string }
   | ({ kind: 'mash'; label: string } & MashOptions)
@@ -64,8 +70,8 @@ export interface ControlValues {
   pick: string;
 }
 
-/** On while a finger is down. `label` shows when it is up, `held` while it is down. With `chargeMs`, a bar fills over that long. */
-export const hold = (label: string, held: string, chargeMs?: number) => ({ kind: 'hold', label, held, chargeMs }) as const;
+/** On while a finger is down. `label` shows when it is up, `held` while it is down. With `charge`, a bar fills as it goes on. */
+export const hold = (label: string, held: string, charge?: Charge) => ({ kind: 'hold', label, held, charge }) as const;
 /** Once for every touch, the moment the finger lands. */
 export const tap = (label: string) => ({ kind: 'tap', label }) as const;
 /** Once for every stroke, with its direction. With a `tap` beside it the two share the whole phone, and the tap counts as the finger lifts. */

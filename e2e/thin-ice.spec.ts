@@ -47,12 +47,13 @@ test('Thin Ice: swipes hop, a tap stomps, standing still sinks, and three rounds
     await expect(skaters.nth(1)).toHaveAttribute('data-wet', 'true', { timeout: 15_000 });
     await expect(bob.getByTestId('controller-big')).toHaveText(/Splash!|Brrr!/);
   })();
+  const dry = expect(ann.getByText('You stayed dry!')).toBeVisible({ timeout: 20_000 });
   const moves = (async () => {
     for (const dir of ['down', 'left', 'left', 'left', 'up', 'up', 'right', 'right'] as const) {
       await gesture(pad, dir);
       await ann.waitForTimeout(700);
     }
   })();
-  await Promise.all([sinks, moves]);
+  await Promise.all([sinks, dry, moves]);
   await expect(tv.getByTestId('results')).toBeVisible({ timeout: 90_000 });
 });
