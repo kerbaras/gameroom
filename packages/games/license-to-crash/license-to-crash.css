@@ -1,69 +1,76 @@
-/* License to Crash: an island circuit seen from above. The TV is sized from the screen, never from the console. */
+/* License to Crash: a meadow circuit seen from above, laid in the sprite kit's tiles. The TV is sized from the screen, never from the console. */
 .ltc {
   --ink: #1b0d3c; --u: calc(100cqw / 160);
   flex: 1; display: grid; place-items: center; overflow: hidden; container-type: size;
-  background: #3fd07a; color: #fff; font-family: var(--font-display, inherit); font-weight: 400;
+  background: #67c842; color: #fff; font-family: var(--font-display, inherit); font-weight: 400;
 }
 /* The world keeps the circuit's 16:9 shape; `--u` is one world unit for everything inside it. */
 .ltc__world { position: relative; width: min(100cqw, 100cqh * 16 / 9); aspect-ratio: 16 / 9; container-type: size; }
-.ltc__ground { position: absolute; inset: 0; width: 100%; height: 100%; }
-.ltc__ripple { animation: ltc-ripple 3s linear infinite; }
+.ltc__ground { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; }
 
-.ltc__crate, .ltc__truck, .ltc__car {
+.ltc__crate, .ltc__traffic, .ltc__car, .ltc__fx {
   position: absolute; left: calc(var(--x) * var(--u)); top: calc(var(--y) * var(--u)); width: 0; height: 0;
 }
-.ltc__crate-art { position: absolute; width: calc(5.2 * var(--u)); translate: -50% -50%; }
-.ltc__crate--smashed .ltc__crate-art { animation: ltc-burst 0.45s ease-out both; }
-.ltc__truck { transition: left 60ms linear, top 60ms linear; }
-.ltc__truck-art { position: absolute; width: calc(10.8 * var(--u)); translate: -50% -50%; rotate: var(--a); }
+/* A cell of the kit's fixtures sheet (80 x 96, standing on 40 80), at the size the island is painted. */
+.ltc__crate::before {
+  content: ''; position: absolute; width: calc(80 * 0.25 * 0.6 * var(--u)); aspect-ratio: 80 / 96; translate: -50% -70%;
+  background: inherit; image-rendering: pixelated;
+}
+.ltc__traffic { transition: left 60ms linear, top 60ms linear; }
+.ltc__fx { z-index: 150; pointer-events: none; }
+.ltc__fx .sprite, .ltc__boost { position: absolute; width: calc(var(--size, 12) * var(--u)); translate: -50% -50%; }
 
 /* Twenty views a second arrive; the car glides between them. */
-.ltc__car { z-index: 2; transition: left 70ms linear, top 70ms linear; }
+.ltc__car { transition: left 70ms linear, top 70ms linear; }
 .ltc__shadow {
-  position: absolute; width: calc(9 * var(--u)); height: calc(5.4 * var(--u)); translate: -50% -42%; rotate: var(--a);
-  border-radius: 40%; background: rgb(27 13 60 / 0.3);
+  position: absolute; width: calc(9 * var(--u)); height: calc(3.4 * var(--u)); translate: -50% -30%;
+  border-radius: 50%; background: rgb(27 13 60 / 0.32);
 }
-.ltc__chassis { position: absolute; translate: -50% -50%; rotate: var(--a); transition: rotate 70ms linear, scale 0.25s; }
-.ltc__body { display: block; width: calc(10 * var(--u)); }
-.ltc__paint { fill: var(--player); }
-.ltc__stripe { fill: var(--mate); }
-.ltc__crew { position: absolute; left: 0; bottom: calc(0.4 * var(--u)); translate: -50% 0; display: flex; gap: calc(0.2 * var(--u)); transition: translate 0.25s, scale 0.25s; }
-.ltc__rider { position: relative; display: block; width: calc(4.8 * var(--u)); }
+/* A cell of a car sheet (224 x 112, standing on 112 96): `--k` is one of its pixels. The middle of its body sits on the car's place. */
+.ltc__ride {
+  --k: calc(0.44 * var(--px) * var(--u));
+  position: absolute; left: calc(-112 * var(--k)); top: calc(-86 * var(--k)); width: calc(224 * var(--k)); height: calc(112 * var(--k));
+  transition: translate 0.25s, scale 0.25s;
+}
+.ltc__layer { position: absolute; inset: 0; image-rendering: pixelated; background-repeat: no-repeat; }
+/* An avatar's box is 44 kit pixels, with the feet 22 across and 41 down. */
+.ltc__rider {
+  position: absolute; left: calc(var(--sx) * var(--k)); top: calc(var(--sy) * var(--k));
+  width: calc(44 * var(--ss) * var(--k)); translate: -50% calc(-100% * 41 / 44);
+}
 .ltc__seat { display: inline-block; width: 1em; height: 1em; vertical-align: -0.15em; }
-.ltc__rider .avatar { display: block; width: 100%; filter: drop-shadow(0 calc(0.3 * var(--u)) 0 var(--ink)); }
+.ltc__rider .avatar { display: block; width: 100%; scale: var(--flip) 1; }
 .ltc__rider i {
-  position: absolute; left: 50%; bottom: 100%; translate: -50% -55%; display: grid; place-items: center;
-  width: calc(2.6 * var(--u)); height: calc(2.6 * var(--u)); font-size: calc(1.9 * var(--u));
+  position: absolute; left: 50%; bottom: 100%; translate: -50% 10%; display: grid; place-items: center;
+  width: calc(2.4 * var(--u)); height: calc(2.4 * var(--u)); font-size: calc(1.7 * var(--u));
   color: var(--ink); background: var(--player); border: calc(0.3 * var(--u)) solid var(--ink); border-radius: 50%;
 }
-.ltc__car--air { z-index: 4; }
-.ltc__car--air .ltc__chassis { scale: 1.45; }
-.ltc__car--air .ltc__crew { translate: -50% calc(-3 * var(--u)); scale: 1.2; }
+.ltc__car--air .ltc__ride { translate: 0 calc(-5 * var(--u)); scale: 1.25; }
 .ltc__car--air .ltc__shadow { scale: 0.7; opacity: 0.5; }
-.ltc__car--bang .ltc__chassis { animation: ltc-shake 0.3s linear 2; }
-.ltc__car--wet .ltc__chassis, .ltc__car--wet .ltc__shadow { opacity: 0.35; scale: 0.8; }
-.ltc__car--wet .ltc__crew { animation: ltc-bob 0.5s ease-in-out infinite alternate; }
+.ltc__boost { --size: 12; top: calc(-3 * var(--u)); z-index: -1; }
+.ltc__car--bang .ltc__ride { animation: ltc-shake 0.3s linear 2; }
+.ltc__car--wet .ltc__layer, .ltc__car--wet .ltc__shadow { opacity: 0.35; }
+.ltc__car--wet .ltc__ride { animation: ltc-bob 0.5s ease-in-out infinite alternate; }
 .ltc__bang, .ltc__splash, .ltc__whee {
-  position: absolute; left: 0; top: calc(-11 * var(--u)); translate: -50% -100%; z-index: 5; white-space: nowrap;
+  position: absolute; left: 0; top: calc(-9 * var(--u)); translate: -50% -100%; z-index: 5; white-space: nowrap;
   font-size: calc(3.4 * var(--u)); line-height: 1; color: #ffdf4d; -webkit-text-stroke: calc(0.9 * var(--u)) var(--ink); paint-order: stroke fill;
   animation: ltc-pop 0.6s ease-out both;
 }
 .ltc__splash { color: #9fe6ff; animation-duration: 1.6s; }
 .ltc__whee { color: #fff; }
 
-/* The scoreboard stands on the grass in the middle of the island. */
-.ltc__board {
-  position: absolute; left: calc(52 * var(--u)); top: calc(21.5 * var(--u)); width: calc(74 * var(--u)); height: calc(17 * var(--u));
-  display: grid; grid-template-columns: auto 1fr; grid-template-rows: 1fr auto; gap: 0 calc(2 * var(--u)); align-items: center;
-}
+/* The logo and the clock stand on the grass inside the lagoon bend, the places beside the crowd under the top straight. */
+.ltc__board { position: absolute; inset: 0; pointer-events: none; }
 .ltc__logo {
+  position: absolute; left: calc(43 * var(--u)); top: calc(40 * var(--u)); width: calc(28 * var(--u)); align-items: center;
   margin: 0; font-size: calc(5.2 * var(--u)); line-height: 0.9; font-weight: 400; color: #ffdf4d; rotate: -4deg;
   -webkit-text-stroke: calc(1.1 * var(--u)) var(--ink); paint-order: stroke fill; text-shadow: 0 calc(0.6 * var(--u)) 0 var(--ink);
   display: flex; flex-direction: column;
 }
 .ltc__logo span { font-size: 0.55em; color: #fff; align-self: center; }
 .ltc__logo::after { content: ''; }
-.ltc__places { grid-row: 1 / span 2; grid-column: 2; margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: 1fr 1fr; gap: calc(0.7 * var(--u)) calc(1 * var(--u)); align-content: center; }
+.ltc__places {
+  position: absolute; left: calc(88 * var(--u)); top: calc(21.5 * var(--u)); width: calc(47 * var(--u)); height: calc(15 * var(--u)); margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: 1fr 1fr; gap: calc(0.7 * var(--u)) calc(1 * var(--u)); align-content: center; }
 .ltc__places li {
   display: flex; align-items: center; gap: calc(0.8 * var(--u)); padding: calc(0.2 * var(--u)) calc(1 * var(--u)); min-width: 0;
   font-size: calc(2 * var(--u)); background: var(--ink); border: calc(0.35 * var(--u)) solid var(--player); border-radius: 99vw;
@@ -74,25 +81,25 @@
 .ltc__names { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--player); }
 .ltc__lap { color: #fff; font-variant-numeric: tabular-nums; }
 .ltc__clock {
-  grid-column: 1; margin: 0; justify-self: center; padding: 0 calc(1.4 * var(--u)); font-size: calc(2.6 * var(--u)); font-variant-numeric: tabular-nums;
+  position: absolute; left: calc(57 * var(--u)); top: calc(61 * var(--u)); translate: -50% 0; margin: 0; padding: 0 calc(1.4 * var(--u)); font-size: calc(2.6 * var(--u)); font-variant-numeric: tabular-nums;
   color: var(--ink); background: #ffdf4d; border: calc(0.4 * var(--u)) solid var(--ink); border-radius: 99vw; box-shadow: 0 calc(0.4 * var(--u)) 0 var(--ink);
 }
 
-.ltc__banner { position: absolute; inset: 0; z-index: 6; display: grid; place-content: center; justify-items: center; gap: calc(2 * var(--u)); pointer-events: none; }
+.ltc__banner { position: absolute; inset: 0; z-index: 200; display: grid; place-content: center; justify-items: center; gap: calc(2 * var(--u)); pointer-events: none; }
 .ltc__count {
   margin: 0; font-size: calc(24 * var(--u)); line-height: 1; color: #ffdf4d;
   -webkit-text-stroke: calc(2.4 * var(--u)) var(--ink); paint-order: stroke fill; text-shadow: 0 calc(1.2 * var(--u)) 0 var(--ink);
   animation: ltc-pop 0.5s ease-out both;
 }
+.ltc__count { display: flex; align-items: center; gap: calc(2 * var(--u)); }
+.ltc__lights { width: calc(20 * var(--u)); }
 .ltc__how {
   margin: 0; padding: calc(0.8 * var(--u)) calc(2.4 * var(--u)); font-size: calc(3 * var(--u));
   color: #fff; background: var(--ink); border: calc(0.4 * var(--u)) solid #ffdf4d; border-radius: 99vw;
 }
 
-@keyframes ltc-ripple { to { stroke-dashoffset: -18; } }
-@keyframes ltc-burst { from { scale: 0.6; } 60% { scale: 1.7; } to { scale: 1.5; opacity: 0.55; } }
-@keyframes ltc-shake { 25% { translate: -58% -46%; } 75% { translate: -42% -54%; } }
-@keyframes ltc-bob { to { translate: -50% calc(0.8 * var(--u)); } }
+@keyframes ltc-shake { 25% { translate: -4% 3%; } 75% { translate: 4% -3%; } }
+@keyframes ltc-bob { to { translate: 0 calc(0.8 * var(--u)); } }
 @keyframes ltc-pop { from { scale: 0.3; opacity: 0; } 40% { scale: 1.2; opacity: 1; } to { scale: 1; } }
 
 /* ---------- Phone ---------- */
@@ -112,6 +119,8 @@
 .ltc-pad__rim { width: 100%; max-height: 100%; transition: rotate 0.12s ease-out; pointer-events: none; }
 .ltc-pad__arrow { font: 900 4rem / 1 var(--font, sans-serif); color: #1b0d3c; opacity: 0.35; pointer-events: none; }
 .ltc-pad__arrow--on { opacity: 1; scale: 1.25; }
+.ltc-pad__arrow { display: grid; justify-items: center; }
+.ltc-pad__cue { width: 3.4rem; pointer-events: none; }
 
 .ltc-pad__pedals { flex: 1; min-height: 0; display: grid; grid-template-columns: 2fr 3fr; gap: 0.8rem; align-items: stretch; }
 .ltc-pad__pedal {
