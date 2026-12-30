@@ -238,18 +238,21 @@ describe('star scoop', () => {
 
   it('catches a star that clips a wing tip', () => {
     const drop: Drop = [3, STAR, 1_000];
-    // 64 px aside: the star's 18 reach 4 px into the wing, level with the hull.
+    // 64 px aside: the star's 18 reach 4 px into the wing tip, level with it.
     expect(touches(350 - 64, 0, drop, 900)).toBe(true);
     expect(touches(350 - 70, 0, drop, 900)).toBe(false);
+    // Over the wing tip there is air: a star still above the tip's top is not touched from there.
+    expect(touches(350 - 64, 0, drop, 1_000 - (45 * FALL_MS) / FALL_PX)).toBe(false);
+    expect(touches(350 - 58, 0, drop, 1_000 - (45 * FALL_MS) / FALL_PX)).toBe(true);
   });
 
   it('lets a ship fly over a rock whose round edge is clear of the hull', () => {
     const rock: Drop = [3, ROCK, 1_000];
     const down = (px: number) => 1_000 + (px * FALL_MS) / FALL_PX;
-    // 10 px under the line its box still reaches 7 px into the hull, as far out as 78 px aside.
+    // 10 px under the line its box still reaches 5 px into the hull, as far out as 72 px aside: under the wing tip it is clear.
     expect(touches(350, 0, rock, down(10))).toBe(true);
-    expect(touches(350 + 76, 0, rock, down(10))).toBe(true);
-    expect(touches(350 + 80, 0, rock, down(10))).toBe(false);
+    expect(touches(350 + 70, 0, rock, down(10))).toBe(true);
+    expect(touches(350 + 76, 0, rock, down(10))).toBe(false);
     // 20 px under it the box is clear of the hull, though the picture's round top is not yet off the screen.
     expect(touches(350, 0, rock, down(20))).toBe(false);
   });

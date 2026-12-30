@@ -27,12 +27,14 @@ export const GROUND_PX = 60;
 const GROUND_MS = (GROUND_PX * FALL_MS) / FALL_PX;
 /** A ship crosses the field in about a second and a quarter. */
 export const SPEED = 480;
-/** A ship's boxes: the hull out to its wing tips, and the pilot standing in it. Each is half its width, its top and its bottom. */
+/** Half a ship, out to its wing tips: as near as its middle comes to an edge of the field. */
+const WING = 50;
+/** A ship's boxes: the hull, the wing tips beside it, and the pilot standing in it. Each is half its width, its top and its bottom. */
 const SHIP: ReadonlyArray<readonly [half: number, top: number, bottom: number]> = [
-  [50, -40, -5],
-  [13, -58, -33],
+  [44, -34, -7],
+  [WING, -22, -13],
+  [13, -58, -34],
 ];
-const HULL = SHIP[0]![0];
 /** A ship's middle within this of another's flies a row higher, so no pilot hides behind another. */
 const NEAR = 40;
 export const ROW_PX = 30;
@@ -115,7 +117,7 @@ function sky(rng: () => number): Drop[] {
 }
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
-const within = (x: number) => clamp(x, HULL, FIELD - HULL);
+const within = (x: number) => clamp(x, WING, FIELD - WING);
 
 export const dropX = ([lane]: Drop) => (lane + 0.5) * LANE;
 /** How far under the line the middle of a drop is at `t`. */
