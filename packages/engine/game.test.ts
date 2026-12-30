@@ -261,7 +261,7 @@ describe('a game with a round to spare', () => {
       expect(dates).toEqual([2_500, 3_000]);
       g.advance(1_000);
       expect(g.tv()).toMatchObject({ round: 2, bodies: { p2: { side: 1, wins: 0 }, p3: { side: 2 } } });
-      expect(g.pad(0)).toMatchObject({ startsAt: g.now() + 2_000 });
+      expect(g.pad(1)).toMatchObject({ startsAt: g.now() + 2_000 });
       g.input(1, win(g.now()));
       g.advance(7_000);
     });
