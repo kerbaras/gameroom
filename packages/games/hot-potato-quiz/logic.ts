@@ -365,8 +365,6 @@ export const hotPotatoQuiz = game({
       return {
         big,
         note,
-        outcome: `${body.score} ${body.score === 1 ? 'point' : 'points'}`,
-        outcomeNote: 'Look at the TV',
         seat: phase !== 'shout' ? 'watch' : !body.has ? 'answer' : shown < DIRS.length ? 'shout' : 'throw',
         // The potato has arrived, or it blew up in these hands.
         buzz: phase === 'reveal' || phase === 'read' || phase === 'ready' ? body.has || held === 'boom' : false,

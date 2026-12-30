@@ -135,9 +135,8 @@ test('what the phone says reads on every player colour', async ({ browser }) => 
       if (i === guessers.length - 1) break;
       const who = `P${phones.indexOf(phone)}`;
       await legible(phone.getByText('You got it!'), `${who}: "You got it!"`);
-      await legible(phone.getByTestId('controller-big'), `${who}: the points gained`);
     }
     await expect(status).toHaveText('The word was');
-    for (const [i, phone] of phones.entries()) await legible(phone.locator('.controller__note'), `P${i}: the points for the turn`);
+    for (const [i, phone] of phones.entries()) await legible(phone.locator('.controller__note'), `P${i}: "Watch the TV"`);
   }
 });

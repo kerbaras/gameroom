@@ -315,12 +315,7 @@ export const burrowBlast = game({
       };
     },
     phone(s, playerId, { phase }) {
-      const { out, angle, power } = s.moles.find((m) => m.id === playerId)!;
-      if (phase === 'done') {
-        const won = winner(s);
-        return { big: won?.id === playerId ? 'You win!' : undefined, note: won?.id === playerId ? undefined : won ? `${won.name} wins` : 'Nobody made it out!' };
-      }
-      if (out) return { big: out === 'drowned' ? 'You drowned' : 'You are out', note: 'Watch the TV' };
+      const { angle, power } = s.moles.find((m) => m.id === playerId)!;
       const mine = phase === 'aim' && s.moles[s.turn]!.id === playerId;
       return mine ? { buzz: true, aim: { angle, power } } : { note: 'Watch the TV' };
     },

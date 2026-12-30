@@ -135,7 +135,7 @@ describe('Sketch and Guess', () => {
 
       g.advance(DRAW_MS / 2);
       guess(g, 1, ` ${word.toUpperCase()}! `);
-      expect(g.pad(1)).toMatchObject({ done: true, use: [], big: '+75', note: `You got it! It is ${word}` });
+      expect(g.pad(1)).toMatchObject({ done: true, use: [], note: 'You got it! Watch the TV' });
       expect(g.tv().feed.at(-1)).toMatchObject({ by: 'p2', text: null, kind: 'solved' });
       expect(g.tv()).toMatchObject({ phase: 'draw', gained: { p2: 75 } });
       expect(g.pad(0).note).toBe('1 of 2 got it');
@@ -173,7 +173,7 @@ describe('Sketch and Guess', () => {
         gained: { p1: 100, p2: 100, p3: 75 },
         scores: { p1: 100, p2: 100, p3: 75 },
       });
-      expect(g.pad(0)).toMatchObject({ big: word, note: '+100 points' });
+      expect(g.pad(0)).toMatchObject({ note: 'Watch the TV' });
       expect(g.tv().deadline - g.now()).toBe(REVEAL_MS);
 
       g.advance(REVEAL_MS);
@@ -186,7 +186,7 @@ describe('Sketch and Guess', () => {
       const word = pick(g);
       g.advance(DRAW_MS);
       expect(g.tv()).toMatchObject({ phase: 'reveal', mask: word, gained: { p1: 0 }, scores: { p1: 0, p2: 0 } });
-      expect(g.pad(1)).toMatchObject({ big: word, note: 'You missed it' });
+      expect(g.pad(1)).toMatchObject({ note: 'Watch the TV' });
     });
   });
 

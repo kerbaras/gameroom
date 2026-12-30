@@ -163,8 +163,6 @@ export const conductor = game({
     },
     phone: (musician, { map }) => ({
       big: INSTRUMENT_NAMES[INSTRUMENTS[map.instruments[musician.slot]!]!],
-      outcome: `${Math.round(scoreFor(musician) / 10)}%`,
-      outcomeNote: `Best streak: ${streaksOf(musician.grades, musician.strays).bestStreak}`,
     }),
     /** Enough for the phone to build the same chart and judge its own taps at once. */
     scene: ({ slot, grades }, { map }, { startsAt }) => ({ ...map, slot, grades, startsAt }),

@@ -237,42 +237,29 @@ export const daydream = game({
         names: t.names,
       };
     },
-    phone(t, playerId, { phase, since, deadline }) {
+    phone(t, playerId, { phase }) {
       const telling = playerId === t.teller;
       const teller = t.names[t.teller] ?? 'The storyteller';
-      const timer = { from: since, until: deadline };
       if (phase === 'clue') {
         if (!telling) return { use: ['story'], note: `${teller} is dreaming up a clue. Look through your cards`, options: handOf(t, playerId) };
         return {
           note: t.said ? `“${t.said}” it is. Now swipe up its card` : 'Give a clue for one of your cards',
           buzz: true,
-          timer,
           options: handOf(t, playerId),
         };
       }
-      if (phase === 'skip') return { note: `${t.skipped === 'left' ? 'The storyteller left' : `${telling ? 'You' : teller} ran out of time`}. Next one coming up` };
+      if (phase === 'skip' || phase === 'reveal') return { note: 'Watch the TV' };
       const clue = clueOf(t) ? `“${clueOf(t)}”` : `Listen to ${teller}`;
-      if (phase === 'reveal') {
-        const vote = t.votes[playerId];
-        const owner = t.lineup.find(({ card }) => card === vote)?.owner;
-        const found = guessers(t).filter((id) => t.votes[id] === t.storyCard).length;
-        const note = telling ? `${found} of ${guessers(t).length} found your card`
-          : vote === undefined ? 'You did not vote'
-          : vote === t.storyCard ? `You found ${teller}’s card!`
-          : `You fell for ${t.names[owner ?? ''] ?? 'a decoy'}${owner && owner in t.names ? '’s card' : ''}`;
-        return { big: `+${t.gained[playerId] ?? 0}`, note };
-      }
       if (telling) return { note: phase === 'pick' ? `${clue}. The others are picking` : 'They are voting. Keep a straight face', ...laid(t.storyCard!, 'Your card') };
       if (phase === 'pick') {
         const mine = playsOf(t, playerId);
         if (mine.length === t.need) return { note: clue, ...laid(mine[0]!, 'Played') };
         const more = t.need === 1 ? 'Bluff with the card that fits' : `Bluff with ${t.need} cards that fit (${mine.length} of ${t.need})`;
-        return { note: `${clue}. ${more}`, timer, options: handOf(t, playerId) };
+        return { note: `${clue}. ${more}`, options: handOf(t, playerId) };
       }
       const vote = t.votes[playerId];
       return {
         note: vote === undefined ? `${clue}. Which card is ${teller}’s?` : 'Voted! Watch the TV',
-        timer: vote === undefined ? timer : undefined,
         // The numbers are the ones on the TV. Nobody can vote for a card of their own.
         options: t.lineup.flatMap(({ card, owner }, i) => (owner === playerId ? [] : [{ id: String(card), label: `Number ${i + 1}` }])),
         chosen: vote === undefined ? undefined : String(vote),
