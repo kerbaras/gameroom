@@ -1,27 +1,33 @@
 import { describe, expect, it } from 'vitest';
+import type { ControlInput, PhoneView } from '@tapup/engine';
 import { playGame, type Played } from '@tapup/engine/testing';
 import { CLUE_MS, DEAL_MS, GUESS_MS, POINTS, REVEAL_MS, ROUNDS, VOTE_MS, spyAmongUs } from './logic';
 import { TOPICS } from './words';
 
-type Game = Played<Parameters<typeof spyAmongUs.onInput>[3], ReturnType<typeof spyAmongUs.tvView>, ReturnType<typeof spyAmongUs.padView>>;
+type Game = Played<ControlInput, ReturnType<typeof spyAmongUs.tvView>, PhoneView>;
+
+const send = (g: Game, i: number, control: string, value: string | true = true, turn = g.pad(i).turn) => g.input(i, { control, value, at: g.now(), turn });
+const peek = (g: Game, i: number) => send(g, i, 'card');
+const said = (g: Game, i: number, turn?: number) => send(g, i, 'said', true, turn);
+const vote = (g: Game, i: number, suspect: number) => send(g, i, 'vote', g.players[suspect]!.id);
 
 const seats = (g: Game) => g.players.map((_, i) => i);
-const spyOf = (g: Game) => seats(g).find((i) => g.pad(i)?.role === 'spy')!;
-const crewOf = (g: Game) => seats(g).filter((i) => g.pad(i)?.role === 'crew');
-const wordOf = (g: Game) => g.pad(crewOf(g)[0]!).word!;
+const cardOf = (g: Game, i: number) => g.pad(i)?.secret?.word;
+const spyOf = (g: Game) => seats(g).find((i) => cardOf(g, i) === 'SPY')!;
+const crewOf = (g: Game) => seats(g).filter((i) => cardOf(g, i) && cardOf(g, i) !== 'SPY');
+const wordOf = (g: Game) => cardOf(g, crewOf(g)[0]!)!;
+const speakerOf = (g: Game) => g.players.findIndex((p) => p.id === g.tv().speaker);
+const gainOf = (g: Game, i: number) => g.tv().players.find((p) => p.id === g.players[i]!.id)!.gain;
 
 function toVote(g: Game) {
-  for (const i of seats(g)) g.input(i, { act: 'seen' });
-  while (g.tv().phase === 'clues') {
-    const at = g.players.findIndex((p) => p.id === g.tv().speaker);
-    g.input(at, { act: 'said', turn: g.pad(at).turn });
-  }
+  for (const i of seats(g)) peek(g, i);
+  while (g.tv().phase === 'clues') said(g, speakerOf(g));
 }
 
 /** Everyone votes for `suspect`; the suspect votes for someone else. */
 function voteOut(g: Game, suspect: number) {
   const other = seats(g).find((i) => i !== suspect)!;
-  for (const i of seats(g)) g.input(i, { act: 'vote', id: g.players[i === suspect ? other : suspect]!.id });
+  for (const i of seats(g)) vote(g, i, i === suspect ? other : suspect);
 }
 
 describe('spy among us', () => {
@@ -31,34 +37,33 @@ describe('spy among us', () => {
       expect(crew).toHaveLength(4);
       const word = wordOf(g);
       expect(TOPICS.find((t) => t.name === g.tv().topic)!.words).toContain(word);
-      for (const i of crew) expect(g.pad(i).word).toBe(word);
-      expect(g.pad(spyOf(g)).word).toBeNull();
-      expect(g.pad(spyOf(g)).topic).toBe(g.tv().topic);
+      for (const i of crew) expect(cardOf(g, i)).toBe(word);
+      const spy = spyOf(g);
+      expect(g.pad(spy).secret!.under).toContain(g.tv().topic);
 
       const hidden = () => {
         const tv = JSON.stringify(g.tv());
         expect(tv).not.toContain(word);
         expect(g.tv().spy).toBeNull();
         expect(g.tv().votes).toBeNull();
-        expect(JSON.stringify(g.pad(spyOf(g)))).not.toContain(word);
-        for (const i of crew) expect(g.pad(i).spy).toBeNull();
+        expect(JSON.stringify(g.pad(spy))).not.toContain(word);
       };
       hidden();
       toVote(g);
       expect(g.tv().phase).toBe('vote');
       hidden();
-      g.input(crew[0]!, { act: 'vote', id: g.players[crew[1]!]!.id });
+      vote(g, crew[0]!, crew[1]!);
       hidden();
     });
   });
 
   it('moves to the clues once everyone has looked, or when the deal times out', () => {
     playGame(spyAmongUs, 3, (g) => {
-      g.input(0, { act: 'seen' });
-      g.input(1, { act: 'seen' });
+      peek(g, 0);
+      peek(g, 1);
       expect(g.tv().phase).toBe('deal');
       expect(g.tv().players.map((p) => p.seen)).toEqual([true, true, false]);
-      g.input(2, { act: 'seen' });
+      peek(g, 2);
       expect(g.tv().phase).toBe('clues');
     });
     playGame(spyAmongUs, 3, (g) => {
@@ -69,25 +74,25 @@ describe('spy among us', () => {
 
   it('gives every player one turn to speak; only the speaker ends it, and a late tap skips nobody', () => {
     playGame(spyAmongUs, 4, (g) => {
-      for (const i of seats(g)) g.input(i, { act: 'seen' });
+      for (const i of seats(g)) peek(g, i);
       const spoke: string[] = [];
-      const first = g.players.findIndex((p) => p.id === g.tv().speaker);
+      const first = speakerOf(g);
       const bystander = (first + 2) % 4;
-      g.input(bystander, { act: 'said', turn: 0 });
+      said(g, bystander);
       expect(g.tv().speaker).toBe(g.players[first]!.id);
-      g.input(first, { act: 'said', turn: 0 });
+      const { turn } = g.pad(first);
+      said(g, first);
       spoke.push(g.players[first]!.id);
       const second = g.tv().speaker!;
       // The first speaker's tap sent twice over a slow link.
-      g.input(first, { act: 'said', turn: 0 });
+      said(g, first, turn);
       expect(g.tv().speaker).toBe(second);
       // A speaker who never taps is moved on by the clock.
       g.advance(CLUE_MS);
       spoke.push(second);
       while (g.tv().phase === 'clues') {
-        const at = g.players.findIndex((p) => p.id === g.tv().speaker);
-        spoke.push(g.players[at]!.id);
-        g.input(at, { act: 'said', turn: g.pad(at).turn });
+        spoke.push(g.tv().speaker!);
+        said(g, speakerOf(g));
       }
       expect(new Set(spoke).size).toBe(4);
       expect(g.tv().phase).toBe('vote');
@@ -103,12 +108,12 @@ describe('spy among us', () => {
       expect(g.tv().phase).toBe('guess');
       expect(g.tv().spy).toBe(g.players[spy]!.id);
       expect(g.tv().word).toBeNull();
-      expect(g.pad(spy).options).toContain(word);
+      expect(g.pad(spy).options!.map(({ id }) => id)).toContain(word);
       expect(g.pad(spy).options).toHaveLength(4);
-      for (const i of crewOf(g)) expect(g.pad(i).options).toEqual([]);
-      g.input(crewOf(g)[0]!, { act: 'guess', word });
+      for (const i of crewOf(g)) expect(g.pad(i).options).toBeUndefined();
+      send(g, crewOf(g)[0]!, 'guess', word);
       expect(g.tv().phase).toBe('guess');
-      g.input(spy, { act: 'guess', word });
+      send(g, spy, 'guess', word);
       expect(g.tv().phase).toBe('reveal');
       expect(g.tv().word).toBe(word);
       for (const p of g.tv().players) expect(p.gain).toBe(p.id === g.players[spy]!.id ? POINTS.stolen : POINTS.spotted);
@@ -118,10 +123,11 @@ describe('spy among us', () => {
   it('pays a caught spy nothing for a wrong guess or no guess', () => {
     playGame(spyAmongUs, 3, (g) => {
       const spy = spyOf(g);
+      const word = wordOf(g);
       toVote(g);
       voteOut(g, spy);
-      g.input(spy, { act: 'guess', word: g.pad(spy).options.find((w) => w !== wordOf(g))! });
-      expect(g.pad(spy).gain).toBe(0);
+      send(g, spy, 'guess', g.pad(spy).options!.find(({ id }) => id !== word)!.id);
+      expect(gainOf(g, spy)).toBe(0);
     });
     playGame(spyAmongUs, 3, (g) => {
       const spy = spyOf(g);
@@ -129,7 +135,7 @@ describe('spy among us', () => {
       voteOut(g, spy);
       g.advance(GUESS_MS);
       expect(g.tv().phase).toBe('reveal');
-      expect(g.pad(spy).gain).toBe(0);
+      expect(gainOf(g, spy)).toBe(0);
     });
   });
 
@@ -138,19 +144,19 @@ describe('spy among us', () => {
       const spy = spyOf(g);
       const [a, b, c] = crewOf(g) as [number, number, number];
       toVote(g);
-      g.input(a, { act: 'vote', id: g.players[spy]!.id });
-      g.input(b, { act: 'vote', id: g.players[c]!.id });
-      g.input(spy, { act: 'vote', id: g.players[c]!.id });
+      vote(g, a, spy);
+      vote(g, b, c);
+      vote(g, spy, c);
       // Nobody votes for themselves, and a vote is final.
-      g.input(c, { act: 'vote', id: g.players[c]!.id });
+      vote(g, c, c);
       expect(g.tv().phase).toBe('vote');
-      g.input(a, { act: 'vote', id: g.players[b]!.id });
+      vote(g, a, b);
       g.advance(VOTE_MS);
       expect(g.tv().phase).toBe('reveal');
       expect(g.tv().caught).toBe(false);
-      expect(g.pad(spy).gain).toBe(POINTS.escaped);
-      expect(g.pad(a).gain).toBe(POINTS.spotted);
-      expect(g.pad(b).gain).toBe(0);
+      expect(gainOf(g, spy)).toBe(POINTS.escaped);
+      expect(gainOf(g, a)).toBe(POINTS.spotted);
+      expect(gainOf(g, b)).toBe(0);
     });
   });
 
@@ -191,27 +197,26 @@ describe('spy among us', () => {
 
   it('skips a speaker who leaves and hands back votes for a player who leaves', () => {
     playGame(spyAmongUs, 5, (g) => {
-      for (const i of seats(g)) g.input(i, { act: 'seen' });
+      for (const i of seats(g)) peek(g, i);
       const spy = spyOf(g);
-      let speaker = g.players.findIndex((p) => p.id === g.tv().speaker);
+      let speaker = speakerOf(g);
       if (speaker === spy) {
-        g.input(speaker, { act: 'said', turn: 0 });
-        speaker = g.players.findIndex((p) => p.id === g.tv().speaker);
+        said(g, speaker);
+        speaker = speakerOf(g);
       }
       g.leave(speaker);
       expect(g.tv().phase).toBe('clues');
       expect(g.tv().speaker).not.toBe(g.players[speaker]!.id);
       while (g.tv().phase === 'clues') {
-        const at = g.players.findIndex((p) => p.id === g.tv().speaker);
-        g.input(at, { act: 'said', turn: g.pad(at).turn });
+        said(g, speakerOf(g));
       }
       const left = seats(g).filter((i) => i !== speaker);
       const gone = left.find((i) => i !== spy)!;
       const voter = left.find((i) => i !== spy && i !== gone)!;
-      g.input(voter, { act: 'vote', id: g.players[gone]!.id });
-      expect(g.pad(voter).pick).toBe(g.players[gone]!.id);
+      vote(g, voter, gone);
+      expect(g.pad(voter).chosen).toBe(g.players[gone]!.id);
       g.leave(gone);
-      expect(g.pad(voter).pick).toBeNull();
+      expect(g.pad(voter).chosen).toBeUndefined();
       expect(g.tv().phase).toBe('vote');
     });
   });
