@@ -200,23 +200,15 @@ export const wordBomb = game({
       typing: t.typing,
       players: t.order.map((id) => ({ id, lives: t.lives[id]!, words: t.words[id]! })),
     }),
-    phone(t, playerId, { phase, since }) {
-      const winner = winnerOf(t);
-      if (phase === 'done') {
-        return winner === playerId ? { big: 'You win!' } : { big: 'Game over', note: winner === null ? undefined : `${t.names[winner]} wins!` };
-      }
-      const out = t.lives[playerId] === 0;
-      const use = out ? [] : undefined;
-      if (phase === 'boom') {
-        if (t.boom?.playerId !== playerId) return { use, big: 'Boom!', note: t.boom ? `${t.names[t.boom.playerId]} ${t.boom.out ? 'is out' : 'lost a life'}` : undefined };
-        return { use, big: 'Boom!', note: out ? 'You are out' : 'You lost a life' };
-      }
+    phone(t, playerId, { phase }) {
+      if (phase === 'done') return { note: 'Watch the TV' };
+      const use = t.lives[playerId] === 0 ? [] : undefined;
+      if (phase === 'boom') return { use, note: 'Watch the TV' };
       if (t.order[t.turn] !== playerId) return { use, note: `${t.names[t.order[t.turn]!]} has the bomb` };
       return {
         big: t.prompt.toUpperCase(),
         note: t.reject ? `${WHY[t.reject.reason]}${t.reject.word && `: ${t.reject.word}`}` : 'Your turn! Type a word with these letters',
         buzz: true,
-        timer: { from: since, until: since + fuseFor(t.lap) },
         back: t.reject ? { n: t.reject.n, text: t.reject.word } : undefined,
       };
     },

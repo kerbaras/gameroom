@@ -25,8 +25,10 @@ test('Thin Ice: swipes hop, a tap stomps, standing still sinks, and three rounds
   const pad = ann.getByTestId('gesture');
   // A swipe and a tap share the whole phone.
   await expect(pad).toHaveCount(1);
-  await expect(pad).toHaveText('Swipe to hopTap to stomp');
-  await expect(ann.getByTestId('controller-big')).toBeHidden({ timeout: 10_000 });
+  await expect(pad).toHaveAccessibleName('Swipe to hop. Tap to stomp');
+  // The countdown is the TV's alone.
+  await expect(ann.getByTestId('controller-big')).toHaveCount(0);
+  await expect(tv.getByTestId('ti-banner')).toHaveText('Go!', { timeout: 10_000 });
   const [x, y] = await tileOf(skaters.first());
   await gesture(pad, 'left');
   await expect.poll(() => tileOf(skaters.first())).toEqual([x! - 1, y]);
@@ -45,15 +47,15 @@ test('Thin Ice: swipes hop, a tap stomps, standing still sinks, and three rounds
   // Bob is only shown in the water until the next round, so watch for it while she moves, not after.
   const sinks = (async () => {
     await expect(skaters.nth(1)).toHaveAttribute('data-wet', 'true', { timeout: 15_000 });
-    await expect(bob.getByTestId('controller-big')).toHaveText(/Splash!|Brrr!/);
+    // That ends the round, and how it ended is on the TV alone.
+    await expect(bob.getByTestId('controller-big')).toHaveCount(0);
   })();
-  const dry = expect(ann.getByText('You stayed dry!')).toBeVisible({ timeout: 20_000 });
   const moves = (async () => {
     for (const dir of ['down', 'left', 'left', 'left', 'up', 'up', 'right', 'right'] as const) {
       await gesture(pad, dir);
       await ann.waitForTimeout(700);
     }
   })();
-  await Promise.all([sinks, dry, moves]);
+  await Promise.all([sinks, moves]);
   await expect(tv.getByTestId('results')).toBeVisible({ timeout: 90_000 });
 });

@@ -256,7 +256,7 @@ describe('thin ice', () => {
     const game = playGame(thinIce, 2, (g) => {
       start(g);
       g.leave(1);
-      expect(g.pad(0)).toMatchObject({ big: '+1', outcomeNote: 'You stayed dry!' });
+      expect(g.pad(0)).toMatchObject({ big: '+1' });
       g.advance(6_000);
     });
     expect(game.scores).toEqual({ p1: 1 });

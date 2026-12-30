@@ -69,7 +69,7 @@ describe('Word Bomb', () => {
         expect(tv.fuseMs).toBe(FUSE_START_MS);
         expect(tv.deadline).toBe(g.now() + FUSE_START_MS);
         expect(tv.players).toEqual(g.players.map((p) => ({ id: p.id, lives: livesFor(count), words: 0 })));
-        expect(g.pad(0)).toMatchObject({ done: false, big: tv.prompt.toUpperCase(), use: ['word'], timer: { from: g.now(), until: tv.deadline } });
+        expect(g.pad(0)).toMatchObject({ done: false, big: tv.prompt.toUpperCase(), use: ['word'] });
         expect(g.pad(1)).toMatchObject({ done: true, note: 'P1 has the bomb', use: ['word'] });
       });
     }
@@ -200,8 +200,8 @@ describe('Word Bomb', () => {
       expect(g.tv()).toMatchObject({ phase: 'boom', turn: null, boom: { playerId: 'p1', out: false } });
       expect(g.tv().players[0]!.lives).toBe(2);
       expect(g.tv().deadline).toBe(g.now() + BOOM_MS);
-      expect(g.pad(0)).toMatchObject({ big: 'Boom!', note: 'You lost a life', use: ['word'] });
-      expect(g.pad(1)).toMatchObject({ big: 'Boom!', note: 'P1 lost a life' });
+      expect(g.pad(0)).toMatchObject({ note: 'Watch the TV', use: ['word'] });
+      expect(g.pad(1)).toMatchObject({ note: 'Watch the TV' });
 
       sends(g, 0, word);
       expect(g.tv().players[0]!.words).toBe(0);
@@ -251,8 +251,8 @@ describe('Word Bomb', () => {
         if (i < 2) land(g);
       }
       expect(g.tv()).toMatchObject({ phase: 'done', winner: 'p3', turn: null, boom: { playerId: 'p1', out: true } });
-      expect(g.pad(2)).toMatchObject({ big: 'You win!', use: [] });
-      expect(g.pad(0)).toMatchObject({ big: 'Game over', note: 'Cy wins!' });
+      expect(g.pad(2)).toMatchObject({ note: 'Watch the TV', use: [] });
+      expect(g.pad(0)).toMatchObject({ note: 'Watch the TV' });
       expect(g.scores).toBeNull();
       g.advance(DONE_MS);
     });

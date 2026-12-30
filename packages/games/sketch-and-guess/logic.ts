@@ -213,9 +213,7 @@ export const sketchAndGuess = game({
       const drawing = playerId === t.drawer;
       const gained = t.gained[playerId];
       const timer = { from: since, until: deadline };
-      if (phase === 'reveal') {
-        return { big: t.word!, note: gained ? `+${gained} points` : drawing ? 'Nobody got it' : 'You missed it' };
-      }
+      if (phase === 'reveal') return { note: 'Watch the TV' };
       if (phase === 'choose') {
         if (!drawing) return { note: `${t.drawerName} is picking a word` };
         return { note: 'Your turn to draw! Pick a word', buzz: true, timer, options: t.choices.map((word) => ({ id: word, label: word })) };
@@ -223,9 +221,9 @@ export const sketchAndGuess = game({
       if (drawing) {
         return { use: ['ink'], big: t.word!, note: `${solvers(t).length} of ${guessers(t).length} got it`, timer, drawing: t.strokes };
       }
-      if (gained !== undefined) return { use: [], big: `+${gained}`, note: `You got it! It is ${t.word!}` };
+      if (gained !== undefined) return { use: [], note: 'You got it! Watch the TV' };
       const last = t.last[playerId];
       const verdict = last && (last.close ? `“${last.text}” is so close!` : `Not “${last.text}”. Keep going!`);
-      return { use: ['guess'], note: verdict ?? `${t.drawerName} is drawing. Type what you see on the TV`, timer };
+      return { use: ['guess'], note: verdict ?? `${t.drawerName} is drawing. Type what you see on the TV` };
     },
   });

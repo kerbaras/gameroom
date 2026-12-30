@@ -62,7 +62,6 @@ export function PickSurface({ label, options, chosen, shown, onShow, turn, disab
         <span className="controller__dots" aria-hidden>
           {options.map(({ id }) => <i key={id} className={id === option.id ? 'on' : undefined} />)}
         </span>
-        {!off && <span className="controller__how">{label}</span>}
       </GestureSurface>
     </div>
   );

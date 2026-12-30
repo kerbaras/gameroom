@@ -67,11 +67,10 @@ test('Puff Pop: blowing into the microphone pops balloons, and a phone that refu
   await expect(cy.getByText('Tap to turn on your microphone')).toBeHidden();
   await expect(cy.getByTestId('controller-level')).toHaveCount(0);
 
-  await expect(ann.getByText('Blow into your phone!')).toBeVisible({ timeout: 10_000 });
-  // A screen reader names the button after the way each phone can play.
+  // A screen reader names the button after the way each phone can play: the phone shows the cue alone.
   await expect(ann.getByTestId('gesture')).toHaveAccessibleName('Blow into your phone!');
   await expect(cy.getByTestId('gesture')).toHaveAccessibleName('Tap fast to pump it up!');
-  await expect(cy.getByText('Tap fast to pump it up!')).toBeVisible();
+  for (const phone of [ann, cy]) await expect(phone.getByTestId('gesture')).toHaveText('');
   // The host's End game is the only button on any phone.
   expect(await buttonCount(ann)).toBeLessThanOrEqual(1);
   for (const phone of [bob, cy]) expect(await buttonCount(phone)).toBe(0);
@@ -101,9 +100,9 @@ test('Puff Pop: blowing into the microphone pops balloons, and a phone that refu
   // The burst is the sprite kit's pop effect, and the phone acts out its gesture.
   await expect(tv.getByTestId('pf-seat').nth(2).locator('[data-sprite="pop"]')).toBeVisible();
   await expect(cy.locator('[data-sprite="tap"]')).toBeVisible();
-  // On its side, the phone still fits what it says.
+  // On its side, the phone still fits its cue.
   await cy.setViewportSize({ width: 740, height: 340 });
-  await expect(cy.getByText('Tap fast to pump it up!')).toBeInViewport({ ratio: 1 });
+  await expect(cy.locator('[data-sprite="tap"]')).toBeInViewport({ ratio: 1 });
   await expect(ann.locator('[data-sprite="blow"]')).toBeVisible();
 
   await expect(tv.getByTestId('results')).toBeVisible({ timeout: 40_000 });
