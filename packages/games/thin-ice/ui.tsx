@@ -40,6 +40,8 @@ export const thinIceUi: GameUi<never, TvView> = {
 
     const t = now();
     const cast = players.filter((p) => p.id in view.skaters);
+    // Long names give way to short ones; with none to give way, everyone shrinks alike.
+    const anyLong = cast.some((p) => p.name.length > SHORT_NAME);
     const dry = cast.filter((p) => !view.skaters[p.id]!.fellAt);
     const waiting = t < view.startsAt;
     const banner = view.overAt
@@ -71,7 +73,7 @@ export const thinIceUi: GameUi<never, TvView> = {
                 data-x={k.x}
                 data-y={k.y}
                 data-wet={!!k.fellAt}
-                style={{ '--player': p.color, '--spare': Math.max(0, p.name.length - SHORT_NAME) } as CSSProperties}
+                style={{ '--player': p.color, '--spare': Math.max(anyLong ? 0 : 1, p.name.length - SHORT_NAME) } as CSSProperties}
               >
                 <AvatarSprite className="ti__face" avatar={p.avatar} label="" action={k.fellAt ? 'lose' : 'idle'} />
                 <span className="ti__name">{p.name}</span>

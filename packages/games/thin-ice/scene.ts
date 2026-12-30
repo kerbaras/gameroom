@@ -237,10 +237,10 @@ export function createScene(canvas: HTMLCanvasElement) {
         if (k.move.n === s.n) s.to = here;
         else {
           setOff(s, k.move, here, now);
-          // Beside the two of them for a shove up or down, over their names for one along the row: never on a face.
+          // Beside the two of them, past whoever was shoved along a row: never on a face or a name.
           if (k.move.kind === 'shoved') {
-            if (k.move.dir === 'left' || k.move.dir === 'right') say('Bump!', '#ffffff', here.x, here.y - bodyH * 1.45);
-            else say('Bump!', '#ffffff', here.x + tw, here.y - bodyH * 0.5);
+            const past = k.move.dir === 'left' ? -1.15 : 1.15;
+            say('Bump!', '#ffffff', here.x + tw * (k.move.dir === 'left' || k.move.dir === 'right' ? past : 1), here.y - bodyH * 0.5);
           }
         }
         // A shoved skater flies out over the water before going under.
