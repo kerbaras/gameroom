@@ -111,7 +111,7 @@ test('Boardwalk Bowl: a swing of the phone bowls, a phone without motion flicks,
   await expect(last).toHaveText('XXX');
   expect(await last.evaluate((box) => box.scrollWidth <= box.clientWidth)).toBe(true);
   expect(await score(tv, 1)).toBe(bobs);
-  await expect(ann.getByTestId('bwl-hint')).toHaveText('Game over. Watch the TV!');
+  await expect(ann.getByText('Game over. Watch the TV!')).toBeVisible();
 
   await expect(tv.getByTestId('results')).toBeVisible({ timeout: 15_000 });
   await expect(tv.getByTestId('results')).toContainText('Ann');

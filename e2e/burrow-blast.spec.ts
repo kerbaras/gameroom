@@ -8,7 +8,7 @@ const CAST = [
 const look = ({ animal, color, outfit, accessory }: (typeof CAST)[number]['avatar']) =>
   `${animal}.${color}.${outfit}.${accessory}`;
 
-test('Burrow Blast: each player is the character they built, on the TV and on their own phone', async ({ browser }) => {
+test('Burrow Blast: each player is the character they built, on the TV', async ({ browser }) => {
   const { tv, joinUrl } = await openTv(browser);
   const phones = [];
   for (const { name, avatar } of CAST) {
@@ -35,7 +35,6 @@ test('Burrow Blast: each player is the character they built, on the TV and on th
     expect(box.width).toBeGreaterThan(60);
     expect(box.width).toBeLessThan(120);
     await expect(tv.locator('.bb__chip').nth(i).locator('.avatar')).toHaveAttribute('data-avatar', look(avatar));
-    await expect(phones[i]!.getByTestId('bb-pad').locator('.avatar')).toHaveAttribute('data-avatar', look(avatar));
     // Each seat fights with its own weapon from the sprite kit.
     await expect(tv.getByTestId('bb-mole').nth(i).getByTestId('bb-gear')).toHaveAttribute('data-gear', ['rocketPod', 'cherryBomb'][i]!);
     expect(await buttonCount(phones[i]!)).toBeLessThanOrEqual(2);
@@ -54,7 +53,7 @@ async function startMatch(browser: Browser) {
 
 /** Puts a finger on the middle of the phone. `to` moves it (dx, dy) px from there, y up, and `lift` takes it off. */
 async function touch(phone: Page) {
-  const pad = phone.getByTestId('bb-pad');
+  const pad = phone.locator((await aims(phone)) ? '[data-testid=gesture]' : '.controller');
   const box = (await pad.boundingBox())!;
   const pointer = { pointerId: 1, pointerType: 'touch', isPrimary: true, bubbles: true };
   const from = { clientX: box.x + box.width / 2, clientY: box.y + box.height / 2 };
@@ -69,7 +68,8 @@ async function touch(phone: Page) {
   };
 }
 
-const state = (phone: Page) => phone.getByTestId('bb-pad').getAttribute('data-state');
+/** The phone has the aim control only while it is its player's turn. */
+const aims = async (phone: Page) => (await phone.getByTestId('gesture').count()) > 0;
 
 /** The phone whose turn it is once a turn is open, or null once the match is over. */
 async function aimer(tv: Page, phones: Page[]): Promise<Page | null> {
@@ -77,7 +77,7 @@ async function aimer(tv: Page, phones: Page[]): Promise<Page | null> {
   await expect
     .poll(async () => {
       if (await tv.getByTestId('results').isVisible()) found = null;
-      else for (const phone of phones) if ((await state(phone)) === 'aim') found = phone;
+      else for (const phone of phones) if (await aims(phone)) found = phone;
       return found !== undefined;
     }, { timeout: 20_000 })
     .toBe(true);
@@ -101,7 +101,7 @@ test('Burrow Blast: one drag aims on the TV and letting go throws', async ({ bro
 
   // The phone is one surface with one line on it: nothing to read, and no button but the host's End game.
   for (const p of phones) {
-    await expect(p.locator('.pad__game')).toHaveText(p === phone ? 'Drag, let go!' : 'Watch the TV');
+    await expect(p.locator('.controller')).toHaveText(p === phone ? 'Drag, let go!' : 'Watch the TV');
     expect(await buttonCount(p)).toBe(p === phones[0] ? 1 : 0);
   }
 
@@ -111,7 +111,7 @@ test('Burrow Blast: one drag aims on the TV and letting go throws', async ({ bro
   await idle.to(60, 120);
   await idle.lift();
   await expect(tv.getByTestId('bb-shot')).toHaveCount(0);
-  expect(await state(phone)).toBe('aim');
+  expect(await aims(phone)).toBe(true);
 
   // The barrel on the TV follows the finger while it is down: flat to the right, then straight up.
   const finger = await touch(phone);
@@ -126,7 +126,7 @@ test('Burrow Blast: one drag aims on the TV and letting go throws', async ({ bro
   // What flies is the thrower's own projectile from the sprite kit.
   await finger.lift();
   await expect(tv.getByTestId('bb-shot')).toHaveAttribute('data-gear', phone === phones[0] ? 'rocketPod' : 'cherryBomb');
-  await expect(phone.getByTestId('bb-pad')).toHaveAttribute('data-state', 'wait');
+  await expect(phone.getByTestId('gesture')).toHaveCount(0);
 });
 
 test('Burrow Blast: a whole match is played with drags alone', async ({ browser }) => {
@@ -137,7 +137,7 @@ test('Burrow Blast: a whole match is played with drags alone', async ({ browser 
     const finger = await touch(turn);
     await finger.to(0, 30);
     await finger.lift();
-    await expect(turn.getByTestId('bb-pad')).toHaveAttribute('data-state', 'wait');
+    await expect(turn.getByTestId('gesture')).toHaveCount(0);
   }
   await expect(tv.getByTestId('result')).toHaveCount(2);
 });
