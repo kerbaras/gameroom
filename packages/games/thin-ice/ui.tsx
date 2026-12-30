@@ -1,4 +1,4 @@
-import { useEffect, useRef, type CSSProperties } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import type { GameUi } from '@tapup/engine/game-sdk';
 import { AvatarSprite } from '@tapup/engine/client/avatar';
 import { useTicker } from '@tapup/engine/client/clock';
@@ -11,6 +11,10 @@ interface TvView extends SceneView {
 }
 const THAW_SHOW_MS = 1_800;
 const GO_SHOW_MS = 900;
+/** How much of the TV's width the banner may take. */
+const BANNER_FILL = 0.92;
+/** A name this short always shows whole on the scoreboard. */
+const SHORT_NAME = 4;
 const secondsLeft = (until: number, now: number) => Math.max(0, Math.ceil((until - now) / 1000));
 
 export const thinIceUi: GameUi<never, TvView> = {
@@ -30,8 +34,14 @@ export const thinIceUi: GameUi<never, TvView> = {
       return () => cancelAnimationFrame(frame);
     }, []);
 
+    // A banner wider than the TV is scaled down to fit it.
+    const words = useRef<HTMLSpanElement>(null);
+    const [fit, setFit] = useState(1);
+
     const t = now();
     const cast = players.filter((p) => p.id in view.skaters);
+    // Long names give way to short ones; with none to give way, everyone shrinks alike.
+    const anyLong = cast.some((p) => p.name.length > SHORT_NAME);
     const dry = cast.filter((p) => !view.skaters[p.id]!.fellAt);
     const waiting = t < view.startsAt;
     const banner = view.overAt
@@ -45,6 +55,10 @@ export const thinIceUi: GameUi<never, TvView> = {
           : t >= view.thawAt && t < view.thawAt + THAW_SHOW_MS
             ? 'The ice is melting!'
             : '';
+    useLayoutEffect(() => {
+      const el = words.current;
+      setFit(el ? Math.min(1, (el.parentElement!.clientWidth * BANNER_FILL) / el.offsetWidth) : 1);
+    }, [banner]);
     return (
       <div className="ti">
         <canvas ref={canvas} className="ti__lake" data-testid="ti-lake" />
@@ -59,7 +73,7 @@ export const thinIceUi: GameUi<never, TvView> = {
                 data-x={k.x}
                 data-y={k.y}
                 data-wet={!!k.fellAt}
-                style={{ '--player': p.color } as CSSProperties}
+                style={{ '--player': p.color, '--spare': Math.max(anyLong ? 0 : 1, p.name.length - SHORT_NAME) } as CSSProperties}
               >
                 <AvatarSprite className="ti__face" avatar={p.avatar} label="" action={k.fellAt ? 'lose' : 'idle'} />
                 <span className="ti__name">{p.name}</span>
@@ -73,7 +87,9 @@ export const thinIceUi: GameUi<never, TvView> = {
         </ol>
         {banner && (
           <p key={banner} className={`ti__banner${banner.length > 3 ? ' ti__banner--long' : ''}`} data-testid="ti-banner">
-            {banner}
+            <span ref={words} className="ti__words" style={{ transform: `scale(${fit})` }}>
+              {banner}
+            </span>
           </p>
         )}
         {waiting && (
