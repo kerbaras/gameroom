@@ -65,7 +65,11 @@ export const THEMES: Theme[] = [
 export const MARGIN = 1;
 const column = (x: number) => Math.min(COLS - 1, Math.max(0, x));
 
-export const solidAt = (map: Parsed, x: number, y: number) => (y >= ROWS ? true : y < 0 ? false : map.solid[y]![column(x)]!);
+/** Rows painted above the level, so what reaches its top carries on to the top of a TV taller than the level. */
+export const SKY = ROWS;
+
+/** Ground carries on down past the bottom of the level, and up past the top of it where a wall reaches the top. */
+export const solidAt = (map: Parsed, x: number, y: number) => (y >= ROWS ? true : map.solid[Math.max(0, y)]![column(x)]!);
 
 /** The kit's neighbour mask of a ground tile: 1 for ground above it, 2 to its right, 4 below and 8 to its left. */
 export const groundMask = (map: Parsed, x: number, y: number) =>
