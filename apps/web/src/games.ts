@@ -23,6 +23,7 @@ import { memoryMatchUi } from '../../../packages/games/memory-match/ui';
 import { puffPopUi } from '../../../packages/games/puff-pop/ui';
 import { reactionDuelUi } from '../../../packages/games/reaction-duel/ui';
 import { sketchAndGuessUi } from '../../../packages/games/sketch-and-guess/ui';
+import { sardinesUi } from '../../../packages/games/sardines/ui';
 import { starCrewUi } from '../../../packages/games/star-crew/ui';
 import { auctionHouseUi } from '../../../packages/games/auction-house/ui';
 import { starScoopUi } from '../../../packages/games/star-scoop/ui';
@@ -66,4 +67,5 @@ export const GAME_UI: Record<string, GameUi> = {
   conductor: conductorUi as GameUi,
   'auction-house': auctionHouseUi as GameUi,
   'spy-among-us': spyAmongUsUi as GameUi,
+  sardines: sardinesUi as GameUi,
 };
