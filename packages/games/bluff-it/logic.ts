@@ -202,7 +202,7 @@ export const bluffIt = game({
       if (phase === 'vote') {
         const vote = t.votes[playerId];
         return {
-          note: vote === undefined ? 'Which one is true?' : 'Locked in',
+          note: vote === undefined ? 'Swipe through the answers. Which one is true?' : 'Locked in',
           options: t.options.flatMap((o, i) => (o.authors.includes(playerId) ? [] : [{ id: `${i}`, label: o.text }])),
           chosen: vote === undefined ? undefined : `${vote}`,
         };
