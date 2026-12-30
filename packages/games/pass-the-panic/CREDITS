@@ -1,10 +1,18 @@
 Pass the Panic art
 
-The players are the console's own avatars (packages/engine/avatar).
+Everything is from the Sunset Club sprite kit the repository owner provided for
+this project; its source is in assets/kit.
 
-art/dusk.webp is owner supplied: the backdrop of the Sunset Club sprite kit the
-repository owner provided for this project, cropped to the dusk sky, lake and
-grass (the same file Go Go Freeze uses). The bomb, its spark, the blast, the
-deflection bubble and the shield badge are original pixel art drawn in art.tsx;
-the meadow floor is drawn in pass-the-panic.css. No third-party pack is used.
-The type is the console's display font.
+Drawn by the console from the kit's code: the players (packages/engine/avatar),
+the calm bomb, shield and trophy, the effects, and the phone's gesture cues
+(packages/engine/sprites).
+
+Cut from the sheets `npm run assets` writes to dist/kit, eight frames a strip:
+- art/bat.png           Life/monster/bat, clip walkFront
+- art/cherry-bomb.png   Gear/cherryBomb/hand
+- art/fixtures.png      Terrain/props: lamp, bush, flower, mushroom (a row each)
+- art/ground.png        Terrain/side, meadow, one tile of each of the four variants:
+                        edge tiles (mask 14) over solid ones (mask 15)
+
+art/dusk.webp is the kit's backdrop, cropped to the dusk sky, lake and grass (the
+same file Go Go Freeze uses). The type is the console's display font.
