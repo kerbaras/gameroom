@@ -1,0 +1,119 @@
+.hst { flex: 1; position: relative; overflow: hidden; background: #170f32; color: #fff; font-family: var(--font-display); --c: min(5.6vw, 9.3vh); }
+.hst__hud { position: absolute; top: 1.6vh; left: 1.5vw; right: 1.5vw; height: 9vh; display: flex; align-items: center; justify-content: center; gap: 1vw; z-index: 3; }
+.hst__chip {
+  display: flex; align-items: center; gap: 0.6vw; padding: 0.4vh 1.2vw; border-radius: 99rem; white-space: nowrap;
+  background: #45318f; color: #fff; border: 0.35vh solid #1b0d3c; box-shadow: 0 0.5vh 0 #1b0d3c;
+  font-size: 4vh; font-weight: 400; line-height: 1.2; font-variant-numeric: tabular-nums;
+}
+.hst__chip--lookout { background: var(--player); color: #1b0d3c; min-width: 0; }
+.hst__chip--loot { background: #ffdf4d; color: #1b0d3c; }
+.hst__chip--clock { background: #fff; color: #1b0d3c; min-width: 6vw; justify-content: center; }
+.hst__face { flex: none; height: 6vh; margin: -1.6vh 0 -0.2vh; }
+.hst__name { max-width: 16vw; overflow: hidden; text-overflow: ellipsis; }
+.hst__alarms { gap: 0.5vw; }
+.hst__alarm { width: 3vh; height: 3vh; border-radius: 50%; background: #2a1b5e; border: 0.35vh solid #1b0d3c; }
+.hst__alarm--on { background: #ff4d6d; box-shadow: 0 0 1.6vh #ff4d6d; animation: hst-blink 0.5s steps(2) infinite; }
+
+.hst__vault {
+  position: absolute; left: 50%; bottom: 1.5vh; width: calc(17 * var(--c)); height: calc(9 * var(--c)); transform: translateX(-50%);
+  image-rendering: pixelated;
+}
+.hst__floor, .hst__wall, .hst__route, .hst__sight, .hst__gem, .hst__guard, .hst__thief, .hst__stairs, .hst__portal {
+  position: absolute; left: calc(var(--x) * var(--c)); top: calc(var(--y) * var(--c)); width: var(--c); height: var(--c);
+}
+.hst__floor { background: url('./art/floor.png') calc(var(--tile) / 15 * 100%) 0 / 1600% 100%; }
+.hst__wall { background: url('./art/wall.png') 0 0 / 100% 100%; margin-top: calc(var(--c) * 0.19); box-shadow: 0 calc(var(--c) * -0.1) 0 #997aca; }
+.hst__stairs {
+  margin: calc(var(--c) * -1.5) 0 0 calc(var(--c) * -0.75); width: calc(var(--c) * 2.5); height: calc(var(--c) * 3);
+  background: url('./art/stairs.png') 0 0 / 100% 100%;
+}
+.hst__portal {
+  --s: calc(var(--c) * 2.5); margin: calc(var(--c) * -1.65) 0 0 calc(var(--c) * -0.75); width: var(--s); height: calc(var(--c) * 3);
+  background: url('./art/portal.png') 0 0 / 800% 100%; filter: saturate(0.25) brightness(0.7);
+}
+.hst__portal--open { filter: none; animation: hst-frames 0.9s steps(8) infinite; }
+.hst__route::after { content: ''; position: absolute; inset: 40%; border-radius: 50%; background: #ff9d92; opacity: 0.8; }
+.hst__sight { background: rgb(255 77 109 / 0.45); box-shadow: inset 0 0 0 calc(var(--c) * 0.06) #ff4d6d; }
+.hst__gem {
+  --s: calc(var(--c) * 1.5); margin: calc(var(--c) * -0.3) 0 0 calc(var(--c) * -0.25); width: var(--s); height: var(--s);
+  background: url('./art/gem.png') 0 0 / 800% 100%; animation: hst-frames 0.9s steps(8) infinite;
+}
+.hst__gem--icon { position: static; --s: 5.4vh; margin: -1vh -0.6vw -1vh -1vw; image-rendering: pixelated; }
+.hst__guard {
+  --s: calc(var(--c) * 1.9); margin: calc(var(--c) * -0.75) 0 0 calc(var(--c) * -0.45); width: var(--s); height: var(--s); z-index: 3;
+  background: url('./art/guard.png') 0 0 / 800% 100%; animation: hst-frames 0.84s steps(8) infinite;
+  transition: left var(--tick) linear, top var(--tick) linear;
+}
+.hst__guard--left { scale: -1 1; }
+.hst__alert {
+  --s: calc(var(--c) * 1.9); position: absolute; left: 0; bottom: 55%; width: var(--s); height: var(--s);
+  background: url('./art/alert.png') 0 0 / 1000% 100%; animation: hst-frames-10 0.7s steps(10) infinite;
+}
+.hst__thief { z-index: 2; transition: left 0.16s ease-out, top 0.16s ease-out; translate: calc(var(--lane) * var(--c) * 0.22) 0; }
+.hst__thief::before {
+  content: ''; position: absolute; left: 10%; right: 10%; bottom: 4%; height: 30%; border-radius: 50%;
+  background: var(--player); border: calc(var(--c) * 0.05) solid #1b0d3c;
+}
+.hst__body { position: absolute; left: 50%; bottom: 14%; height: calc(var(--c) * 1.45); translate: -50% 0; }
+.hst__tag {
+  position: absolute; left: 50%; top: 100%; z-index: 1;
+  translate: calc(-50% - var(--lane) * var(--c) * 0.22) calc(-20% + var(--rank) * 105%); padding: 0 0.5vw; border-radius: 99rem; white-space: nowrap;
+  background: var(--player); color: #1b0d3c; border: 0.25vh solid #1b0d3c; font-size: 2.2vh; line-height: 1.3;
+  max-width: calc(var(--c) * 2.6); overflow: hidden; text-overflow: ellipsis;
+}
+/* A stack of names too tall for the room under its tile goes up over the heads instead of down off the screen. */
+.hst__thief--up .hst__tag { top: auto; bottom: 165%; translate: calc(-50% - var(--lane) * var(--c) * 0.22) calc(var(--rank) * -105%); }
+.hst__thief--spotted .hst__body { animation: hst-shake 0.1s linear infinite alternate; filter: drop-shadow(0 0 1vh #ff4d6d); }
+.hst__thief--out { opacity: 0; transition: opacity 0.5s, left 0.16s, top 0.16s; }
+.hst__dark { position: absolute; inset: -4vh -50vw; pointer-events: none; z-index: 2; background: radial-gradient(ellipse at 50% 55%, transparent 45%, rgb(12 6 32 / 0.6) 100%); }
+.hst--jammed .hst__dark { background: rgb(87 245 206 / 0.14); }
+
+.hst__banner {
+  position: absolute; left: 0; right: 0; top: 30vh; z-index: 4; text-align: center; pointer-events: none;
+  font-size: 15vh; font-weight: 400; line-height: 1; color: #ffdf4d;
+  -webkit-text-stroke: 1.2vh #1b0d3c; paint-order: stroke fill; animation: hst-pop 0.45s cubic-bezier(0.2, 1.6, 0.4, 1) both;
+}
+.hst--play .hst__banner { top: 13vh; font-size: 8vh; color: #57f5ce; -webkit-text-stroke-width: 0.9vh; }
+.hst__how {
+  position: absolute; left: 4vw; right: 4vw; top: 50vh; z-index: 4; text-align: center;
+  font-size: 4.6vh; font-weight: 400; line-height: 1.35; -webkit-text-stroke: 0.8vh #1b0d3c; paint-order: stroke fill;
+}
+@keyframes hst-frames { to { background-position-x: calc(var(--s) * -8); } }
+@keyframes hst-frames-10 { to { background-position-x: calc(var(--s) * -10); } }
+@keyframes hst-flash { 50% { background: #b3122f; } }
+@keyframes hst-blink { 50% { opacity: 0.45; } }
+@keyframes hst-shake { from { transform: translateX(-4%); } to { transform: translateX(4%); } }
+@keyframes hst-pop { from { transform: scale(0.4); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+
+.hst-pad {
+  flex: 1; width: 100%; min-height: 60vh; border: 4px solid transparent; border-radius: var(--radius);
+  background: var(--surface); color: var(--text);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1rem; padding: 1.25rem; text-align: center;
+}
+.hst-pad--spotted { background: #ff4d6d; color: #fff; animation: hst-flash 0.3s steps(2) infinite; }
+.hst-pad--jammed { background: #57f5ce; color: #1b0d3c; }
+.hst-pad__role { font-family: var(--font-display); font-size: 1.5rem; line-height: 1.1; white-space: nowrap; }
+.hst-pad__me { position: relative; width: min(46vw, 28vh); margin: 2.5rem; }
+.hst-pad__me .avatar { display: block; width: 100%; }
+.hst-pad__arrow { position: absolute; font-style: normal; font-size: 2.4rem; line-height: 1; }
+.hst-pad__arrow--up { bottom: calc(100% + 1.4rem); left: 0; right: 0; }
+.hst-pad__arrow--down { top: calc(100% + 0.2rem); left: 0; right: 0; }
+.hst-pad__arrow--left { right: calc(100% + 0.2rem); top: 40%; }
+.hst-pad__arrow--right { left: calc(100% + 0.2rem); top: 40%; }
+.hst-pad__say { min-height: 4.6rem; font-family: var(--font-display); font-size: 2.1rem; line-height: 1.1; }
+.hst-pad__hint { font-size: 1.05rem; font-weight: 800; line-height: 1.3; }
+.hst-pad--lookout { position: relative; overflow: hidden; min-height: 70vh; --c: min((100dvh - 15rem) / 17, (100vw - 11rem) / 9); }
+/* The vault is as wide as the TV's, so the lookout holds the phone sideways and the whole card turns with it. */
+.hst-pad__turn {
+  position: absolute; left: 50%; top: 50%; width: calc(17 * var(--c)); translate: -50% -50%; rotate: 90deg;
+  display: flex; flex-direction: column; align-items: center; gap: 0.5rem;
+}
+.hst-pad__turn .hst-pad__say { min-height: 0; font-size: 1.7rem; white-space: nowrap; }
+.hst-pad__map { position: relative; left: auto; bottom: auto; transform: none; flex: none; background: #170f32; border-radius: 0.4rem; outline: 0.3rem solid #170f32; }
+@media (orientation: landscape) {
+  .hst-pad--lookout { --c: min((100vw - 6rem) / 17, (100dvh - 12rem) / 9); }
+  .hst-pad__turn { rotate: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hst__banner, .hst__alarm--on, .hst-pad--spotted, .hst__thief--spotted .hst__body { animation: none; }
+}
