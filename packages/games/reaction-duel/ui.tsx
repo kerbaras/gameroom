@@ -43,7 +43,7 @@ function useArrived(round: number, reveal: boolean): boolean {
 }
 
 /** The round's winner lifts the cup. */
-const CUP: Attachment[] = [{ prop: 'trophy', socket: 'crown' }];
+const CUP: Attachment[] = [{ prop: 'trophy', socket: 'pawB' }];
 
 type Run = 'ready' | 'stun' | 'sleep' | 'runRight' | 'win' | 'idle';
 
