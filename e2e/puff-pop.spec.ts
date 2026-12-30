@@ -112,7 +112,8 @@ test('Puff Pop: blowing into the microphone pops balloons, and a phone that refu
 
 test('Puff Pop: a full row keeps whole names, an even shake, calm balloons on request, and no burst or string nobody earned', async ({ browser }) => {
   test.setTimeout(90_000);
-  const names = ['Maximiliano', 'Guillermina', 'Christopher', 'Ana Sofia', 'Bartholomew', 'Bob', 'Zed the Great', 'Q'].map((name) => name.slice(0, 12));
+  // Long names, and twelve of the widest letters: the longest name the join form takes.
+  const names = ['Maximiliano', 'Guillermina', 'WWWWWWWWWWWW', 'Christopher', 'Bartholomew', 'Ana Sofia', 'Bob', 'Q'];
   const { tv, joinUrl } = await openTv(browser);
   const phones: Page[] = [];
   for (const name of names) phones.push(await joinPhone(browser, joinUrl, name));

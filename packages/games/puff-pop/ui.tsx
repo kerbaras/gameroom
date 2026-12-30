@@ -3,6 +3,7 @@ import type { GameUi, Player } from '@tapup/engine/game-sdk';
 import { clips, duration, type Action } from '@tapup/engine/avatar';
 import { AvatarSprite } from '@tapup/engine/client/avatar';
 import { useTicker } from '@tapup/engine/client/clock';
+import { useFit } from '@tapup/engine/client/fit';
 import { EffectSprite } from '@tapup/engine/client/sprites';
 import { Balloon } from './art';
 import { BLOW_MS, READY_MS } from './logic';
@@ -96,7 +97,9 @@ function Seat({
         )}
       </span>
       <span className="pf__plate">
-        <span className="pf__name">{player.name}</span>
+        <span className="pf__name" ref={useFit<HTMLSpanElement>(player.name)}>
+          <span>{player.name}</span>
+        </span>
         <span className="pf__count">{popped}</span>
       </span>
     </li>
