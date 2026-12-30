@@ -7,7 +7,11 @@ export type Control =
   | { kind: 'swipe'; label: string }
   | ({ kind: 'mash'; label: string } & MashOptions)
   | ({ kind: 'shake'; label: string } & ShakeOptions)
-  | ({ kind: 'blow'; label: string } & BlowOptions);
+  | ({ kind: 'blow'; label: string } & BlowOptions)
+  | { kind: 'steer'; label: string; axis: SteerAxis; touch: string };
+
+/** `x` steers left (-1) to right (1). `y` steers like a stick: down (-1) to up (1), which is the top of the phone tipped toward the player. */
+export type SteerAxis = 'x' | 'y';
 
 export interface MashOptions {
   /** More than a thumb makes in a second; anything past it is not counted. */
@@ -46,6 +50,7 @@ export interface ControlValues {
   mash: number;
   shake: number;
   blow: number;
+  steer: number;
 }
 
 /** On while a finger is down. `label` shows when it is up, `held` while it is down. */
@@ -62,6 +67,9 @@ export const shake = (label: string, options: ShakeOptions) => ({ kind: 'shake',
 
 /** Breath on the microphone, by how hard it is. The phone asks for the microphone at the first tap; without it, tapping counts. */
 export const blow = (label: string, options: BlowOptions) => ({ kind: 'blow', label, ...options }) as const;
+
+/** From -1 to 1 by leaning the phone, or by holding one half of it: `touch` is what the phone says when it cannot feel a lean. */
+export const steer = (axis: SteerAxis, label: string, touch: string) => ({ kind: 'steer', axis, label, touch }) as const;
 
 export type Controls = Readonly<Record<string, Control>>;
 
@@ -87,6 +95,7 @@ const VALUES = {
   mash: batch(MAX_BATCH.mash),
   shake: batch(MAX_BATCH.shake),
   blow: batch(MAX_BATCH.blow),
+  steer: z.number().min(-1).max(1),
 };
 
 /** Accepts only the inputs these controls can send. */
