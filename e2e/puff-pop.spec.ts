@@ -1,5 +1,5 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
-import { PHONE, buttonCount, chooseGame, expectApart, expectSeats, gesture, openPhone as joinPhone, openTv } from './harness';
+import { PHONE, buttonCount, chooseGame, expectSeats, gesture, openPhone as joinPhone, openTv } from './harness';
 
 type Mic = 'allowed' | 'refused';
 
@@ -87,8 +87,8 @@ test('Puff Pop: blowing into the microphone pops balloons, and a phone that refu
   expect(await popped(tv, 1)).toBeLessThan(await popped(tv, 0));
   expect((await popped(tv, 1)) + (await full(tv, 1))).toBeGreaterThan(0);
   await expect(tv.getByTestId('pf-seat').nth(0)).toHaveAttribute('data-leads', 'true');
-  // Her phone counts the same pops as the TV.
-  await expect.poll(async () => Number(await ann.getByTestId('controller-big').innerText())).toBe(await popped(tv, 0));
+  // The pops are counted on the TV only: her phone shows no score.
+  await expect(ann.getByTestId('controller-big')).toHaveCount(0);
 
   // Cy pumps with taps: five units of air each, the first balloon holds ninety.
   const pad = cy.getByTestId('gesture');
@@ -97,13 +97,12 @@ test('Puff Pop: blowing into the microphone pops balloons, and a phone that refu
   expect(await popped(tv, 2)).toBe(0);
   await gesture(pad);
   await expect.poll(() => popped(tv, 2)).toBe(1);
-  await expect(cy.getByTestId('controller-big')).toHaveText('1');
+  await expect(cy.getByTestId('controller-big')).toHaveCount(0);
   // The burst is the sprite kit's pop effect, and the phone acts out its gesture.
   await expect(tv.getByTestId('pf-seat').nth(2).locator('[data-sprite="pop"]')).toBeVisible();
   await expect(cy.locator('[data-sprite="tap"]')).toBeVisible();
-  // On its side, the phone keeps the count clear of the bar and still fits what it says.
+  // On its side, the phone still fits what it says.
   await cy.setViewportSize({ width: 740, height: 340 });
-  await expectApart(cy.getByTestId('controller-big'), cy.getByTestId('controller-fill'));
   await expect(cy.getByText('Tap fast to pump it up!')).toBeInViewport({ ratio: 1 });
   await expect(ann.locator('[data-sprite="blow"]')).toBeVisible();
 
