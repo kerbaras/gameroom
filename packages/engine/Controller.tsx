@@ -159,7 +159,7 @@ export function Controller({ controls, view, send, now, Scene, Option }: Props) 
         ) : control.kind === 'fling' ? (
           <FlingSurface key={name} label={control.label} flick={control.flick} disabled={over || waiting} send={sendAs(name)} />
         ) : control.kind === 'write' ? (
-          <WriteSurface key={name} label={control.label} max={control.max} share={control.share} back={view.back} turn={view.turn} disabled={over} flush={flush} send={sendAs(name)} />
+          <WriteSurface key={name} label={control.label} max={control.max} share={control.share} back={view.back} turn={view.turn} disabled={over} alone={all.length === 1} flush={flush} send={sendAs(name)} />
         ) : control.kind === 'draw' ? (
           <DrawSurface key={name} label={control.label} drawing={view.drawing ?? []} disabled={over} send={sendAs(name)} />
         ) : (

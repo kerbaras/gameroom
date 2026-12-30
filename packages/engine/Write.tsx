@@ -6,7 +6,7 @@ import type { Returned } from './game';
 const SHARE_MS = 300;
 
 /** A line of text to send. It stays on the phone while there is nobody to write for, so the keyboard stays up between turns. */
-export function WriteSurface({ label, max, share, back, turn, disabled, flush, send }: {
+export function WriteSurface({ label, max, share, back, turn, disabled, alone, flush, send }: {
   label: string;
   max: number;
   /** Send what is being typed too. */
@@ -14,6 +14,8 @@ export function WriteSurface({ label, max, share, back, turn, disabled, flush, s
   back?: Returned;
   turn?: number;
   disabled: boolean;
+  /** Nothing beside it: with another control, that one ends the turn and takes the room of the button. */
+  alone: boolean;
   /** Set to what sends the text not shared yet, for a control whose use may end the turn. */
   flush: RefObject<(() => void) | null>;
   send: (written: Written) => void;
@@ -80,9 +82,11 @@ export function WriteSurface({ label, max, share, back, turn, disabled, flush, s
         spellCheck={false}
       />
       {/* Keeps the keyboard open: the button never takes focus from the field. */}
-      <button className="controller__send" disabled={!ready} onPointerDown={(e) => e.preventDefault()} onMouseDown={(e) => e.preventDefault()}>
-        Send
-      </button>
+      {alone && (
+        <button className="controller__send" disabled={!ready} onPointerDown={(e) => e.preventDefault()} onMouseDown={(e) => e.preventDefault()}>
+          Send
+        </button>
+      )}
     </form>
   );
 }

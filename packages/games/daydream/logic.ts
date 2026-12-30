@@ -244,7 +244,7 @@ export const daydream = game({
       if (phase === 'clue') {
         if (!telling) return { use: ['story'], note: `${teller} is dreaming up a clue. Look through your cards`, options: handOf(t, playerId) };
         return {
-          note: t.said ? `“${t.said}” it is. Now swipe up its card` : 'You are the storyteller! Give a clue for one of your cards',
+          note: t.said ? `“${t.said}” it is. Now swipe up its card` : 'Give a clue for one of your cards',
           buzz: true,
           timer,
           options: handOf(t, playerId),
