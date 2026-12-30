@@ -11,9 +11,16 @@ type TvView = ReturnType<typeof bumperBuddies.tvView>;
 /** How long "Bump!" and a knock-out stay on the TV. */
 const GO_MS = 900;
 const KO_MS = 2_200;
+/** The newest knock-outs, each on a line of its own; more would run down onto the float. */
+const KO_LINES = 3;
 
 const vars = (v: Record<string, string | number>) => v as CSSProperties;
-const secondsLeft = (until: number, t: number) => Math.max(1, Math.ceil((until - t) / 1000));
+/** The countdown is "3, 2, 1": the first half second of getting ready is still a 3. */
+const secondsLeft = (until: number, t: number) => Math.min(3, Math.max(1, Math.ceil((until - t) / 1000)));
+/** A row of score chips holds this many at full size; a fuller room gets smaller ones, so the row never wraps onto the float. */
+const ROW = 6;
+/** More names than this do not fit one line of the banner. */
+const NAMED = 3;
 const list = (names: string[]) => (names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : (names[0] ?? ''));
 
 export const bumperBuddiesUi: GameUi<never, TvView> = {
@@ -45,12 +52,19 @@ export const bumperBuddiesUi: GameUi<never, TvView> = {
     const t = now();
     const buddies = players.filter((p) => p.id in view.buddies);
     const nameOf = (id: string | null) => players.find((p) => p.id === id)?.name;
-    const ko = view.kos.filter((k) => t - k.at < KO_MS).at(-1);
+    // Whoever has left the room is not named.
+    const kos = view.kos.filter((k) => t - k.at < KO_MS && nameOf(k.who)).slice(-KO_LINES);
+    const winners = view.winners.map(nameOf).filter((name) => name !== undefined);
+    const last = view.round >= ROUNDS ? ' the last round!' : '!';
     const banner =
       view.phase === 'ready'
         ? String(secondsLeft(view.startsAt, t))
         : view.phase === 'over'
-          ? `${list(view.winners.map((id) => nameOf(id) ?? '?'))} ${view.winners.length > 1 ? 'tie' : 'wins'}${view.round >= ROUNDS ? ' the last round!' : '!'}`
+          ? winners.length > NAMED
+            ? `${winners.length}-way tie${last === '!' ? '!' : ` in${last}`}`
+            : winners.length
+              ? `${list(winners)} ${winners.length > 1 ? 'tie' : 'wins'}${last}`
+              : null
           : t - view.startsAt < GO_MS
             ? 'Bump!'
             : null;
@@ -59,7 +73,7 @@ export const bumperBuddiesUi: GameUi<never, TvView> = {
       <div className="bump" data-testid="bump" data-phase={view.phase} data-round={view.round}>
         <canvas ref={canvas} className="bump__stage" />
         <header className="bump__hud">
-          <ul className="bump__scores">
+          <ul className="bump__scores" data-crowd={buddies.length > ROW || undefined}>
             {buddies.map((p) => {
               const b = view.buddies[p.id]!;
               return (
@@ -81,10 +95,14 @@ export const bumperBuddiesUi: GameUi<never, TvView> = {
           </p>
         )}
         {view.phase === 'ready' && <p className="bump__how">Hold to charge. Let go to ram where your arrow points.</p>}
-        {ko && view.phase !== 'ready' && (
-          <p key={ko.at} className="bump__ko">
-            {ko.by ? `${nameOf(ko.by)} dunked ${nameOf(ko.who)}!` : `${nameOf(ko.who)} fell in!`}
-          </p>
+        {view.phase !== 'ready' && kos.length > 0 && (
+          <ul className="bump__kos" data-testid="bump-kos">
+            {kos.map((ko) => (
+              <li key={ko.who} className="bump__ko">
+                {nameOf(ko.by) ? `${nameOf(ko.by)} dunked ${nameOf(ko.who)}!` : `${nameOf(ko.who)} fell in!`}
+              </li>
+            ))}
+          </ul>
         )}
       </div>
     );
