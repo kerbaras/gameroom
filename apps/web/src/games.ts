@@ -5,6 +5,7 @@ import { boardwalkBowlUi } from '../../../packages/games/boardwalk-bowl/ui';
 import { burrowBlastUi } from '../../../packages/games/burrow-blast/ui';
 import { tugOfWarUi } from '../../../packages/games/tug-of-war/ui';
 import { butterChurnUi } from '../../../packages/games/butter-churn/ui';
+import { conductorUi } from '../../../packages/games/conductor/ui';
 import { countUpUi } from '../../../packages/games/count-up/ui';
 import { daydreamUi } from '../../../packages/games/daydream/ui';
 import { fizzShakeUi } from '../../../packages/games/fizz-shake/ui';
@@ -60,4 +61,5 @@ export const GAME_UI: Record<string, GameUi> = {
   'thin-ice': thinIceUi as GameUi,
   'star-crew': starCrewUi as GameUi,
   'hot-potato-quiz': hotPotatoQuizUi as GameUi,
+  conductor: conductorUi as GameUi,
 };
