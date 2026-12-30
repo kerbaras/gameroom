@@ -1,28 +1,15 @@
-import { memo, useEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
+import { memo, useRef, type CSSProperties } from 'react';
 import type { GameUi, Player } from '@tapup/engine/game-sdk';
 import { AvatarSprite } from '@tapup/engine/client/avatar';
 import { useTicker } from '@tapup/engine/client/clock';
 import { EffectSprite } from '@tapup/engine/client/sprites';
 import type { Action } from '@tapup/engine/avatar';
 import type { Effect } from '@tapup/engine/sprites';
-import { HEIGHT, MAX_HP, MAX_POWER, MIN_POWER, SAMPLE_MS, STEP, WIDTH, type burrowBlast } from './logic';
-import { FULL_DRAG, readDrag, type Aim } from './aim';
+import { HEIGHT, MAX_HP, SAMPLE_MS, STEP, WIDTH, type burrowBlast } from './logic';
 import { FIXTURES, FIXTURE_FRAME_MS, GEAR_FRAME_MS, PIXEL, TILE, TILES, TURF, gearOf, type Gear, type Sheet } from './sprites';
 import './burrow-blast.css';
 
 type TvView = ReturnType<typeof burrowBlast.tvView>;
-type PadView = ReturnType<typeof burrowBlast.padView>;
-type Input = { angle: number; power: number; fire: boolean };
-
-/** The TV hears about a moving aim this often at most. */
-const AIM_SEND_MS = 80;
-/** Degrees of angle and points of power each arrow key adds. */
-const KEY_AIM: Record<string, readonly [number, number]> = {
-  ArrowLeft: [5, 0],
-  ArrowRight: [-5, 0],
-  ArrowUp: [0, 5],
-  ArrowDown: [0, -5],
-};
 
 const secondsLeft = (until: number, now: number) => Math.max(0, Math.ceil((until - now) / 1000));
 const rad = (angle: number) => (angle * Math.PI) / 180;
@@ -325,7 +312,7 @@ function tvStatus(view: TvView, players: Map<string, Player>, now: number) {
   return view.blast?.hits.length ? 'Direct hit!' : 'Just dirt.';
 }
 
-export const burrowBlastUi: GameUi<Input, TvView, PadView> = {
+export const burrowBlastUi: GameUi<never, TvView> = {
   Tv({ view, players, now }) {
     useTicker(view.phase === 'flight' ? 33 : 130);
     const byId = new Map(players.map((p) => [p.id, p]));
@@ -361,130 +348,6 @@ export const burrowBlastUi: GameUi<Input, TvView, PadView> = {
             </ul>
           </div>
         </div>
-      </div>
-    );
-  },
-
-  Pad({ view, me, send }) {
-    // The stroke under the finger: where it landed, and the aim it reads as once it has left the dead zone.
-    const stroke = useRef<{ id: number; x: number; y: number; aim: Aim | null } | null>(null);
-    // The aim the TV shows, which the keys carry on from.
-    const keyed = useRef<Aim>({ angle: view.angle, power: view.power });
-    const unsent = useRef<{ aim: Aim; timer: number } | null>(null);
-    const sendLatest = useRef(send);
-    sendLatest.current = send;
-    const [armed, setArmed] = useState(false);
-    const canAim = view.out === null && view.myTurn && view.phase === 'aim';
-
-    const drop = () => {
-      if (unsent.current) clearTimeout(unsent.current.timer);
-      unsent.current = null;
-      stroke.current = null;
-      setArmed(false);
-    };
-    useEffect(() => drop, []);
-    useEffect(() => {
-      if (!canAim) drop();
-    }, [canAim]);
-
-    /** Lets the TV follow the barrel without sending every pixel of the drag. */
-    const show = (aim: Aim) => {
-      if (unsent.current) {
-        unsent.current.aim = aim;
-        return;
-      }
-      const timer = window.setTimeout(() => {
-        const { aim: latest } = unsent.current!;
-        unsent.current = null;
-        keyed.current = latest;
-        sendLatest.current({ ...latest, fire: false });
-      }, AIM_SEND_MS);
-      unsent.current = { aim, timer };
-    };
-    const fire = (aim: Aim) => {
-      keyed.current = aim;
-      drop();
-      send({ ...aim, fire: true });
-      navigator.vibrate?.(30);
-    };
-
-    const read = (from: { x: number; y: number }, e: PointerEvent<HTMLElement>) =>
-      readDrag(e.clientX - from.x, from.y - e.clientY, Math.min(window.innerWidth, window.innerHeight) * FULL_DRAG);
-
-    const status =
-      view.phase === 'done'
-        ? view.won
-          ? 'You win!'
-          : view.winnerName
-            ? `${view.winnerName} wins`
-            : 'Nobody made it out!'
-        : view.out !== null
-          ? view.out === 'drowned'
-            ? 'You drowned'
-            : 'You are out'
-          : canAim
-            ? 'Drag, let go!'
-            : 'Watch the TV';
-
-    return (
-      <div
-        className={`gesture bb-pad${canAim ? ' bb-pad--go' : ''}${armed ? ' bb-pad--armed' : ''}`}
-        role="button"
-        tabIndex={0}
-        aria-disabled={!canAim || undefined}
-        aria-label="Drag to aim, let go to throw"
-        data-testid="bb-pad"
-        data-state={canAim ? 'aim' : 'wait'}
-        onPointerDown={(e) => {
-          if (!canAim || stroke.current) return;
-          try {
-            e.currentTarget.setPointerCapture(e.pointerId);
-          } catch {
-            // a pointer that cannot be captured still aims while it stays on the surface
-          }
-          stroke.current = { id: e.pointerId, x: e.clientX, y: e.clientY, aim: null };
-        }}
-        onPointerMove={(e) => {
-          const s = stroke.current;
-          if (!s || s.id !== e.pointerId) return;
-          const aim = read(s, e);
-          if (aim && !s.aim) navigator.vibrate?.(8);
-          s.aim = aim;
-          setArmed(aim !== null);
-          if (aim) show(aim);
-        }}
-        onPointerUp={(e) => {
-          const s = stroke.current;
-          if (!s || s.id !== e.pointerId) return;
-          // The finger may have moved since the last move event: the throw is where it lifted.
-          const aim = read(s, e);
-          if (aim) fire(aim);
-          else drop();
-        }}
-        onPointerCancel={drop}
-        onKeyDown={(e) => {
-          if (!canAim || e.repeat) return;
-          const step = KEY_AIM[e.key];
-          if (step) {
-            const from = unsent.current?.aim ?? keyed.current;
-            show({
-              angle: clamp(from.angle + step[0], 0, 180),
-              power: clamp(from.power + step[1], MIN_POWER, MAX_POWER),
-            });
-          } else if (e.key === 'Enter' || e.key === ' ') fire(unsent.current?.aim ?? keyed.current);
-          else return;
-          e.preventDefault();
-        }}
-      >
-        <AvatarSprite
-          className="bb-pad__me"
-          avatar={me.avatar}
-          action={view.phase === 'done' && view.won ? 'win' : view.out !== null ? 'down' : canAim ? 'ready' : 'idle'}
-          play
-        />
-        <span className="bb-pad__status" data-testid="bb-pad-status">
-          {status}
-        </span>
       </div>
     );
   },

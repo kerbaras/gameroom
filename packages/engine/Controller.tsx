@@ -4,12 +4,13 @@ import { GestureSurface, SHAKE_MIN, useMotionAccess, useShake, useTilt, type Pre
 import { useBlow } from './client/mic';
 import { Die } from './client/die';
 import { CueSprite } from './client/sprites';
+import { AimSurface } from './Aim';
 import { PickSurface } from './Pick';
 import { MAX_BATCH, type Control, type ControlInput, type Controls, type ShakeOptions, type SteerAxis, type SwipeDir } from './controls';
 import type { PhoneView, Secret } from './game';
 import './controller.css';
 
-const CUES = { hold: 'hold', tap: 'tap', mash: 'tap', shake: 'shake', blow: 'blow', steer: 'hold', pick: 'swipeUp', peek: 'hold' } as const;
+const CUES = { hold: 'hold', tap: 'tap', mash: 'tap', shake: 'shake', blow: 'blow', steer: 'hold', pick: 'swipeUp', peek: 'hold', aim: 'swipeUp' } as const;
 const SWIPE_CUES = { left: 'swipeLeft', up: 'swipeUp', right: 'swipeRight', down: 'swipeDown' } as const;
 const SEND_EVERY_MS = 150;
 
@@ -122,6 +123,8 @@ export function Controller({ controls, view, send, now, Scene }: Props) {
             disabled={over}
             send={sendAs(name)}
           />
+        ) : control.kind === 'aim' ? (
+          <AimSurface key={name} label={control.label} from={view.aim} disabled={over} send={sendAs(name)} />
         ) : (
           <Surface
             key={name}

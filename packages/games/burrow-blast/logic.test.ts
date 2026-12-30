@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import type { ControlInput, PhoneView } from '@tapup/engine';
 import { playGame } from '@tapup/engine/testing';
-import { DEAD_PX, readDrag } from './aim';
 import {
   BLAST_RADIUS,
   BOOM_MS,
@@ -12,8 +12,6 @@ import {
   LAUNCH_MS,
   MAX_DAMAGE,
   MAX_HP,
-  MAX_POWER,
-  MIN_POWER,
   MOLE_LIFT,
   MOLE_RADIUS,
   STEP,
@@ -30,9 +28,9 @@ import {
 
 type Input = { angle: number; power: number; fire: boolean };
 type TvView = ReturnType<typeof burrowBlast.tvView>;
-type PadView = ReturnType<typeof burrowBlast.padView>;
-type Game = Parameters<Parameters<typeof playGame<unknown, Input, TvView, PadView>>[2]>[0];
+type Game = Parameters<Parameters<typeof playGame<unknown, ControlInput, TvView, PhoneView>>[2]>[0];
 
+const send = (g: Game, player: number, value: Input) => g.input(player, { control: 'aim', value, at: g.now(), turn: g.pad(player).turn });
 /** Whose turn it is, as a player index. */
 const turn = (g: Game) => g.players.findIndex((p) => p.id === g.tv().turn);
 const mole = (g: Game, player: number) => g.tv().moles.find((m) => m.id === g.players[player]!.id)!;
@@ -64,7 +62,7 @@ function aimAt(g: Game, shooter: number, target: number): Input {
 
 /** Fires and waits for the blast. */
 function fire(g: Game, player: number, input: Input): void {
-  g.input(player, input);
+  send(g, player, input);
   expect(g.tv().phase).toBe('flight');
   g.advance(g.tv().deadline - g.now());
   expect(g.tv().phase).toBe('boom');
@@ -175,7 +173,7 @@ describe('Burrow Blast', () => {
             for (let i = 1; i < xs.length; i++) expect(xs[i]! - xs[i - 1]!).toBeGreaterThan(14);
             expect(view.phase).toBe('aim');
             expect(view.deadline).toBe(g.now() + TURN_MS);
-            expect(g.players.filter((_, i) => g.pad(i).myTurn)).toHaveLength(1);
+            expect(g.players.filter((_, i) => !g.pad(i).done)).toHaveLength(1);
             expect(JSON.stringify(view).length).toBeLessThan(4_000);
           },
           { seed },
@@ -184,33 +182,17 @@ describe('Burrow Blast', () => {
     }
   });
 
-  it('shows the aiming mole’s barrel on the TV but keeps waiting players’ aims to their own phones', () => {
+  it('shows the aiming mole’s barrel on the TV, and takes no aim or shot from anyone else', () => {
     playGame(burrowBlast, 3, (g) => {
       const me = turn(g);
       const other = (me + 1) % 3;
-      g.input(me, { angle: 33, power: 44, fire: false });
-      expect(g.tv().aim).toEqual({ angle: 33, power: 44 });
-      expect(g.tv().phase).toBe('aim');
+      send(g, me, { angle: 33, power: 44, fire: false });
+      expect(g.tv()).toMatchObject({ phase: 'aim', aim: { angle: 33, power: 44 } });
 
       const before = JSON.stringify(g.tv());
-      g.input(other, { angle: 100, power: 90, fire: false });
+      send(g, other, { angle: 101, power: 91, fire: true });
       expect(JSON.stringify(g.tv())).toBe(before);
-      expect(g.pad(other)).toMatchObject({ angle: 100, power: 90, myTurn: false });
-
-      // Firing out of turn only saves the aim.
-      g.input(other, { angle: 101, power: 91, fire: true });
-      expect(g.tv().phase).toBe('aim');
-      expect(g.tv().turn).toBe(g.players[me]!.id);
-    });
-  });
-
-  it('drops input outside the dial', () => {
-    playGame(burrowBlast, 2, (g) => {
-      const me = turn(g);
-      for (const bad of [{ angle: 181, power: 50, fire: true }, { angle: 45, power: 101, fire: true }, { angle: 45.5, power: 50, fire: true }, { angle: 45, power: 5, fire: true }, { angle: 45 }]) {
-        g.rawInput(me, bad);
-      }
-      expect(g.tv().phase).toBe('aim');
+      expect(g.pad(other)).toMatchObject({ note: 'Watch the TV', use: [] });
     });
   });
 
@@ -223,14 +205,14 @@ describe('Burrow Blast', () => {
       const input = aimAt(g, me, foe);
       const expected = simulateShot(worldOf(before), g.players[me]!.id, input.angle, input.power);
 
-      g.input(me, input);
+      send(g, me, input);
       const flight = g.tv();
       expect(flight.phase).toBe('flight');
       expect(flight.shot).toEqual({ path: expected.path, ms: expected.ms, t0: g.now() + LAUNCH_MS });
       expect(flight.deadline).toBe(g.now() + LAUNCH_MS + expected.ms);
       // Nothing changes until the turnip lands, and a second tap cannot fire again.
       expect(flight.terrain).toEqual(before.terrain);
-      g.input(me, { ...input, fire: true });
+      send(g, me, { ...input, fire: true });
       g.advance(LAUNCH_MS + expected.ms - 1);
       expect(mole(g, foe).hp).toBe(MAX_HP);
 
@@ -248,7 +230,7 @@ describe('Burrow Blast', () => {
 
       g.advance(BOOM_MS);
       expect(g.tv()).toMatchObject({ phase: 'aim', blast: null, turn: g.players[foe]!.id });
-      expect(g.pad(foe).myTurn).toBe(true);
+      expect(g.pad(foe)).toMatchObject({ use: ['aim'], done: false });
     });
   });
 
@@ -308,12 +290,11 @@ describe('Burrow Blast', () => {
         expect(view.winner).toBe(g.players[hunter]!.id);
         expect(view.turn).toBeNull();
         expect(view.moles.filter((m) => m.out === null).map((m) => m.id)).toEqual([g.players[hunter]!.id]);
-        expect(g.pad(hunter).won).toBe(true);
+        expect(g.pad(hunter).big).toBe('You win!');
         const loser = (hunter + 1) % 3;
-        expect(g.pad(loser)).toMatchObject({ won: false, winnerName: g.players[hunter]!.name });
-        expect(g.pad(loser).out).not.toBeNull();
+        expect(g.pad(loser)).toMatchObject({ note: `${g.players[hunter]!.name} wins`, use: [] });
         // A knocked-out player's input is ignored.
-        g.input(loser, { angle: 10, power: 10, fire: true });
+        send(g, loser, { angle: 10, power: 10, fire: true });
         expect(g.scores).toBeNull();
         g.advance(DONE_MS);
       },
@@ -404,7 +385,7 @@ describe('Burrow Blast', () => {
     playGame(burrowBlast, 3, (g) => {
       const me = turn(g);
       const foe = (me + 1) % 3;
-      g.input(me, aimAt(g, me, foe));
+      send(g, me, aimAt(g, me, foe));
       g.leave(me);
       expect(g.tv().phase).toBe('flight');
       g.advance(g.tv().deadline - g.now());
@@ -412,27 +393,6 @@ describe('Burrow Blast', () => {
       g.advance(BOOM_MS);
       expect(g.tv().phase).toBe('aim');
       expect(turn(g)).not.toBe(me);
-    });
-  });
-
-  describe('the drag on the phone', () => {
-    it('points the way the finger went, with its length as the power', () => {
-      expect(readDrag(0, 100, 200)).toEqual({ angle: 90, power: 50 });
-      expect(readDrag(100, 100, 200)!.angle).toBe(45);
-      expect(readDrag(-100, 0, 200)).toEqual({ angle: 180, power: 50 });
-    });
-
-    it('stays inside what the game accepts', () => {
-      expect(readDrag(0, 900, 200)!.power).toBe(MAX_POWER);
-      expect(readDrag(0, DEAD_PX, 2000)!.power).toBe(MIN_POWER);
-      // A drag below the horizon throws flat, not into the ground.
-      expect(readDrag(80, -60, 200)!.angle).toBe(0);
-      expect(readDrag(-80, -60, 200)!.angle).toBe(180);
-    });
-
-    it('is no aim until the finger has travelled, so a tap throws nothing', () => {
-      expect(readDrag(0, 0, 200)).toBeNull();
-      expect(readDrag(DEAD_PX - 8, 5, 200)).toBeNull();
     });
   });
 });

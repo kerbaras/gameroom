@@ -17,7 +17,8 @@ export type Control =
   | ({ kind: 'blow'; label: string } & BlowOptions)
   | { kind: 'steer'; label: string; axis: SteerAxis; touch: string; thumbOnly?: boolean }
   | { kind: 'pick'; label: string }
-  | { kind: 'peek'; label: string };
+  | { kind: 'peek'; label: string }
+  | { kind: 'aim'; label: string };
 
 /** One of the things to choose from with a `pick`. */
 export interface PickOption {
@@ -59,6 +60,15 @@ export interface ShakeOptions {
 
 export type SwipeDir = 'left' | 'right' | 'up' | 'down';
 
+/** Which way a drag points, in degrees from right (0) over up (90) to left (180), and how long it is. */
+export interface Aim {
+  angle: number;
+  /** `MIN_POWER` to `MAX_POWER`. */
+  power: number;
+}
+export const MIN_POWER = 10;
+export const MAX_POWER = 100;
+
 /** What a control sends: a hold its new state, a swipe its direction, a tap nothing more, a mash, a shake or a blow how much of it is new. */
 export interface ControlValues {
   hold: boolean;
@@ -70,6 +80,7 @@ export interface ControlValues {
   steer: number;
   pick: string;
   peek: true;
+  aim: Aim & { fire: boolean };
 }
 
 /** On while a finger is down. `label` shows when it is up, `held` while it is down. With `charge`, a bar fills as it goes on. */
@@ -97,6 +108,9 @@ export const pick = (label: string) => ({ kind: 'pick', label }) as const;
 /** Shows the `secret` that `phone` returns for as long as a finger is down, also to a player with nothing to do. For a game with a table. */
 export const peek = (label: string) => ({ kind: 'peek', label }) as const;
 
+/** Drag to aim and let go to fire. The game hears of the aim as it moves, with `fire` false, so the TV can show it. For a game with a table. */
+export const aim = (label: string) => ({ kind: 'aim', label }) as const;
+
 export type Controls = Readonly<Record<string, Control>>;
 
 /** A phone is played without looking at it, which stops working past two controls. */
@@ -112,7 +126,7 @@ export const areasOf = (controls: Control[]): number => {
 export interface ControlInput {
   control: string;
   /** The `id` of the option for a pick. */
-  value: boolean | string | number;
+  value: boolean | string | number | (Aim & { fire: boolean });
   at: number;
   /** The phase it was made in, for a game with a table. */
   turn?: number;
@@ -133,6 +147,7 @@ const VALUES = {
   steer: z.number().min(-1).max(1),
   pick: z.string().min(1).max(64),
   peek: z.literal(true),
+  aim: z.object({ angle: z.number().int().min(0).max(180), power: z.number().int().min(MIN_POWER).max(MAX_POWER), fire: z.boolean() }),
 };
 
 /** Accepts only the inputs these controls can send. */

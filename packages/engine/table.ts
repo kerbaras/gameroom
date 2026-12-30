@@ -1,5 +1,5 @@
 import { defineGame, type Ctx, type GameDef, type Player } from './game-sdk';
-import { areasOf, controlInput, MAX_CONTROLS, type Control, type ControlInput, type Controls, type ControlValues, type PickOption } from './controls';
+import { areasOf, controlInput, MAX_CONTROLS, type Aim, type Control, type ControlInput, type Controls, type ControlValues, type PickOption } from './controls';
 import { LATE_MS, type GameInfo, type HandDie, type PhoneText, type PhoneView, type Secret, type Signal } from './game';
 
 /** What a game may ask of the engine. The clock and the results are the phases' business. */
@@ -60,6 +60,8 @@ export interface TablePhone extends Pick<PhoneText, 'big' | 'note' | 'buzz'> {
   options?: PickOption[];
   /** The id of what they chose. */
   chosen?: string;
+  /** Where the arrow keys of an `aim` go on from. */
+  aim?: Aim;
 }
 
 interface State<Table, Phase extends string> extends TableClock<Phase> {
