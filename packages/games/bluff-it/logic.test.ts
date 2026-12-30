@@ -90,10 +90,10 @@ describe('Bluff It', () => {
   it('moves to the vote once everyone lied, and hides each player their own lie', () => {
     playGame(bluffIt, 3, (g) => {
       lie(g, 0, ' zebra  crossing ');
-      expect(g.pad(0)).toMatchObject({ use: [], big: 'ZEBRA CROSSING', done: true });
+      expect(g.pad(0)).toMatchObject({ use: [], note: 'ZEBRA CROSSING', done: true });
       expect(g.tv().waitingOn).toEqual(['p2', 'p3']);
       lie(g, 0, 'second thoughts');
-      expect(g.pad(0)).toMatchObject({ use: [], big: 'ZEBRA CROSSING', done: true });
+      expect(g.pad(0)).toMatchObject({ use: [], note: 'ZEBRA CROSSING', done: true });
       lie(g, 1, 'bananas');
       expect(g.tv().phase).toBe('write');
       lie(g, 2, 'cheese');
@@ -114,7 +114,7 @@ describe('Bluff It', () => {
       expect(g.pad(0)).toMatchObject({ use: ['lie'], note: 'That is the real answer! Write a lie instead', back: { n: 1, text: `the ${truth(g).toLowerCase()}!` } });
       expect(g.tv().waitingOn).toContain('p1');
       lie(g, 0, 'a real lie');
-      expect(g.pad(0)).toMatchObject({ big: 'A REAL LIE', note: 'Your lie is in' });
+      expect(g.pad(0)).toMatchObject({ big: 'Your lie is in', note: 'A REAL LIE' });
     });
   });
 
@@ -144,7 +144,7 @@ describe('Bluff It', () => {
     playGame(bluffIt, 3, (g) => {
       const text = 'ß'.repeat(LIE_MAX);
       lie(g, 0, text);
-      expect(g.pad(0).big).toBe(text.toUpperCase());
+      expect(g.pad(0).note).toBe(text.toUpperCase());
     });
   });
 

@@ -195,7 +195,7 @@ export const bluffIt = game({
     phone(t, playerId, { phase }) {
       if (phase === 'write') {
         const lie = t.lies[playerId];
-        if (lie !== undefined) return { use: [], big: lie, note: 'Your lie is in' };
+        if (lie !== undefined) return { use: [], big: 'Your lie is in', note: lie };
         const back = t.tooTrue[playerId];
         return { note: back ? 'That is the real answer! Write a lie instead' : 'Fill the blank on the TV with a lie', back };
       }

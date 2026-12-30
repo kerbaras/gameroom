@@ -1,4 +1,4 @@
-import { useEffect, useState, type FC } from 'react';
+import { useEffect, useState, type CSSProperties, type FC } from 'react';
 import { AvatarSprite } from './client/avatar';
 import { GestureSurface } from './client/gestures';
 import { CueSprite } from './client/sprites';
@@ -58,7 +58,7 @@ export function PickSurface({ label, options, chosen, shown, onShow, turn, disab
         {locked ? <i className="controller__lock" aria-hidden /> : !off && <CueSprite name="swipeUp" className="controller__cue" />}
         {option.avatar && <AvatarSprite className="controller__face" avatar={option.avatar} action={locked ? 'cheer' : 'idle'} play label={option.label} />}
         {Picture && <span className="controller__picture" data-testid="controller-picture" data-id={option.id}><Picture id={option.id} /></span>}
-        <span className="controller__option" data-testid="controller-option">{option.label}</span>
+        <span className="controller__option" data-testid="controller-option" style={{ '--chars': Math.max(...option.label.split(/\s+/).map((word) => word.length)) } as CSSProperties}>{option.label}</span>
         <span className="controller__dots" aria-hidden>
           {options.map(({ id }) => <i key={id} className={id === option.id ? 'on' : undefined} />)}
         </span>
