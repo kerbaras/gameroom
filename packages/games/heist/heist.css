@@ -85,14 +85,15 @@
 @keyframes hst-shake { from { transform: translateX(-4%); } to { transform: translateX(4%); } }
 @keyframes hst-pop { from { transform: scale(0.4); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 
-.hst-pad { container-type: size; display: grid; place-items: center; overflow: hidden; }
+.hst-pad { container-type: size; overflow: hidden; }
 /* The vault is as wide as the TV's, so on an upright phone it lies on its side and the lookout turns the phone. */
 .hst-pad__map {
-  --c: min((100cqh - 0.6rem) / 17, (100cqw - 0.6rem) / 9); rotate: 90deg;
-  position: relative; left: auto; bottom: auto; transform: none; flex: none; background: #170f32; border-radius: 0.4rem; outline: 0.3rem solid #170f32;
+  --c: min((100cqh - 0.6rem) / 17, (100cqw - 0.6rem) / 9);
+  position: absolute; left: 50%; top: 50%; bottom: auto; transform: translate(-50%, -50%) rotate(90deg);
+  background: #170f32; border-radius: 0.4rem; outline: 0.3rem solid #170f32;
 }
 @media (orientation: landscape) {
-  .hst-pad__map { --c: min((100cqw - 0.6rem) / 17, (100cqh - 0.6rem) / 9); rotate: none; }
+  .hst-pad__map { --c: min((100cqw - 0.6rem) / 17, (100cqh - 0.6rem) / 9); transform: translate(-50%, -50%); }
 }
 @media (prefers-reduced-motion: reduce) {
   .hst__banner, .hst__alarm--on, .hst__thief--spotted .hst__body { animation: none; }
