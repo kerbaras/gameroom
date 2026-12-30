@@ -131,21 +131,21 @@ function Surface({ control, stuck, made, fill, waiting, disabled: over, send }: 
   const on = down && !disabled;
   const bySwipe = kind === 'shake' && !canShake;
   const byTap = kind === 'blow' && !hears;
+  /** What to do on this phone, by what it can feel and hear. */
+  const how = byTap ? control.tap : bySwipe ? control.swipe : control.label;
   const text = kind === 'mash' ? null
     : kind === 'steer' && !steering.leaning ? control.touch
     : kind === 'blow' && access === 'asking' ? 'Allow the microphone…'
     : kind === 'blow' && waiting && access === 'off' ? 'Tap to turn on your microphone'
     : effort && waiting ? 'Get ready…'
-    : byTap ? control.tap
-    : bySwipe ? control.swipe
     : on && kind === 'hold' ? control.held
-    : control.label;
+    : how;
   return (
     <GestureSurface
       className={`controller__control${on ? ' controller__control--on' : ''}`}
       data-testid="gesture"
       data-state={on ? 'on' : 'off'}
-      aria-label={control.label}
+      aria-label={how}
       disabled={disabled}
       onPress={(at) => {
         press(true);
