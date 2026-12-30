@@ -1,12 +1,20 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { buttonCount, chooseGame, expectSeats, gesture, openPhone, openTv } from './harness';
 
-/** The left and right halves of a phone, each a control of its own. */
-const press = (phone: Page, side: 'left' | 'right') => gesture(phone.getByTestId('gesture').nth(side === 'left' ? 0 : 1));
+const POINTER = { pointerId: 1, pointerType: 'touch', isPrimary: true, bubbles: true };
 
-const laneOf = (el: Locator) => el.evaluate((node) => Number((node as HTMLElement).style.getPropertyValue('--lane')));
+/** Puts a thumb down on one half of the phone, which steers that way until it lifts. */
+async function hold(phone: Page, side: 'left' | 'right') {
+  const surface = phone.getByTestId('gesture');
+  const box = (await surface.boundingBox())!;
+  await surface.dispatchEvent('pointerdown', { ...POINTER, clientX: box.x + box.width * (side === 'left' ? 0.25 : 0.75), clientY: box.y + box.height / 2 });
+}
+const lift = (phone: Page) => phone.getByTestId('gesture').dispatchEvent('pointerup', POINTER);
 
-test('Star Scoop: each half of the phone steers its own ship, and scooping stars scores', async ({ browser }) => {
+/** Where something in the field is across it, in the art pixels the game measures in. */
+const xOf = (el: Locator) => el.evaluate((node) => Number((node as HTMLElement).style.getPropertyValue('--x')));
+
+test('Star Scoop: holding a side flies the ship smoothly, and touching a star scoops it', async ({ browser }) => {
   test.setTimeout(90_000);
   const { tv, joinUrl } = await openTv(browser);
   // Motion access refused: the game is played by touch alone.
@@ -25,50 +33,67 @@ test('Star Scoop: each half of the phone steers its own ship, and scooping stars
     for (const [i, look] of looks.entries()) await expect(tv.locator(spot).nth(i).locator('.avatar')).toHaveAttribute('data-avatar', look!);
   }
   for (const phone of [ann, bob]) expect(await buttonCount(phone)).toBeLessThanOrEqual(2);
-
-  const [annShip, bobShip] = [tv.locator('.ss__ship').nth(0), tv.locator('.ss__ship').nth(1)];
-  const annStart = await laneOf(annShip);
-  const bobStart = await laneOf(bobShip);
-  await press(ann, 'left');
-  await press(bob, 'left');
-  await press(bob, 'left');
-  await expect.poll(() => laneOf(annShip)).toBe(annStart - 1);
-  await expect.poll(() => laneOf(bobShip)).toBe(bobStart - 2);
-
-  // The keyboard steers too.
-  await ann.getByTestId('gesture').nth(1).focus();
-  await ann.keyboard.press('Enter');
-  await expect.poll(() => laneOf(annShip)).toBe(annStart);
-  await ann.keyboard.press('ArrowLeft');
-  await expect.poll(() => laneOf(annShip)).toBe(annStart - 1);
-  await ann.keyboard.press('ArrowRight');
-  await expect.poll(() => laneOf(annShip)).toBe(annStart);
-
-  // The phone says which side is which and counts down; the score and the clock are the TV's.
-  await expect(ann.getByTestId('gesture')).toHaveText(['Left', 'Right']);
+  // One touch area says how to steer and counts down; the score and the clock are the TV's.
+  await expect(ann.getByTestId('gesture')).toContainText('Hold a side to steer');
   await expect(ann.getByTestId('controller-big')).toBeHidden({ timeout: 10_000 });
 
+  const [annShip, bobShip] = [tv.locator('.ss__ship').nth(0), tv.locator('.ss__ship').nth(1)];
+  const bobStart = await xOf(bobShip);
+
+  // A held side moves the ship a little every frame, not a column at a time.
+  await hold(ann, 'left');
+  const seen = await annShip.evaluate(
+    (node) =>
+      new Promise<number[]>((resolve) => {
+        const xs: number[] = [];
+        requestAnimationFrame(function sample() {
+          xs.push(Number((node as HTMLElement).style.getPropertyValue('--x')));
+          if (xs.length < 20) requestAnimationFrame(sample);
+          else resolve(xs);
+        });
+      }),
+  );
+  await lift(ann);
+  const steps = seen.slice(1).map((x, i) => seen[i]! - x);
+  expect(seen[0]! - seen.at(-1)!).toBeGreaterThan(40);
+  expect(Math.max(...steps)).toBeLessThan(40);
+  expect(steps.filter((step) => step > 0).length).toBeGreaterThan(10);
+  // Lifted, it stays where it stopped.
+  const stopped = await xOf(annShip);
+  await tv.waitForTimeout(300);
+  expect(Math.abs((await xOf(annShip)) - stopped)).toBeLessThan(30);
+
+  // The keyboard steers too, for as long as an arrow is down.
+  await ann.getByTestId('gesture').focus();
+  await ann.keyboard.down('ArrowRight');
+  await expect.poll(() => xOf(annShip)).toBeGreaterThan(stopped + 60);
+  await ann.keyboard.up('ArrowRight');
+
   // Ann chases the lowest star on the TV; Bob stays parked.
+  let held: 'left' | 'right' | null = null;
   await expect(async () => {
-    const target = await tv.locator('.ss__drop:not(.ss__drop--rock):not(.ss__drop--caught)').first().evaluate(
-      (node) => Number((node as HTMLElement).style.getPropertyValue('--lane')),
-      undefined,
-      { timeout: 500 },
-    );
-    const lane = await laneOf(annShip);
-    if (target !== lane) await press(ann, target < lane ? 'left' : 'right');
+    const target = await xOf(tv.locator('.ss__drop:not(.ss__drop--rock)').first());
+    const x = await xOf(annShip);
+    const want = Math.abs(target - x) < 25 ? null : target < x ? 'left' : 'right';
+    if (want !== held) {
+      if (held) await lift(ann);
+      if (want) await hold(ann, want);
+      held = want;
+    }
     const score = Number(await tv.locator('.ss__scores li').first().locator('.ss__score').innerText());
     expect(score).toBeGreaterThanOrEqual(3);
-  }).toPass({ timeout: 45_000, intervals: [60] });
-  // Each catch replaced the one before it: a ship never keeps more than its latest points and effect.
-  expect(await annShip.locator('.ss__points').count()).toBeLessThanOrEqual(1);
-  expect(await annShip.locator('.ss__fx').count()).toBeLessThanOrEqual(2);
+  }).toPass({ timeout: 45_000, intervals: [30] });
+  if (held) await lift(ann);
   await expect(tv.locator('.ss__scores li').first()).toContainText('Ann');
+  expect(await xOf(bobShip)).toBe(bobStart);
+
+  // What is caught is taken off the screen at the touch: its effect plays there, above the ground, and no drop is left faded behind.
+  await expect(tv.locator('.ss__drop--caught')).toHaveCount(0);
 
   await expect(tv.getByTestId('results')).toBeVisible({ timeout: 60_000 });
 });
 
-test('a tap counts from when the thumb landed, not from when a busy phone got to it', async ({ browser }) => {
+test('a steer counts from when the thumb landed, not from when a busy phone got to it', async ({ browser }) => {
   const { tv, joinUrl } = await openTv(browser);
   const ann = await openPhone(browser, joinUrl, 'Ann', undefined, true);
   // A reload before the join is out would lose it, and Bob would be the host.
@@ -76,7 +101,7 @@ test('a tap counts from when the thumb landed, not from when a busy phone got to
   await ann.addInitScript(() => {
     const send = WebSocket.prototype.send;
     WebSocket.prototype.send = function (data) {
-      const at = /"control":"left".*?"at":(\d+)/.exec(String(data));
+      const at = /"control":"steer".*?"at":(\d+)/.exec(String(data));
       if (at) (window as unknown as { sentAt: number[] }).sentAt.push(Number(at[1]));
       return send.call(this, data);
     };
@@ -86,7 +111,7 @@ test('a tap counts from when the thumb landed, not from when a busy phone got to
   await openPhone(browser, joinUrl, 'Bob', undefined, true);
   await chooseGame(ann, 'Star Scoop');
   await gesture(ann.getByTestId('gesture'));
-  await expect(ann.getByTestId('gesture')).toHaveCount(2);
+  await expect(ann.getByTestId('gesture')).toContainText('Hold a side to steer');
   const [onTime, late] = await ann.getByTestId('gesture').first().evaluate((surface) => {
     const touch = (busyMs: number) => {
       const event = (type: string) => new PointerEvent(type, { pointerId: 1, pointerType: 'touch', isPrimary: true, bubbles: true });
@@ -96,7 +121,8 @@ test('a tap counts from when the thumb landed, not from when a busy phone got to
       const handled = Date.now();
       surface.dispatchEvent(down);
       surface.dispatchEvent(event('pointerup'));
-      return (window as unknown as { sentAt: number[] }).sentAt.at(-1)! - handled;
+      // The press, not the release after it.
+      return (window as unknown as { sentAt: number[] }).sentAt.at(-2)! - handled;
     };
     return [touch(0), touch(400)];
   });

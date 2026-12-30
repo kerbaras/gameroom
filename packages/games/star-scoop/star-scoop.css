@@ -3,7 +3,7 @@
  * scenery are all drawn at that size, and everything on the TV is sized from the screen, never from the console.
  */
 .ss {
-  --px: min(0.135vw, 0.24vh); --lane-w: calc(100 * var(--px)); --line: 72vh; --sprite: calc(52 * var(--px)); --ink: #1b0d3c;
+  --px: min(0.135vw, 0.24vh); --sprite: calc(52 * var(--px)); --ink: #1b0d3c;
   flex: 1; position: relative; overflow: hidden; color: #fff; font-weight: 900;
   background: #161344 var(--sky) center / cover; image-rendering: pixelated;
 }
@@ -21,33 +21,28 @@
 .ss__score { color: #ffd21f; font-variant-numeric: tabular-nums; }
 .ss__clock { font-size: 5vw; line-height: 1; font-variant-numeric: tabular-nums; color: #ffd21f; -webkit-text-stroke: 0.35vw var(--ink); paint-order: stroke fill; }
 
-/* The lanes sit in the middle of the screen; the field's left edge is lane 0. */
-.ss__field {
-  background: repeating-linear-gradient(90deg, rgb(255 255 255 / 0.05) 0 var(--lane-w), transparent 0 calc(2 * var(--lane-w)));
-  position: absolute; top: 0; bottom: 0; left: calc(50% - var(--lanes) * var(--lane-w) / 2); width: calc(var(--lanes) * var(--lane-w)); }
+/* The field sits in the middle of the screen. Things in it are placed by --x, art pixels from its left edge, and from the line the ships fly on. */
+.ss__field { --line: calc(100% - 116 * var(--px)); position: absolute; top: 0; bottom: 0; left: calc(50% - var(--field) * var(--px) / 2); width: calc(var(--field) * var(--px)); }
 .ss__drop {
-  position: absolute; top: 0; left: calc((var(--lane) + 0.5) * var(--lane-w) - var(--sprite) / 2);
+  position: absolute; top: calc(var(--line) - var(--sprite) / 2); left: calc(var(--x) * var(--px) - var(--sprite) / 2);
   width: var(--sprite); height: var(--sprite);
-  /* Lands on the ship line after exactly --fall, then keeps going off the screen at the same speed. */
-  animation: ss-fall calc(var(--fall) * 1.4) linear var(--delay) both;
+  /* Its middle crosses the line after --above falls of --ms each, and it keeps going to the ground at the same speed. */
+  animation: ss-fall calc(var(--ms) * (var(--above) + var(--ground) / var(--fall))) linear both;
 }
-.ss__drop--caught { opacity: 0; transition: opacity 0.12s ease-out; }
 /* What falls is drawn larger than the ships so it reads from the couch: a star at three times, the rest at twice. */
 .ss__art { position: absolute; left: 50%; top: 50%; width: calc(var(--cell) * var(--zoom) * var(--px)); aspect-ratio: 1; translate: -50% -50%; }
 .ss__art--star { --cell: 44; --zoom: 3; }
 .ss__art--gold { --cell: 44; --zoom: 2; }
 /* The boulder sits low in its cell; this centres it. */
 .ss__art--rock { --cell: 72; --zoom: 2; margin-top: calc(-20 * var(--px)); }
+/* What a touched drop leaves: its effect, where it was touched. */
+.ss__pop { position: absolute; z-index: 4; left: calc(var(--x) * var(--px)); top: calc(var(--line) + var(--y) * var(--px)); pointer-events: none; }
+.ss__pop .ss__fx { position: absolute; width: calc(110 * var(--px)); translate: -50% -50%; }
+.ss__pop--rock .ss__fx { width: calc(150 * var(--px)); }
 
-/* A ship is placed by the starfighter's pivot: the middle of its lane, on the line. */
-.ss__ship {
-  position: absolute; top: var(--line); z-index: calc(3 - var(--row));
-  left: calc((var(--lane) + 0.5) * var(--lane-w) + var(--nudge) * 44 * var(--px));
-  transition: left 0.12s ease-out;
-}
-/* Pilots sharing a lane fly in two rows, the back row raised so every face shows over the front one. */
-/* A pilot changes row as others come and go; it slides there as it slides between lanes. */
-.ss__hull { position: absolute; left: 0; top: 0; translate: 0 calc(var(--row) * -30 * var(--px)); transition: translate 0.12s ease-out; }
+/* A ship is placed by the starfighter's pivot: on the line, or its row's height above it. */
+.ss__ship { position: absolute; z-index: 2; top: calc(var(--line) - var(--lift) * var(--px)); left: calc(var(--x) * var(--px)); }
+.ss__hull { position: absolute; left: 0; top: 0; }
 /* One 224 by 112 cell of the starfighter, its pivot (112, 96) on the ship's spot. */
 .ss__layer {
   position: absolute; left: calc(-112 * var(--px)); top: calc(-96 * var(--px)); width: calc(224 * var(--px)); height: calc(112 * var(--px));
@@ -57,16 +52,12 @@
 .ss__pilot { position: absolute; left: calc(-22 * var(--px)); top: calc((var(--bob) - 64) * var(--px)); width: calc(44 * var(--px)); }
 .ss__ship--catch .ss__hull { animation: ss-catch 0.35s ease-out; }
 .ss__ship--crash .ss__hull { animation: ss-crash 0.5s steps(1); }
-.ss__fx { position: absolute; z-index: 1; left: calc(-44 * var(--px)); top: calc(-88 * var(--px) - var(--row) * 30 * var(--px)); width: calc(88 * var(--px)); pointer-events: none; }
-.ss__fx--stun { left: calc(-22 * var(--px)); top: calc(-86 * var(--px) - var(--row) * 30 * var(--px)); width: calc(44 * var(--px)); }
-/* One label over the middle of the lane, above the back row when ships share it. */
+.ss__fx--stun { position: absolute; z-index: 1; left: calc(-22 * var(--px)); top: calc(-86 * var(--px)); width: calc(44 * var(--px)); pointer-events: none; }
 .ss__points {
-  position: absolute; z-index: 2; left: calc(var(--nudge) * -44 * var(--px)); translate: -50% 0;
-  bottom: calc((74 + var(--rows) * 30) * var(--px) + (var(--rows) + var(--nth)) * 3.6vw); font-size: 3.4vw; color: #ffd21f; white-space: nowrap;
+  position: absolute; z-index: 2; left: 0; translate: -50% 0; bottom: calc(74 * var(--px)); font-size: 3.4vw; color: #ffd21f; white-space: nowrap;
   -webkit-text-stroke: 0.35vw var(--ink); paint-order: stroke fill; animation: ss-points 1s ease-out both;
 }
-.ss__ship--crash /* One label over the middle of the lane, above the back row when ships share it. */
-.ss__points { color: #ff4d6d; }
+.ss__ship--crash .ss__points { color: #ff4d6d; }
 
 /* The moon under the ships: a row of surface tiles over a row of rock, with the kit's scenery standing on it. */
 .ss__ground {
@@ -79,16 +70,16 @@
 .ss__scenery--fixture { width: calc(80 * var(--px)); height: calc(96 * var(--px)); margin-left: calc(-40 * var(--px)); top: calc(-78 * var(--px)); }
 
 /* The count and the legend stay clear of the pilots lined up below. */
-/* Ends above the head of a ship stacked over another in its lane. */
+/* Ends above the head of a ship flying a row above another. */
 .ss__banner { position: absolute; inset: 10vh 0 54vh; z-index: 4; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3vh; }
 .ss__count { font-size: 12vw; line-height: 1; color: #ffd21f; -webkit-text-stroke: 1vw var(--ink); paint-order: stroke fill; }
 .ss__legend { list-style: none; display: flex; gap: 4vw; font-size: 4vw; -webkit-text-stroke: 0.4vw var(--ink); paint-order: stroke fill; }
 .ss__legend li { display: flex; align-items: center; gap: 1vw; }
 .ss__drop-box { position: relative; width: var(--sprite); height: var(--sprite); }
 
-@keyframes ss-fall { from { transform: translateY(calc(var(--sprite) * -1)); } to { transform: translateY(calc((var(--line) + var(--sprite)) * 1.4 - var(--sprite))); } }
-@keyframes ss-catch { 40% { translate: 0 calc((var(--row) * -30 - 6) * var(--px)); } }
-@keyframes ss-crash { 0%, 50% { translate: calc(-3 * var(--px)) calc(var(--row) * -30 * var(--px)); } 25%, 75% { translate: calc(3 * var(--px)) calc(var(--row) * -30 * var(--px)); } }
+@keyframes ss-fall { from { transform: translateY(calc(var(--above) * var(--fall) * var(--px) * -1)); } to { transform: translateY(calc(var(--ground) * var(--px))); } }
+@keyframes ss-catch { 40% { translate: 0 calc(-6 * var(--px)); } }
+@keyframes ss-crash { 0%, 50% { translate: calc(-3 * var(--px)); } 25%, 75% { translate: calc(3 * var(--px)); } }
 @keyframes ss-points { from { translate: -50% 0; opacity: 1; } to { translate: -50% -9vh; opacity: 0; } }
 
 @media (prefers-reduced-motion: reduce) { .ss__ship--catch .ss__hull, .ss__ship--crash .ss__hull { animation: none; } }

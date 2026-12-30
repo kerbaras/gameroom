@@ -151,7 +151,7 @@ test('a seated player whose phone is offline when the host starts is in the game
   await expect(tv.locator('.ss__ship')).toHaveCount(3);
   relay.restore();
 
-  await expect(cat.getByTestId('gesture')).toHaveText(['Left', 'Right'], { timeout: 20_000 });
+  await expect(cat.getByTestId('gesture')).toContainText('Hold a side to steer', { timeout: 20_000 });
   await expect(cat.getByTestId('pad-starting')).toBeHidden();
   relay.close();
 });

@@ -1,31 +1,41 @@
 import { describe, expect, it } from 'vitest';
 import { playGame, type Played } from '@tapup/engine/testing';
 import type { ControlInput, PhoneView } from '@tapup/engine';
-import { FALL_MS, GRACE_MS, LANES, starScoop, type Drop } from './logic';
+import { FALL_MS, FALL_PX, FIELD, GRACE_MS, LANES, ROW_PX, SPEED, STALE_MS, dropX, starScoop, touches, type Drop } from './logic';
 
 type Game = Played<ControlInput, ReturnType<typeof starScoop.tvView>, PhoneView>;
 
 const READY_MS = 4_000;
-/** From a wave landing until a view shows what it scored. */
-const JUDGED_MS = GRACE_MS + 50;
-/** The drops of the wave that lands first at or after the current time. */
-function nextWave(g: Game): { at: number; drops: Drop[] } {
-  const { startsAt, drops } = g.tv();
-  const first = drops.find((d) => startsAt + d[2] >= g.now())!;
-  return { at: startsAt + first[2], drops: drops.filter((d) => d[2] === first[2]) };
-}
-const laneOf = (wave: { drops: Drop[] }, kind: number) => wave.drops.find((d) => d[1] === kind)?.[0];
-/** The score is the TV's to show: a phone is never sent one. */
-const score = (g: Game, player: number) => ship(g, player).score;
+const STAR = 0;
+const ROCK = 2;
+/** Half a hull: how close to an edge a ship's middle gets. */
+const HULL = 42;
+/** How long before its middle reaches the line a star first touches the pilot of a ship under it: 58 px of pilot and 18 of star. */
+const TOUCH_MS = ((58 + 18) * FALL_MS) / FALL_PX;
+
 const ship = (g: Game, player: number) => g.tv().ships[g.players[player]!.id]!;
-/** Taps the way to a lane, all at one moment. */
-const move = (g: Game, player: number, lane: number, at = g.now()) => {
-  const by = lane - ship(g, player).lane;
-  for (let i = 0; i < Math.abs(by); i++) g.input(player, { control: by < 0 ? 'left' : 'right', value: true, at });
+const score = (g: Game, player: number) => ship(g, player).score;
+const steer = (g: Game, player: number, value: -1 | 0 | 1, at = g.now()) => g.input(player, { control: 'steer', value, at });
+/** Holds a side until the ship is at `x`, to the step. */
+function fly(g: Game, player: number, x: number): void {
+  const by = x - ship(g, player).x;
+  const ms = Math.round((Math.abs(by) / SPEED) * 100) * 10;
+  if (!ms) return;
+  steer(g, player, by < 0 ? -1 : 1);
+  g.advance(ms);
+  steer(g, player, 0);
+}
+/** The first drop of `kind` still at least `ms` from the line, alone in its wave or not, with its index and when it reaches the line. */
+function next(g: Game, kind: number, ms = 1_500): { i: number; drop: Drop; at: number } {
+  const { startsAt, drops } = g.tv();
+  const i = drops.findIndex((d) => d[1] === kind && startsAt + d[2] >= g.now() + ms);
+  return { i, drop: drops[i]!, at: startsAt + drops[i]![2] };
+}
+/** Somewhere to park where nothing of the wave landing with `drop` falls. */
+const clearOf = (g: Game, drop: Drop) => {
+  const wave = g.tv().drops.filter((d) => Math.abs(d[2] - drop[2]) < 1_200).map((d) => d[0]);
+  return (Array.from({ length: LANES }, (_, lane) => lane).find((lane) => wave.every((taken) => Math.abs(taken - lane) > 1))! + 0.5) * 100;
 };
-/** A lane of this wave with nothing falling in it. */
-const emptyLane = (wave: { drops: Drop[] }) =>
-  Array.from({ length: LANES }, (_, lane) => lane).find((lane) => wave.drops.every((d) => d[0] !== lane))!;
 
 describe('star scoop', () => {
   it('lays out a sky that is always reachable and shown ahead of time', () => {
@@ -33,7 +43,7 @@ describe('star scoop', () => {
       const { drops } = g.tv();
       expect(drops.length).toBeGreaterThan(60);
       expect(JSON.stringify(g.tv()).length).toBeLessThan(4_000);
-      const stars = drops.filter((d) => d[1] !== 2);
+      const stars = drops.filter((d) => d[1] !== ROCK);
       stars.forEach((star, i) => {
         if (i > 0) expect(Math.abs(star[0] - stars[i - 1]![0])).toBeLessThanOrEqual(3);
       });
@@ -47,217 +57,233 @@ describe('star scoop', () => {
     });
   });
 
-  it('scores a star for every ship in its lane and nothing for the others', () => {
-    playGame(starScoop, 3, (g) => {
+  it('flies for as long as a side is held, and stops when it is let go', () => {
+    playGame(starScoop, 1, (g) => {
       g.advance(READY_MS);
-      const wave = nextWave(g);
-      const star = laneOf(wave, 0) ?? laneOf(wave, 1)!;
-      const worth = laneOf(wave, 0) === undefined ? 3 : 1;
-      move(g, 0, star);
-      move(g, 1, star);
-      move(g, 2, emptyLane(wave));
-      g.advance(wave.at - g.now() + JUDGED_MS);
-      expect(score(g, 0)).toBe(worth);
-      expect(ship(g, 0).last).toMatchObject({ at: wave.at - g.tv().startsAt });
-      expect(score(g, 1)).toBe(worth);
-      expect(score(g, 2)).toBe(0);
-      expect(ship(g, 2).last).toBeNull();
-      expect(g.tv().taken).toContain(g.tv().drops.findIndex((d) => d[0] === star));
+      const from = ship(g, 0).x;
+      expect(from).toBe(FIELD / 2);
+      steer(g, 0, 1);
+      g.advance(100);
+      expect(ship(g, 0).x).toBeCloseTo(from + SPEED * 0.1, 0);
+      g.advance(150);
+      expect(ship(g, 0).x).toBeCloseTo(from + SPEED * 0.25, 0);
+      steer(g, 0, 0);
+      g.advance(300);
+      expect(ship(g, 0).x).toBeCloseTo(from + SPEED * 0.25, 0);
     });
   });
 
-  it('a rock costs two points and the score never goes below zero', () => {
+  it('stops at the edges, however long a side is held', () => {
     playGame(starScoop, 1, (g) => {
       g.advance(READY_MS);
-      let scored = 0;
-      for (;;) {
-        const wave = nextWave(g);
-        const rock = laneOf(wave, 2);
-        if (rock !== undefined && scored >= 3) {
-          move(g, 0, rock);
-          g.advance(wave.at - g.now() + JUDGED_MS);
-          expect(score(g, 0)).toBe(scored - 2);
-          expect(ship(g, 0).last).toMatchObject({ kind: 'rock' });
-          expect(g.pad(0)).toMatchObject({ note: 'Crash!', buzz: true });
-          break;
-        }
-        const star = wave.drops.find((d) => d[1] !== 2)!;
-        move(g, 0, star[0]);
-        g.advance(wave.at - g.now() + JUDGED_MS);
-        scored += star[1] === 1 ? 3 : 1;
-        expect(score(g, 0)).toBe(scored);
-      }
-    }, { seed: 7 });
-
-    playGame(starScoop, 1, (g) => {
-      g.advance(READY_MS);
-      for (;;) {
-        const wave = nextWave(g);
-        const rock = laneOf(wave, 2);
-        move(g, 0, rock ?? emptyLane(wave));
-        g.advance(wave.at - g.now() + JUDGED_MS);
-        if (rock === undefined) continue;
-        expect(score(g, 0)).toBe(0);
-        expect(ship(g, 0).last).toMatchObject({ kind: 'rock' });
-        break;
-      }
-    }, { seed: 7 });
+      steer(g, 0, -1);
+      g.advance(1_400);
+      expect(ship(g, 0).x).toBe(HULL);
+      steer(g, 0, 1);
+      g.advance(1_400);
+      expect(ship(g, 0).x).toBe(FIELD - HULL);
+    });
   });
 
-  it('tells the TV a rock took nothing from a ship that had nothing', () => {
+  it('stops a ship whose phone has gone quiet', () => {
     playGame(starScoop, 1, (g) => {
       g.advance(READY_MS);
-      for (;;) {
-        const wave = nextWave(g);
-        const rock = laneOf(wave, 2);
-        move(g, 0, rock ?? emptyLane(wave));
-        g.advance(wave.at - g.now() + JUDGED_MS);
-        if (rock === undefined) continue;
-        expect(ship(g, 0).last).toMatchObject({ kind: 'rock', points: 0 });
-        break;
-      }
-    }, { seed: 7 });
+      fly(g, 0, HULL);
+      steer(g, 0, 1);
+      g.advance(STALE_MS + 500);
+      const x = ship(g, 0).x;
+      expect(x).toBeLessThan(FIELD - HULL);
+      expect(ship(g, 0).dir).toBe(0);
+      g.advance(300);
+      expect(ship(g, 0).x).toBe(x);
+    });
   });
 
-  it('shows the TV a catch from the moment the star lands, by where each ship was then', () => {
+  it('catches a star the moment the ship touches it, not when it lands', () => {
     playGame(starScoop, 2, (g) => {
       g.advance(READY_MS);
-      const wave = nextWave(g);
-      const star = wave.drops.find((d) => d[1] !== 2)!;
-      const index = g.tv().drops.indexOf(star);
-      const beside = star[0] > 0 ? star[0] - 1 : star[0] + 1;
-      const caught = () => { const { taken, landed } = g.tv(); return taken.includes(index) || landed.includes(index); };
-      move(g, 0, star[0]);
-      move(g, 1, beside);
-      g.advance(wave.at - g.now() - 50);
-      expect(caught()).toBe(false);
+      const star = next(g, STAR, 2_500);
+      fly(g, 0, dropX(star.drop));
+      fly(g, 1, clearOf(g, star.drop));
+      g.advance(star.at - TOUCH_MS - 50 - g.now());
+      const before = score(g, 0);
+      const other = score(g, 1);
+      expect(g.tv().caught[star.i]).toBeUndefined();
+      // Still well above the line, the star reaches the pilot's head.
       g.advance(100);
-      expect(caught()).toBe(true);
-      // Ann leaves the lane and Bob slides into it after the star landed: Ann still caught it, Bob did not.
-      move(g, 0, beside);
-      move(g, 1, star[0]);
-      g.advance(100);
-      expect(caught()).toBe(true);
-      g.advance(JUDGED_MS);
-      expect(g.tv().landed).not.toContain(index);
-      expect(g.tv().taken).toContain(index);
-      expect(score(g, 0)).toBeGreaterThan(0);
-      expect(score(g, 1)).toBe(0);
-    });
-
-    // A ship that arrives after the star landed is never shown catching it.
-    playGame(starScoop, 1, (g) => {
-      g.advance(READY_MS);
-      const wave = nextWave(g);
-      const star = wave.drops.find((d) => d[1] !== 2)!;
-      const index = g.tv().drops.indexOf(star);
-      move(g, 0, star[0] > 0 ? star[0] - 1 : star[0] + 1);
-      g.advance(wave.at - g.now() + 100);
-      move(g, 0, star[0]);
-      for (let waited = 100; waited < JUDGED_MS + 100; waited += 50) {
-        g.advance(50);
-        expect(g.tv().landed).not.toContain(index);
-        expect(g.tv().taken).not.toContain(index);
-      }
-      expect(score(g, 0)).toBe(0);
+      expect(score(g, 0)).toBe(before + 1);
+      expect(g.tv().caught[star.i]).toBeCloseTo(star.at - TOUCH_MS - g.tv().startsAt, -2);
+      expect(ship(g, 0).last).toMatchObject({ kind: 'star', points: 1 });
+      expect(score(g, 1)).toBe(other);
+      // It is gone: nobody catches it again as it would have landed.
+      fly(g, 1, dropX(star.drop));
+      expect(ship(g, 1).last?.at).not.toBe(ship(g, 0).last!.at);
+      expect(g.tv().caught[star.i]).toBe(ship(g, 0).last!.at);
     });
   });
 
-  it('counts a move made in time on the phone even when it arrives late', () => {
+  it('does not catch a star that has fallen past, even from its own column', () => {
+    playGame(starScoop, 1, (g) => {
+      g.advance(READY_MS);
+      const star = next(g, STAR, 2_500);
+      fly(g, 0, clearOf(g, star.drop));
+      // Its top is under the hull 150 ms after its middle crosses the line; the ground is further down.
+      g.advance(star.at + 150 - g.now());
+      const before = score(g, 0);
+      fly(g, 0, dropX(star.drop));
+      expect(ship(g, 0).x).toBeCloseTo(dropX(star.drop), -1);
+      expect(g.tv().caught[star.i]).toBeUndefined();
+      expect(score(g, 0)).toBe(before);
+    });
+  });
+
+  it('catches a star from the side, by flying into it', () => {
+    playGame(starScoop, 1, (g) => {
+      g.advance(READY_MS);
+      const star = next(g, STAR, 2_500);
+      // Level with the hull, 80 ms before the line: 10 px above it.
+      const park = dropX(star.drop) + (dropX(star.drop) > FIELD / 2 ? -100 : 100);
+      fly(g, 0, park);
+      g.advance(star.at - 80 - g.now());
+      expect(g.tv().caught[star.i]).toBeUndefined();
+      steer(g, 0, park < dropX(star.drop) ? 1 : -1);
+      g.advance(60);
+      // 100 px apart less the hull's 42 and the star's 18 is 40 px to fly: about 85 ms.
+      expect(g.tv().caught[star.i]).toBeUndefined();
+      g.advance(60);
+      expect(g.tv().caught[star.i]).toBeDefined();
+    });
+  });
+
+  it('a rock costs two points, the score never goes below zero, and the TV is told what it took', () => {
+    playGame(starScoop, 1, (g) => {
+      g.advance(READY_MS);
+      const rock = next(g, ROCK, 2_000);
+      fly(g, 0, dropX(rock.drop));
+      g.advance(rock.at - 1_000 - g.now());
+      // Whatever it scooped on the way there, a rock takes no more than it has.
+      const had = score(g, 0);
+      expect(had).toBeLessThan(2);
+      g.advance(1_000);
+      expect(score(g, 0)).toBe(0);
+      expect(ship(g, 0).last).toMatchObject({ kind: 'rock', points: -had });
+      expect(g.tv().caught[rock.i]).toBeDefined();
+      expect(g.pad(0)).toMatchObject({ note: undefined });
+    });
+  });
+
+  it('buzzes the phone once for a rock', () => {
+    playGame(starScoop, 1, (g) => {
+      g.advance(READY_MS);
+      const rock = next(g, ROCK, 2_000);
+      fly(g, 0, dropX(rock.drop));
+      const hitAt = g.tv().startsAt + rock.drop[2] - ((58 + 28) * FALL_MS) / FALL_PX;
+      g.advance(hitAt + 60 - g.now());
+      expect(g.pad(0)).toMatchObject({ note: 'Crash!', buzz: true });
+      g.advance(400);
+      expect(g.pad(0).buzz).toBeFalsy();
+    });
+  });
+
+  it('gives a star to every ship touching it at once, the second flying a row above the first', () => {
     playGame(starScoop, 2, (g) => {
       g.advance(READY_MS);
-      const wave = nextWave(g);
-      const star = wave.drops.find((d) => d[1] !== 2)!;
-      move(g, 0, emptyLane(wave));
-      move(g, 1, emptyLane(wave));
-      g.advance(wave.at - g.now() + GRACE_MS - 50);
-      // Both messages arrive 300 ms after the star landed. Ann pressed just before it landed, Bob after.
-      move(g, 0, star[0], wave.at - 20);
-      move(g, 1, star[0], wave.at + 40);
-      g.advance(JUDGED_MS - GRACE_MS + 50);
-      expect(score(g, 0)).toBeGreaterThan(0);
-      expect(score(g, 1)).toBe(0);
-    });
-  });
-
-  it('counts an in-time move that is overtaken by a later one on the way', () => {
-    playGame(starScoop, 1, (g) => {
-      g.advance(READY_MS);
-      const wave = nextWave(g);
-      const star = wave.drops.find((d) => d[1] !== 2)!;
-      const start = star[0] > 0 ? star[0] - 1 : star[0] + 1;
-      move(g, 0, start);
-      g.advance(wave.at - g.now() + 200);
-      // Pressed onto the star before it landed and off it after; the second press arrives first.
-      const [on, off] = star[0] > start ? ['right', 'left'] : ['left', 'right'];
-      g.input(0, { control: off!, value: true, at: wave.at + 100 });
-      g.input(0, { control: on!, value: true, at: wave.at - 30 });
-      g.advance(JUDGED_MS - 200);
-      expect(score(g, 0)).toBeGreaterThan(0);
-      expect(ship(g, 0).lane).toBe(start);
-    });
-  });
-
-  it('does not let a phone date a move further back than the grace window', () => {
-    playGame(starScoop, 1, (g) => {
-      g.advance(READY_MS);
-      const wave = nextWave(g);
-      const star = wave.drops.find((d) => d[1] !== 2)!;
-      move(g, 0, emptyLane(wave));
-      g.advance(wave.at - g.now() + JUDGED_MS);
-      const later = nextWave(g);
-      g.advance(Math.min(200, later.at - g.now() - 1));
-      move(g, 0, star[0], wave.at - 5_000);
+      const star = next(g, STAR, 3_000);
+      fly(g, 0, dropX(star.drop));
+      fly(g, 1, dropX(star.drop));
+      g.advance(300);
+      expect(ship(g, 0).lift).toBe(0);
+      expect(ship(g, 1).lift).toBe(ROW_PX);
+      g.advance(star.at - g.now());
+      // The ship above meets it first and takes it.
+      expect(score(g, 1)).toBe(1);
       expect(score(g, 0)).toBe(0);
-      expect(g.tv().ships.p1!.lane).toBe(star[0]);
+      // Apart again, it comes back down to the line.
+      fly(g, 1, clearOf(g, star.drop));
+      g.advance(300);
+      expect(ship(g, 1).lift).toBe(0);
+    });
+    // Two boxes that meet a drop in the same step both have it.
+    const drop: Drop = [3, STAR, 1_000];
+    expect(touches(330, 0, drop, 1_000 - TOUCH_MS + 10)).toBe(true);
+    expect(touches(370, 0, drop, 1_000 - TOUCH_MS + 10)).toBe(true);
+    // Beside the pilot there is only air above the hull.
+    expect(touches(310, 0, drop, 1_000 - TOUCH_MS + 10)).toBe(false);
+  });
+
+  it('puts a ship where the thumb stopped when the release arrives late', () => {
+    playGame(starScoop, 1, (g) => {
+      g.advance(READY_MS);
+      const from = ship(g, 0).x;
+      steer(g, 0, 1);
+      g.advance(400);
+      // The thumb lifted after 200 ms; the internet took another 200 to say so.
+      steer(g, 0, 0, g.now() - 200);
+      expect(ship(g, 0).x).toBeCloseTo(from + SPEED * 0.2, 0);
+      g.advance(200);
+      expect(ship(g, 0).x).toBeCloseTo(from + SPEED * 0.2, 0);
+    });
+  });
+
+  it('starts a ship from when the thumb landed when the press arrives late', () => {
+    playGame(starScoop, 1, (g) => {
+      g.advance(READY_MS + 1_000);
+      const from = ship(g, 0).x;
+      steer(g, 0, -1, g.now() - 150);
+      expect(ship(g, 0).x).toBeCloseTo(from - SPEED * 0.15, 0);
+    });
+  });
+
+  it('does not let a phone date a steer further back than the grace window', () => {
+    playGame(starScoop, 1, (g) => {
+      g.advance(READY_MS + 1_000);
+      const from = ship(g, 0).x;
+      steer(g, 0, -1, g.now() - 5_000);
+      expect(ship(g, 0).x).toBeCloseTo(from - (SPEED * GRACE_MS) / 1000, 0);
+    });
+  });
+
+  it('keeps ships where they are until the round starts', () => {
+    playGame(starScoop, 1, (g) => {
+      steer(g, 0, 1);
+      g.advance(READY_MS - 100);
+      expect(ship(g, 0).x).toBe(FIELD / 2);
     });
   });
 
   it('drops input that fails the schema', () => {
     playGame(starScoop, 1, (g) => {
-      const lane = ship(g, 0).lane;
-      g.rawInput(0, { control: 'up', value: true, at: g.now() });
-      g.rawInput(0, { control: 'left', value: 3, at: g.now() });
-      g.rawInput(0, { control: 'left', value: true, at: Infinity });
-      g.rawInput(0, 'left');
-      expect(ship(g, 0).lane).toBe(lane);
+      g.advance(READY_MS);
+      g.rawInput(0, { control: 'left', value: true, at: g.now() });
+      g.rawInput(0, { control: 'steer', value: 3, at: g.now() });
+      g.rawInput(0, { control: 'steer', value: 1, at: Infinity });
+      g.rawInput(0, 'steer');
+      g.advance(200);
+      expect(ship(g, 0).x).toBe(FIELD / 2);
     });
   });
 
-  it('ends on its own with each ship\'s score, without a player who left', () => {
+  it("ends on its own with each ship's score, without a player who left", () => {
     const game = playGame(starScoop, 3, (g) => {
       g.advance(READY_MS);
-      const wave = nextWave(g);
-      move(g, 0, wave.drops.find((d) => d[1] !== 2)![0]);
-      move(g, 1, emptyLane(wave));
+      const star = next(g, STAR, 2_500);
+      fly(g, 0, dropX(star.drop));
       g.leave(2);
       expect(Object.keys(g.tv().ships)).toEqual(['p1', 'p2']);
-      g.advance(wave.at - g.now() + JUDGED_MS);
-      const mine = score(g, 0);
-      move(g, 0, emptyLane(nextWave(g)));
-      // Sit the rest out somewhere and let the clock run down.
+      g.advance(star.at - g.now());
+      expect(score(g, 0)).toBeGreaterThan(0);
       g.advance(60_000);
-      expect(mine).toBeGreaterThan(0);
     });
     expect(game.scores).not.toBeNull();
     expect(Object.keys(game.scores!)).toEqual(['p1', 'p2']);
   });
 
-  it('stops at the edges, however often the phone taps', () => {
-    playGame(starScoop, 2, (g) => {
-      for (let i = 0; i < LANES + 3; i++) g.input(0, { control: 'left', value: true, at: g.now() });
-      expect(ship(g, 0).lane).toBe(0);
-      g.input(0, { control: 'right', value: true, at: g.now() });
-      expect(ship(g, 0).lane).toBe(1);
-    });
-  });
-
-  it('starts ships spread across the lanes', () => {
+  it('starts ships spread across the field', () => {
     playGame(starScoop, 8, (g) => {
-      const lanes = Object.values(g.tv().ships).map((ship) => ship.lane);
-      expect(Math.min(...lanes)).toBe(0);
-      expect(Math.max(...lanes)).toBe(LANES - 1);
+      const xs = Object.values(g.tv().ships).map((ship) => ship.x);
+      expect(Math.min(...xs)).toBeLessThan(50);
+      expect(Math.max(...xs)).toBeGreaterThan(FIELD - 50);
+      expect(new Set(xs).size).toBe(8);
     });
-    playGame(starScoop, 1, (g) => expect(ship(g, 0).lane).toBe(3));
   });
 });
