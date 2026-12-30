@@ -16,10 +16,10 @@ export function PickSurface({ label, options, chosen, shown, onShow, turn, disab
   disabled: boolean;
   send: (id: string, madeAt?: number) => void;
 }) {
-  // Shown as locked from the swipe on, before the server's view says so.
+  // Shown as locked from the swipe on, before the server's view says so. An option taken away in between was never chosen.
   const [cast, setCast] = useState<string>();
   useEffect(() => setCast(undefined), [turn, chosen]);
-  const pick = chosen ?? cast;
+  const pick = chosen ?? options.find((option) => option.id === cast)?.id;
   const at = Math.max(0, options.findIndex((option) => option.id === (pick ?? shown)));
   const option = options[at];
   if (!option) return null;
