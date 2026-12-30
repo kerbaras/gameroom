@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { game, LATE_MS, peek, pick, swipe, tap, type ControlInput } from '.';
+import { game, LATE_MS, peek, pick, swipe, tap, write, type ControlInput } from '.';
 import { playGame } from './testing';
 
 interface Table {
@@ -181,5 +181,34 @@ describe('a game with a table', () => {
       g.leave(2);
     });
     expect(scores).toEqual({ p1: 0, p2: 0 });
+  });
+
+  it('hears a text being typed until it is sent, and leaves the field with a player who has to wait', () => {
+    interface Notes { typing: string; sent: string[] }
+    const notes = game({ id: 'notes', name: 'Notes', blurb: '', players: [2, 2] })
+      .table({ deal: (): Notes => ({ typing: '', sent: [] }), score: () => 0 })
+      .phases({ note: { ms: 1_000, controls: ['line', 'skip'], acts: () => ['p1'], next: () => 'results' } })
+      .control('line', write('Write', { max: 5, share: true }), (table, _, { text, done }) => {
+        table.typing = done ? '' : text;
+        if (done) table.sent.push(text);
+      })
+      .control('skip', tap('Skip'), () => {})
+      .build({ tv: ({ typing, sent }) => ({ typing, sent: [...sent] }), phone: (_, id) => (id === 'p1' ? { use: ['line'] } : {}) });
+    playGame(notes, 2, (g) => {
+      const line = (player: number, at: number, text: string, done = false) => g.input(player, { control: 'line', value: { text, done }, at, turn: 1 });
+      expect(g.pad(0)).toMatchObject({ use: ['line'], done: false });
+      expect(g.pad(1)).toMatchObject({ use: ['line'], done: true });
+      line(0, 10, 'ca');
+      expect(g.tv()).toEqual({ typing: 'ca', sent: [] });
+      line(1, 11, 'no');
+      line(0, 30, 'cat', true);
+      // Typed before the text was sent, and overtaken by it on the way.
+      line(0, 20, 'cat');
+      expect(g.tv()).toEqual({ typing: '', sent: ['cat'] });
+      // A text that was sent counts in whatever order it comes.
+      line(0, 25, 'dog', true);
+      g.rawInput(0, { control: 'line', value: { text: 'too long', done: true }, at: 40, turn: 1 });
+      expect(g.tv()).toEqual({ typing: '', sent: ['cat', 'dog'] });
+    });
   });
 });

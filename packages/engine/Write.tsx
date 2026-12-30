@@ -1,0 +1,80 @@
+import { useEffect, useRef, useState } from 'react';
+import type { Written } from './controls';
+import type { Returned } from './game';
+
+/** The TV hears of what is being typed at most this often. */
+const SHARE_MS = 300;
+
+/** A line of text to send. It stays on the phone while there is nobody to write for, so the keyboard stays up between turns. */
+export function WriteSurface({ label, max, share, back, turn, disabled, send }: {
+  label: string;
+  max: number;
+  /** Send what is being typed too. */
+  share?: boolean;
+  back?: Returned;
+  turn?: number;
+  disabled: boolean;
+  send: (written: Written) => void;
+}) {
+  const field = useRef<HTMLInputElement>(null);
+  const [text, setText] = useState('');
+  // What the TV has. It is unknown at first, since the phone may have reloaded in the middle of a word.
+  const shared = useRef<string | null>(null);
+  const typedFor = useRef(turn);
+  useEffect(() => {
+    if (typedFor.current === turn) return;
+    typedFor.current = turn;
+    setText('');
+    shared.current = '';
+  }, [turn]);
+  useEffect(() => {
+    // Whoever has started on another word by now keeps it.
+    if (back) setText((now) => now || back.text);
+    // The TV shows why the text came back: it must not be typed over until the player changes it.
+    if (back) shared.current = back.text;
+  }, [back?.n]);
+  useEffect(() => {
+    if (!share || disabled || shared.current === text) return;
+    const id = window.setTimeout(() => {
+      shared.current = text;
+      send({ text, done: false });
+    }, SHARE_MS);
+    return () => clearTimeout(id);
+  }, [text, share, disabled]);
+  const ready = !disabled && !!text.trim();
+  return (
+    <form
+      className="controller__write"
+      onSubmit={(e) => {
+        e.preventDefault();
+        field.current?.focus();
+        if (!ready) return;
+        navigator.vibrate?.(12);
+        send({ text: text.trim(), done: true });
+        shared.current = '';
+        setText('');
+      }}
+    >
+      <input
+        ref={field}
+        className="controller__field"
+        data-testid="controller-field"
+        aria-label={label}
+        placeholder={disabled ? 'Get ready…' : label}
+        value={text}
+        maxLength={max}
+        onChange={(e) => setText(e.target.value)}
+        type="text"
+        enterKeyHint="send"
+        autoCapitalize="none"
+        autoCorrect="off"
+        autoComplete="off"
+        spellCheck={false}
+      />
+      {/* Keeps the keyboard open: the button never takes focus from the field. */}
+      <button className="controller__send" disabled={!ready} onPointerDown={(e) => e.preventDefault()} onMouseDown={(e) => e.preventDefault()}>
+        Send
+      </button>
+    </form>
+  );
+}

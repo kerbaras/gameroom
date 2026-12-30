@@ -7,12 +7,13 @@ import { CueSprite } from './client/sprites';
 import { AimSurface } from './Aim';
 import { FlingSurface } from './Fling';
 import { PickSurface } from './Pick';
+import { WriteSurface } from './Write';
 import { MAX_BATCH, type Control, type ControlInput, type Controls, type ShakeOptions, type SteerAxis, type SwipeDir } from './controls';
 import type { PhoneView, Secret } from './game';
 import type { SceneProps } from './game-sdk';
 import './controller.css';
 
-const CUES = { hold: 'hold', tap: 'tap', mash: 'tap', shake: 'shake', blow: 'blow', steer: 'hold', pick: 'swipeUp', peek: 'hold', aim: 'swipeUp', fling: 'swipeUp' } as const;
+const CUES = { hold: 'hold', tap: 'tap', mash: 'tap', shake: 'shake', blow: 'blow', steer: 'hold', pick: 'swipeUp', peek: 'hold', aim: 'swipeUp', fling: 'swipeUp', write: 'tap' } as const;
 const SWIPE_CUES = { left: 'swipeLeft', up: 'swipeUp', right: 'swipeRight', down: 'swipeDown' } as const;
 const SEND_EVERY_MS = 150;
 
@@ -56,8 +57,8 @@ interface Props {
  * the whole phone, and so are a swipe and a tap together. Before the round it counts down, and after it the controls are off.
  */
 export function Controller({ controls, view, send, now, Scene }: Props) {
-  const { beatMs, signal } = view;
-  useTicker(beatMs ? 33 : undefined);
+  const { beatMs, signal, timer } = view;
+  useTicker(beatMs ? 33 : timer ? 100 : undefined);
   const late = useSignal(signal?.at, now);
   const lastAt = useRef(0);
   const [shown, show] = useState<string>();
@@ -98,7 +99,7 @@ export function Controller({ controls, view, send, now, Scene }: Props) {
     : {};
   const big = waiting ? Math.ceil((view.startsAt - t) / (beatMs ?? 1000)) : (finished && view.outcome) || view.big;
   return (
-    <div className={`controller${all.length ? '' : ' controller--idle'}${view.hand ? ' controller--hand' : ''}${Scene && view.scene ? ' controller--scene' : ''}${signal && !over ? (go ? ' controller--go' : ' controller--wait') : ''}`}>
+    <div className={`controller${all.length ? '' : ' controller--idle'}${view.hand ? ' controller--hand' : ''}${all.some(([, { kind }]) => kind === 'write') ? ' controller--write' : ''}${Scene && view.scene ? ' controller--scene' : ''}${signal && !over ? (go ? ' controller--go' : ' controller--wait') : ''}`}>
       <div className="controller__status">
         {view.hand && (
           <p className="controller__hand" data-testid="controller-hand" aria-label="Your dice">
@@ -114,6 +115,7 @@ export function Controller({ controls, view, send, now, Scene }: Props) {
           </p>
         )}
         <p className="controller__note" role={signal && 'status'}>{finished ? (view.outcomeNote ?? (view.more ? 'Round over' : 'Finish!')) : !waiting && (missed ? signal.missed : go ? signal!.note : view.note)}</p>
+        {timer && <Bar fill={Math.min(1, Math.max(0, (timer.until - t) / (timer.until - timer.from)))} thin />}
       </div>
       {Scene && !!view.scene && (
         <div className="controller__scene" data-testid="controller-scene">
@@ -150,6 +152,8 @@ export function Controller({ controls, view, send, now, Scene }: Props) {
           <AimSurface key={name} label={control.label} from={view.aim} disabled={over} send={sendAs(name)} />
         ) : control.kind === 'fling' ? (
           <FlingSurface key={name} label={control.label} flick={control.flick} disabled={over || waiting} send={sendAs(name)} />
+        ) : control.kind === 'write' ? (
+          <WriteSurface key={name} label={control.label} max={control.max} share={control.share} back={view.back} turn={view.turn} disabled={over} send={sendAs(name)} />
         ) : (
           <Surface
             key={name}

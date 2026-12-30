@@ -117,6 +117,8 @@ export interface PhoneView extends PhoneText {
   hand?: HandDie[];
   secret?: Secret;
   signal?: Signal;
+  timer?: Timer;
+  back?: Returned;
   /** What the game's `Scene` draws on this phone. */
   scene?: unknown;
 }
@@ -129,6 +131,19 @@ export interface Signal {
   /** What takes the note's place at the signal, and once it is too late. */
   note: string;
   missed: string;
+}
+
+/** Time running out, for a phone its player looks at instead of the TV. */
+export interface Timer {
+  from: number;
+  until: number;
+}
+
+/** A text the game would not take, handed back to be changed. */
+export interface Returned {
+  /** Another number for every text, so the same one can come back twice. */
+  n: number;
+  text: string;
 }
 
 /** What a `peek` shows. */

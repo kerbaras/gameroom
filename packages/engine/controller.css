@@ -68,6 +68,21 @@
   .controller__control:not(:only-child) .controller__cue:has(+ .controller__stick--y) { display: none; }
   .controller__control:not(:only-child) .controller__stick--y { height: min(20rem, calc(100vh - 20rem)); }
 }
+/* A keyboard covers the lower half of the phone, so all there is to read and type stays at the top. */
+.controller--write { flex-direction: column; gap: 1rem; }
+.controller--write .controller__status { position: static; padding: 0 0.25rem; }
+.controller--write .controller__bar { margin-top: 0.75rem; }
+.controller--write .controller__controls { flex: none; }
+.controller__write { display: grid; gap: 0.75rem; }
+.controller__field, .controller__send {
+  width: 100%; box-sizing: border-box; min-height: 4rem; border: var(--block); border-radius: var(--radius);
+  color: var(--ink); font-family: var(--font-display); font-size: 1.8rem; text-align: center;
+}
+.controller__field { padding: 0 1rem; background: #fff8de; }
+.controller__field::placeholder { color: color-mix(in srgb, var(--ink) 55%, transparent); font-size: 1.3rem; }
+.controller__send { background: var(--sun); box-shadow: var(--drop); }
+.controller__send:active { box-shadow: none; transform: translateY(0.3rem); }
+.controller__send:disabled { background: #fff8de; box-shadow: none; opacity: 0.6; }
 /* Dice to keep an eye on take more room than a control can spare, so they get their own, above the controls. */
 .controller--hand:not(.controller--idle) { flex-direction: column; gap: 1rem; }
 .controller--hand:not(.controller--idle) .controller__status { position: static; }

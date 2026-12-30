@@ -1,5 +1,4 @@
-import { z } from 'zod';
-import { defineGame, type Ctx } from '@tapup/engine/game-sdk';
+import { game, write } from '@tapup/engine';
 import { EASY, HARD } from './prompts';
 
 /** The first fuse. Each lap around the table burns `FUSE_STEP_MS` faster, down to `FUSE_MIN_MS`. */
@@ -37,9 +36,16 @@ export const loadWords = (): Promise<void> =>
     dictionary = m.WORDS;
   }));
 
-export type Reason = 'short' | 'missing' | 'unknown' | 'used';
+export type Reason = 'short' | 'missing' | 'unknown' | 'used' | 'again';
+export const WHY: Record<Reason, string> = {
+  short: 'Too short',
+  missing: 'The letters are missing',
+  unknown: 'Not in the dictionary',
+  used: 'Already played',
+  again: 'Send it again',
+};
 
-interface State {
+interface Table {
   /** Player ids in turn order, including players who are out. */
   order: string[];
   names: Record<string, string>;
@@ -49,14 +55,10 @@ interface State {
   maxLives: number;
   /** Index in `order` of the player holding the bomb. */
   turn: number;
-  /** Counts turns, so a word sent for an earlier turn is never judged against a later one. */
-  turnNo: number;
+  /** The bomb goes on without going off: its holder landed a word or left, or nobody is left to pass it to. */
+  passed: boolean;
   lap: number;
-  phase: 'turn' | 'boom' | 'done';
   prompt: string;
-  fuseMs: number;
-  /** When the fuse on the screens runs out (the server waits `GRACE_MS` longer), or when a later phase ends. */
-  deadline: number;
   /** What the player holding the bomb has typed so far, for the TV. */
   typing: string;
   /** The last word turned down this turn; `n` counts them so the screens can react to a repeat. */
@@ -65,195 +67,157 @@ interface State {
   last: { playerId: string; word: string } | null;
   /** Who the bomb last went off on. */
   boom: { playerId: string; out: boolean } | null;
-  winner: string | null;
   used: Set<string>;
   asked: Set<string>;
 }
 
-const alive = (s: State): string[] => s.order.filter((id) => s.lives[id]! > 0);
+const alive = (t: Table): string[] => t.order.filter((id) => t.lives[id]! > 0);
+const winnerOf = (t: Table): string | null => {
+  const [first, ...others] = alive(t);
+  return first !== undefined && !others.length ? first : null;
+};
 
-function pickPrompt(s: State, ctx: Ctx): string {
-  const pool = s.lap < EASY_LAPS ? EASY : [...EASY, ...HARD];
-  const fresh = pool.filter((p) => !s.asked.has(p));
+function pickPrompt(t: Table, rng: () => number): string {
+  const pool = t.lap < EASY_LAPS ? EASY : [...EASY, ...HARD];
+  const fresh = pool.filter((p) => !t.asked.has(p));
   const from = fresh.length > 0 ? fresh : pool;
-  const prompt = from[Math.floor(ctx.rng() * from.length)]!;
-  s.asked.add(prompt);
+  const prompt = from[Math.floor(rng() * from.length)]!;
+  t.asked.add(prompt);
   return prompt;
 }
 
-/** Hands the bomb to the next player still in, after the seat at `s.turn`. */
-function nextTurn(s: State, ctx: Ctx): void {
-  let seat = s.turn;
-  do seat = (seat + 1) % s.order.length;
-  while (s.lives[s.order[seat]!]! <= 0);
-  if (seat <= s.turn) s.lap++;
-  s.turn = seat;
-  s.turnNo++;
-  s.phase = 'turn';
-  s.prompt = pickPrompt(s, ctx);
-  s.typing = '';
-  s.reject = null;
-  s.fuseMs = fuseFor(s.lap);
-  s.deadline = ctx.setTimer('fuse', s.fuseMs + GRACE_MS) - GRACE_MS;
+/** Hands the bomb to the next player still in, after the seat at `turn`. */
+function pass(t: Table, rng: () => number): void {
+  let seat = t.turn;
+  do seat = (seat + 1) % t.order.length;
+  while (t.lives[t.order[seat]!]! <= 0);
+  if (seat <= t.turn) t.lap++;
+  Object.assign(t, { turn: seat, passed: false, prompt: pickPrompt(t, rng), typing: '', reject: null });
 }
 
-function finish(s: State, ctx: Ctx): void {
-  ctx.clearTimer('fuse');
-  ctx.clearTimer('next');
-  const left = alive(s);
-  s.winner = left.length === 1 ? left[0]! : null;
-  s.phase = 'done';
-  s.typing = '';
-  s.reject = null;
-  s.deadline = ctx.setTimer('end', DONE_MS);
-}
-
-function scores(s: State): Record<string, number> {
-  return Object.fromEntries(s.order.map((id) => [id, s.words[id]! + (id === s.winner ? WIN_BONUS : 0)]));
-}
-
-function judge(s: State, word: string): Reason | null {
+function judge(t: Table, word: string): Reason | null {
+  if (!dictionary) return 'again';
   if (word.length < MIN_WORD) return 'short';
-  if (!word.includes(s.prompt)) return 'missing';
-  if (!dictionary!.has(word)) return 'unknown';
-  if (s.used.has(word)) return 'used';
+  if (!word.includes(t.prompt)) return 'missing';
+  if (!dictionary.has(word)) return 'unknown';
+  if (t.used.has(word)) return 'used';
   return null;
 }
 
-function publicView(s: State) {
-  return {
-    phase: s.phase,
-    prompt: s.prompt,
-    turn: s.phase === 'turn' ? s.order[s.turn]! : null,
-    turnNo: s.turnNo,
-    fuseMs: s.fuseMs,
-    deadline: s.deadline,
-    reject: s.reject,
-    last: s.last,
-    boom: s.phase === 'turn' ? null : s.boom,
-    winner: s.winner,
-    maxLives: s.maxLives,
-  };
-}
-
-export const wordBomb = defineGame({
+export const wordBomb = game({
   id: 'word-bomb',
   name: 'Word Bomb',
   blurb: 'Type a word with the letters on the TV before the bomb goes off. Last one standing wins.',
-  minPlayers: 2,
-  maxPlayers: 8,
-  input: z.union([
-    z.object({ turn: z.number().int(), word: z.string().max(MAX_WORD * 2) }),
-    z.object({ turn: z.number().int(), typing: z.string().max(MAX_WORD * 2) }),
-  ]),
-
-  init(ctx, players): State {
-    void loadWords();
-    const s: State = {
-      order: players.map((p) => p.id),
-      names: Object.fromEntries(players.map((p) => [p.id, p.name])),
-      lives: Object.fromEntries(players.map((p) => [p.id, livesFor(players.length)])),
-      words: Object.fromEntries(players.map((p) => [p.id, 0])),
-      maxLives: livesFor(players.length),
-      turn: -1,
-      turnNo: 0,
-      lap: 0,
-      phase: 'turn',
-      prompt: '',
-      fuseMs: 0,
-      deadline: 0,
-      typing: '',
-      reject: null,
-      last: null,
-      boom: null,
-      winner: null,
-      used: new Set(),
-      asked: new Set(),
-    };
-    nextTurn(s, ctx);
-    return s;
-  },
-
-  onInput(s, ctx, playerId, input) {
-    if (s.phase !== 'turn' || s.order[s.turn] !== playerId || input.turn !== s.turnNo) return;
-    if ('typing' in input) {
-      s.typing = clean(input.typing).slice(0, MAX_WORD);
+  players: [2, 8],
+})
+  .table<Table>({
+    deal(players) {
+      void loadWords();
+      const each = <T>(value: (name: string) => T) => Object.fromEntries(players.map((p) => [p.id, value(p.name)]));
+      const maxLives = livesFor(players.length);
+      return {
+        order: players.map((p) => p.id),
+        names: each((name) => name),
+        lives: each(() => maxLives),
+        words: each(() => 0),
+        maxLives,
+        turn: -1,
+        passed: false,
+        lap: 0,
+        prompt: '',
+        typing: '',
+        reject: null,
+        last: null,
+        boom: null,
+        used: new Set(),
+        asked: new Set(),
+      };
+    },
+    score: (t, id) => t.words[id]! + (id === winnerOf(t) ? WIN_BONUS : 0),
+    // The last player left still gets to see that they won.
+    fewest: 1,
+    leave(t, playerId) {
+      const seat = t.order.indexOf(playerId);
+      if (seat === t.turn) t.passed = true;
+      t.order.splice(seat, 1);
+      for (const record of [t.names, t.lives, t.words]) delete record[playerId];
+      if (t.boom?.playerId === playerId) t.boom = null;
+      if (t.last?.playerId === playerId) t.last = null;
+      // The seat before the one that left: the next turn then goes to whoever moved into it.
+      if (seat <= t.turn) t.turn--;
+      if (alive(t).length < 2) t.passed = true;
+    },
+  })
+  .phases({
+    turn: {
+      ms: (t) => fuseFor(t.lap) + GRACE_MS,
+      controls: ['word'],
+      start: (t, { rng }) => pass(t, rng),
+      acts: (t) => (t.passed ? [] : [t.order[t.turn]!]),
+      end(t) {
+        t.typing = '';
+        t.reject = null;
+        if (t.passed) return;
+        const playerId = t.order[t.turn]!;
+        t.lives[playerId]! -= 1;
+        t.boom = { playerId, out: t.lives[playerId] === 0 };
+      },
+      next: (t) => (alive(t).length < 2 ? 'done' : t.passed ? 'turn' : 'boom'),
+    },
+    boom: { ms: BOOM_MS, controls: ['word'], next: (t) => (alive(t).length < 2 ? 'done' : 'turn') },
+    done: { ms: DONE_MS, next: () => 'results' },
+  })
+  .control('word', write('Type a word', { max: MAX_WORD, share: true }), (t, playerId, { text, done }) => {
+    const word = clean(text).slice(0, MAX_WORD);
+    if (!done) {
+      t.typing = word;
       return;
     }
-    // The phone sends its word again until the turn moves on, so nothing is lost while the dictionary loads.
-    if (!dictionary) return;
-
-    const word = clean(input.word).slice(0, MAX_WORD);
-    const reason = judge(s, word);
-    s.typing = '';
+    t.typing = '';
+    const reason = judge(t, word);
     if (reason) {
-      s.reject = { word, reason, n: (s.reject?.n ?? 0) + 1 };
-      ctx.fx('all', 'reject', { playerId, reason });
+      t.reject = { word, reason, n: (t.reject?.n ?? 0) + 1 };
       return;
     }
-    s.used.add(word);
-    s.words[playerId]! += 1;
-    s.last = { playerId, word };
-    ctx.fx('all', 'word', { playerId });
-    nextTurn(s, ctx);
-  },
-
-  onTimer(s, ctx, name) {
-    if (name === 'end') ctx.end(scores(s));
-    else if (name === 'next') nextTurn(s, ctx);
-    else if (name === 'fuse') {
-      const playerId = s.order[s.turn]!;
-      s.lives[playerId]! -= 1;
-      s.boom = { playerId, out: s.lives[playerId] === 0 };
-      s.typing = '';
-      s.reject = null;
-      ctx.fx('all', 'boom', { playerId });
-      if (alive(s).length < 2) return finish(s, ctx);
-      s.phase = 'boom';
-      s.deadline = ctx.setTimer('next', BOOM_MS);
-    }
-  },
-
-  onLeave(s, ctx, playerId) {
-    const seat = s.order.indexOf(playerId);
-    if (seat < 0) return;
-    const hadBomb = s.phase === 'turn' && seat === s.turn;
-    s.order.splice(seat, 1);
-    delete s.names[playerId];
-    delete s.lives[playerId];
-    delete s.words[playerId];
-    if (s.boom?.playerId === playerId) s.boom = null;
-    if (s.last?.playerId === playerId) s.last = null;
-    if (s.phase === 'done') return;
-    // The seat before the one that left: the next turn then goes to whoever moved into it.
-    if (seat <= s.turn) s.turn--;
-    if (alive(s).length < 2) finish(s, ctx);
-    else if (hadBomb) nextTurn(s, ctx);
-  },
-
-  tvView(s) {
-    return {
-      ...publicView(s),
-      typing: s.typing,
-      players: s.order.map((id) => ({ id, lives: s.lives[id]!, words: s.words[id]! })),
-    };
-  },
-
-  padView(s, playerId) {
-    const view = publicView(s);
-    const holder = view.turn ?? view.boom?.playerId ?? null;
-    return {
-      ...view,
-      myTurn: view.turn === playerId,
-      // Only the player holding the bomb needs to know why a word was turned down.
-      reject: view.turn === playerId ? view.reject : null,
-      holderName: holder === null ? null : (s.names[holder] ?? null),
-      lastName: view.last ? (s.names[view.last.playerId] ?? null) : null,
-      winnerName: view.winner === null ? null : (s.names[view.winner] ?? null),
-      won: view.winner === playerId,
-      boomMine: view.boom?.playerId === playerId,
-      lives: s.lives[playerId] ?? 0,
-      words: s.words[playerId] ?? 0,
-    };
-  },
-});
+    t.used.add(word);
+    t.words[playerId]! += 1;
+    t.last = { playerId, word };
+    t.passed = true;
+  })
+  .build({
+    tv: (t, { phase, since, deadline }) => ({
+      phase,
+      prompt: t.prompt,
+      turn: phase === 'turn' ? t.order[t.turn]! : null,
+      fuseMs: fuseFor(t.lap),
+      /** When the fuse on the screens runs out (the server waits `GRACE_MS` longer), or when a later phase ends. */
+      deadline: phase === 'turn' ? since + fuseFor(t.lap) : deadline,
+      reject: t.reject,
+      last: t.last,
+      boom: phase === 'turn' ? null : t.boom,
+      winner: phase === 'done' ? winnerOf(t) : null,
+      maxLives: t.maxLives,
+      typing: t.typing,
+      players: t.order.map((id) => ({ id, lives: t.lives[id]!, words: t.words[id]! })),
+    }),
+    phone(t, playerId, { phase, since }) {
+      const winner = winnerOf(t);
+      if (phase === 'done') {
+        return winner === playerId ? { big: 'You win!' } : { big: 'Game over', note: winner === null ? undefined : `${t.names[winner]} wins!` };
+      }
+      const out = t.lives[playerId] === 0;
+      const use = out ? [] : undefined;
+      if (phase === 'boom') {
+        if (t.boom?.playerId !== playerId) return { use, big: 'Boom!', note: t.boom ? `${t.names[t.boom.playerId]} ${t.boom.out ? 'is out' : 'lost a life'}` : undefined };
+        return { use, big: 'Boom!', note: out ? 'You are out' : 'You lost a life' };
+      }
+      if (t.order[t.turn] !== playerId) return { use, note: `${t.names[t.order[t.turn]!]} has the bomb` };
+      return {
+        big: t.prompt.toUpperCase(),
+        note: t.reject ? `${WHY[t.reject.reason]}${t.reject.word && `: ${t.reject.word}`}` : 'Your turn! Type a word with these letters',
+        buzz: true,
+        timer: { from: since, until: since + fuseFor(t.lap) },
+        back: t.reject ? { n: t.reject.n, text: t.reject.word } : undefined,
+      };
+    },
+  });
