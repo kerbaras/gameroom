@@ -41,8 +41,8 @@
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1rem; padding: 1.5rem;
 }
 .ti-pad--breaking { background: var(--signal); }
-.ti-pad__tile { position: relative; width: min(58vw, 36vh); margin: 5.5rem 2.75rem 2.75rem; }
-.ti-pad__ice { display: block; width: 100%; image-rendering: pixelated; }
+.ti-pad__tile { position: relative; width: min(58vw, 29vh); margin: 5.5rem 2.75rem 2.75rem; }
+.ti-pad__ice { display: block; width: 100%; image-rendering: pixelated; border: 4px solid #1b0d3c; border-radius: 1.25rem; }
 .ti-pad__me { position: absolute; left: 0; right: 0; bottom: 38%; display: grid; place-items: center; }
 .ti-pad__me .avatar { width: 62%; }
 .ti-pad--wet .ti-pad__me { bottom: 42%; clip-path: inset(-60% 0 42% 0); transform: translateY(42%); }
@@ -57,6 +57,11 @@
 .ti-pad__charge { width: min(58vw, 36vh); height: 0.9rem; border-radius: 99rem; background: var(--surface-2); overflow: hidden; }
 .ti-pad__fill { display: block; height: 100%; background: var(--accent); }
 .ti-pad__hint { min-height: 3.6rem; font-size: 1.4rem; font-weight: 800; text-align: center; }
+.ti-pad__cue { display: block; height: 3.2rem; margin: 0 auto 0.25rem; }
+/* A short phone has no room for the cue above the hint. */
+@media (max-height: 700px) {
+  .ti-pad__hint .ti-pad__cue { display: none; }
+}
 @keyframes ti-pad-shake {
   from { transform: translateX(-3px); }
   to { transform: translateX(3px); }

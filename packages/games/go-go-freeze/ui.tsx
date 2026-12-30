@@ -108,10 +108,11 @@ const LAMP_MS = 130;
 
 /**
  * The kit's stoplight, lit by the race instead of on its own clock. It has no amber lamp: amber is the green lamp
- * blinking under the kit's alert.
+ * blinking under the kit's alert. With reduced motion its rays hold still.
  */
 function Stoplight({ light, at, t }: { light: Light; at: number; t: number }) {
-  const frame = (light === 'red' ? 0 : LAMP_FRAMES) + (Math.floor(t / LAMP_MS) % LAMP_FRAMES);
+  const still = useRef(window.matchMedia('(prefers-reduced-motion: reduce)').matches).current;
+  const frame = (light === 'red' ? 0 : LAMP_FRAMES) + (still ? 0 : Math.floor(t / LAMP_MS) % LAMP_FRAMES);
   return (
     <span className="ggf__signal">
       <PropSprite name="stoplight" frame={frame} />

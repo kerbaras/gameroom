@@ -1,11 +1,22 @@
 Updraft art
 
-art/background.jpg, art/star.png, art/puff.png
-  Owner supplied: made for GameRoom by Matias Pierobon with an AI image generator
-  (the "GameRoom Art Bundle"), and covered by this repository's own licence.
-  The background is the bundle's Updraft backdrop; the others are cut out of its
-  sprite sheet.
+art/sky-morning.png, art/sky-sunset.png, art/sky-night.png
+  scenery('morning' | 'sunset' | 'night', 171) in assets/kit/worlds/scene.js, the whole 640 x 352 picture.
+art/terrain.png
+  The meadow, dunes and frost rows of Terrain/side.png, side-1.png, side-2.png and side-3.png: a row per material and
+  variant, 32 x 32 tiles.
+art/fixtures.png
+  Terrain/props.png: bush, flower, mushroom, cactus, rock, palm, snowPine, oreVein, lantern and finish,
+  a row each, 8 frames of 80 x 96.
+art/life.png
+  Life/bird/bluebird.png, Life/bird/gull.png and Life/monster/bat.png: a row each, the idle then the flap clip,
+  16 frames of 72 x 72.
 
-The flyers are the players' own avatars, drawn by the console.
-Everything else on the TV (the rock gates, the finish line, the lettering) is
-drawn in code by scene.ts. No third-party art is used.
+  All cut unchanged from the sheets of TapUp's own Sunset Club sprite kit, built by `npm run assets` from assets/kit
+  into dist/kit. Original to this repository and covered by its licence.
+
+thumbnail.webp
+  A screenshot of the game running.
+
+The flyers are the players' own avatars. Their wings, the stars, the effects and the phone gesture are the console's
+sprites (engine/client/sprites). The lettering is drawn by scene.ts. No third-party art is used.

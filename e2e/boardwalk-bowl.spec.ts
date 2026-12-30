@@ -76,7 +76,6 @@ test('Boardwalk Bowl: a swing of the phone bowls, a phone without motion flicks,
   await flick(bob, 400);
   await expect(lane(tv, 0).getByText('Strike!')).toBeVisible({ timeout: 8_000 });
   await expect(lane(tv, 1).getByText('Miss')).toBeVisible({ timeout: 8_000 });
-  await expect(ann.getByTestId('bwl-big')).toHaveText('Strike!');
   await expect(ann.getByText('Frame bowled. Watch the lanes!')).toBeVisible({ timeout: 8_000 });
   await expect.poll(() => score(tv, 0)).toBe(10);
 
@@ -85,8 +84,8 @@ test('Boardwalk Bowl: a swing of the phone bowls, a phone without motion flicks,
   await expect.poll(() => score(tv, 1), { timeout: 8_000 }).toBeGreaterThan(0);
   const bobs = await score(tv, 1);
   expect(bobs).toBeLessThan(10);
-  await expect(bob.getByTestId('bwl-score')).toContainText(`${bobs} pins · 2nd`);
-  await expect(ann.getByTestId('bwl-score')).toContainText('1st');
+  // Scores stay on the TV: the phone carries the cue and one line.
+  await expect(bob.getByText(/pins|2nd/)).toHaveCount(0);
 
   // The frame is bowled on both lanes, so the next one starts without waiting for the clock.
   await expect(tv.getByText('Frame 2 of 5')).toBeVisible({ timeout: 10_000 });
@@ -112,7 +111,7 @@ test('Boardwalk Bowl: a swing of the phone bowls, a phone without motion flicks,
   await expect(last).toHaveText('XXX');
   expect(await last.evaluate((box) => box.scrollWidth <= box.clientWidth)).toBe(true);
   expect(await score(tv, 1)).toBe(bobs);
-  await expect(ann.getByTestId('bwl-big')).toHaveText('1st');
+  await expect(ann.getByTestId('bwl-hint')).toHaveText('Game over. Watch the TV!');
 
   await expect(tv.getByTestId('results')).toBeVisible({ timeout: 15_000 });
   await expect(tv.getByTestId('results')).toContainText('Ann');

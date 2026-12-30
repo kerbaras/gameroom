@@ -148,7 +148,7 @@ export const starScoopUi: GameUi<Input, TvView, PadView> = {
                   </span>
                 )}
                 <Ship player={p} action={hit ? (hit.kind === 'rock' ? 'stun' : 'dance') : waiting ? 'wave' : 'idle'} frame={frame} bob={bob} />
-                {hit && <EffectSprite key={hit.at} className="ss__fx" name={hit.kind === 'rock' ? 'impact' : hit.kind === 'gold' ? 'burst' : 'spark'} />}
+                {hit && <EffectSprite key={`fx${hit.at}`} className="ss__fx" name={hit.kind === 'rock' ? 'impact' : hit.kind === 'gold' ? 'burst' : 'spark'} />}
                 {hit?.kind === 'rock' && <EffectSprite className="ss__fx ss__fx--stun" name="stun" />}
               </div>
             );
