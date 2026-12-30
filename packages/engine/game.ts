@@ -110,6 +110,17 @@ export interface PhoneView extends PhoneText {
   die?: number;
   hand?: HandDie[];
   secret?: Secret;
+  signal?: Signal;
+}
+
+/** A moment every phone shows by itself, on the server's clock, so a slow link makes nobody see it late. */
+export interface Signal {
+  at: number;
+  /** The controls switch off after this. */
+  until: number;
+  /** What takes the note's place at the signal, and once it is too late. */
+  note: string;
+  missed: string;
 }
 
 /** What a `peek` shows. */

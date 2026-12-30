@@ -29,6 +29,9 @@
 .controller__cue:not(:only-child) { width: 7rem; }
 .controller__cue:has(+ .controller__cue), .controller__cue + .controller__cue { width: min(7rem, calc(50% - 0.5rem)); }
 .controller__control--on { background: var(--sun); box-shadow: none; transform: translateY(0.3rem); }
+/* Red until the signal and green from it: nobody should have to read to see it. */
+.controller--wait .controller__control { background: #ff8c9b; }
+.controller--go .controller__control { background: #3ddc6b; }
 .controller__control[aria-disabled] { opacity: 0.6; }
 .controller__total { font-size: 5.5rem; line-height: 1; font-variant-numeric: tabular-nums; }
 .controller__bar { width: 100%; height: 2.4rem; overflow: hidden; border: var(--block); border-radius: 99rem; background: #fff; }

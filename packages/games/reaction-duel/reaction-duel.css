@@ -136,18 +136,3 @@
   justify-self: end; min-width: 2.2em; text-align: center; padding: 0.05em 0.4em 0.1em; border-radius: calc(1 * var(--u));
   background: var(--rd-sun); color: var(--rd-ink); border: calc(0.35 * var(--u)) solid var(--rd-ink); box-shadow: 0 calc(0.45 * var(--u)) 0 var(--rd-ink);
 }
-
-.rd-pad {
-  flex: 1; width: 100%; min-height: 60vh; border: 0; border-radius: var(--radius);
-  background: var(--surface); color: var(--text); font-family: inherit;
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.6rem;
-  touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
-}
-.rd-pad[data-state='wait'] { background: var(--accent); color: var(--accent-fg); }
-.rd-pad[data-state='go'] { background: var(--signal); color: var(--signal-fg); }
-/* Too soon is red; the avatar says the rest. The cue keeps its room, so the avatar does not jump when it goes. */
-.rd-pad[data-state='early'] { background: #ef476f; }
-.rd-pad__runner { position: relative; width: min(13rem, 36vh); margin-top: min(4rem, 10vh); }
-.rd-pad__cue { width: min(7rem, 20vh); }
-.rd-pad:not(:has(.rd-pad__cue))::after { content: ''; height: min(7rem, 20vh); }
-.rd-pad__said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

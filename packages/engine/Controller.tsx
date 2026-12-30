@@ -35,14 +35,16 @@ interface Props {
  * the whole phone, and so are a swipe and a tap together. Before the round it counts down, and after it the controls are off.
  */
 export function Controller({ controls, view, send, now }: Props) {
-  const { beatMs } = view;
-  useTicker(beatMs ? 33 : undefined);
+  const { beatMs, signal } = view;
+  useTicker(signal ? 16 : beatMs ? 33 : undefined);
   const lastAt = useRef(0);
   const [shown, show] = useState<string>();
   const t = now();
   const waiting = t < view.startsAt;
   const finished = t >= view.finishAt;
-  const over = finished || !!view.done;
+  const missed = !!signal && t > signal.until;
+  const over = finished || !!view.done || missed;
+  const go = !!signal && t >= signal.at && !over;
   const buzz = !!view.buzz && !over;
   useEffect(() => {
     if (buzz) navigator.vibrate?.([40, 60, 40]);
@@ -69,7 +71,7 @@ export function Controller({ controls, view, send, now }: Props) {
     : {};
   const big = waiting ? Math.ceil((view.startsAt - t) / (beatMs ?? 1000)) : (finished && view.outcome) || view.big;
   return (
-    <div className={`controller${all.length ? '' : ' controller--idle'}${view.hand ? ' controller--hand' : ''}`}>
+    <div className={`controller${all.length ? '' : ' controller--idle'}${view.hand ? ' controller--hand' : ''}${signal && !over ? (go ? ' controller--go' : ' controller--wait') : ''}`}>
       <div className="controller__status">
         {view.hand && (
           <p className="controller__hand" data-testid="controller-hand" aria-label="Your dice">
@@ -84,7 +86,7 @@ export function Controller({ controls, view, send, now }: Props) {
             {view.die && <Die value={view.die} />}
           </p>
         )}
-        <p className="controller__note">{finished ? (view.outcomeNote ?? (view.more ? 'Round over' : 'Finish!')) : !waiting && view.note}</p>
+        <p className="controller__note">{finished ? (view.outcomeNote ?? (view.more ? 'Round over' : 'Finish!')) : !waiting && (missed ? signal.missed : go ? signal.note : view.note)}</p>
       </div>
       <div
         className="controller__controls"

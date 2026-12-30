@@ -1,9 +1,11 @@
 import { defineGame, type Ctx, type GameDef, type Player } from './game-sdk';
 import { areasOf, controlInput, MAX_CONTROLS, type Control, type ControlInput, type Controls, type ControlValues, type PickOption } from './controls';
-import type { GameInfo, HandDie, PhoneText, PhoneView, Secret } from './game';
+import { LATE_MS, type GameInfo, type HandDie, type PhoneText, type PhoneView, type Secret, type Signal } from './game';
 
 /** What a game may ask of the engine. The clock and the results are the phases' business. */
 export interface TableCtx extends Pick<Ctx, 'now' | 'rng' | 'fx'> {
+  /** In a control: when the phone made this input, by its idea of the server's clock and at most the phase's `lateMs` ago. A phone whose clock runs ahead dates it later than now. */
+  madeAt: number;
   /** Starts the phase's time over, for a player who goes on or takes over in the same phase. */
   again(): void;
 }
@@ -21,7 +23,9 @@ export interface TableDef<Table> {
 /** One step of the game: everyone answering, one player's turn, or something to watch on the TV. */
 export interface PhaseDef<Table, Phase extends string> {
   /** The phase is over after this long, so a pocketed phone never stalls the room. */
-  ms: number;
+  ms: number | ((table: Table, now: number) => number);
+  /** How far back a phone may date its input, when waiting longer than `LATE_MS` for one spoils nothing. */
+  lateMs?: number;
   /** The controls the phone has in this phase; none without it. */
   controls?: string[];
   /**
@@ -29,6 +33,7 @@ export interface PhaseDef<Table, Phase extends string> {
    * there is nobody left. Without it nobody acts and the phase lasts its `ms`.
    */
   acts?(table: Table, players: string[]): string[];
+  /** Runs before the phase's `ms` is read. */
   start?(table: Table, ctx: TableCtx): void;
   end?(table: Table, ctx: TableCtx): void;
   /** What comes after it: a phase, this one included, or the results. */
@@ -49,6 +54,8 @@ export interface TablePhone extends Pick<PhoneText, 'big' | 'note' | 'buzz'> {
   hand?: HandDie[];
   /** What a `peek` shows this player. */
   secret?: Secret;
+  /** For a phase that waits for a moment: when it comes and what the phone says then. */
+  signal?: Signal;
   /** What this player can choose from with a `pick`, the first one on show. The engine takes no other answer. */
   options?: PickOption[];
   /** The id of what they chose. */
@@ -115,15 +122,22 @@ export class TableBuilder<Table, Phase extends string> {
 
     const begin = (s: S, ctx: Ctx) => {
       s.since = ctx.now();
-      s.deadline = ctx.setTimer('phase', phases[s.phase].ms);
+      const { ms } = phases[s.phase];
+      s.deadline = ctx.setTimer('phase', typeof ms === 'number' ? ms : ms(s.table, s.since));
     };
-    const tableCtx = (s: S, ctx: Ctx): TableCtx => ({ now: ctx.now, rng: ctx.rng, fx: ctx.fx, again: () => begin(s, ctx) });
+    const tableCtx = (s: S, ctx: Ctx, at = ctx.now()): TableCtx => ({
+      now: ctx.now,
+      rng: ctx.rng,
+      fx: ctx.fx,
+      madeAt: Math.max(at, ctx.now() - (phases[s.phase].lateMs ?? LATE_MS)),
+      again: () => begin(s, ctx),
+    });
 
     const enter = (s: S, ctx: Ctx, phase: Phase) => {
       s.phase = phase;
       s.turn += 1;
-      begin(s, ctx);
       phases[phase].start?.(s.table, tableCtx(s, ctx));
+      begin(s, ctx);
       finishIfDone(s, ctx);
     };
     const finish = (s: S, ctx: Ctx) => {
@@ -152,13 +166,13 @@ export class TableBuilder<Table, Phase extends string> {
         return s;
       },
 
-      onInput(s, ctx, playerId, { control, value, turn }) {
+      onInput(s, ctx, playerId, { control, value, turn, at }) {
         if (turn !== s.turn || !phases[s.phase].controls?.includes(control) || !acting(s)?.includes(playerId)) return;
         if (controls[control]!.kind === 'pick') {
           const { options } = views.phone(s.table, playerId, clockOf(s));
           if (!options?.some((option) => option.id === value)) return;
         }
-        handlers[control]!(s.table, playerId, value as never, tableCtx(s, ctx));
+        handlers[control]!(s.table, playerId, value as never, tableCtx(s, ctx, at));
         finishIfDone(s, ctx);
       },
 

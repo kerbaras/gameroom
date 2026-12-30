@@ -26,7 +26,7 @@ test('each player runs the track as the avatar they built, through to the result
 
   const light = tv.getByTestId('rd-light');
   const runners = tv.getByTestId('rd-runner');
-  const pads = phones.map((phone) => phone.getByTestId('rd-pad'));
+  const pads = phones.map((phone) => phone.locator('.controller'));
   for (let round = 1; round <= 5; round++) {
     await expect(light).toHaveAttribute('data-state', 'wait', { timeout: 10_000 });
     await expect(runners).toHaveCount(CAST.length);
@@ -39,13 +39,17 @@ test('each player runs the track as the avatar they built, through to the result
       await expect(sprite).toHaveAccessibleName(name);
     }
     // Round 2: Bob jumps the light and Cleo never taps.
-    if (round === 2) await gesture(pads[1]!);
+    if (round === 2) {
+      await expect(pads[1]!).toHaveClass(/controller--wait/);
+      await gesture(pads[1]!.getByTestId('gesture'));
+      await expect(pads[1]!).toContainText('Too soon!');
+    }
     await expect(light).toHaveAttribute('data-state', 'go', { timeout: 10_000 });
     const tapping = round === 2 ? [pads[0]!] : pads;
-    for (const pad of tapping) await expect(pad).toHaveAttribute('data-state', 'go');
+    for (const pad of tapping) await expect(pad).toHaveClass(/controller--go/);
     // Quicker than a person can react counts as a false start.
     await tv.waitForTimeout(200);
-    await Promise.all(tapping.map((pad) => gesture(pad)));
+    await Promise.all(tapping.map((pad) => gesture(pad.getByTestId('gesture'))));
     await expect(light).toHaveAttribute('data-state', 'reveal', { timeout: 10_000 });
     // The phones time their own taps, so who ran and who was fastest is not this test's to decide: only that everyone's run ends.
     await expect(tv.locator('[data-testid="rd-runner"]:is([data-action="win"], [data-action="idle"], [data-action="sleep"])')).toHaveCount(
@@ -56,7 +60,7 @@ test('each player runs the track as the avatar they built, through to the result
       await expect(runners.nth(2)).toHaveAttribute('data-action', 'sleep');
       await expect(runners.nth(1).locator('[data-sprite="stun"]')).toBeVisible();
       await expect(runners.nth(2).locator('[data-sprite="sleep"]')).toBeVisible();
-      await expect(pads[1]!.locator('[data-sprite="stun"]')).toBeVisible();
+      await expect(pads[2]!).toContainText('Too slow');
     }
   }
   await expect(tv.getByTestId('results')).toBeVisible({ timeout: 10_000 });
