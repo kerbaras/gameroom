@@ -40,6 +40,8 @@ interface Rope {
   beatMs: number;
   /** Where the knot is, from -1 to 1. A round is over once it gets to either end. */
   at: number;
+  /** Rounds each team took before this one. */
+  wins: number[];
   /** A team with nobody left on the rope let go of it. */
   forfeit?: true;
 }
@@ -58,6 +60,9 @@ export const ahead = (rope: number): Team | null => (rope === 0 ? null : rope < 
 /** What the round is worth to a team: 1 for taking it, and a whole match when the other team let go, so no one who left ranks above those who stayed. */
 const worth = ({ at, forfeit }: Rope, team: Team) => (ahead(at) !== team ? 0 : forfeit ? ROUNDS : 1);
 
+/** The round is won: the knot is over a line, or time ran out and the rope has come to rest. */
+const settled = ({ at }: Rope, t: number) => Math.abs(at) === 1 || t >= ROUND_MS + SETTLE_MS;
+
 export const tugOfWar = game({
   id: 'tug-of-war',
   name: 'Tug of War',
@@ -65,17 +70,21 @@ export const tugOfWar = game({
   players: [2, 8],
 })
   .world({
-    map: (_rng, _players, round): Rope => ({ beatMs: beatOf(round), at: 0 }),
+    map: (_rng: () => number, _players: number, round: number, before?: { map: Rope }): Rope => ({
+      beatMs: beatOf(round),
+      at: 0,
+      wins: [0, 1].map((team) => (before ? before.map.wins[team]! + (ahead(before.map.at) === team ? 1 : 0) : 0)),
+    }),
     spawn: (index, _count, _rope, before): Puller => ({ team: before?.team ?? ((index % 2) as Team), last: null }),
     leave({ map, bodies }, playerId, { t, finishIn }) {
       delete bodies[playerId];
       const gone = ([0, 1] as const).find((team) => !sizeOf(bodies, team));
       if (gone === undefined) return;
-      const settled = Math.abs(map.at) === 1 || t >= ROUND_MS + SETTLE_MS;
+      const over = settled(map, t);
       // A team with nobody left on the rope has let go, even of a round it had just won: the match ends here.
       map.at = gone === 0 ? 1 : -1;
       map.forfeit = true;
-      if (!settled) finishIn(0);
+      if (!over) finishIn(0);
     },
   })
   .round({
@@ -86,6 +95,8 @@ export const tugOfWar = game({
     lateMs: LAG_MS,
     // Teammates win or lose together: everyone scores the rounds their team took.
     score: ({ team }, { map }) => worth(map, team),
+    // Whoever leaves keeps the rounds their team took, but not one still being pulled, however far ahead they were.
+    kept: ({ team }, { map }, t) => (settled(map, t) ? worth(map, team) : 0),
     decided: ({ bodies }, scores) => Math.max(...Object.values(scores)) > ROUNDS / 2 || !sizeOf(bodies, 0) || !sizeOf(bodies, 1),
   })
   .control('pull', tap('Tap on the beat'), (p, _, { map, bodies }, { t, madeAt, finishIn }) => {
@@ -107,20 +118,15 @@ export const tugOfWar = game({
     if (Math.abs(map.at) === 1) finishIn(0);
   })
   .build({
-    tv: ({ map, bodies }, { round, startsAt, finishAt }, scores) => {
+    tv: ({ map, bodies }, { round, startsAt, finishAt }) => {
       const pullers = Object.entries(bodies);
-      /** Rounds a team took before this one. */
-      const wins = ([0, 1] as const).map((team) => {
-        const one = pullers.find(([, p]) => p.team === team);
-        return one ? scores[one[0]]! - worth(map, team) : 0;
-      });
       return {
         round,
         startsAt,
         beatMs: map.beatMs,
         endsAt: finishAt,
         rope: map.at,
-        wins,
+        wins: map.wins,
         teams: Object.fromEntries(pullers.map(([id, p]) => [id, p.team])),
         last: Object.fromEntries(pullers.map(([id, p]) => [id, p.last])),
       };

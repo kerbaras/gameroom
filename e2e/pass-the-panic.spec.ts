@@ -1,5 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
-import { buttonCount, chooseGame, gesture, openPhone, openTv, textsOf } from './harness';
+import { expect, type Page } from '@playwright/test';
+import { buttonCount, chooseGame, gesture, openPhone, openTv, test, textsOf } from './harness';
 
 const NAMES = ['Ann', 'Bob', 'Cy', 'Dee'];
 const big = (phone: Page) => phone.getByTestId('controller-big');

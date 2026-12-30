@@ -1,5 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
-import { buttonCount, chooseGame, expectSeats, gesture, openPhone, openTv } from './harness';
+import { expect, type Page } from '@playwright/test';
+import { buttonCount, chooseGame, expectSeats, gesture, openPhone, openTv, test } from './harness';
 
 /**
  * Bowls by motion: a thumb goes down, the gyroscope reports a swing of `dps` degrees a second that
