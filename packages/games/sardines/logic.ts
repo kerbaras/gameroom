@@ -48,8 +48,8 @@ type Role = 'hider' | 'seeker' | 'squeezed';
 
 interface Body extends Walker {
   role: Role;
-  /** Has had their turn to hide, this round included. */
-  hid: boolean;
+  /** Still has a turn to hide coming. */
+  waits: boolean;
   /** What this round has paid them so far. */
   gained: number;
   look: Look;
@@ -59,8 +59,8 @@ interface Level {
   /** One string per row, `#` for floor. */
   grid: string[];
   home: Spot;
-  /** Which player hides, by their place in the order they joined. */
-  hider: number;
+  /** Who hides this round and who still will, by their place in the order they joined. */
+  turns: number[];
   rounds: number;
   /** Seekers who squeezed in, first first. */
   found: string[];
@@ -166,14 +166,16 @@ export const sardines = game({
   .world<Level, Body>({
     map(rng, players, _round, before) {
       const { grid, rooms } = vault(rng);
-      const all = before ? Object.values(before.bodies) : Array.from({ length: players }, () => ({ hid: false }));
-      const hider = pick(all.flatMap(({ hid }, i) => (hid ? [] : [i])), rng);
-      return { grid, home: pick(rooms, rng), hider, rounds: before?.map.rounds ?? Math.min(MAX_ROUNDS, players), found: [], done: false };
+      // The first round draws everyone who gets a turn, so one who leaves takes theirs along.
+      const left = before ? Object.values(before.bodies).flatMap(({ waits }, i) => (waits ? [i] : [])) : Array.from({ length: players }, (_, i) => i);
+      const turns: number[] = [];
+      while (left.length && turns.length < MAX_ROUNDS) turns.push(...left.splice(Math.floor(rng() * left.length), 1));
+      return { grid, home: pick(rooms, rng), turns, rounds: before?.map.rounds ?? Math.min(MAX_ROUNDS, players), found: [], done: false };
     },
-    spawn: (index, _count, { home: { x, y }, hider }, before, { avatar, color }) => ({
+    spawn: (index, _count, { home: { x, y }, turns }, _before, { avatar, color }) => ({
       x, y, fromX: x, fromY: y, movedAt: 0, dir: null, want: null,
-      role: index === hider ? 'hider' : 'seeker',
-      hid: index === hider || !!before?.hid,
+      role: index === turns[0] ? 'hider' : 'seeker',
+      waits: turns.indexOf(index) > 0,
       gained: 0,
       look: { avatar, color },
     }),
@@ -205,7 +207,7 @@ export const sardines = game({
   })
   .round({
     count: MAX_ROUNDS,
-    decided: ({ bodies }) => Object.values(bodies).every(({ hid }) => hid),
+    decided: ({ bodies }) => Object.values(bodies).every(({ waits }) => !waits),
     readyMs: 0,
     playMs: HIDE_MS + SEEK_MS,
     outroMs: REVEAL_MS,
