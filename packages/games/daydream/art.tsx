@@ -17,6 +17,9 @@ function seeded(seed: number): () => number {
 const W = 300;
 const H = 400;
 
+/** Card units between the sprites of a trail, and how far from the hero's middle the trail ends. */
+const TRAIL_STEP = 76;
+const HERO_CLEARANCE = 100;
 const SCALES: Record<string, number> = { ...HEROES, ...COMPANIONS };
 const HERO_NAMES = Object.keys(HEROES) as (keyof typeof HEROES)[];
 const COMPANION_NAMES = Object.keys(COMPANIONS) as (keyof typeof COMPANIONS)[];
@@ -169,10 +172,13 @@ export function CardArt({ card }: { card: number }) {
   const heroY = between(rng, 225, 300);
   const heroFlipped = rng() < 0.5;
   const mate = pick(COMPANION_NAMES, rng);
-  const mateX = heroX < W / 2 ? between(rng, 190, 250) : between(rng, 50, 110);
-  const mateY = between(rng, 70, 190);
+  // The companion keeps to the far side of the hero, below the corner where a card's number sits.
+  const mateX = heroX < W / 2 ? between(rng, 215, 255) : between(rng, 45, 85);
+  const mateY = between(rng, 115, 175);
   const trail = rng() < 0.4 ? pick(COMPANION_NAMES, rng) : null;
-  const trailBend = between(rng, -60, 60);
+  // A trail steps from the companion towards the hero, a sprite's width at a time, and stops short of the hero.
+  const reach = Math.hypot(heroX - mateX, heroY - mateY);
+  const trailSteps = Math.max(0, Math.min(3, Math.floor((reach - HERO_CLEARANCE) / TRAIL_STEP)));
 
   return (
     <svg className="dd-art" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Dream card with a ${spoken(hero)} and a ${spoken(mate)}`}>
@@ -191,16 +197,19 @@ export function CardArt({ card }: { card: number }) {
       {groundArt}
       {propArt}
       {trail &&
-        [1, 2, 3].map((i) => (
-          <Sprite
-            key={i}
-            name={trail}
-            role="trail"
-            x={mateX + (heroX - mateX) * (i / 4) + trailBend * Math.sin((i / 4) * Math.PI)}
-            y={mateY + (heroY - mateY) * (i / 4)}
-            opacity={0.85 - i * 0.2}
-          />
-        ))}
+        Array.from({ length: trailSteps }, (_, i) => {
+          const along = ((i + 1) * TRAIL_STEP) / reach;
+          return (
+            <Sprite
+              key={i}
+              name={trail}
+              role="trail"
+              x={mateX + (heroX - mateX) * along}
+              y={mateY + (heroY - mateY) * along}
+              opacity={0.7 - i * 0.2}
+            />
+          );
+        })}
       <Sprite name={mate} role="companion" x={mateX} y={mateY} />
       <Sprite name={hero} role="hero" x={heroX} y={heroY} flip={heroFlipped} />
     </svg>
