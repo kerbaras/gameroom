@@ -55,6 +55,7 @@ for (const transport of ['ws', 'sse'] as const) {
     await hold(bob, 40);
     await expect(bob.getByTestId('controller-stick')).toHaveAttribute('data-by', 'tilt');
     await expect(bobPad).toContainText('Tilt back to climb, forward to dive');
+    await expect(bobPad.locator('.controller__cue')).toHaveAttribute('data-sprite', 'tiltY');
     await expect(bobPad).toHaveAttribute('data-state', 'centre');
     // The countdown keeps clear of the stick, also on a phone held sideways.
     const upright = ann.viewportSize()!;

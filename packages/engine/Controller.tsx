@@ -220,7 +220,7 @@ function Surface({ control, stuck, made, fill, into, waiting, startsIn, disabled
       {!over && (
         <span className="controller__cues">
           {into !== undefined && <i className="controller__ring" data-testid="controller-ring" data-into={into.toFixed(3)} style={{ scale: 1 - into * 0.35 }} />}
-          <CueSprite name={bySwipe ? 'swipeUp' : byTap ? 'tap' : steering.leaning ? 'tilt' : CUES[kind]} className="controller__cue" />
+          <CueSprite name={bySwipe ? 'swipeUp' : byTap ? 'tap' : kind === 'steer' && steering.leaning ? (control.axis === 'y' ? 'tiltY' : 'tilt') : CUES[kind]} className="controller__cue" />
           {touch && <CueSprite name="tap" className="controller__cue" />}
           {orShake && canShake && <CueSprite name="shake" className="controller__cue" />}
           {kind === 'steer' && <Stick axis={control.axis} steer={steering.steer} way={steering.way} leaning={steering.leaning} />}
