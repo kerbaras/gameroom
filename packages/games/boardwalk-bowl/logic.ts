@@ -168,7 +168,6 @@ export const boardwalkBowl = game({
       const rolling = t < bowler.readyAt;
       return {
         note: rolling ? 'Rolling…' : map.phase === 'over' ? 'Watch the TV' : waits ? 'Frame bowled. Watch the lanes!' : undefined,
-        outcomeNote: 'Game over. Watch the TV!',
         seat: waits || rolling ? 'watch' : 'bowl',
       };
     },

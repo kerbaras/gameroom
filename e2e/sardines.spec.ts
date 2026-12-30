@@ -38,7 +38,7 @@ test('Sardines: the hider hides on their phone, seekers walk the dark TV, and fi
   expect(await tileOf(lights.first())).toBe(home);
   await expect(hider.getByTestId('controller-big')).toHaveText('Shh!', { timeout: 15_000 });
   await expect(hider.getByTestId('gesture')).toHaveCount(0);
-  for (const seeker of seekers) await expect(seeker.getByTestId('gesture')).toHaveText('Swipe to walkTap to stop');
+  for (const seeker of seekers) await expect(seeker.getByTestId('gesture')).toHaveAccessibleName('Swipe to walk. Tap to stop');
 
   // Both seekers take the same way and squeeze in, which ends the round.
   for (const seeker of seekers) await gesture(seeker.getByTestId('gesture'), 'right');
