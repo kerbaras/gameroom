@@ -9,7 +9,8 @@ import { MAX_BATCH, areasOf, type Control, type ControlInput, type Controls, typ
 import type { PhoneView, Secret } from './game';
 import './controller.css';
 
-const CUES = { hold: 'hold', tap: 'tap', swipe: 'swipeRight', mash: 'tap', shake: 'shake', blow: 'blow', steer: 'hold', pick: 'swipeUp', peek: 'hold' } as const;
+const CUES = { hold: 'hold', tap: 'tap', mash: 'tap', shake: 'shake', blow: 'blow', steer: 'hold', pick: 'swipeUp', peek: 'hold' } as const;
+const SWIPE_CUES = { left: 'swipeLeft', up: 'swipeUp', right: 'swipeRight', down: 'swipeDown' } as const;
 const SEND_EVERY_MS = 150;
 
 /** A lean smaller than this is a hand that is not quite still. */
@@ -246,11 +247,12 @@ function Surface({ control, stuck, made, fill, into, waiting, startsIn, disabled
   const byTap = kind === 'blow' && !hears;
   /** What to do on this phone, by what it can feel and hear. */
   const how = byTap ? control.tap : bySwipe ? control.swipe : kind === 'steer' && !steering.leaning ? control.touch : control.label;
+  // The cue alone would hide that a peek has a secret, and which way of a swipe does what.
+  const wordy = kind === 'peek' || (kind === 'swipe' && control.ways.length > 1);
   // The microphone is asked for in words: no cue says it.
   const text = kind === 'blow' && access === 'asking' ? 'Allow the microphone…'
     : kind === 'blow' && waiting && access === 'off' ? 'Tap to turn on your microphone'
-    // A peek says there is something to see: the cue alone would hide that there is a secret.
-    : (!labelled && kind !== 'peek') || kind === 'mash' ? null
+    : kind === 'mash' || (!labelled && !wordy) ? null
     // Eyes are on the TV once a steer moves something: there is nothing to read then.
     : kind === 'steer' && !waiting ? null
     : on && kind === 'hold' ? control.held
@@ -293,7 +295,7 @@ function Surface({ control, stuck, made, fill, into, waiting, startsIn, disabled
       {!over && !open && (
         <span className="controller__cues">
           {into !== undefined && <i className="controller__ring" data-testid="controller-ring" data-into={into.toFixed(3)} style={{ scale: 1 - into * 0.35 }} />}
-          <CueSprite name={bySwipe ? 'swipeUp' : byTap ? 'tap' : kind === 'steer' && steering.leaning ? (control.axis === 'y' ? 'tiltY' : 'tilt') : CUES[kind]} className="controller__cue" />
+          {kind === 'swipe' ? control.ways.map((way) => <CueSprite key={way} name={SWIPE_CUES[way]} className="controller__cue" />) : <CueSprite name={bySwipe ? 'swipeUp' : byTap ? 'tap' : kind === 'steer' && steering.leaning ? (control.axis === 'y' ? 'tiltY' : 'tilt') : CUES[kind]} className="controller__cue" />}
           {touch && <CueSprite name="tap" className="controller__cue" />}
           {orShake && canShake && <CueSprite name="shake" className="controller__cue" />}
           {kind === 'steer' && <Stick axis={control.axis} steer={steering.steer} way={steering.way} leaning={steering.leaning} />}

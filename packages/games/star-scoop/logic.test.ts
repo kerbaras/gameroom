@@ -104,6 +104,65 @@ describe('star scoop', () => {
     }, { seed: 7 });
   });
 
+  it('tells the TV a rock took nothing from a ship that had nothing', () => {
+    playGame(starScoop, 1, (g) => {
+      g.advance(READY_MS);
+      for (;;) {
+        const wave = nextWave(g);
+        const rock = laneOf(wave, 2);
+        move(g, 0, rock ?? emptyLane(wave));
+        g.advance(wave.at - g.now() + JUDGED_MS);
+        if (rock === undefined) continue;
+        expect(ship(g, 0).last).toMatchObject({ kind: 'rock', points: 0 });
+        break;
+      }
+    }, { seed: 7 });
+  });
+
+  it('shows the TV a catch from the moment the star lands, by where each ship was then', () => {
+    playGame(starScoop, 2, (g) => {
+      g.advance(READY_MS);
+      const wave = nextWave(g);
+      const star = wave.drops.find((d) => d[1] !== 2)!;
+      const index = g.tv().drops.indexOf(star);
+      const beside = star[0] > 0 ? star[0] - 1 : star[0] + 1;
+      const caught = () => { const { taken, landed } = g.tv(); return taken.includes(index) || landed.includes(index); };
+      move(g, 0, star[0]);
+      move(g, 1, beside);
+      g.advance(wave.at - g.now() - 50);
+      expect(caught()).toBe(false);
+      g.advance(100);
+      expect(caught()).toBe(true);
+      // Ann leaves the lane and Bob slides into it after the star landed: Ann still caught it, Bob did not.
+      move(g, 0, beside);
+      move(g, 1, star[0]);
+      g.advance(100);
+      expect(caught()).toBe(true);
+      g.advance(JUDGED_MS);
+      expect(g.tv().landed).not.toContain(index);
+      expect(g.tv().taken).toContain(index);
+      expect(score(g, 0)).toBeGreaterThan(0);
+      expect(score(g, 1)).toBe(0);
+    });
+
+    // A ship that arrives after the star landed is never shown catching it.
+    playGame(starScoop, 1, (g) => {
+      g.advance(READY_MS);
+      const wave = nextWave(g);
+      const star = wave.drops.find((d) => d[1] !== 2)!;
+      const index = g.tv().drops.indexOf(star);
+      move(g, 0, star[0] > 0 ? star[0] - 1 : star[0] + 1);
+      g.advance(wave.at - g.now() + 100);
+      move(g, 0, star[0]);
+      for (let waited = 100; waited < JUDGED_MS + 100; waited += 50) {
+        g.advance(50);
+        expect(g.tv().landed).not.toContain(index);
+        expect(g.tv().taken).not.toContain(index);
+      }
+      expect(score(g, 0)).toBe(0);
+    });
+  });
+
   it('counts a move made in time on the phone even when it arrives late', () => {
     playGame(starScoop, 2, (g) => {
       g.advance(READY_MS);

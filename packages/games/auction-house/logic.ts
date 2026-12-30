@@ -143,7 +143,7 @@ export const auctionHouse = game({
     worth: { ms: WORTH_MS, next: ({ round, deck }) => (round < deck.length ? 'bid' : 'results') },
   })
   // Locking in is a stroke too: a stray touch must not close a bid.
-  .control('bid', swipe('Up or down to bid, right to lock in'), ({ bids, cash }, playerId, dir, ctx) => {
+  .control('bid', swipe('Up or down to bid, right to lock in', ['up', 'down']), ({ bids, cash }, playerId, dir, ctx) => {
     const bid = bids[playerId]!;
     if (dir === 'left') return;
     if (dir === 'right') bid.locked = true;

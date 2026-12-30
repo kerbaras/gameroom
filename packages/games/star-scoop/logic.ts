@@ -32,8 +32,8 @@ interface Ship {
   /** One lane left (-1) or right (1) each, oldest first. */
   moves: Array<{ at: number; by: -1 | 1 }>;
   score: number;
-  /** The latest thing that hit this ship, `at` ms into the round. */
-  last: { at: number; kind: Kind } | null;
+  /** The latest thing that hit this ship, `at` ms into the round, and what it did to the score. */
+  last: { at: number; kind: Kind; points: number } | null;
 }
 
 /** The whole round's drops, and what became of those that landed. */
@@ -43,6 +43,11 @@ interface Sky {
   judged: number;
   /** Indexes of judged drops that at least one ship caught or hit. */
   taken: number[];
+  /**
+   * Indexes of drops that have landed on a ship but are not judged yet, by the moves that have arrived so far.
+   * The TV shows these as caught at once; only a press still on its way can change one.
+   */
+  landed: number[];
 }
 
 const pick = (rng: () => number, n: number) => Math.floor(rng() * n);
@@ -82,17 +87,24 @@ const beside = (lane: number, by: -1 | 1) => Math.min(LANES - 1, Math.max(0, lan
 const laneAt = ({ from, moves }: Ship, at = Infinity): number =>
   moves.filter((move) => move.at <= at).reduce((lane, { by }) => beside(lane, by), from);
 
+/** The ships that were in a drop's lane when it landed. */
+const under = ([lane, , at]: Drop, ships: Ship[]) => ships.filter((ship) => laneAt(ship, at) === lane);
+
 /** Judges every drop that landed at least `GRACE_MS` before `t`. */
 function judge(map: Sky, ships: Ship[], t: number): void {
   for (let drop; (drop = map.drops[map.judged]) && drop[2] + GRACE_MS <= t; map.judged++) {
-    const [lane, index, at] = drop;
-    const kind = KINDS[index]!;
-    const hit = ships.filter((ship) => laneAt(ship, at) === lane);
+    const kind = KINDS[drop[1]]!;
+    const hit = under(drop, ships);
     for (const ship of hit) {
-      ship.score = Math.max(0, ship.score + POINTS[kind]);
-      ship.last = { at, kind };
+      const score = Math.max(0, ship.score + POINTS[kind]);
+      ship.last = { at: drop[2], kind, points: score - ship.score };
+      ship.score = score;
     }
     if (hit.length) map.taken.push(map.judged);
+  }
+  map.landed = [];
+  for (let i = map.judged, drop; (drop = map.drops[i]) && drop[2] <= t; i++) {
+    if (under(drop, ships).length) map.landed.push(i);
   }
   // Only what is still on screen matters to the TV.
   map.taken = map.taken.filter((i) => map.drops[i]![2] > t - 3_000);
@@ -115,7 +127,7 @@ export const starScoop = game({
   players: [1, 8],
 })
   .world({
-    map: (rng): Sky => ({ drops: sky(rng), judged: 0, taken: [] }),
+    map: (rng): Sky => ({ drops: sky(rng), judged: 0, taken: [], landed: [] }),
     // Ships start spread out so everyone can find theirs.
     spawn: (i, count): Ship => ({ from: Math.floor(((i + 0.5) * LANES) / count), moves: [], score: 0, last: null }),
     physics: { stepMs: STEP_MS, viewMs: VIEW_MS, step: ({ map, bodies }, t) => judge(map, Object.values(bodies), t + STEP_MS) },
