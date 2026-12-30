@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { GAMES } from '@tapup/games';
-import { PHONE, buttonCount, buttons, chooseGame, endGame, expectSeats, gesture, openPhone, openTv } from './harness';
+import { PHONE, buttonCount, buttons, chooseGame, endGame, expectApart, expectSeats, gesture, openPhone, openTv } from './harness';
 
 // The first two games on the home screen, whichever they are: the menu grows with every game added.
 const [FIRST, SECOND] = GAMES as [(typeof GAMES)[number], (typeof GAMES)[number]];
@@ -251,6 +251,12 @@ test('Go Go Freeze is played by holding on green, and touching on red sends the 
   await bob.waitForTimeout(500);
   await bobPad.dispatchEvent('pointerdown', finger);
   await expect(bob.getByTestId('controller-big')).toHaveText('Caught!');
+  // The words stay clear of the bar and the cue on a phone held sideways too.
+  await bob.setViewportSize({ width: 740, height: 340 });
+  for (const words of [bob.getByTestId('controller-big'), bob.locator('.controller__note')]) {
+    for (const part of [bob.getByTestId('controller-fill'), bob.locator('.controller__cue')]) await expectApart(words, part);
+  }
+  await bob.setViewportSize(PHONE.viewport);
   await bobPad.dispatchEvent('pointerup', finger);
   await expect(tv.locator('.ggf__oops')).toHaveCount(1);
   expect(await metres(1)).toBe(0);

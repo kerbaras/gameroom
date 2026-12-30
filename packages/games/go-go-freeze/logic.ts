@@ -209,6 +209,6 @@ export const goGoFreeze = game({
       const place = map.finished.findIndex((id) => bodies[id] === r) + 1;
       if (place) return { big: ordinal(place), note: 'You made it home!', done: true };
       // The light is on the TV, which turns it on time whatever this phone's lag.
-      return { big: r.out ? 'Caught!' : undefined, note: r.spent ? 'Lift your thumb, then hold on green' : 'Watch the light on the TV', buzz: r.out, fill: r.pos / GOAL };
+      return { big: r.out ? 'Caught!' : undefined, note: r.spent ? 'Lift your thumb' : r.out ? 'Wait for green' : 'Watch the light on the TV', buzz: r.out, fill: r.pos / GOAL };
     },
   });
