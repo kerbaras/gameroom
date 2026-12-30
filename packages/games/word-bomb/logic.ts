@@ -61,8 +61,8 @@ interface Table {
   prompt: string;
   /** What the player holding the bomb has typed so far, for the TV. */
   typing: string;
-  /** The last word turned down this turn; `n` counts them so the screens can react to a repeat. */
-  reject: { word: string; reason: Reason; n: number } | null;
+  /** The last word turned down this turn, and the `text` it was typed as; `n` counts them so the screens can react to a repeat. */
+  reject: { word: string; text: string; reason: Reason; n: number } | null;
   /** The last word that landed. */
   last: { playerId: string; word: string } | null;
   /** Who the bomb last went off on. */
@@ -176,7 +176,7 @@ export const wordBomb = game({
     t.typing = '';
     const reason = judge(t, word);
     if (reason) {
-      t.reject = { word, reason, n: (t.reject?.n ?? 0) + 1 };
+      t.reject = { word, text, reason, n: (t.reject?.n ?? 0) + 1 };
       return;
     }
     t.used.add(word);
@@ -192,7 +192,7 @@ export const wordBomb = game({
       fuseMs: fuseFor(t.lap),
       /** When the fuse on the screens runs out (the server waits `GRACE_MS` longer), or when a later phase ends. */
       deadline: phase === 'turn' ? since + fuseFor(t.lap) : deadline,
-      reject: t.reject,
+      reject: t.reject && { word: t.reject.word, reason: t.reject.reason, n: t.reject.n },
       last: t.last,
       boom: phase === 'turn' ? null : t.boom,
       winner: phase === 'done' ? winnerOf(t) : null,
@@ -209,7 +209,7 @@ export const wordBomb = game({
         big: t.prompt.toUpperCase(),
         note: t.reject ? `${WHY[t.reject.reason]}${t.reject.word && `: ${t.reject.word}`}` : 'Your turn! Type a word with these letters',
         buzz: true,
-        back: t.reject ? { n: t.reject.n, text: t.reject.word } : undefined,
+        back: t.reject ? { n: t.reject.n, text: t.reject.text } : undefined,
       };
     },
   });
