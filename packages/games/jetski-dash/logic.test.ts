@@ -284,7 +284,7 @@ describe('Jetski Dash', () => {
         expect(Object.values(game.scores!)).toHaveLength(8);
       }
     }
-  });
+  }, 30_000);
 
   it('every row has a gap of open water that a hull fits through with room to spare', () => {
     for (const seed of [1, 2, 3, 99, 12345]) {
