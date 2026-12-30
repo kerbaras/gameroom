@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { playGame, type Played } from '@tapup/engine/testing';
 import type { ControlInput, PhoneView } from '@tapup/engine';
-import { BEAT_MS, COUNT_IN, ROUND_MS, SETTLE_MS, beatAt, judge, tugOfWar } from './logic';
+import { BEAT_MS, COUNT_IN, ROUNDS, ROUND_MS, SETTLE_MS, beatAt, judge, tugOfWar } from './logic';
 
 type Tug = Played<ControlInput, ReturnType<typeof tugOfWar.tvView>, PhoneView>;
 
@@ -193,7 +193,22 @@ describe('Tug of War', () => {
       expect(g.scores).toBeNull();
       g.advance(SHOW_MS);
     });
-    expect(g.scores).toEqual({ p1: 1 });
+    expect(g.scores).toEqual({ p1: ROUNDS });
+  });
+
+  it('never ranks a team that let go above the team that stayed, whatever rounds it had taken', () => {
+    const g = playGame(tugOfWar, 2, (g) => {
+      countIn(g);
+      pullUntilWon(g, [1]);
+      g.advance(SETTLE_MS + SHOW_MS);
+      countIn(g);
+      pullUntilWon(g, [1]);
+      g.advance(1_000);
+      g.leave(1);
+      g.advance(SHOW_MS);
+    });
+    expect(g.left).toEqual({ p2: 2 });
+    expect(g.scores!.p1).toBeGreaterThan(g.left!.p2!);
   });
 
   it('ends when a team has nobody left, and plays on when it still has', () => {
@@ -208,6 +223,7 @@ describe('Tug of War', () => {
       expect(g.tv().rope).toBe(1);
       g.advance(SETTLE_MS + SHOW_MS);
     });
-    expect(g.scores).toEqual({ p2: 1 });
+    expect(g.left).toEqual({ p3: 0, p1: 1 });
+    expect(g.scores).toEqual({ p2: ROUNDS });
   });
 });
