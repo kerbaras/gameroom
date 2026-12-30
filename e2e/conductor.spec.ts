@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { SONGS } from '../packages/games/conductor/song';
 import { buttonCount, chooseGame, gesture, openPhone, openTv } from './harness';
 
 test('Conductor: a player who taps on every cue outscores one who never taps, through to the results', async ({ browser }) => {
@@ -85,19 +86,23 @@ for (const names of [
     const headline = tv.locator('.cnd__headline', { hasText: LONG_NAME });
     await expect(headline).toBeVisible({ timeout: 30_000 });
     await headline.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
-    const [song, title, crowd] = await tv.locator('.cnd__top > *').evaluateAll((els) =>
-      els.map((el) => {
-        const { left, right, top, bottom } = el.getBoundingClientRect();
-        return { left, right, top, bottom };
-      }),
-    );
-    const bar = (await tv.locator('.cnd__top').boundingBox())!;
-    expect(song!.left).toBeGreaterThanOrEqual(0);
-    expect(song!.right).toBeLessThanOrEqual(title!.left);
-    expect(title!.right).toBeLessThanOrEqual(crowd!.left);
-    expect(crowd!.right).toBeLessThanOrEqual(1280);
-    expect(title!.top).toBeGreaterThanOrEqual(bar.y);
-    expect(title!.bottom).toBeLessThanOrEqual(bar.y + bar.height);
+    // The song is drawn at random, so lay the bar out with each one in turn.
+    for (const { name } of SONGS) {
+      await tv.locator('.cnd__song').evaluate((el, song) => (el.lastChild!.textContent = song), name);
+      const [song, title, crowd] = await tv.locator('.cnd__top > *').evaluateAll((els) =>
+        els.map((el) => {
+          const { left, right, top, bottom } = el.getBoundingClientRect();
+          return { left, right, top, bottom };
+        }),
+      );
+      const bar = (await tv.locator('.cnd__top').boundingBox())!;
+      expect(song!.right, name).toBeLessThanOrEqual(title!.left);
+      expect(title!.right, name).toBeLessThanOrEqual(crowd!.left);
+      // The crowd keeps the same margin from the edge of the TV as the song.
+      expect(crowd!.right, name).toBeLessThanOrEqual(1280 - song!.left);
+      expect(title!.top, name).toBeGreaterThanOrEqual(bar.y);
+      expect(title!.bottom, name).toBeLessThanOrEqual(bar.y + bar.height);
+    }
 
     // A tag stays inside its seat, shows its instrument whole, and a name too wide for it ends in an ellipsis.
     const tags = await tv.locator('.cnd-seat__name').evaluateAll((els) =>

@@ -38,8 +38,8 @@
   color: var(--sun); -webkit-text-stroke: calc(1.1 * var(--cnd-u)) var(--ink); paint-order: stroke fill;
   filter: drop-shadow(0 calc(0.6 * var(--cnd-u)) 0 var(--ink)); animation: cnd-slam 0.3s ease-out;
 }
-/* A long call takes a second line instead of pushing the crowd off the screen. */
-.cnd__headline[data-long] { font-size: calc(4.2 * var(--cnd-u)); white-space: normal; text-align: center; text-wrap: balance; }
+/* A long call is sized so its widest word fits between the song and the crowd, and takes a second line. */
+.cnd__headline[data-long] { font-size: calc(3.6 * var(--cnd-u)); white-space: normal; text-align: center; text-wrap: balance; }
 .cnd__headline[data-count] { font-size: calc(9 * var(--cnd-u)); color: #fff; }
 .cnd[data-section='solo'] .cnd__headline { color: var(--mint); }
 .cnd[data-phase='encore'] .cnd__headline { color: #fff; }
