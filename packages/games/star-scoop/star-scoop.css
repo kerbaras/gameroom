@@ -101,19 +101,11 @@
 .ss-pad__half { display: flex; flex-direction: column; align-items: center; font-size: 7rem; font-weight: 900; line-height: 1; color: var(--text); pointer-events: none; }
 .ss-pad__cue { width: 5.5rem; }
 .ss-pad__surface[aria-disabled] .ss-pad__cue { opacity: 0.4; }
-.ss-pad__tally { display: flex; align-items: center; }
-/* The star fills a third of its sprite; the margins take back the rest. */
-.ss-pad__star { width: 7rem; margin: -2rem -1.6rem -2rem -2.2rem; }
 .ss-pad__surface[aria-disabled] .ss-pad__half { color: var(--text-muted); }
-.ss-pad__middle {
-  display: flex; flex-direction: column; align-items: center; gap: 0.6rem; padding: 1rem 0.9rem; pointer-events: none;
+.ss-pad__lanes {
+  display: flex; gap: 0.3rem; padding: 0.9rem; pointer-events: none;
   background: var(--bg); border: 2px solid var(--border); border-radius: var(--radius);
 }
-.ss-pad__score { font-size: 4.5rem; font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; }
-.ss-pad__hint { font-size: 1.15rem; font-weight: 800; color: var(--text-muted); white-space: nowrap; }
-.ss-pad__surface--crash .ss-pad__hint { color: var(--danger); }
-.ss-pad__surface--catch .ss-pad__hint { color: var(--accent); }
-.ss-pad__lanes { display: flex; gap: 0.3rem; }
 .ss-pad__lanes i { width: 0.8rem; height: 0.8rem; border-radius: 50%; background: var(--border); }
 .ss-pad__lanes .ss-pad__here { background: var(--text); scale: 1.4; }
 
