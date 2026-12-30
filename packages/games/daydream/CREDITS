@@ -1,12 +1,14 @@
-Daydream credits
+Daydream art
+============
 
-Card art: original, generated in code (art.tsx).
+Everything in packages/games/daydream/assets/ is cut from the Sunset Club sprite kit, TapUp's own art (assets/kit),
+built with `npm run assets -- Terrain Life`:
 
-Players: the console's avatars (packages/engine/avatar), drawn by the framework.
+  backdrop.png       the kit's night scenery (seed 1722)
+  terrain.png        Terrain/side*.png: the moon ground of all four variants, with open air above it and without
+  fixtures.png       Terrain/props.png: spruce, oak, bush, flower, mushroom and lantern, eight frames each
+  wisp.png           Life/monster/wisp.png: the wisp's idle clip
 
-TV scenery (assets/): sprites by Kenney (www.kenney.nl), taken from
-"Kenney Game Assets All-in-1 3.9.0" as supplied by the project owner.
-  - Background Elements Remastered (1.0): moonFull, cloud1, cloud8, mountains, hills,
-    castleSmall, towerAlt, treePine, treeLong, bush1
-Licence: Creative Commons Zero (CC0 1.0), http://creativecommons.org/publicdomain/zero/1.0/
-Free to use in personal, educational and commercial projects; credit is not required.
+kit.ts says where each piece is on those sheets and on the stage. The players, the star on the storyteller's card
+and the swipe cue on the phone are drawn by the shared avatar and sprite code, not from files here. The cards'
+pictures are Daydream's own, drawn in art.tsx.
