@@ -292,7 +292,7 @@ describe('Burrow Blast', () => {
         expect(view.moles.filter((m) => m.out === null).map((m) => m.id)).toEqual([g.players[hunter]!.id]);
         expect(g.pad(hunter)).toMatchObject({ note: 'Watch the TV' });
         const loser = (hunter + 1) % 3;
-        expect(g.pad(loser)).toMatchObject({ note: `${g.players[hunter]!.name} wins`, use: [] });
+        expect(g.pad(loser)).toMatchObject({ note: 'Watch the TV', use: [] });
         // A knocked-out player's input is ignored.
         send(g, loser, { angle: 10, power: 10, fire: true });
         expect(g.scores).toBeNull();
