@@ -67,13 +67,25 @@ function reloadOnce(id: string) {
   location.reload();
 }
 
+/** The game arrived, so the next deploy that strands this page may reload it again. */
+function forgetReload(id: string) {
+  try {
+    if (sessionStorage.getItem(RELOADED) === id) sessionStorage.removeItem(RELOADED);
+  } catch {
+    // Nothing was stored.
+  }
+}
+
 /** Keeps asking until the game arrives: a phone on a bad connection gets it late, not never. */
 async function fetchUi(id: string, load: () => Promise<GameUi>): Promise<GameUi> {
   for (let failures = 1; ; failures++) {
     try {
-      return await load();
+      const ui = await load();
+      forgetReload(id);
+      return ui;
     } catch {
-      if (failures === 2 && navigator.onLine) reloadOnce(id);
+      // A page that was offline for its second try still reloads once it is back: some browsers never refetch a failed import.
+      if (failures >= 2 && navigator.onLine) reloadOnce(id);
       await pause(RETRY_MS * Math.min(failures, 5));
     }
   }
