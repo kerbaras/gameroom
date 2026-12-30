@@ -35,14 +35,15 @@ export const updraftUi: GameUi<never, TvView> = {
     const banner =
       t < view.startsAt ? `${secondsLeft(view.startsAt, t)}` : t < view.startsAt + 900 ? 'Go!' : flown >= 1 ? 'Finish!' : '';
     const board = players.filter((p) => p.id in view.flyers).sort((a, b) => view.flyers[b.id]!.score - view.flyers[a.id]!.score);
+    const named = board.length <= CHIP_NAMES;
     return (
       <div className="ud">
         <canvas ref={canvas} className="ud__sky" data-testid="ud-sky" />
         <ol className="ud__board">
           {board.map((p) => (
             <li key={p.id} className="ud__flyer" data-testid="ud-flyer" style={{ '--player': p.color } as CSSProperties}>
-              <AvatarSprite className="ud__face" avatar={p.avatar} label="" />
-              {board.length <= CHIP_NAMES && <span className="ud__name">{p.name}</span>}
+              <AvatarSprite className="ud__face" avatar={p.avatar} label={named ? '' : p.name} />
+              {named && <span className="ud__name">{p.name}</span>}
               <span className="ud__score" data-testid="ud-score">
                 {view.flyers[p.id]!.score}
               </span>
