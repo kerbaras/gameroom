@@ -6,6 +6,7 @@ import type { Player } from '@tapup/shared/protocol';
 import { DUSK, INK, noise, paintSky, SKY_H, SKY_W } from './backdrop';
 import { fixture, floe, iceBlock, sheet, tile, TILE, WATER_SHEETS, type Fixture, type Rect } from './sprites';
 import { BALL_MS, BREAK_MS, type Ball, type Dir, type Move, type TvSkater } from './logic';
+import { clipFor, setOff, standing, TRAVEL_MS, whereIs, type Shown } from './motion';
 
 export interface SceneView {
   round: number;
@@ -18,7 +19,6 @@ export interface SceneView {
   balls: Ball[];
 }
 
-const TRAVEL_MS: Record<Move['kind'], number> = { none: 0, hop: 230, leap: 330, shoved: 260, teeter: 380 };
 /** How high each move goes, in tiles. */
 const ARC: Record<Move['kind'], number> = { none: 0, hop: 0.3, leap: 0.75, shoved: 0.35, teeter: 0 };
 const SINK_MS = 420;
@@ -26,6 +26,9 @@ const STOMP_SHOW_MS = 420;
 /** From the splash until the skater surfaces beside the rink. */
 const UNDER_MS = 900;
 const POP_MS = 1_100;
+/** The size of those words and the highest they go, as parts of the screen's height. */
+const POP_SIZE = 0.055;
+const POP_TOP = 0.31;
 const effectMs = (name: Effect) => effectClips[name].frames.reduce((sum, frame) => sum + frame.ms, 0);
 /** How long a block of the broken tile bobs in the hole it left. */
 const FLOAT_MS = 1_600;
@@ -43,16 +46,6 @@ const ROCK: Record<Dir, [number, number]> = { left: [-1, 0], right: [1, 0], up: 
 const FEET_Y = 60 / CELL;
 const BODY = 44 / CELL;
 
-interface Shown {
-  n: number;
-  kind: Move['kind'];
-  dir: Dir;
-  from: { x: number; y: number };
-  since: number;
-  fellAt: number;
-  stompAt: number;
-  landed: boolean;
-}
 /** One of the console's effects playing on the lake. */
 interface Fx {
   name: Effect;
@@ -122,6 +115,12 @@ export function createScene(canvas: HTMLCanvasElement) {
       const stamp = (name: string, [sx, sy, sw, sh]: Rect, pivot: readonly [number, number], x: number, y: number, size = 1) => {
         const image = sheet(name);
         if (image) g.drawImage(image, sx, sy, sw, sh, x - pivot[0] * unit * size, y - pivot[1] * unit * size, sw * unit * size, sh * unit * size);
+      };
+      /** A word over the lake, above any other still rising from the same spot. */
+      const say = (text: string, colour: string, x: number, y: number) => {
+        const line = h * POP_SIZE * 1.05;
+        while (pops.some((pop) => Math.abs(pop.x - x) < tw * 1.6 && Math.abs(pop.y - y) < line * 0.9)) y -= line;
+        pops.push({ text, colour, x, y, born: now });
       };
       const play = (name: Effect, x: number, y: number, size = 1) => fx.push({ name, x, y, born: now, size, above: name === 'splash' });
 
@@ -227,23 +226,31 @@ export function createScene(canvas: HTMLCanvasElement) {
       const labels: Array<() => void> = [];
       const actors = cast.map((player) => {
         const k = view.skaters[player.id]!;
-        const here = at(k.x, k.y);
+        // Shoved off the near side, they land in the strip of water the TV still shows.
+        const here = at(k.x, Math.min(k.y, view.rows - 0.45));
         let s = shown.get(player.id);
         if (!s) {
-          s = { n: k.move.n, kind: 'none', dir: 'down', from: here, since: now, fellAt: k.fellAt, stompAt: k.stompAt, landed: true };
+          s = standing(k.move, here, now, k.fellAt, k.stompAt);
           shown.set(player.id, s);
         }
-        const place = whereIs(s, here, now);
-        if (k.move.n !== s.n) {
-          Object.assign(s, { n: k.move.n, kind: k.move.kind, dir: k.move.dir, from: { x: place.x, y: place.y }, since: now, landed: false });
-          if (k.move.kind === 'shoved') pops.push({ text: 'Bump!', colour: '#ffffff', x: here.x, y: here.y - bodyH, born: now });
+        // The tile itself moves when the TV is resized.
+        if (k.move.n === s.n) s.to = here;
+        else {
+          setOff(s, k.move, here, now);
+          // Beside the two of them for a shove up or down, over their names for one along the row: never on a face.
+          if (k.move.kind === 'shoved') {
+            if (k.move.dir === 'left' || k.move.dir === 'right') say('Bump!', '#ffffff', here.x, here.y - bodyH * 1.45);
+            else say('Bump!', '#ffffff', here.x + tw, here.y - bodyH * 0.5);
+          }
         }
         // A shoved skater flies out over the water before going under.
         const goesUnder = k.fellAt ? Math.max(k.fellAt, s.kind === 'shoved' && k.shoved ? s.since + TRAVEL_MS.shoved : 0) : 0;
         if (goesUnder && !s.fellAt && now >= goesUnder) {
           s.fellAt = now;
           play('splash', here.x, here.y, 2);
-          pops.push({ text: 'Splash!', colour: '#8ff3ff', x: here.x, y: here.y - bodyH * 0.7, born: now });
+          // Shoved in up or down the rink, whoever did it stands right behind: the word goes to their other side.
+          const behind = k.shoved && (s.dir === 'up' || s.dir === 'down');
+          say('Splash!', '#8ff3ff', here.x - (behind ? tw : 0), here.y - bodyH * (behind ? 0.5 : 0.7));
         }
         if (k.stompAt !== s.stompAt) {
           s.stompAt = k.stompAt;
@@ -255,11 +262,16 @@ export function createScene(canvas: HTMLCanvasElement) {
 
       actors.sort((a, b) => a.here.y - b.here.y);
       for (const { player, k, s, here } of actors) {
+        // Side by side on a row, every other name goes a line higher so the two do not run together.
+        const beside = !k.fellAt && actors.some((other) => !other.k.fellAt && other.k.y === k.y && Math.abs(other.k.x - k.x) === 1);
+        const raise = beside && k.x % 2 ? h * 0.036 : 0;
         const tag = (x: number, y: number) => labels.push(() => label(player.name, x, y, h * 0.032, player.color, tw * 1.5));
         if (s.fellAt) {
           const under = now - s.fellAt;
           if (under < UNDER_MS) continue;
           const spot = slot(player.id);
+          // Smaller when four share a side, so each keeps clear of the name below.
+          const swimH = Math.min(bodyH, (th * view.rows) / Math.ceil(cast.length / 2) * 0.62);
           const up = Math.min(1, (under - UNDER_MS) / 300);
           const bob = Math.sin(now / 420 + noise(spot.y) * 9) * p * 1.5;
           const thrown = [...balls.values()].find((ball) => ball.by === player.id && now - (ball.landAt - BALL_MS) < 480);
@@ -269,13 +281,13 @@ export function createScene(canvas: HTMLCanvasElement) {
           g.rect(0, 0, w, spot.y);
           g.clip();
           const clip: Action = thrown ? 'throw' : view.overAt ? 'wave' : 'swim';
-          avatar(player.avatar, spot.x, spot.y + bodyH * (0.3 + (1 - up) * 0.8) + bob, bodyH, clip, thrown ? now - (thrown.landAt - BALL_MS) : now);
+          avatar(player.avatar, spot.x, spot.y + swimH * (0.3 + (1 - up) * 0.8) + bob, swimH, clip, thrown ? now - (thrown.landAt - BALL_MS) : now);
           g.restore();
           effectAt('foam', spot.x, spot.y, now + noise(spot.x) * 500, 1, true);
-          tag(spot.x, spot.y - bodyH * 0.92 + bob);
+          tag(spot.x, spot.y - swimH * 0.92 + bob);
           continue;
         }
-        const spot = whereIs(s, here, now);
+        const spot = whereIs(s, now);
         const moving = spot.done < 1;
         const lift = Math.sin(spot.done * Math.PI) * ARC[s.kind] * th;
         const [cracked, goneAt] = view.tiles[k.y * view.cols + k.x] ?? [0, 0];
@@ -297,22 +309,23 @@ export function createScene(canvas: HTMLCanvasElement) {
         g.lineWidth = p * 1.4;
         g.stroke();
 
-        let action: Action = 'idle';
-        let ms = now + noise(player.name.length) * 900;
-        if (now < view.startsAt) action = 'ready';
-        else if (view.overAt) action = 'win';
-        else if (stomp < 1) [action, ms] = ['jump', stomp * duration(clips.jump)];
-        else if (doomed) action = 'fall';
-        else if (moving && s.kind === 'shoved') [action, ms] = ['hit', age];
-        else if (moving && s.kind === 'teeter') action = 'fall';
-        else if (moving) [action, ms] = [s.dir === 'left' ? 'hopLeft' : s.dir === 'right' ? 'hopRight' : 'jump', spot.done * duration(clips[s.dir === 'left' || s.dir === 'right' ? 'hopRight' : 'jump'])];
-        else if (goneAt || cracked === 2) action = 'shake';
+        const action = clipFor({
+          waiting: now < view.startsAt, over: view.overAt > 0, fell: k.fellAt > 0, stomping: stomp < 1, doomed, moving,
+          kind: s.kind, dir: s.dir, shaky: goneAt > 0 || cracked === 2,
+        });
+        // One-shot clips run with the move; the rest loop, each skater a little out of step.
+        const ms =
+          action === 'hit' ? age
+          : action === 'jump' && stomp < 1 ? stomp * duration(clips.jump)
+          : action === 'jump' || action === 'hopLeft' || action === 'hopRight' ? spot.done * duration(clips[action])
+          : now + noise(player.name.length) * 900;
         const [rx, ry] = ROCK[s.dir];
         const sink = doomed ? Math.min(1, (now - goneAt) / SINK_MS) * th * 0.25 : 0;
         avatar(player.avatar, spot.x + rx * rock * tw, spot.y + ry * rock * th - lift + sink, bodyH, action, ms);
         // Over the head, or under the feet when someone is on the tile above: never across a face.
         const taken = (dy: number) => actors.some((other) => !other.k.fellAt && other.k.x === k.x && other.k.y === k.y + dy);
-        if (!taken(-1)) tag(spot.x, spot.y - bodyH * 1.12 - lift);
+        if (k.fellAt) continue;
+        if (!taken(-1)) tag(spot.x, spot.y - bodyH * 1.12 - lift - raise);
         else if (!taken(1)) tag(spot.x, spot.y + th * 0.17 + h * 0.032);
       }
       for (const id of shown.keys()) if (!(id in view.skaters)) shown.delete(id);
@@ -337,7 +350,8 @@ export function createScene(canvas: HTMLCanvasElement) {
       for (const pop of pops) {
         const age = (now - pop.born) / POP_MS;
         g.globalAlpha = 1 - age ** 3;
-        label(pop.text, pop.x, pop.y - age * h * 0.07, h * 0.055, pop.colour);
+        // They rise as far as the banner and stop under it.
+        label(pop.text, pop.x, Math.max(pop.y - age * h * 0.07, Math.min(pop.y, h * POP_TOP)), h * POP_SIZE, pop.colour);
         g.globalAlpha = 1;
       }
       g.fillStyle = '#ffffff';
@@ -347,14 +361,6 @@ export function createScene(canvas: HTMLCanvasElement) {
       }
     },
   };
-
-  /** Where a skater is on the way to their tile, and how far along, 0 to 1. */
-  function whereIs(s: Shown, to: { x: number; y: number }, now: number) {
-    const ms = TRAVEL_MS[s.kind];
-    const done = ms ? Math.min(1, (now - s.since) / ms) : 1;
-    const ease = 1 - (1 - done) ** 2;
-    return { x: s.from.x + (to.x - s.from.x) * ease, y: s.from.y + (to.y - s.from.y) * ease, done };
-  }
 
   function avatar(look: Avatar, x: number, y: number, height: number, action: Action, ms: number) {
     const side = height / BODY;
@@ -382,6 +388,9 @@ export function createScene(canvas: HTMLCanvasElement) {
 
   function label(text: string, x: number, y: number, size: number, colour: string, max?: number) {
     g.font = `400 ${size}px Lilita, sans-serif`;
+    // Whole on the screen, however near the edge it belongs.
+    const half = Math.min(g.measureText(text).width, max ?? Infinity) / 2 + size * 0.3;
+    x = Math.min(Math.max(x, half), canvas.clientWidth - half);
     g.textAlign = 'center';
     g.lineJoin = 'round';
     g.lineWidth = size * 0.3;
