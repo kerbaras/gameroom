@@ -69,8 +69,10 @@ test('Star Scoop: each half of the phone steers its own ship, and scooping stars
 });
 
 test('a tap counts from when the thumb landed, not from when a busy phone got to it', async ({ browser }) => {
-  const { joinUrl } = await openTv(browser);
+  const { tv, joinUrl } = await openTv(browser);
   const ann = await openPhone(browser, joinUrl, 'Ann', undefined, true);
+  // A reload before the join is out would lose it, and Bob would be the host.
+  await expectSeats(tv, ['Ann']);
   await ann.addInitScript(() => {
     const send = WebSocket.prototype.send;
     WebSocket.prototype.send = function (data) {

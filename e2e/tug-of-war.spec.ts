@@ -3,19 +3,21 @@ import { buttonCount, chooseGame, expectSeats, gesture, openPhone, openTv } from
 
 /**
  * Taps the pad once a beat for `beats` beats: right as the pad's ring closes (`on`), or half a beat away from it.
- * The ring says how far into the beat it is, so the taps follow the beat the player sees.
+ * The ring says how far into the beat it is, so the taps follow the beat the player sees. It goes with the round, and the taps stop.
  */
 const tapBeats = (phone: Page, beats: number, on: boolean) =>
   phone.evaluate(
     async ([n, onBeat]) => {
       const pad = document.querySelector<HTMLElement>('[data-testid="gesture"]')!;
-      const into = () => Number(pad.querySelector<HTMLElement>('[data-testid="controller-ring"]')?.dataset.into ?? 0);
+      const ring = () => pad.querySelector<HTMLElement>('[data-testid="controller-ring"]');
+      const into = () => Number(ring()?.dataset.into);
       const frame = () => new Promise((done) => setTimeout(done, 8));
       const touch = { pointerId: 1, pointerType: 'touch', isPrimary: true, bubbles: true, clientX: 195, clientY: 400 };
       for (let i = 0; i < n!; i++) {
         // Wait out the rest of this beat, then for the moment to tap in the next one.
         for (let was = into(), is = was; is >= was; was = is, is = into()) await frame();
         while (!onBeat && into() < 0.5) await frame();
+        if (!ring()) return;
         pad.dispatchEvent(new PointerEvent('pointerdown', touch));
         pad.dispatchEvent(new PointerEvent('pointerup', touch));
       }
