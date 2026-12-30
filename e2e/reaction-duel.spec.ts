@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { PHONE, chooseGame, gesture, openTv } from './harness';
+import { PHONE, chooseGame, expectSeats, gesture, openPhone, openTv } from './harness';
 
 const CAST = [
   { name: 'Ann', avatar: { animal: 0, color: 0, outfit: 1, accessory: 1 } },
@@ -74,4 +74,45 @@ test('each player runs the track as the avatar they built, through to the result
     }
   }
   await expect(tv.getByTestId('results')).toBeVisible({ timeout: 10_000 });
+});
+
+test('a phone too busy to turn green on time does not count its delay against the player', async ({ browser }) => {
+  const { tv, joinUrl } = await openTv(browser);
+  const ann = await openPhone(browser, joinUrl, 'Ann');
+  const bob = await openPhone(browser, joinUrl, 'Bob');
+  await expectSeats(tv, ['Ann', 'Bob']);
+  const greenAt = new Promise<number>((resolve) => {
+    ann.on('websocket', (socket) =>
+      socket.on('framereceived', ({ payload }) => {
+        const at = /"signal":\{"at":(\d+)/.exec(String(payload))?.[1];
+        if (at) resolve(Number(at));
+      }),
+    );
+  });
+  // A new page, so its socket is one this test can listen to.
+  await ann.reload();
+  await expectSeats(tv, ['Ann', 'Bob']);
+  await chooseGame(ann, 'Reaction Duel');
+  await gesture(ann.getByTestId('gesture'));
+  const at = await greenAt;
+  await expect(ann.locator('.controller__note')).toHaveRole('status');
+
+  // Ann's phone hangs from just before green until 600 ms after it. She answers what she sees within 200 ms.
+  await ann.evaluate((at) => {
+    const pad = document.querySelector('.controller')!;
+    new MutationObserver((_, observer) => {
+      if (!pad.classList.contains('controller--go')) return;
+      observer.disconnect();
+      setTimeout(() => {
+        const init = { pointerId: 1, pointerType: 'touch', isPrimary: true, bubbles: true };
+        for (const type of ['pointerdown', 'pointerup']) pad.querySelector('[data-testid="gesture"]')!.dispatchEvent(new PointerEvent(type, init));
+      }, 200);
+    }).observe(pad, { attributes: true });
+    setTimeout(() => {
+      while (Date.now() < at + 600);
+    }, at - 100 - Date.now());
+  }, at);
+  await gesture(bob.getByTestId('gesture'));
+  await expect(ann.getByTestId('controller-big')).toHaveText(/ms$/, { timeout: 10_000 });
+  expect(parseInt(await ann.getByTestId('controller-big').innerText())).toBeLessThan(500);
 });
