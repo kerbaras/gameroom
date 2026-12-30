@@ -8,7 +8,7 @@ export type Control =
   | ({ kind: 'mash'; label: string } & MashOptions)
   | ({ kind: 'shake'; label: string } & ShakeOptions)
   | ({ kind: 'blow'; label: string } & BlowOptions)
-  | { kind: 'steer'; label: string; axis: SteerAxis; touch: string };
+  | { kind: 'steer'; label: string; axis: SteerAxis; touch: string; thumbOnly?: boolean };
 
 /** `x` steers left (-1) to right (1). `y` steers like a stick: down (-1) to up (1), which is the top of the phone tipped toward the player. */
 export type SteerAxis = 'x' | 'y';
@@ -70,6 +70,8 @@ export const blow = (label: string, options: BlowOptions) => ({ kind: 'blow', la
 
 /** From -1 to 1 by leaning the phone, or by holding one half of it: `touch` is what the phone says when it cannot feel a lean. */
 export const steer = (axis: SteerAxis, label: string, touch: string) => ({ kind: 'steer', axis, label, touch }) as const;
+/** -1, 0 or 1 by holding one half of the phone, for walking: a steer that never listens to a lean. */
+export const walk = (axis: SteerAxis, label: string) => ({ kind: 'steer', axis, label, touch: label, thumbOnly: true }) as const;
 
 export type Controls = Readonly<Record<string, Control>>;
 

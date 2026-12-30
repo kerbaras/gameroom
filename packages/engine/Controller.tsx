@@ -126,7 +126,7 @@ function Surface({ control, stuck, made, fill, waiting, startsIn, disabled: over
   useEffect(() => {
     if (stuck && kind === 'hold') send(false);
   }, []);
-  const steering = useSteer(kind === 'steer' ? control.axis : null, disabled, send);
+  const steering = useSteer(kind === 'steer' ? control.axis : null, disabled, send, kind === 'steer' && control.thumbOnly);
   const lastHold = useRef(false);
   const chargeFrom = useRef(0);
   const press = (on: boolean) => {
@@ -206,8 +206,8 @@ function Surface({ control, stuck, made, fill, waiting, startsIn, disabled: over
  * Turns leaning the phone, or a finger on one half of the surface, into a steer from -1 to 1. A finger wins over the lean.
  * With no `axis` it does nothing.
  */
-function useSteer(axis: SteerAxis | null, off: boolean, send: (steer: number) => void) {
-  const canTilt = useMotionAccess() === 'granted';
+function useSteer(axis: SteerAxis | null, off: boolean, send: (steer: number) => void, thumbOnly = false) {
+  const canTilt = useMotionAccess() === 'granted' && !thumbOnly;
   // A phone can allow motion and still never report any: it leans once a reading arrives.
   const [leaning, setLeaning] = useState(false);
   const [shown, show] = useState(0);
