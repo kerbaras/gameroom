@@ -1,5 +1,4 @@
-import { z } from 'zod';
-import { defineGame, type Ctx } from '@tapup/engine/game-sdk';
+import { game, swipe, tap, type World } from '@tapup/engine';
 
 export const COLS = 17;
 export const ROWS = 9;
@@ -16,9 +15,11 @@ export const GEM_POINTS = 100;
 export const ESCAPE_POINTS = 50;
 
 export type Dir = 'up' | 'right' | 'down' | 'left';
-export type Act = Dir | 'jam';
 export type Phase = 'brief' | 'play' | 'recap';
-export type Outcome = 'clean' | 'busted' | 'time';
+export type Outcome = 'clean' | 'busted' | 'time' | 'left';
+export const ENDINGS: Record<Outcome, string> = { clean: 'Clean getaway!', busted: 'Busted!', time: 'Out of time!', left: 'The crew left!' };
+/** Every vault's `tickMs` is a multiple of this. */
+const STEP_MS = 20;
 
 const STEP: Record<Dir, [number, number]> = { up: [0, -1], right: [1, 0], down: [0, 1], left: [-1, 0] };
 
@@ -134,34 +135,44 @@ interface Guard {
   /** Guard steps left of being lit on the TV. */
   lit: number;
 }
-interface Thief {
+interface Body {
+  role: 'lookout' | 'thief';
   at: number;
   /** A guard has them in sight: one more guard step there and they are caught. */
   spotted: boolean;
   out: boolean;
   /** Bumps each time they are caught, so screens can react. */
   caught: number;
+  /** Caught, and not a step taken since. */
+  back: boolean;
+  /** Where they last swiped: a tap goes that way again. */
+  last: Dir | null;
 }
-interface State {
-  /** Everyone still playing, in joining order. */
-  order: string[];
-  round: number;
-  phase: Phase;
-  phaseEndsAt: number;
-  lookout: string;
+interface Level {
   plan: string[];
+  tickMs: number;
   start: number;
   exit: number;
-  tickMs: number;
-  tickAt: number;
+  /** Who sees the guards as the round starts, by their place in the order they joined. */
+  lookout: number;
   guards: Guard[];
   gems: number[];
-  thieves: Record<string, Thief>;
   strikes: number;
+  /** What the crew has made in this vault, and in the ones before it. */
   loot: number;
+  banked: number;
+  /** In ms since the round started. */
   jamUntil: number;
   jamReadyAt: number;
   outcome: Outcome | null;
+}
+type Heist = World<Level, Body>;
+
+/** What the lookout's phone draws. */
+export interface GuardMap {
+  plan: string[];
+  tickMs: number;
+  guards: Array<{ at: number; dir: Dir; route: number[]; sight: number[] }>;
 }
 
 const facing = (g: Guard): Dir => {
@@ -183,220 +194,196 @@ export function sightOf(plan: string[], at: number, dir: Dir): number[] {
   return seen;
 }
 
-const jammed = (s: State, ctx: Ctx) => ctx.now() < s.jamUntil;
-const active = (s: State) => Object.entries(s.thieves).filter(([, t]) => !t.out);
+const active = ({ bodies }: Heist) => Object.values(bodies).filter(({ role, out }) => role === 'thief' && !out);
+const lookoutOf = ({ bodies }: Heist) => Object.keys(bodies).find((id) => bodies[id]!.role === 'lookout') ?? '';
 
-function setUp(s: State, ctx: Ctx) {
-  const vault = VAULTS[s.round]!;
-  const crew = s.order.filter((id) => id !== s.lookout);
-  s.plan = vault.plan;
-  s.start = find(vault.plan, 'S')[0]!;
-  s.exit = find(vault.plan, 'X')[0]!;
-  s.tickMs = vault.tickMs;
-  s.guards = vault.patrols.slice(0, s.round + 2).map((corners) => {
-    const route = routeOf(vault.plan, corners);
-    return { route, at: Math.floor(ctx.rng() * route.length), lit: 0 };
-  });
-  const spots = find(vault.plan, '*');
-  while (spots.length > Math.min(5, 2 + crew.length)) spots.splice(Math.floor(ctx.rng() * spots.length), 1);
-  s.gems = spots;
-  s.thieves = Object.fromEntries(crew.map((id) => [id, { at: s.start, spotted: false, out: false, caught: 0 }]));
-  s.strikes = 0;
-  s.jamUntil = 0;
-  s.jamReadyAt = 0;
-  s.outcome = null;
-  s.phase = 'brief';
-  s.phaseEndsAt = ctx.setTimer('phase', BRIEF_MS);
+function finish(world: Heist, outcome: Outcome) {
+  world.map.outcome = outcome;
+  for (const body of Object.values(world.bodies)) body.spotted = false;
 }
 
-const scores = (s: State) => Object.fromEntries(s.order.map((id) => [id, s.loot]));
-
-function finish(s: State, ctx: Ctx, outcome: Outcome) {
-  ctx.clearTimer('tick');
-  s.outcome = outcome;
-  s.phase = 'recap';
-  for (const t of Object.values(s.thieves)) t.spotted = false;
-  s.phaseEndsAt = ctx.setTimer('phase', RECAP_MS);
-}
-
-function catchThief(s: State, ctx: Ctx, id: string, guard: Guard) {
-  const t = s.thieves[id]!;
-  t.at = s.start;
-  t.spotted = false;
-  t.caught++;
+function catchThief(world: Heist, thief: Body, guard: Guard) {
+  Object.assign(thief, { at: world.map.start, spotted: false, back: true, last: null });
+  thief.caught++;
   guard.lit = REVEAL_TICKS;
-  s.strikes++;
-  if (s.strikes >= STRIKES) finish(s, ctx, 'busted');
+  if (++world.map.strikes >= STRIKES) finish(world, 'busted');
 }
 
 /** Guards never look into the doorways, so nobody is caught the moment they arrive. */
-const safe = (s: State, at: number) => at === s.start || at === s.exit;
+const safe = ({ start, exit }: Level, at: number) => at === start || at === exit;
+const seenBy = ({ plan, guards }: Level, at: number) => guards.find((g) => sightOf(plan, g.route[g.at]!, facing(g)).includes(at));
 
-function watch(s: State, ctx: Ctx) {
-  for (const [id, t] of active(s)) {
-    if (s.phase !== 'play') return;
-    if (safe(s, t.at)) {
-      t.spotted = false;
-      continue;
-    }
-    const guard = s.guards.find((g) => sightOf(s.plan, g.route[g.at]!, facing(g)).includes(t.at));
-    if (!guard) t.spotted = false;
-    else if (t.spotted || guard.route[guard.at] === t.at) catchThief(s, ctx, id, guard);
+function watch(world: Heist) {
+  for (const thief of active(world)) {
+    if (world.map.outcome) return;
+    const guard = safe(world.map, thief.at) ? undefined : seenBy(world.map, thief.at);
+    if (!guard) thief.spotted = false;
+    else if (thief.spotted || guard.route[guard.at] === thief.at) catchThief(world, thief, guard);
     else {
-      t.spotted = true;
+      thief.spotted = true;
       guard.lit = REVEAL_TICKS;
     }
   }
 }
 
-const seen = (s: State, at: number) => s.guards.some((g) => sightOf(s.plan, g.route[g.at]!, facing(g)).includes(at));
-
 /** Once the last gem is gone, everyone standing on the way out is out, whoever took the gem. */
-function escape(s: State) {
-  if (s.gems.length > 0) return;
-  for (const [, t] of active(s)) {
-    if (t.at !== s.exit) continue;
-    t.out = true;
-    t.spotted = false;
-    s.loot += ESCAPE_POINTS;
+function escape(world: Heist) {
+  const { map } = world;
+  if (map.gems.length > 0) return;
+  for (const thief of active(world)) {
+    if (thief.at !== map.exit) continue;
+    thief.out = true;
+    thief.spotted = false;
+    map.loot += ESCAPE_POINTS;
   }
 }
 
-/** The player after `from` in seat order takes the lookout's phone. */
-const nextLookout = (s: State, from: number) => s.order[(from + 1) % s.order.length]!;
-
-function settle(s: State, ctx: Ctx) {
-  if (s.phase === 'play' && active(s).length === 0) finish(s, ctx, 'clean');
+function settle(world: Heist) {
+  if (!world.map.outcome && active(world).length === 0) finish(world, 'clean');
 }
 
-export const heist = defineGame({
+function step(world: Heist, thief: Body, dir: Dir, t: number) {
+  const { map } = world;
+  if (t < 0 || map.outcome || thief.out) return;
+  thief.last = dir;
+  const [x, y] = xy(thief.at);
+  const [nx, ny] = [x + STEP[dir][0], y + STEP[dir][1]];
+  if (!open(map.plan, nx, ny)) return;
+  thief.at = cell(nx, ny);
+  thief.back = false;
+  const gem = map.gems.indexOf(thief.at);
+  if (gem >= 0) {
+    map.gems.splice(gem, 1);
+    map.loot += GEM_POINTS;
+  }
+  // Walking into a guard is the one thing that needs no second look.
+  const guard = map.guards.find((g) => g.route[g.at] === thief.at);
+  // The portal opens with the last gem, whatever happens to the thief who took it.
+  escape(world);
+  if (guard && t >= map.jamUntil && !safe(map, thief.at)) catchThief(world, thief, guard);
+  // A warning is for the spot the thief was seen in: out of sight, the next sighting warns again.
+  else if (!seenBy(map, thief.at)) thief.spotted = false;
+  settle(world);
+}
+
+export const heist = game({
   id: 'heist',
   name: 'Heist',
   blurb: 'One phone sees the guards. Everyone else sneaks out the gems.',
-  minPlayers: 2,
-  maxPlayers: 8,
-  input: z.object({ act: z.enum(['up', 'right', 'down', 'left', 'jam']) }),
-
-  init(ctx, players): State {
-    const s = { order: players.map((p) => p.id), round: 0, loot: 0, lookout: players[0]!.id } as State;
-    setUp(s, ctx);
-    return s;
-  },
-
-  onInput(s, ctx, playerId, { act }) {
-    if (s.phase !== 'play') return;
-    if (act === 'jam') {
-      if (playerId !== s.lookout || ctx.now() < s.jamReadyAt) return;
-      s.jamUntil = ctx.now() + JAM_MS;
-      s.jamReadyAt = ctx.now() + JAM_COOLDOWN_MS;
-      for (const t of Object.values(s.thieves)) t.spotted = false;
-      return;
-    }
-    const t = s.thieves[playerId];
-    if (!t || t.out) return;
-    const [x, y] = xy(t.at);
-    const [nx, ny] = [x + STEP[act][0], y + STEP[act][1]];
-    if (!open(s.plan, nx, ny)) return;
-    t.at = cell(nx, ny);
-    const gem = s.gems.indexOf(t.at);
-    if (gem >= 0) {
-      s.gems.splice(gem, 1);
-      s.loot += GEM_POINTS;
-    }
-    // Walking into a guard is the one thing that needs no second look.
-    const guard = s.guards.find((g) => g.route[g.at] === t.at);
-    // The portal opens with the last gem, whatever happens to the thief who took it.
-    escape(s);
-    if (guard && !jammed(s, ctx) && !safe(s, t.at)) catchThief(s, ctx, playerId, guard);
-    // A warning is for the spot the thief was seen in: out of sight, the next sighting warns again.
-    else if (!seen(s, t.at)) t.spotted = false;
-    settle(s, ctx);
-  },
-
-  onTimer(s, ctx, name) {
-    if (name === 'tick') {
-      s.tickAt = ctx.setTimer('tick', s.tickMs);
-      if (jammed(s, ctx)) return;
-      for (const g of s.guards) {
-        g.at = (g.at + 1) % g.route.length;
-        g.lit = Math.max(0, g.lit - 1);
-      }
-      watch(s, ctx);
-      return;
-    }
-    if (s.phase === 'brief') {
-      s.phase = 'play';
-      s.phaseEndsAt = ctx.setTimer('phase', ROUND_MS);
-      s.tickAt = ctx.setTimer('tick', s.tickMs);
-    } else if (s.phase === 'play') finish(s, ctx, 'time');
-    else if (s.round + 1 >= ROUNDS) ctx.end(scores(s));
-    else {
-      s.round++;
-      s.lookout = nextLookout(s, s.order.indexOf(s.lookout));
-      setUp(s, ctx);
-    }
-  },
-
-  onLeave(s, ctx, playerId) {
-    const seat = s.order.indexOf(playerId);
-    s.order = s.order.filter((id) => id !== playerId);
-    delete s.thieves[playerId];
-    if (s.order.length < 2) {
-      ctx.clearTimer('tick');
-      ctx.clearTimer('phase');
-      ctx.end(scores(s));
-      return;
-    }
-    if (playerId === s.lookout) {
-      // Someone has to watch the guards: the next player puts their thief down and takes over.
-      s.lookout = nextLookout(s, seat - 1);
-      delete s.thieves[s.lookout];
-    }
-    settle(s, ctx);
-  },
-
-  /** The TV shows the vault and the thieves, and only the guards that have just noticed someone. */
-  tvView: (s) => ({
-    round: s.round,
-    phase: s.phase,
-    phaseEndsAt: s.phaseEndsAt,
-    lookout: s.lookout,
-    plan: s.plan,
-    gems: s.gems,
-    thieves: s.thieves,
-    strikes: s.strikes,
-    loot: s.loot,
-    jamUntil: s.jamUntil,
-    tickMs: s.tickMs,
-    outcome: s.outcome,
-    guards: s.guards
-      .filter((g) => s.phase === 'recap' || g.lit > 0)
-      .map((g) => ({ at: g.route[g.at]!, dir: facing(g), route: s.phase === 'recap' ? g.route : [] })),
-  }),
-
-  /** The lookout's phone has the guards and no thieves; a thief's phone has neither. */
-  padView: (s, playerId) => {
-    const common = { round: s.round, phase: s.phase, phaseEndsAt: s.phaseEndsAt, strikes: s.strikes, loot: s.loot, outcome: s.outcome };
-    if (playerId === s.lookout) {
+  players: [2, 8],
+})
+  .world<Level, Body>({
+    map(rng, players, round, before) {
+      const { plan, patrols, tickMs } = VAULTS[round - 1]!;
+      const guards = patrols.slice(0, round + 1).map((corners) => {
+        const route = routeOf(plan, corners);
+        return { route, at: Math.floor(rng() * route.length), lit: 0 };
+      });
+      const gems = find(plan, '*');
+      while (gems.length > Math.min(5, 1 + players)) gems.splice(Math.floor(rng() * gems.length), 1);
       return {
-        ...common,
-        role: 'lookout' as const,
-        plan: s.plan,
-        tickMs: s.tickMs,
-        jamUntil: s.jamUntil,
-        jamReadyAt: s.jamReadyAt,
-        guards: s.guards.map((g) => ({ at: g.route[g.at]!, dir: facing(g), route: g.route, sight: sightOf(s.plan, g.route[g.at]!, facing(g)) })),
+        plan, tickMs, guards, gems,
+        start: find(plan, 'S')[0]!,
+        exit: find(plan, 'X')[0]!,
+        lookout: before ? (Object.keys(before.bodies).indexOf(lookoutOf(before)) + 1) % players : 0,
+        strikes: 0,
+        loot: 0,
+        banked: before ? before.map.banked + before.map.loot : 0,
+        jamUntil: 0,
+        jamReadyAt: 0,
+        outcome: null,
       };
-    }
-    const t = s.thieves[playerId];
-    return {
-      ...common,
-      role: 'thief' as const,
-      spotted: t?.spotted ?? false,
-      out: t?.out ?? false,
-      caught: t?.caught ?? 0,
-      gateOpen: s.gems.length === 0,
-      jamUntil: s.jamUntil,
-    };
-  },
-});
+    },
+    spawn: (index, _count, { start, lookout }) => ({
+      role: index === lookout ? 'lookout' : 'thief', at: start, spotted: false, out: false, caught: 0, back: false, last: null,
+    }),
+    leave(world, playerId) {
+      const { bodies } = world;
+      const order = Object.keys(bodies);
+      // Someone has to watch the guards: the next player puts their thief down and takes over.
+      if (bodies[playerId]?.role === 'lookout') bodies[order[(order.indexOf(playerId) + 1) % order.length]!]!.role = 'lookout';
+      delete bodies[playerId];
+      if (!world.map.outcome && order.length <= 2) finish(world, 'left');
+      settle(world);
+    },
+    physics: {
+      stepMs: STEP_MS,
+      step(world, t) {
+        const { map } = world;
+        if (map.outcome) return;
+        const now = t + STEP_MS;
+        if (now >= ROUND_MS) return finish(world, 'time');
+        if (now % map.tickMs || now < map.jamUntil) return;
+        for (const guard of map.guards) {
+          guard.at = (guard.at + 1) % guard.route.length;
+          guard.lit = Math.max(0, guard.lit - 1);
+        }
+        watch(world);
+      },
+    },
+  })
+  .round({
+    count: ROUNDS,
+    readyMs: BRIEF_MS,
+    playMs: ROUND_MS,
+    outroMs: RECAP_MS,
+    // The crew shares what it makes.
+    score: (_body, { map }) => map.loot,
+    over: ({ map }) => !!map.outcome,
+  })
+  .control('step', swipe('Swipe to sneak'), (thief, dir, world, { t }) => step(world, thief, dir, t))
+  .control('again', tap('Tap to step again'), (thief, _tap, world, { t }) => {
+    if (thief.last) step(world, thief, thief.last, t);
+  })
+  .control('jam', tap('Tap to jam the guards'), (_body, _tap, { map, bodies }, { t }) => {
+    if (map.outcome || t < map.jamReadyAt) return;
+    map.jamUntil = t + JAM_MS;
+    map.jamReadyAt = t + JAM_COOLDOWN_MS;
+    for (const thief of Object.values(bodies)) thief.spotted = false;
+  })
+  .seats({ thief: ['step', 'again'], lookout: ['jam'] })
+  .build({
+    /** The TV shows the vault and the thieves, and only the guards that have just noticed someone. */
+    tv(world, { round, t, startsAt, finishAt, endsAt }) {
+      const { map, bodies } = world;
+      const phase: Phase = map.outcome ? 'recap' : t > 0 ? 'play' : 'brief';
+      return {
+        round: round - 1,
+        phase,
+        phaseEndsAt: { brief: startsAt, play: finishAt, recap: endsAt }[phase],
+        lookout: lookoutOf(world),
+        plan: map.plan,
+        gems: map.gems,
+        thieves: Object.fromEntries(
+          Object.entries(bodies).flatMap(([id, { role, at, spotted, out, caught }]) => (role === 'thief' ? [[id, { at, spotted, out, caught }]] : [])),
+        ),
+        strikes: map.strikes,
+        loot: map.banked + map.loot,
+        jamUntil: startsAt + map.jamUntil,
+        tickMs: map.tickMs,
+        outcome: map.outcome,
+        guards: map.guards
+          .filter((g) => map.outcome || g.lit > 0)
+          .map((g) => ({ at: g.route[g.at]!, dir: facing(g), route: map.outcome ? g.route : [] })),
+      };
+    },
+    phone({ role, spotted, out, back }, { map }, { t }) {
+      const charging = map.jamReadyAt - t;
+      const [big, note] =
+        role === 'lookout'
+          ? t < map.jamUntil ? [undefined, 'Guards jammed!']
+            : charging > 0 ? [undefined, `Jammer charging ${Math.ceil(charging / 1000)}`]
+            : [undefined, 'Tap to jam the guards']
+          : out ? ['Out!', 'You made it out']
+          : spotted ? ['Spotted!', 'Move!']
+          : back ? ['Caught!', 'You are back at the stairs']
+          : map.gems.length === 0 ? ['Run!', 'Every gem is grabbed. Get to the portal']
+          : [undefined, 'Listen to the lookout'];
+      return { seat: role, big, note, done: out, buzz: spotted || back, outcome: ENDINGS[map.outcome ?? 'time'] };
+    },
+    /** The lookout's phone has the guards and no thieves; a thief's phone has neither. */
+    scene({ role }, { map: { plan, tickMs, guards } }): GuardMap | undefined {
+      if (role !== 'lookout') return undefined;
+      return { plan, tickMs, guards: guards.map((g) => ({ at: g.route[g.at]!, dir: facing(g), route: g.route, sight: sightOf(plan, g.route[g.at]!, facing(g)) })) };
+    },
+  });

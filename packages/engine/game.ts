@@ -78,8 +78,6 @@ export interface PhoneText {
   seat?: string;
   /** This player is done before the others: their controls switch off. */
   done?: boolean;
-  /** What the game's own `Scene` draws on this phone, for something only this player may see. */
-  scene?: unknown;
   /** Something to feel as well as read: a phone that can buzzes each time this turns true. iPhones cannot, so say it in `note` too. */
   buzz?: boolean;
 }
@@ -115,6 +113,8 @@ export interface PhoneView extends PhoneText {
   hand?: HandDie[];
   secret?: Secret;
   signal?: Signal;
+  /** What the game's `Scene` draws on this phone. */
+  scene?: unknown;
 }
 
 /** A moment every phone shows by itself, on the server's clock, so a slow link makes nobody see it late. */
@@ -234,6 +234,8 @@ class Builder<Level, Body> {
     /** `scores` are by player id, this round's included. */
     tv(world: World<Level, Body>, clock: Clock, scores: Record<string, number>): TvV;
     phone?(body: Body, world: World<Level, Body>, clock: Clock): PhoneText;
+    /** For a picture only this player may see: what the `Scene` in the game's `GameUi` draws on their phone, and nothing while there is none. */
+    scene?(body: Body, world: World<Level, Body>, clock: Clock): unknown;
   }): GameDef<State<Level, Body>, ControlInput, TvV, PhoneView> & { controls: Controls } {
     const { id, name, blurb, players: [minPlayers, maxPlayers] } = this.info;
     const { world: worldDef, round, controls, handlers, seats } = this.spec;
@@ -397,10 +399,11 @@ class Builder<Level, Body> {
       padView(s, playerId) {
         const { holds, made, startsAt, finishAt } = s;
         const text = textOf(s, playerId);
+        const body = s.world.bodies[playerId];
         const held = Object.entries(holds[playerId] ?? {}).flatMap(([control, { down }]) => (down ? [control] : []));
-        return { startsAt, finishAt, held, made: made[playerId] ?? {}, more: more(s), ...text, use: text?.seat === undefined ? undefined : seats?.[text.seat] };
+        return { startsAt, finishAt, held, made: made[playerId] ?? {}, more: more(s), ...text, scene: body && views.scene?.(body, s.world, clockOf(s)), use: text?.seat === undefined ? undefined : seats?.[text.seat] };
       },
     });
-    return { ...def, controls };
+    return { ...def, controls, scene: !!views.scene };
   }
 }

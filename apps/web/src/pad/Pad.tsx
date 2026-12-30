@@ -106,8 +106,9 @@ export function Pad({ code }: { code: string }) {
 
   useZoomLock(room?.phase === 'playing');
 
-  // An engine game's phone is drawn from its controls, which the catalog already has: only other games are fetched.
-  const needsUi = (id: string | null | undefined) => (id && !gameById(id)?.controls ? id : null);
+  // An engine game's phone is drawn from its controls, which the catalog already has: only the other games, and those with
+  // a picture of their own to draw, are fetched.
+  const needsUi = (id: string | null | undefined) => (id && (!gameById(id)?.controls || gameById(id)?.scene) ? id : null);
   const ui = useGameUi(room?.phase === 'playing' ? needsUi(room.gameId) : null);
   usePreloadedGameUi(needsUi(room?.focus));
   const launched = room?.phase === 'playing' ? room.gameId : null;

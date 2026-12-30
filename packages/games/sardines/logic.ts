@@ -70,7 +70,7 @@ interface Level {
 
 type Vault = World<Level, Body>;
 
-/** The lit vault, for the phones of those in on the secret. */
+/** The lit vault, as a phone draws it. */
 export interface Lit {
   grid: string[];
   home: Spot;
@@ -195,11 +195,11 @@ export const sardines = game({
         const now = t + STEP_MS;
         const hider = bodies[hiderOf(world)]!;
         if (now < HIDE_MS) return walk(map.grid, hider, now);
+        if (now >= HIDE_MS + SEEK_MS) return reveal(world);
         // A hider who never left the lamp is found by everyone at once.
         if (t < HIDE_MS) stop(hider);
         else for (const id of searching(world)) walk(map.grid, bodies[id]!, now);
         squeeze(world);
-        if (!map.done && now >= HIDE_MS + SEEK_MS) reveal(world);
       },
     },
   })
@@ -244,20 +244,14 @@ export const sardines = game({
       };
     },
     phone(body, world, clock) {
-      const { map, bodies } = world;
-      const { role, gained } = body;
+      const { role } = body;
       const phase = phaseOf(world, clock.t);
       const left = searching(world).length;
-      const spot = bodies[hiderOf(world)];
+      const gained = role === 'hider' ? HIDDEN_POINTS * left : body.gained;
       const walking = phase === 'hide' ? role === 'hider' : phase === 'seek' && role === 'seeker';
-      const inside = [spot, ...map.found.map((id) => bodies[id])].flatMap((b) => (b ? [b.look] : []));
-      const scene: Lit | undefined =
-        spot && (role !== 'seeker' || phase === 'reveal')
-          ? { grid: map.grid, home: map.home, phase, spot: shown(spot, clock), inside, lights: searching(world).map((id) => ({ ...bodies[id]!.look, at: shown(bodies[id]!, clock) })) }
-          : undefined;
       const countdown = String(Math.ceil((HIDE_MS - clock.t) / 1000));
       const [big, note] =
-        phase === 'hide' ? [countdown, role === 'hider' ? 'Hide before the lights come on!' : 'Someone is hiding. Look at the TV']
+        phase === 'hide' ? [countdown, role === 'hider' ? 'Swipe to a hiding spot, tap to stop' : 'Someone is hiding. Look at the TV']
         : role === 'hider' ? ['Shh!', `${left} still searching`]
         : role === 'squeezed' ? ['Shh!', `You squeezed in. ${left} still searching`]
         : [undefined, 'Find the hiding spot'];
@@ -268,7 +262,21 @@ export const sardines = game({
         outcomeNote: role === 'hider' ? (gained ? 'You stayed hidden' : 'Everyone squeezed in') : role === 'squeezed' ? 'You squeezed in' : 'You never found them',
         seat: walking ? 'walking' : 'still',
         buzz: role === 'squeezed',
-        scene,
+      };
+    },
+    /** The lit vault, for those in on the secret. */
+    scene({ role }, world, clock): Lit | undefined {
+      const { map, bodies } = world;
+      const phase = phaseOf(world, clock.t);
+      const spot = bodies[hiderOf(world)];
+      if (!spot || (role === 'seeker' && phase !== 'reveal')) return undefined;
+      return {
+        grid: map.grid,
+        home: map.home,
+        phase,
+        spot: shown(spot, clock),
+        inside: [spot, ...map.found.map((id) => bodies[id]!)].map(({ look }) => look),
+        lights: searching(world).map((id) => ({ ...bodies[id]!.look, at: shown(bodies[id]!, clock) })),
       };
     },
   });
