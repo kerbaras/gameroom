@@ -21,6 +21,9 @@ const PHOTO_MS = 2_500;
 /** Planes fly in a staggered line so they can be told apart; the front one meets the course at most this much before the last. */
 const LINE_MS = 1_600;
 const MAX_LEAD_MS = 400;
+/** A plane is this long on the line, wing tip to wing tip; planes nearer than that start in rows this many heights apart. */
+const WINGSPAN_MS = 400;
+const ROW = 0.22;
 
 const CLIMB = 2.4; // heights per s², while held
 const SINK = 2.0;
@@ -111,8 +114,12 @@ export const updraft = game({
   .world({
     map: buildCourse,
     spawn(i, count): Flyer {
-      const lead = Math.round((count - 1 - i) * Math.min(MAX_LEAD_MS, LINE_MS / Math.max(1, count - 1)));
-      return { y: 0.5, v: 0, hold: false, lead, score: 0, streak: 0, next: 0, bumps: 0, bumpedAt: -1 };
+      const gap = Math.min(MAX_LEAD_MS, LINE_MS / Math.max(1, count - 1));
+      const lead = Math.round((count - 1 - i) * gap);
+      // A full room zigzags, so no plane starts behind another.
+      const rows = Math.ceil(WINGSPAN_MS / gap);
+      const y = 0.5 + ROW * ((rows - 1) / 2 - (i % rows));
+      return { y, v: 0, hold: false, lead, score: 0, streak: 0, next: 0, bumps: 0, bumpedAt: -1 };
     },
     physics: {
       stepMs: STEP_MS,
