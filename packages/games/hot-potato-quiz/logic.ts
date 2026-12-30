@@ -128,8 +128,11 @@ function show(map: Quiz, at: number): void {
 /** `last` and this answer in the order they were made: one swipe can overtake another on its way. */
 function insert(last: Answer | undefined, dir: Dir, at: number): Answer {
   if (last && at < last.at) return { ...last, was: insert(last.was, dir, at) };
-  return last?.dir === dir ? last : { dir, at, was: last };
+  return { dir, at, was: last };
 }
+
+/** When they settled on this answer: swiping the same way again changes nothing. */
+const settledAt = ({ dir, at, was }: Answer): number => (was?.dir === dir ? settledAt(was) : at);
 
 /** Thrown at `at`; the server knows at `now`. */
 function toss({ map, bodies }: Room, at: number, now: number): void {
@@ -156,7 +159,7 @@ export function catcher(others: Record<string, Pick<Body, 'holds' | 'away' | 'an
   const wrong = able.filter(([, { answer }]) => answer && answer.dir !== right);
   const silent = able.filter(([, { answer }]) => !answer);
   const pool = wrong.length ? wrong : silent.length ? silent : able;
-  return [...pool].sort(([, a], [, b]) => a.holds - b.holds || (b.answer?.at ?? 0) - (a.answer?.at ?? 0))[0]![0];
+  return [...pool].sort(([, a], [, b]) => a.holds - b.holds || (b.answer ? settledAt(b.answer) : 0) - (a.answer ? settledAt(a.answer) : 0))[0]![0];
 }
 
 const othersOf = ({ bodies }: Room, holder: string) => Object.fromEntries(Object.entries(bodies).filter(([id]) => id !== holder));
