@@ -102,7 +102,7 @@ export const ServerMsg = z.discriminatedUnion('t', [
   z.object({ t: z.literal('room'), d: RoomState }),
   /** The running game's full view for this recipient. */
   z.object({ t: z.literal('view'), d: z.object({ v: z.unknown(), rev: z.number() }) }),
-  z.object({ t: z.literal('fx'), d: z.object({ name: z.string(), d: z.unknown() }) }),
+  z.object({ t: z.literal('fx'), d: z.object({ name: z.string(), d: z.unknown().optional() }) }),
   z.object({ t: z.literal('pong'), d: z.object({ c: z.number(), s: z.number() }) }),
   z.object({ t: z.literal('error'), d: z.object({ code: ErrorCode }) }),
 ]);
