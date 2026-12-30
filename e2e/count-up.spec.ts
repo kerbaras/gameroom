@@ -1,20 +1,27 @@
 import { expect, test, type Browser, type Locator, type Page } from '@playwright/test';
 import { chooseGame, endGame, expectSeats, gesture, openPhone, openTv } from './harness';
 
-/** Taps the phone every `everyMs` for as long as its surface takes touches, and returns how many taps that was. */
-const tapUntilOff = (phone: Page, everyMs: number) =>
-  phone.getByTestId('gesture').evaluate(async (el, every) => {
-    const touch = (type: string) =>
-      el.dispatchEvent(new PointerEvent(type, { pointerId: 1, pointerType: 'touch', isPrimary: true, bubbles: true, clientX: 195, clientY: 500 }));
-    let taps = 0;
-    while (el.isConnected && el.getAttribute('aria-disabled') !== 'true') {
-      touch('pointerdown');
-      touch('pointerup');
-      taps++;
-      await new Promise((done) => setTimeout(done, every));
-    }
-    return taps;
-  }, everyMs);
+/**
+ * Taps the phone every `everyMs`, on the phone's own timer so the beat does not wait on the test runner: `times` taps,
+ * or for as long as its surface takes touches. Returns how many taps that was.
+ */
+const tapEvery = (phone: Page, everyMs: number, times = Infinity) =>
+  phone.getByTestId('gesture').evaluate(
+    async (el, [every, most]) => {
+      const touch = (type: string) =>
+        el.dispatchEvent(new PointerEvent(type, { pointerId: 1, pointerType: 'touch', isPrimary: true, bubbles: true, clientX: 195, clientY: 500 }));
+      let taps = 0;
+      // `most` is null for no limit: Infinity does not cross into the page.
+      while (taps < (most ?? Infinity) && el.isConnected && el.getAttribute('aria-disabled') !== 'true') {
+        touch('pointerdown');
+        touch('pointerup');
+        taps++;
+        await new Promise((done) => setTimeout(done, every));
+      }
+      return taps;
+    },
+    [everyMs, Number.isFinite(times) ? times : null] as const,
+  );
 
 test('Count Up: every tap made while the phone takes touches is in the results, none twice', async ({ browser }) => {
   test.setTimeout(60_000);
@@ -27,7 +34,7 @@ test('Count Up: every tap made while the phone takes touches is in the results, 
   await expect(ann.getByRole('button', { name: 'Tap anywhere, fast' })).toBeEnabled({ timeout: 10_000 });
 
   // Right up to the finish, so the last taps are still on the phone when play ends.
-  const [annTaps, bobTaps] = await Promise.all([tapUntilOff(ann, 40), tapUntilOff(bob, 90)]);
+  const [annTaps, bobTaps] = await Promise.all([tapEvery(ann, 40), tapEvery(bob, 90)]);
   expect(annTaps).toBeGreaterThan(bobTaps);
 
   await expect(tv.getByTestId('results')).toBeVisible({ timeout: 25_000 });
@@ -116,10 +123,7 @@ test('Count Up: a slow, steady tapper keeps running, and nobody runs after the T
       if (lane.getAttribute('data-running') !== 'true') stopped++;
     return stopped;
   });
-  for (let i = 0; i < 6; i++) {
-    await tv.waitForTimeout(500);
-    await gesture(bob.getByTestId('gesture'));
-  }
+  expect(await tapEvery(bob, 500, 6)).toBe(6);
   expect(await stops).toBe(0);
   await expect(bobLane).toHaveAttribute('data-running', 'false');
 

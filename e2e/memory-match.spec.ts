@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { SwipeDir } from '@tapup/engine';
 import { step } from '@tapup/games/memory-match/logic';
-import { PHONE, buttonCount, chooseGame, gesture, openTv } from './harness';
+import { PHONE, buttonCount, chooseGame, expectSeats, gesture, openPhone, openTv } from './harness';
 
 const CAST = [
   { name: 'Ann', avatar: { animal: 0, color: 0, outfit: 1, accessory: 1 } },
@@ -98,4 +98,26 @@ test('each player is the avatar they built: in turn, on the scores and on the pa
   await expect(tv.locator('.mm-card__owner')).toHaveCount(total);
   await expect(tv.locator('.mm__winners .avatar').first()).toBeVisible();
   await expect(tv.getByTestId('results')).toBeVisible({ timeout: 10_000 });
+});
+
+test('Memory Match with a full room: the scores and the turn card show every name whole', async ({ browser }) => {
+  test.setTimeout(90_000);
+  // Long names, and twelve of the widest letters: the longest name the join form takes.
+  const names = ['Maximiliano', 'Guillermina', 'WWWWWWWWWWWW', 'Christopher', 'Bartholomew', 'Ana Sofia', 'Bob', 'Q'];
+  const { tv, joinUrl } = await openTv(browser);
+  const first = await openPhone(browser, joinUrl, names[0]!, undefined, true);
+  for (const name of names.slice(1)) await openPhone(browser, joinUrl, name, undefined, true);
+  await expectSeats(tv, names);
+  await chooseGame(first, 'Memory Match');
+  await gesture(first.getByTestId('gesture'));
+  await expect(tv.getByTestId('stage')).toHaveAttribute('data-game', 'memory-match');
+
+  const shown = tv.locator('.mm__name');
+  await expect(shown).toHaveText(names);
+  const cut = await shown.evaluateAll((all) => all.filter((el) => el.scrollWidth > el.clientWidth || el.clientWidth === 0).map((el) => el.textContent));
+  expect(cut).toEqual([]);
+  // The turn card passes from player to player as turns time out: its name fits whoever holds it.
+  const turn = tv.locator('[data-testid="mm-status"] b');
+  await expect(turn).toBeVisible();
+  expect(await turn.evaluate((el) => el.scrollWidth <= el.clientWidth && el.clientWidth > 0)).toBe(true);
 });
