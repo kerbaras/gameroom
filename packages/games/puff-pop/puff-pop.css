@@ -7,10 +7,7 @@
   background: url('./art/sunset.webp') center bottom / cover no-repeat, var(--night);
   image-rendering: pixelated;
 }
-.pf-art__ink { fill: var(--ink); }
-.pf-art__skin { fill: var(--pf-skin); }
-.pf-art__shade { fill: var(--ink); opacity: 0.22; }
-.pf-art__shine { fill: #fff; opacity: 0.85; }
+.pf-art__string { fill: var(--ink); }
 
 .pf__logo {
   /* Rotating about the top left lifts the right end, so the top margin leaves room for it and the outline. */
@@ -61,13 +58,12 @@
   animation: pf-sway 2.2s ease-in-out infinite alternate;
 }
 .pf__balloon--straining { animation: pf-strain 0.12s steps(2) infinite alternate; }
-.pf__burst {
-  position: absolute; left: 0; bottom: 30%; width: 100%; overflow: visible; pointer-events: none;
-  animation: pf-burst 0.5s steps(5) forwards;
-}
-.pf__burst .pf-art__scraps { transform-origin: 50% 50%; animation: pf-scraps 0.5s ease-out forwards; }
+/* Kit effects are 72 pixels square around their pivot; these keep them at the pixel size of what they belong to. */
+.pf__pop { position: absolute; left: 50%; top: 45%; width: calc(100% * 72 / 44); transform: translate(-50%, -50%); pointer-events: none; }
+.pf__player { position: relative; margin-right: calc(var(--pf-seat) * 0.2); }
+.pf__confetti { position: absolute; left: 50%; top: 20%; width: calc(100% * 72 / 44); transform: translate(-50%, -50%); pointer-events: none; }
 .pf__avatar {
-  position: relative; width: var(--pf-avatar); margin-right: calc(var(--pf-seat) * 0.2);
+  display: block; width: var(--pf-avatar);
   filter: drop-shadow(0 calc(0.4 * var(--pf-u)) 0 rgb(27 13 60 / 0.35));
 }
 .pf__plate {
@@ -87,26 +83,22 @@
 @keyframes pf-pulse { to { transform: scale(1.06); } }
 @keyframes pf-sway { from { transform: rotate(-4deg); } to { transform: rotate(4deg); } }
 @keyframes pf-strain { from { transform: translate(-1.5%, 0) rotate(-3deg); } to { transform: translate(1.5%, -1%) rotate(3deg); } }
-@keyframes pf-burst { from { transform: scale(0.4); opacity: 1; } 60% { transform: scale(1); opacity: 1; } to { transform: scale(1.15); opacity: 0; } }
-@keyframes pf-scraps { to { transform: scale(1.5) rotate(40deg); } }
 
 /* Phone: the console's controller, one surface and no buttons. */
 .pf-pad {
-  --pf-skin: var(--accent-fg);
   flex: 1; width: 100%; min-height: 60vh; border: 0; border-radius: var(--radius);
   background: var(--accent); color: var(--accent-fg); font-family: inherit;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.6rem; padding: 1.25rem;
   touch-action: none; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
 }
-.pf-pad[aria-disabled] { --pf-skin: var(--text-muted); background: var(--surface); color: var(--text-muted); }
-.pf-pad .pf-art__ink { fill: var(--pf-skin); }
-.pf-pad .pf-art__shade { fill: var(--accent); }
-.pf-pad .pf-art__shine { fill: var(--accent); opacity: 0.5; }
+.pf-pad[aria-disabled] { background: var(--surface); color: var(--text-muted); }
 .pf-pad__big { font-size: 4.5rem; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
 .pf-pad__air { position: relative; height: min(34vh, 16rem); aspect-ratio: 44 / 60; }
 .pf-pad__balloon { display: block; width: 100%; height: 100%; }
-.pf-pad__burst { position: absolute; left: 0; bottom: 30%; width: 100%; overflow: visible; animation: pf-burst 0.5s steps(5) forwards; }
-.pf-pad__hint { font-size: 1.5rem; font-weight: 550; text-align: center; }
+/* Smaller than the balloon's own pixels, so the burst stays clear of the count above and the hint below. */
+.pf-pad__pop { position: absolute; left: 50%; top: 45%; width: 100%; transform: translate(-50%, -50%); pointer-events: none; }
+.pf-pad__hint { display: flex; flex-direction: column; align-items: center; font-size: 1.5rem; font-weight: 550; text-align: center; }
+.pf-pad__cue { width: 6rem; }
 .pf-pad__meter, .pf-pad__track {
   width: 100%; border-radius: 99rem; background: color-mix(in srgb, currentColor 25%, transparent); overflow: hidden;
 }

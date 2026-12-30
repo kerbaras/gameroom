@@ -114,6 +114,22 @@ export function Pad({ code }: { code: string }) {
   const ui = useGameUi(room?.phase === 'playing' ? needsUi(room.gameId) : null);
   usePreloadedGameUi(needsUi(room?.focus));
 
+  if (error === 'replaced') {
+    return (
+      <main className="pad pad--in" data-testid="replaced">
+        <p className="room-tag">Room {code}</p>
+        <AvatarSprite className="badge" avatar={avatar} action="sleep" />
+        <h1 className="in__title">Playing in another tab</h1>
+        <p className="in__sub" role="status">
+          Room {code} is open in another tab on this phone, so this one has stopped.
+        </p>
+        <button className="big" onClick={() => location.reload()}>
+          Use this tab
+        </button>
+      </main>
+    );
+  }
+
   if (gone) {
     return (
       <EnterCode

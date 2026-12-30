@@ -41,6 +41,33 @@ describe('Hub', () => {
     expect(phone.last('welcome')!.d).toEqual(first);
   });
 
+  it('tells a replaced phone that another tab took its seat, and keeps the seat', () => {
+    const { hub, tv, code } = setup();
+    const older = fakeConn();
+    const closed = vi.spyOn(older.conn, 'close');
+    hub.handle(older.conn, { t: 'pad.hello', d: { code, name: 'Ann' } });
+    const { token: playerToken, playerId } = older.last('welcome')!.d;
+
+    const newer = fakeConn();
+    hub.handle(newer.conn, { t: 'pad.hello', d: { code, playerToken } });
+
+    expect(older.last('error')?.d.code).toBe('replaced');
+    expect(closed).toHaveBeenCalledOnce();
+    expect(newer.last('welcome')!.d.playerId).toBe(playerId);
+    expect(newer.last('error')).toBeUndefined();
+    hub.disconnected(older.conn);
+    expect(tv.last('room')!.d.players.map((p) => [p.name, p.connected])).toEqual([['Ann', true]]);
+  });
+
+  it('tells a replaced TV that another tab took its room', () => {
+    const { hub, tv, code } = setup();
+    const newer = fakeConn();
+    hub.handle(newer.conn, { t: 'tv.hello', d: { tvToken: tv.last('welcome')!.d.token } });
+
+    expect(tv.last('error')?.d.code).toBe('replaced');
+    expect(newer.last('welcome')!.d.code).toBe(code);
+  });
+
   it('shows the TV a look changed in the lobby, and keeps it fixed while a game runs', () => {
     vi.useFakeTimers();
     const { hub, tv, code } = setup();
@@ -346,5 +373,25 @@ describe('Hub', () => {
       }
       expect(tv.last('room')!.d).toMatchObject({ phase: 'lobby', players: [], gameId: null });
     });
+  });
+
+  it('counts an input once when a phone sends it again after a reconnect', () => {
+    vi.useFakeTimers();
+    const { hub, code } = setup();
+    const [ann] = ['Ann', 'Bob'].map((name) => {
+      const phone = fakeConn();
+      hub.handle(phone.conn, { t: 'pad.hello', d: { code, name } });
+      return phone;
+    });
+    hub.handle(ann!.conn, { t: 'menu', d: { action: 'start', gameId: 'tap-derby' } });
+    vi.advanceTimersByTime(LAUNCH_MS + 10_000);
+    const taps = () => (ann!.last('view')!.d.v as { taps: number }).taps;
+
+    hub.handle(ann!.conn, { t: 'input', d: { taps: 3 }, n: 1 });
+    hub.handle(ann!.conn, { t: 'input', d: { taps: 3 }, n: 1 });
+    expect(taps()).toBe(3);
+    hub.handle(ann!.conn, { t: 'input', d: { taps: 3 }, n: 2 });
+    expect(taps()).toBe(6);
+    vi.useRealTimers();
   });
 });

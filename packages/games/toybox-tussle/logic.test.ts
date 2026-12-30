@@ -154,34 +154,34 @@ describe('Toybox Tussle', () => {
     expect(sawCover && sawSneak).toBe(true);
   });
 
-  it('gives the Rabbit another turn and the Duck a fresh toy', () => {
-    let sawRabbit = false;
-    let sawDuck = false;
-    for (let seed = 1; seed <= 30 && !(sawRabbit && sawDuck); seed++) {
+  it('gives the Tabby another turn and the Jelly a fresh toy', () => {
+    let sawTabby = false;
+    let sawJelly = false;
+    for (let seed = 1; seed <= 30 && !(sawTabby && sawJelly); seed++) {
       play(2, (g) => {
         for (let i = 0; i < 12; i++) {
           const before = g.pad(turn(g)).hand.length;
           const done = step(g, (toy, node) => (toy === 2 || toy === 3) && node !== HOME[0] && node !== HOME[1]);
           if (done?.toy === 3 && g.tv().phase === 'play') {
             expect(turn(g)).toBe(done.player);
-            sawRabbit = true;
+            sawTabby = true;
           }
           if (done?.toy === 2) {
             expect(g.pad(done.player).hand).toHaveLength(before);
-            sawDuck = true;
+            sawJelly = true;
           }
         }
       }, seed);
     }
-    expect(sawRabbit && sawDuck).toBe(true);
+    expect(sawTabby && sawJelly).toBe(true);
   });
 
-  it('passes to the other team, not a teammate, when a Rabbit player cannot go again', () => {
+  it('passes to the other team, not a teammate, when a Tabby player cannot go again', () => {
     // Random play almost never reaches this, so the state is set up by hand.
     const ctx: Ctx = { now: () => 0, rng: () => 0, setTimer: () => 0, clearTimer: () => {}, connected: () => true, fx: () => {}, end: () => {} };
     const roster = ['p1', 'p2', 'p3', 'p4'].map((id) => ({ id, name: id, avatar: avatarFor(0), color: '#fff', glyph: '●', connected: true }));
     const s = toyboxTussle.init(ctx, roster);
-    // p1's last toy is a Rabbit and Red Box's bag is empty; teammate p3 still holds a toy.
+    // p1's last toy is a Tabby and Red Box's bag is empty; teammate p3 still holds a toy.
     s.bags[0] = [];
     s.hands = { p1: [3], p2: [4], p3: [4], p4: [4] };
     toyboxTussle.onInput(s, ctx, 'p1', { place: { toy: 3, node: 3 } });

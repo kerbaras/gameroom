@@ -1,125 +1,140 @@
-/* A die is sized by its font size: 1em square. */
+/* A die is sized by its font size: 1em square. It is drawn here as pixel art in the sprite kit's colours: an ivory
+   face inside a dark outline with notched corners, square pips, and a shaded bottom edge. */
 .ld-die {
+  --die-face: #fff6dc; --die-shade: #dcc39c; --die-pip: #2a1838; --die-line: #2a1838; --px: 0.07em;
   display: inline-grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr); flex: none;
-  width: 1em; height: 1em; padding: 0.14em; border-radius: 0.2em;
-  background: var(--text); vertical-align: middle;
+  forced-color-adjust: none;
+  width: 1em; height: 1em; padding: calc(2.4 * var(--px)) calc(2.4 * var(--px)) calc(3.4 * var(--px)); vertical-align: middle;
+  background:
+    linear-gradient(var(--die-face), var(--die-face)) var(--px) var(--px) / calc(100% - 2 * var(--px)) calc(100% - 4 * var(--px)) no-repeat,
+    linear-gradient(var(--die-shade), var(--die-shade)) var(--px) var(--px) / calc(100% - 2 * var(--px)) calc(100% - 2 * var(--px)) no-repeat,
+    var(--die-line);
+  clip-path: polygon(
+    var(--px) 0, calc(100% - var(--px)) 0, calc(100% - var(--px)) var(--px), 100% var(--px),
+    100% calc(100% - var(--px)), calc(100% - var(--px)) calc(100% - var(--px)), calc(100% - var(--px)) 100%, var(--px) 100%,
+    var(--px) calc(100% - var(--px)), 0 calc(100% - var(--px)), 0 var(--px), var(--px) var(--px)
+  );
 }
-.ld-pip { border-radius: 50%; background: var(--accent-fg); transform: scale(0.74); }
-.ld-die--down { background: var(--surface-2); border: 0.06em solid var(--border); }
-.ld-die--hit { background: var(--accent); box-shadow: 0 0 0 0.07em var(--bg), 0 0 0 0.13em var(--accent); }
+.ld-pip { background: var(--die-pip); transform: scale(0.62); }
+.ld-die--down { --die-face: #e2433d; --die-shade: #a92a26; }
+.ld-die--hit { --die-line: #ffc22e; --die-face: #fff; --px: 0.1em; animation: ld-pop 0.4s cubic-bezier(0.2, 1.6, 0.4, 1) both; }
 
 .ld-bid { display: inline-flex; align-items: center; gap: 0.25em; font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; }
 .ld-bid > span[aria-hidden] { font-size: 0.6em; opacity: 0.7; }
 
-@font-face {
-  font-family: 'ld-lilita';
-  src: url('./lilita-one.woff2') format('woff2');
-  font-display: swap;
-}
-
-/* The TV is the game's own world: a dice game on the deck of a pirate ship. The phone keeps the console's look.
-   --u is 1vw on a 16:9 screen and shrinks on a wider one, so eight rows always fit the height. */
+/* The TV is the game's own world: a dice game on the deck of a ship at dusk, built from the Sunset Club sprite kit.
+   The phone keeps the console's look. --u is 1vw on a 16:9 screen and shrinks on a wider one, so eight rows always
+   fit the height. Kit sprites are scaled by whole steps of --px, one sprite pixel. */
 .ld {
-  --u: min(1vw, 1.7778vh);
-  --ink: #3a2212; --paper: #fff1d2; --gold: #ffc22e; --blood: #d8322c; --sea: #1c7fb0;
+  --u: min(1vw, 1.7778vh); --px: calc(0.25 * var(--u));
+  --ink: #2a1838; --paper: #fff1d2; --gold: #ffc22e; --blood: #d8322c; --timber: #a74a3c; --timber-lit: #db8552; --timber-dark: #552036;
   position: fixed; inset: 0; z-index: 1; padding: 0 calc(3 * var(--u)) calc(1.69 * var(--u)); overflow: hidden;
   display: grid; grid-template: auto minmax(0, 1fr) / 5fr 6fr; gap: calc(1.69 * var(--u)) calc(3 * var(--u));
-  font-family: 'ld-lilita', system-ui, sans-serif; color: var(--ink);
+  font-family: var(--font-display); color: var(--ink);
   background:
-    radial-gradient(ellipse at 50% 60%, transparent 50%, rgb(40 18 4 / 0.45) 100%),
-    url('./art/planks.png') 0 0 / calc(7 * var(--u));
+    radial-gradient(ellipse at 50% 60%, transparent 45%, rgb(42 24 56 / 0.5) 100%),
+    url('./art/deck.png') 0 0 / calc(32 * var(--px));
 }
+.ld, .ld * { image-rendering: pixelated; }
 .ld__sign {
-  grid-column: 1 / -1; margin: 0 calc(-3 * var(--u)); padding: 0 calc(9 * var(--u)) 0 calc(10 * var(--u)); height: calc(11 * var(--u));
+  position: relative; grid-column: 1 / -1; margin: 0 calc(-3 * var(--u)); padding: 0 calc(11 * var(--u)) calc(1 * var(--u)); height: calc(11 * var(--u));
   display: flex; align-items: center; justify-content: space-between;
-  border-bottom: calc(0.9 * var(--u)) solid #8a5527; box-shadow: 0 calc(0.5 * var(--u)) 0 rgb(40 18 4 / 0.35);
-  background:
-    url('./art/lantern.png') calc(2.5 * var(--u)) 0 / calc(5 * var(--u)) no-repeat,
-    url('./art/flag.png') right calc(2.5 * var(--u)) bottom 0 / calc(5.2 * var(--u)) no-repeat,
-    url('./art/waves.png') left bottom / calc(4 * var(--u)) repeat-x,
-    linear-gradient(#35b6f2, #c9f3ff 70%);
+  border-bottom: calc(4 * var(--px)) solid var(--timber-dark);
+  box-shadow: inset 0 calc(-4 * var(--px)) 0 var(--timber), inset 0 calc(-5 * var(--px)) 0 var(--timber-lit), 0 calc(0.5 * var(--u)) 0 rgb(42 24 56 / 0.35);
+  background: url('./art/dusk.webp') center 68% / 100% auto;
 }
 .ld__sign h1 {
-  padding: calc(1.5 * var(--u)) calc(5 * var(--u)) calc(2.3 * var(--u)); font-size: calc(3.8 * var(--u)); font-weight: 400; letter-spacing: 0.03em; line-height: 1; color: #fff;
-  background: url('./art/banner-hanging.png') center / 100% 100% no-repeat;
-  text-shadow: 0 calc(0.22 * var(--u)) 0 #8f2a26; filter: drop-shadow(0 calc(0.4 * var(--u)) 0 rgb(20 60 90 / 0.35));
+  font-size: calc(5 * var(--u)); font-weight: 400; letter-spacing: 0.03em; line-height: 1; color: var(--gold);
+  -webkit-text-stroke: calc(1.6 * var(--px)) var(--ink); paint-order: stroke fill;
+  text-shadow: 0 calc(1.2 * var(--px)) 0 var(--ink), 0 calc(2.4 * var(--px)) 0 rgb(42 24 56 / 0.45);
 }
 .ld__round {
-  padding: calc(0.5 * var(--u)) calc(1.4 * var(--u)); border-radius: 99vw; font-size: calc(2 * var(--u)); letter-spacing: 0.04em;
-  color: #fff; background: var(--sea); box-shadow: 0 calc(0.3 * var(--u)) 0 #12587c;
+  padding: calc(0.5 * var(--u)) calc(1.4 * var(--u)); font-size: calc(2 * var(--u)); letter-spacing: 0.04em;
+  color: var(--paper); background: var(--ink); box-shadow: 0 0 0 var(--px) var(--gold), 0 calc(3 * var(--px)) 0 rgb(42 24 56 / 0.45);
 }
+/* Kit fixtures along the rail: sprite strips, one frame wide, stepped through by ld-strip. */
+.ld__fixture { position: absolute; bottom: 0; background: 0 0 / auto 100% no-repeat; animation: ld-strip 1s steps(8) infinite; }
+.ld__fixture--lantern { --w: calc(32 * var(--px)); left: calc(2.4 * var(--u)); width: var(--w); height: calc(48 * var(--px)); background-image: url('./art/lantern.png'); margin-bottom: calc(-4 * var(--px)); }
+.ld__fixture--far { left: auto; right: calc(2.4 * var(--u)); animation-delay: -0.4s; }
 
 .ld__stage, .ld__row {
-  border-style: solid; border-color: transparent; border-image: url('./art/panel-brown.png') 24 fill / 1 stretch;
+  border: calc(2 * var(--px)) solid var(--timber-dark); background: var(--paper);
+  box-shadow: inset 0 0 0 calc(2 * var(--px)) var(--timber), inset 0 calc(3 * var(--px)) 0 0 var(--timber-lit), 0 calc(3 * var(--px)) 0 rgb(42 24 56 / 0.45);
 }
 .ld__stage {
-  position: relative; min-width: 0; padding: calc(0.56 * var(--u)) calc(1 * var(--u)); text-align: center; transform: rotate(-1.2deg); border-width: calc(1.8 * var(--u));
+  position: relative; min-width: 0; padding: calc(2.4 * var(--u)) calc(2.8 * var(--u)); text-align: center;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(0.9 * var(--u));
-  filter: drop-shadow(0 calc(0.9 * var(--u)) 0 rgb(40 18 4 / 0.4));
 }
-.ld__stage::before, .ld__stage::after { content: ''; position: absolute; background: center / contain no-repeat; }
-.ld__stage::before { right: calc(-4.6 * var(--u)); bottom: calc(-2.2 * var(--u)); width: calc(7.5 * var(--u)); height: calc(7.5 * var(--u)); background-image: url('./art/chest.png'); transform: rotate(5deg); }
-.ld__stage::after { left: calc(-2.8 * var(--u)); top: calc(-3 * var(--u)); width: calc(5 * var(--u)); height: calc(5 * var(--u)); background-image: url('./art/starfish.png'); transform: rotate(18deg); }
+/* What stands on the deck around the bid board: a barrel and a rope, and the chest the round is played for. */
+.ld__stage::before, .ld__stage::after { content: ''; position: absolute; background: center / 100% 100% no-repeat; }
+.ld__stage::before { left: calc(-10 * var(--px)); bottom: calc(-5 * var(--px)); width: calc(40 * var(--px)); height: calc(40 * var(--px)); background-image: url('./art/barrel.png'); }
+.ld__stage::after { left: calc(-6 * var(--px)); top: calc(-8 * var(--px)); width: calc(16 * var(--px)); height: calc(40 * var(--px)); background-image: url('./art/rope.png'); }
+.ld__loot { position: absolute; right: calc(-4 * var(--px)); top: calc(-16 * var(--px)); width: calc(44 * var(--px)); height: calc(44 * var(--px)); }
+.ld__loot .sprite { position: absolute; inset: 0; width: 100%; }
+.ld__loot .ld__coin { inset: auto auto 62% 18%; width: 64%; }
+.ld__mimic { --w: calc(40 * var(--px)); position: absolute; right: calc(-2 * var(--px)); top: calc(-12 * var(--px)); width: var(--w); height: var(--w); background: url('./art/mimic.png') 0 0 / auto 100%; animation: ld-strip 1.2s steps(10) infinite; --frames: 10; }
 .ld__who { font-size: calc(3 * var(--u)); }
 /* A player: the avatar they built, standing left of their name. Ears and hats reach above the avatar's box. */
-.ld-mate { display: inline-flex; align-items: center; gap: 0.3em; }
-.ld-mate .ld-mate__avatar { height: 2em; filter: drop-shadow(0 0.06em 0 rgb(58 34 18 / 0.45)); }
+.ld-mate { position: relative; display: inline-flex; align-items: center; gap: 0.3em; min-width: 0; max-width: 100%; }
+.ld-mate__fx { position: absolute; left: 0; bottom: 0; height: 100%; aspect-ratio: 1; pointer-events: none; }
+.ld-mate__fx .sprite { position: absolute; left: 0; bottom: 0; height: 2em; }
+.ld-mate .ld-mate__avatar { height: 2em; filter: drop-shadow(0 0.06em 0 rgb(42 24 56 / 0.45)); }
 .ld-mate b {
-  padding: 0.05em 0.45em; border-radius: 0.3em; background: var(--ink); color: var(--player, var(--paper));
+  padding: 0.05em 0.45em; background: var(--ink); color: var(--player, var(--paper));
   font-weight: 900; font-family: var(--font);
+  min-width: 0; overflow: hidden; text-overflow: ellipsis;
 }
-.ld__who, .ld__verdict, .ld__turn { display: flex; align-items: center; justify-content: center; gap: 0.35em; }
+/* A line about a player stays inside the board: the words after a long name drop to a second row, and a name
+   longer than the board is cut short. */
+.ld__who, .ld__verdict, .ld__turn { display: flex; align-items: center; justify-content: center; gap: 0 0.35em; max-width: 100%; white-space: nowrap; }
+.ld__who, .ld__verdict, .ld__turn { flex-wrap: wrap; }
+.ld__call { display: inline-flex; align-items: center; gap: 0.35em; }
+.ld-mate__avatar, .ld__who em, .ld__bell { flex: none; }
 .ld__who--bid .ld-mate__avatar { height: 2.9em; }
 .ld__turn .ld-mate__avatar { height: 2.2em; }
 .ld__who em {
-  display: inline-block; margin-left: 0.2em; padding: 0 0.3em; border: 0.14em solid var(--blood); border-radius: 0.15em;
+  display: inline-block; margin-left: 0.2em; padding: 0 0.3em; border: 0.14em solid var(--blood);
   font-style: normal; letter-spacing: 0.08em; text-transform: uppercase; color: var(--blood);
   transform: rotate(-5deg); animation: ld-stamp 0.35s cubic-bezier(0.2, 1.6, 0.4, 1) both;
 }
-.ld__who.ld__who--open { display: block; font-size: calc(4.4 * var(--u)); line-height: 1.1; }
+.ld__who.ld__who--open { display: block; white-space: normal; font-size: calc(4.4 * var(--u)); line-height: 1.1; }
 .ld__stage .ld-bid { font-size: calc(11 * var(--u)); font-weight: 400; color: var(--ink); }
 .ld__stage[data-phase='reveal'] .ld-bid { font-size: calc(6 * var(--u)); }
 .ld__count { font-size: calc(3.4 * var(--u)); }
 .ld__count b { font-size: calc(7 * var(--u)); line-height: 1; color: var(--blood); font-weight: 400; font-variant-numeric: tabular-nums; }
 .ld__verdict { font-size: calc(3.2 * var(--u)); }
 .ld__turn {
-  margin-top: calc(0.56 * var(--u)); padding-top: calc(0.9 * var(--u)); border-top: calc(0.25 * var(--u)) dashed rgb(58 34 18 / 0.35); align-self: stretch;
-  font-size: calc(2.2 * var(--u)); font-variant-numeric: tabular-nums;
+  margin-top: calc(0.56 * var(--u)); padding-top: calc(0.9 * var(--u)); border-top: var(--px) dashed rgb(42 24 56 / 0.35); align-self: stretch;
+  font-size: calc(2 * var(--u)); font-variant-numeric: tabular-nums;
 }
 
-/* Dice are sprites: art/dice.png holds the six faces in a row. A hidden die is a blank red one. */
-.ld .ld-die[data-face] {
-  padding: 0; border-radius: 0.2em; background: url('./art/dice.png') calc((var(--face) - 1) * 20%) 0 / 600% 100%;
-  filter: drop-shadow(0 0.07em 0 rgb(58 34 18 / 0.55));
-}
-.ld .ld-die[data-face] > i { display: none; }
-.ld .ld-die--down { border: 0; background: #e2433d; box-shadow: inset 0 -0.11em 0 #a92a26, inset 0 0.06em 0 #f47a70, 0 0.07em 0 rgb(58 34 18 / 0.55); }
-.ld .ld-die--hit { box-shadow: 0 0 0 0.09em var(--gold), 0 0 0 0.14em #b3621a; animation: ld-pop 0.4s cubic-bezier(0.2, 1.6, 0.4, 1) both; }
+.ld__bell { width: 1.5em; margin: -0.4em -0.2em; }
+.ld .ld-die { filter: drop-shadow(0 0.07em 0 rgb(42 24 56 / 0.5)); }
 
 .ld__rows { list-style: none; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: calc(0.39 * var(--u)); }
 .ld__row {
   display: grid; grid-template-columns: auto 1fr auto calc(6 * var(--u)); align-items: center; gap: calc(1 * var(--u));
-  font-size: calc(2.3 * var(--u)); padding: 0 calc(0.4 * var(--u)); border-width: calc(0.9 * var(--u));
-  filter: drop-shadow(0 calc(0.4 * var(--u)) 0 rgb(40 18 4 / 0.4)); transition: transform 0.2s ease-out;
+  font-size: calc(2.3 * var(--u)); padding: calc(0.45 * var(--u)) calc(1.3 * var(--u)); transition: transform 0.2s ease-out;
 }
-.ld__row--turn { transform: translateX(calc(-1.6 * var(--u))) scale(1.04); filter: drop-shadow(0 0 calc(0.35 * var(--u)) var(--gold)) drop-shadow(0 0 calc(0.35 * var(--u)) var(--gold)) drop-shadow(0 calc(0.4 * var(--u)) 0 rgb(40 18 4 / 0.4)); }
+.ld__row--turn { transform: translateX(calc(-1.6 * var(--u))) scale(1.04); outline: calc(2 * var(--px)) solid var(--gold); }
 /* Each row's seat: the player's avatar, standing on the bottom of the row with its head above the frame. */
 .ld__seat { width: 2em; height: 1.15em; display: flex; align-items: flex-end; justify-content: center; }
-.ld__seat .avatar { height: 2em; filter: drop-shadow(0 0.06em 0 rgb(58 34 18 / 0.45)); }
+.ld__seat .avatar { height: 2em; filter: drop-shadow(0 0.06em 0 rgb(42 24 56 / 0.45)); }
 .ld__name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ld__dice { display: flex; gap: calc(0.5 * var(--u)); font-size: calc(3.1 * var(--u)); }
 .ld__rows[data-roomy='true'] { gap: calc(2.4 * var(--u)); }
-.ld__rows[data-roomy='true'] .ld__row { font-size: calc(2.6 * var(--u)); padding: calc(0.45 * var(--u)) calc(0.8 * var(--u)); }
+.ld__rows[data-roomy='true'] .ld__row { font-size: calc(2.6 * var(--u)); padding: calc(1.35 * var(--u)) calc(1.7 * var(--u)); }
 .ld__rows[data-roomy='true'] .ld__seat { width: 2.4em; margin-left: 0.2em; }
 .ld__rows[data-roomy='true'] .ld__seat .avatar { height: 2.4em; }
 .ld__rows[data-roomy='true'] .ld__dice { font-size: calc(3.4 * var(--u)); }
 .ld__tally { grid-column: 4; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .ld__tally em { font-style: normal; color: var(--blood); font-size: calc(2.1 * var(--u)); }
-.ld__rule { white-space: nowrap; font-size: calc(2 * var(--u)); color: var(--paper); text-align: center; margin-top: calc(0.34 * var(--u)); text-shadow: 0 calc(0.18 * var(--u)) 0 rgb(40 18 4 / 0.7); }
+.ld__rule { white-space: nowrap; font-size: calc(2 * var(--u)); color: var(--paper); text-align: center; margin-top: calc(0.34 * var(--u)); text-shadow: 0 calc(0.18 * var(--u)) 0 rgb(42 24 56 / 0.8); }
 
 @keyframes ld-stamp { from { transform: rotate(-5deg) scale(2.4); opacity: 0; } }
 @keyframes ld-pop { from { transform: scale(0.6); } }
-@media (prefers-reduced-motion: reduce) { .ld__who em, .ld .ld-die--hit { animation: none; } }
+@keyframes ld-strip { to { background-position-x: calc(-1 * var(--frames, 8) * var(--w)); } }
+@media (prefers-reduced-motion: reduce) { .ld__who em, .ld-die--hit, .ld__fixture, .ld__mimic { animation: none; } }
 
 .ld-pad { flex: 1; width: 100%; display: flex; flex-direction: column; justify-content: center; gap: 0.9rem; }
 .ld-pad__status { font-size: 1.35rem; font-weight: 550; text-align: center; color: var(--text-muted); font-variant-numeric: tabular-nums; }
@@ -144,8 +159,8 @@
   touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
 }
 .ld-dial .ld-bid { font-size: 5rem; }
-.ld-dial__hint { position: absolute; font-size: 1.3rem; line-height: 1; color: var(--text); }
-.ld-dial__hint[data-off='true'] { opacity: 0.15; }
+.ld-dial__hint { position: absolute; width: 2.6rem; }
+.ld-dial__hint[data-off='true'] { opacity: 0.2; filter: grayscale(1); }
 .ld-dial__hint--up { top: 0.7rem; left: 50%; transform: translateX(-50%); }
 .ld-dial__hint--down { bottom: 3.6rem; left: 50%; transform: translateX(-50%); }
 .ld-dial__hint--left { left: 0.8rem; top: 50%; transform: translateY(-50%); }

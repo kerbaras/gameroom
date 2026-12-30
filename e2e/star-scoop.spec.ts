@@ -62,6 +62,9 @@ test('Star Scoop: each half of the phone steers its own ship, and scooping stars
     const score = Number(await ann.getByTestId('ss-score').innerText());
     expect(score).toBeGreaterThanOrEqual(3);
   }).toPass({ timeout: 45_000, intervals: [60] });
+  // Each catch replaced the one before it: a ship never keeps more than its latest points and effect.
+  expect(await annShip.locator('.ss__points').count()).toBeLessThanOrEqual(1);
+  expect(await annShip.locator('.ss__fx').count()).toBeLessThanOrEqual(2);
   await expect(tv.locator('.ss__scores li').first()).toContainText('Ann');
 
   await expect(tv.getByTestId('results')).toBeVisible({ timeout: 60_000 });

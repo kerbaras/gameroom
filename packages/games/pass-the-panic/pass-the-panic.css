@@ -4,13 +4,27 @@
   --ptp-ink: #1b0d3c;
   /* An avatar's box: as big as the row allows, eight across at the most. */
   --ptp-size: min(calc(88vw / var(--ptp-n)), 15vw, 30vh);
-  --ptp-floor: 15vh;
+  /* A pixel of the kit: avatars, bomb, effects and ground all share it. */
+  --ptp-px: calc(var(--ptp-size) / 44);
+  /* Where the row's feet are, and the paws of someone carrying. */
+  --ptp-feet: 12.4vh;
+  --ptp-paws: calc(var(--ptp-feet) + 16 * var(--ptp-px));
   position: fixed; inset: 0; overflow: hidden; background: #3a1d7a; color: #fff;
   font-family: var(--font-display); image-rendering: pixelated;
 }
-.ptp, .ptp-pad { --ptp-sun: #ffdf4d; --ptp-badge: #7edcff; --ptp-badge-shade: #3aa0e0; --ptp-bomb: #4b3a9f; --ptp-bomb-light: #8f7bdc; --ptp-bomb-shade: #24184f; --ptp-cap: #c9b9ff; --ptp-rope: #ffdf4d; }
-.ptp[data-heat='1'], .ptp-pad[data-heat='1'] { --ptp-bomb: #b0478f; --ptp-bomb-light: #ff8fc0; --ptp-bomb-shade: #6a2468; }
-.ptp[data-heat='2'], .ptp[data-swell='true'], .ptp-pad[data-heat='2'] { --ptp-bomb: #ff5468; --ptp-bomb-light: #ffc0a8; --ptp-bomb-shade: #b3203f; }
+/* A strip of eight frames from the kit's sheets. */
+.ptp-strip { display: block; background-size: 800% 100%; image-rendering: pixelated; animation: ptp-strip 0.8s steps(8) infinite; }
+@keyframes ptp-strip { to { background-position-x: 114.2857%; } }
+.ptp, .ptp-pad { --ptp-sun: #ffdf4d; }
+
+/* The bomb and a shield, on the square an avatar is laid out by. */
+.ptp-bomb { position: relative; display: block; aspect-ratio: 1; }
+.ptp-bomb .sprite { display: block; width: 100%; overflow: visible; }
+.ptp-bomb__cherry { width: 100%; aspect-ratio: 1; background-image: url('./art/cherry-bomb.png'); animation-duration: 0.4s; }
+.ptp-bomb .ptp-bomb__spark { position: absolute; left: 11%; top: -34%; }
+.ptp-badge { display: block; }
+.ptp-badge .sprite { display: block; width: 100%; overflow: visible; }
+.ptp-badge[data-ready='false'] { filter: grayscale(1); opacity: 0.45; }
 .ptp__sky { position: absolute; inset: 0; background: url('./art/dusk.webp') center 78% / cover no-repeat; }
 /* The sky reddens with the bomb. */
 .ptp__glow { position: absolute; inset: 0; background: #ff2d55; opacity: 0; transition: opacity 0.5s; mix-blend-mode: soft-light; }
@@ -42,92 +56,111 @@
 /* Blown up: charred, then lying in the grass for the rest of the game. */
 .ptp__seat[data-pose='boom'] .avatar, .ptp__seat[data-pose='out'] .avatar { filter: brightness(0.32) saturate(0.5); }
 .ptp__seat[data-pose='out'] .ptp__name { opacity: 0.65; text-decoration: line-through; }
-.ptp__bubble { position: absolute; left: -12%; top: -22%; width: 124%; height: 124%; animation: ptp-pop 0.18s steps(3); }
+/* Whoever throws or catches to the left faces that way. */
+.ptp__fig[data-left='true'] .avatar { scale: -1 1; }
+.ptp__fig .ptp__over { position: absolute; left: 0; top: -4%; width: 100%; overflow: visible; }
+.ptp__fig .ptp__over--head { top: -68%; }
+.ptp__fig .ptp__over--wide { left: -25%; top: -70%; width: 150%; }
 .ptp__name {
   display: flex; align-items: center; gap: 0.5vw; max-width: 96%; height: 7.6vh; padding: 0 1vw; font-size: max(2.2vw, 3.6vh); line-height: 1; color: var(--ptp-ink);
   background: #fff; border: 0.3vw solid var(--ptp-ink); border-radius: 1vw; box-shadow: inset 0 -0.8vh 0 var(--player), 0 0.5vh 0 var(--ptp-ink);
 }
 .ptp__name b { font-weight: 400; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-bottom: 0.6vh; }
 .ptp__seat[data-pose='hold'] .ptp__name, .ptp__seat[data-pose='panic'] .ptp__name { background: var(--ptp-sun); }
-.ptp__badge { flex: none; width: 2.2vw; margin-bottom: 0.6vh; }
-.ptp__badge[data-ready='false'], .ptp-pad__shield[data-ready='false'] { --ptp-badge: #b9b2cf; --ptp-badge-shade: #8d85a8; opacity: 0.7; }
+/* The shield is drawn at twice its box, which the sprite's empty border overhangs. */
+.ptp__badge { flex: none; width: 4.4vw; margin: 0 -1.1vw 0.6vh; }
 
-/* ---- The bomb: over the holder's head, or in the air between two players ---- */
+/* ---- The bomb: in the holder's paws, in the air between two players, or on its way down from the bat ---- */
 .ptp__bomb {
-  --ptp-w: calc(var(--ptp-size) * 0.62);
-  position: absolute; width: var(--ptp-w); left: calc(var(--ptp-x) * 100% - var(--ptp-w) / 2);
-  bottom: calc(var(--ptp-floor) + var(--ptp-size) * 1.02 + var(--ptp-lift) * var(--ptp-size) * 0.3);
+  --ptp-top: calc(var(--ptp-size) * 0.9);
+  position: absolute; width: var(--ptp-size); left: calc(var(--ptp-x) * 100% + 11 * var(--ptp-px) - var(--ptp-size) / 2);
+  bottom: calc(var(--ptp-paws) - var(--ptp-size) / 2 + var(--ptp-lift) * var(--ptp-top) + var(--ptp-away) * 90vh);
 }
-.ptp__bomb[data-far='true'] { bottom: calc(var(--ptp-floor) + var(--ptp-size) * 1.02 + var(--ptp-lift) * max(var(--ptp-size) * 0.3, 82vh - 7vw - var(--ptp-size) * 1.85)); }
-.ptp__bomb svg { display: block; width: 100%; overflow: visible; animation: ptp-tick 0.8s steps(2) infinite; }
-.ptp[data-heat='1'] .ptp__bomb svg { animation-duration: 0.4s; }
-.ptp[data-heat='2'] .ptp__bomb svg { animation: ptp-rattle 0.1s steps(2) infinite; }
-.ptp[data-swell='true'] .ptp__bomb svg { animation: ptp-swell 0.35s ease-in forwards; }
-.ptp[data-phase='ready'] .ptp-spark { display: none; }
-.ptp-spark { animation: ptp-spark 0.24s steps(2) infinite; transform-box: fill-box; transform-origin: center; }
+.ptp__bomb[data-path='far'] { --ptp-top: max(var(--ptp-size) * 0.9, 84vh - 6vw - var(--ptp-size) * 0.7); }
+.ptp__bomb[data-path='drop'] { --ptp-top: calc(var(--ptp-size) * 1.05); }
+.ptp__bat {
+  position: absolute; width: calc(72 * var(--ptp-px)); aspect-ratio: 1; background-image: url('./art/bat.png'); animation-duration: 0.5s;
+  left: calc(var(--ptp-x) * 100% - 25 * var(--ptp-px)); bottom: calc(var(--ptp-paws) + var(--ptp-size) * 1.05 - 6 * var(--ptp-px) + var(--ptp-away) * 90vh);
+}
+.ptp[data-heat='1'] .ptp__bomb .ptp-bomb { animation: ptp-tick 0.4s steps(2) infinite; }
+.ptp[data-heat='2'] .ptp__bomb .ptp-bomb { animation: ptp-rattle 0.1s steps(2) infinite; }
+.ptp[data-swell='true'] .ptp__bomb .ptp-bomb { animation: ptp-swell 0.35s ease-in forwards; }
 
+/* The blast flies a little past its box, and stays between the screen's sides for whoever stands at an end. */
 .ptp__blast {
-  --ptp-w: calc(var(--ptp-size) * 2.1);
-  position: absolute; width: var(--ptp-w); left: calc(var(--ptp-x) * 100% - var(--ptp-w) / 2); bottom: calc(var(--ptp-floor) + var(--ptp-size) * 0.15);
-  display: grid; place-items: center; animation: ptp-blast 3.2s steps(12) forwards; pointer-events: none;
+  --ptp-w: calc(var(--ptp-size) * 1.8);
+  position: absolute; width: var(--ptp-w); height: var(--ptp-w); left: clamp(var(--ptp-w) * 0.1 - 4vw, var(--ptp-x) * 100% - var(--ptp-w) / 2, 100% + 4vw - var(--ptp-w) * 1.14); bottom: calc(var(--ptp-feet) - var(--ptp-size) * 0.3);
+  display: grid; place-items: center; pointer-events: none;
 }
-.ptp__blast svg { grid-area: 1 / 1; width: 100%; }
-.ptp__blast span { grid-area: 1 / 1; font-size: calc(var(--ptp-size) * 0.42); rotate: -8deg; color: var(--ptp-ink); }
+.ptp__blast .sprite { grid-area: 1 / 1; width: 100%; overflow: visible; }
+.ptp__blast span {
+  grid-area: 1 / 1; align-self: start; margin-top: calc(var(--ptp-size) * -0.3); font-size: calc(var(--ptp-size) * 0.46); line-height: 1; color: var(--ptp-sun); rotate: -8deg; animation: ptp-pop 0.2s steps(3);
+  -webkit-text-stroke: 0.9vw var(--ptp-ink); paint-order: stroke fill; filter: drop-shadow(0 0.4vw 0 var(--ptp-ink));
+}
 
-/* Grass and earth, in pixels a third of a unit wide. */
+/* The kit's meadow tiles, a tile being 32 pixels, and what grows along their edge (80 by 96 pixel cells, standing 16 up). */
 .ptp__ground {
-  --ptp-px: 0.35vw;
-  position: absolute; left: 0; right: 0; bottom: 0; height: var(--ptp-floor); z-index: -0;
-  background:
-    repeating-linear-gradient(90deg, #7be04a 0 calc(3 * var(--ptp-px)), #57c93c 0 calc(5 * var(--ptp-px)), #7be04a 0 calc(9 * var(--ptp-px)), #9af05c 0 calc(10 * var(--ptp-px))) top / 100% calc(2 * var(--ptp-px)) no-repeat,
-    linear-gradient(#57c93c 0 calc(5 * var(--ptp-px)), #2f9a3c 0 calc(7 * var(--ptp-px)), var(--ptp-ink) 0 calc(8 * var(--ptp-px)), #5b3aa8 0 calc(11 * var(--ptp-px)), #45298a 0);
-  border-top: var(--ptp-px) solid var(--ptp-ink);
+  position: absolute; left: 0; right: 0; bottom: 0; height: calc(var(--ptp-feet) + 2 * var(--ptp-px));
+  background: url('./art/ground.png') 0 0 / calc(128 * var(--ptp-px)) auto repeat-x, #ad553f; image-rendering: pixelated;
 }
+.ptp__fixture {
+  position: absolute; left: calc(4vw + var(--ptp-x) * 92vw - 40 * var(--ptp-px)); bottom: calc(100% - 17 * var(--ptp-px));
+  width: calc(80 * var(--ptp-px)); height: calc(96 * var(--ptp-px));
+  background-image: url('./art/fixtures.png'); background-size: 800% 400%; animation-duration: 1.04s;
+}
+.ptp__fixture[data-name='bush'] { background-position-y: 33.3333%; }
+.ptp__fixture[data-name='flower'] { background-position-y: 66.6667%; }
+.ptp__fixture[data-name='mushroom'] { background-position-y: 100%; }
 .ptp__row { z-index: 1; }
 
 @keyframes ptp-tick { 50% { transform: translateY(-3%) rotate(-3deg); } }
 @keyframes ptp-rattle { 0% { transform: translate(-2%, 0) rotate(-3deg); } 100% { transform: translate(2%, 1%) rotate(3deg); } }
 @keyframes ptp-swell { to { transform: scale(1.45); filter: brightness(2.2); } }
-@keyframes ptp-spark { 50% { transform: rotate(45deg) scale(1.3); } }
 @keyframes ptp-throb { 50% { opacity: 0.55; } }
 @keyframes ptp-pop { from { transform: scale(0.4); } }
 @keyframes ptp-quake { 20%, 60% { transform: translate(-1vw, 0.6vw); } 40%, 80% { transform: translate(1vw, -0.6vw); } }
-@keyframes ptp-blast { 0% { transform: scale(0.2) rotate(-20deg); } 6% { transform: scale(1.15); } 12%, 70% { transform: scale(1); opacity: 1; } 100% { transform: scale(1.1); opacity: 0; } }
 
 /* ---- Phone: the console controller, one touch surface ---- */
+/* `--ptp-rem` is a rem, less on a phone too narrow or too low for the art at full size. */
 .ptp-pad {
+  --ptp-rem: min(1rem, 3.9cqi, 3.4cqb);
   position: relative; flex: 1; width: 100%; min-height: 0; border-radius: var(--radius); border: 0.5rem solid transparent; color: var(--text);
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.9rem; padding: 1rem 1.25rem; text-align: center;
   background: var(--surface);
 }
 .ptp-pad[data-state='holder'] { background: var(--signal); color: var(--signal-fg); }
-.ptp-pad[data-state='holder'][data-heat='2'] { animation: ptp-pad-shake 0.12s steps(2) infinite; }
+.ptp-pad[data-state='holder']:has(.ptp-bomb[data-heat='2']) { animation: ptp-pad-shake 0.12s steps(2) infinite; }
 .ptp-pad[data-state='incoming'] { border-color: var(--signal); }
 .ptp-pad[data-state='boom'] { border-color: var(--danger); }
 .ptp-pad[data-state='over'] { color: var(--text-muted); }
-.ptp-pad__art { width: 9rem; overflow: visible; image-rendering: pixelated; }
+/* Sprites leave a border around what they draw, so their boxes overlap. */
+.ptp-pad__art { width: calc(14 * var(--ptp-rem)); margin: calc(-2.4 * var(--ptp-rem)); overflow: visible; }
 .ptp-pad[data-state='incoming'] .ptp-pad__art { animation: ptp-rattle 0.2s steps(2) infinite; }
-.ptp-pad__big { font-family: var(--font-display); font-size: 4rem; line-height: 1; font-variant-numeric: tabular-nums; }
+.ptp-pad__big { font-family: var(--font-display); font-size: min(4rem, 16.5cqi); line-height: 1; font-variant-numeric: tabular-nums; }
 .ptp-pad__hint { font-size: 1.8rem; font-weight: 800; line-height: 1.1; }
 /* The bomb in the middle, an arrow to each neighbour beside it. */
 .ptp-pad__row { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; width: 100%; }
 .ptp-pad__row .ptp-pad__art { grid-column: 2; }
-.ptp-arrow { width: 4.4rem; color: var(--ptp-sun); image-rendering: pixelated; transition: opacity 0.15s; }
+.ptp-arrow { width: calc(8 * var(--ptp-rem)); margin: 0 calc(-1.8 * var(--ptp-rem)); transition: opacity 0.15s; }
+.ptp-arrow .sprite { display: block; width: 100%; }
 .ptp-arrow[data-dir='right'] { grid-column: 3; justify-self: end; --ptp-go: 0.5rem; }
 .ptp-arrow[data-on='true'] { animation: ptp-pad-go 0.3s steps(2) infinite; }
 .ptp-pad__names { display: flex; justify-content: space-between; gap: 1rem; width: 100%; margin-top: -1.3rem; font-size: 1.5rem; line-height: 1.1; }
 .ptp-pad__names b { font-weight: 800; min-width: 0; max-width: 46%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transition: opacity 0.15s; }
 .ptp-arrow[data-on='false'], .ptp-pad__names [data-on='false'] { opacity: 0.25; }
 /* This round's shield sits at the foot of the phone like something carried: lit until it is spent. */
-.ptp-pad__shield { position: absolute; bottom: 1.25rem; left: 50%; width: 3.4rem; translate: -50% 0; image-rendering: pixelated; }
-.ptp-pad__shield svg { display: block; width: 100%; }
+.ptp-pad__shield { position: absolute; bottom: 0; left: 50%; width: 7rem; translate: -50% 0; }
+.ptp-pad__tap { width: calc(8 * var(--ptp-rem)); margin: -1rem; }
 /* A phone on its side has no room under the words, so the shield moves to the corner. */
-@container phone (max-height: 31rem) { .ptp-pad__shield { left: 1.25rem; translate: none; } }
+@container phone (max-height: 31rem) { .ptp-pad__shield { left: 0; translate: none; } }
 .ptp-pad[data-state='incoming'] .ptp-pad__shield[data-ready='true'] { animation: ptp-pad-ping 0.3s steps(2) infinite; }
 @keyframes ptp-pad-shake { 0% { transform: translateX(-2px); } 100% { transform: translateX(2px); } }
 @keyframes ptp-pad-ping { 50% { scale: 1.25; } }
 @keyframes ptp-pad-go { 50% { transform: translateX(var(--ptp-go, -0.4rem)); } }
 
 @media (prefers-reduced-motion: reduce) {
-  .ptp, .ptp .ptp__glow, .ptp .ptp__fig, .ptp .ptp__bomb svg, .ptp .ptp-spark, .ptp-pad, .ptp-arrow, .ptp-pad__shield { animation: none !important; }
+  /* No delivery: the bomb is simply there, with its first holder. */
+  .ptp .ptp__bat { display: none; }
+  .ptp .ptp__bomb[data-path='drop'] { --ptp-away: 0 !important; --ptp-lift: 0 !important; }
+  .ptp, .ptp .ptp__glow, .ptp .ptp__fig, .ptp .ptp-bomb, .ptp .ptp__blast span, .ptp-strip, .ptp-pad, .ptp-pad .ptp-pad__art, .ptp-arrow, .ptp-pad__shield { animation: none !important; }
 }

@@ -51,6 +51,7 @@
 .sc-pad__score { font-size: 1.9rem; color: var(--ship); font-variant-numeric: tabular-nums; }
 .sc-pad__job { position: relative; font-size: 2.6rem; line-height: 1; color: #fff36b; -webkit-text-stroke: 7px #1b0d3c; paint-order: stroke fill; pointer-events: none; }
 .sc-pad__hint { position: relative; max-width: 16rem; font-family: var(--font); font-size: 1.15rem; font-weight: 800; pointer-events: none; text-shadow: 0 2px 0 #1b0d3c; }
+.sc-pad__cue { position: relative; width: 5.5rem; pointer-events: none; }
 .sc-pad__zones { position: absolute; inset: 0; pointer-events: none; }
 .sc-pad__zone {
   position: absolute; display: grid; place-items: center; font-style: normal; font-size: 4.5rem; line-height: 1; color: var(--ship);

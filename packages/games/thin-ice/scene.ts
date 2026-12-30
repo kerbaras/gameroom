@@ -1,7 +1,10 @@
 import { avatarCanvas } from '../../engine/client/avatar';
+import { effectCanvas } from '../../engine/client/sprites';
 import { CELL, clips, duration, frameAt, type Action, type Avatar } from '../../engine/avatar';
+import { effectClips, type Effect } from '../../engine/sprites';
 import type { Player } from '../../shared/protocol';
-import { INK, noise, paintIces, paintLake, SCENE_H, SCENE_W, SHORE, TILE_H, TILE_LIP } from './art';
+import { DUSK, INK, noise, paintSky, SKY_H, SKY_W } from './backdrop';
+import { fixture, floe, iceBlock, sheet, tile, TILE, WATER_SHEETS, type Fixture, type Rect } from './sprites';
 import { BALL_MS, BREAK_MS, type Ball, type Dir, type Move, type Skater } from './logic';
 
 export interface SceneView {
@@ -23,6 +26,18 @@ const STOMP_SHOW_MS = 420;
 /** From the splash until the skater surfaces beside the rink. */
 const UNDER_MS = 900;
 const POP_MS = 1_100;
+const effectMs = (name: Effect) => effectClips[name].frames.reduce((sum, frame) => sum + frame.ms, 0);
+/** How long a block of the broken tile bobs in the hole it left. */
+const FLOAT_MS = 1_600;
+const WAVE_MS = 260;
+/** The far shore is drawn at half the rink's scale. */
+const FAR = 0.5;
+/** What stands on the far shore, by how far across the screen, clear of the sun. */
+const SHORE_LINE: Array<[Fixture, number]> = [
+  ['snowPine', 0.03], ['snowPine', 0.09], ['rock', 0.14], ['snowPine', 0.2], ['snowPine', 0.33], ['rock', 0.4],
+  ['snowPine', 0.47], ['rock', 0.84], ['snowPine', 0.9], ['snowPine', 0.97],
+];
+const CLOUDS = [0.12, 0.52, 0.86];
 const ROCK: Record<Dir, [number, number]> = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] };
 /** The avatar's feet in its cell, and how much of the cell the standing character fills. */
 const FEET_Y = 60 / CELL;
@@ -36,16 +51,17 @@ interface Shown {
   since: number;
   fellAt: number;
   stompAt: number;
+  landed: boolean;
 }
-interface Bit {
+/** One of the console's effects playing on the lake. */
+interface Fx {
+  name: Effect;
   x: number;
   y: number;
-  vx: number;
-  vy: number;
   born: number;
-  life: number;
   size: number;
-  colour: string;
+  /** Over the skaters rather than on the ice under them. */
+  above: boolean;
 }
 interface Pop {
   text: string;
@@ -58,13 +74,14 @@ interface Pop {
 /** Draws the rink on a canvas that fills the TV. Everything is placed from the newest view and the server clock. */
 export function createScene(canvas: HTMLCanvasElement) {
   const g = canvas.getContext('2d')!;
-  const lake = paintLake();
-  const ices = paintIces();
+  const sky = paintSky();
   const shown = new Map<string, Shown>();
   let round = 0;
   let cracks: number[] = [];
   let balls = new Map<number, Ball>();
-  let bits: Bit[] = [];
+  let fx: Fx[] = [];
+  /** Screen pixels to a kit pixel. */
+  let unit = 1;
   let pops: Pop[] = [];
   let lastNow = 0;
 
@@ -91,73 +108,93 @@ export function createScene(canvas: HTMLCanvasElement) {
       }
 
       // The rink sits below the shore, with open water left and right for whoever falls in.
-      const top = h * 0.335;
-      const th = Math.min((h * 0.945 - top) / view.rows, (w * 0.79) / view.cols / 1.5);
-      const tw = th * 1.5;
-      const left = (w - tw * view.cols) / 2;
-      const rinkTop = top + (h * 0.945 - top - th * view.rows) / 2;
+      const top = h * 0.32;
+      // Tiles are the kit's square ones, sized so a kit pixel covers a whole number of quarter screen pixels.
+      const fit = Math.min((h * 0.965 - top) / view.rows, (w * 0.79) / view.cols) / TILE;
+      unit = Math.max(1, Math.floor(fit * dpr * 4)) / (dpr * 4);
+      const th = unit * TILE;
+      const tw = th;
+      const left = Math.round((w - tw * view.cols) / 2);
+      const rinkTop = Math.round(top + (h * 0.965 - top - th * view.rows) / 2);
       const at = (x: number, y: number) => ({ x: left + (x + 0.5) * tw, y: rinkTop + (y + 0.62) * th });
-      const bodyH = Math.min(th * 1.3, h * 0.17);
+      const bodyH = th * 1.1;
+      /** Draws a cell of a kit sheet with its `pivot` at (x, y), `size` times the rink's scale. */
+      const stamp = (name: string, [sx, sy, sw, sh]: Rect, pivot: readonly [number, number], x: number, y: number, size = 1) => {
+        const image = sheet(name);
+        if (image) g.drawImage(image, sx, sy, sw, sh, x - pivot[0] * unit * size, y - pivot[1] * unit * size, sw * unit * size, sh * unit * size);
+      };
+      const play = (name: Effect, x: number, y: number, size = 1) => fx.push({ name, x, y, born: now, size, above: name === 'splash' });
 
-      // ---------- lake ----------
-      const scale = Math.max(w / SCENE_W, h / SCENE_H);
-      g.drawImage(lake, (w - SCENE_W * scale) / 2, 0, SCENE_W * scale, h);
-      const p = h / SCENE_H;
-      const shore = SHORE * p;
-      for (let i = 0; i < 70; i++) {
-        const depth = noise(i, 21);
-        const y = shore + 5 * p + depth * (h - shore - 6 * p);
-        const phase = (now / (2_600 + noise(i, 23) * 2_000) + noise(i, 24)) % 1;
-        const long = (3 + depth * 9) * Math.sin(phase * Math.PI);
-        if (long < 1.5) continue;
-        g.fillStyle = i % 5 ? '#8f6bff' : '#ff8fc0';
-        g.fillRect(noise(i, 22) * w + phase * 6 * p, y, Math.round(long) * p, p);
+      // ---------- sky, far shore and water ----------
+      const p = h / 216;
+      const shore = Math.round((h * SKY_H) / 216);
+      const scale = Math.max(w / SKY_W, shore / SKY_H);
+      g.drawImage(sky, (w - SKY_W * scale) / 2, shore - SKY_H * scale, SKY_W * scale, SKY_H * scale);
+      for (const [i, across] of CLOUDS.entries()) {
+        const x = ((across + now / (140_000 + i * 30_000)) % 1.2) * w - w * 0.1;
+        stamp('terrain-props', fixture.cell('cloud', now), fixture.pivot, x, shore * (0.5 + 0.12 * i), FAR);
       }
+      // The kit's lagoon, its four variants in turn, on the rink's own grid so a hole shows the same water.
+      const waves = sheet(WATER_SHEETS[Math.floor(now / WAVE_MS) % WATER_SHEETS.length]!);
+      if (waves) {
+        const [sx, sy, sw, sh] = tile('lagoon', 15);
+        for (let y = rinkTop - Math.ceil((rinkTop - shore) / th) * th; y < h; y += th) {
+          for (let x = left - Math.ceil(left / tw) * tw; x < w; x += tw) g.drawImage(waves, sx, sy, sw, sh, x, y, tw, th);
+        }
+      }
+      // Dusk on the water: deeper towards the viewer.
+      const dusk = g.createLinearGradient(0, shore, 0, h);
+      dusk.addColorStop(0, DUSK[0]);
+      dusk.addColorStop(1, DUSK[1]);
+      g.fillStyle = dusk;
+      g.fillRect(0, shore, w, h - shore);
+      // A snowy bank of the kit's frost with its pines and rocks.
+      const bank = TILE * unit * FAR;
+      for (let x = 0; x < w; x += bank) stamp('terrain-top', tile('frost', 11), [0, TILE * 0.6], x, shore, FAR);
+      for (const [name, across] of SHORE_LINE) stamp('terrain-props', fixture.cell(name, now + across * 4_000), fixture.pivot, across * w, shore + bank * 0.1, FAR);
 
       // ---------- ice ----------
-      const burst = (x: number, y: number, count: number, colours: string[], force: number) => {
-        for (let i = 0; i < count; i++) {
-          const a = Math.random() * Math.PI * 2;
-          const v = force * (0.4 + Math.random() * 0.6);
-          bits.push({
-            x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.5 - force * 0.8, born: now, life: 450 + Math.random() * 350,
-            size: p * (1 + Math.floor(Math.random() * 3)), colour: colours[i % colours.length]!,
-          });
-        }
-      };
       view.tiles.forEach(([n, goneAt], i) => {
         const [cx, cy] = [i % view.cols, Math.floor(i / view.cols)];
         const x = left + cx * tw;
         const y = rinkTop + cy * th;
-        if (n > (cracks[i] ?? 0)) burst(x + tw / 2, y + th * 0.6, 7, ['#ffffff', '#c9f5ff', '#5fb4f5'], th * 1.7);
+        if (n > (cracks[i] ?? 0)) play('freeze', x + tw / 2, y + th / 2);
         cracks[i] = n;
-        const art = ices[Math.floor(noise(cx + view.round * 13, cy) * ices.length)]!;
-        // Tiles nearly touch: the ink round each one is the gap.
-        const [dw, dh] = [tw, (th * (TILE_H + TILE_LIP)) / TILE_H];
-        const bob = Math.round(Math.sin(now / 700 + cx * 0.7 + cy * 1.1) * 1.4) * p * 0.5;
         if (!goneAt) {
-          g.drawImage(art.whole[Math.min(n, 2)]!, x, y + bob, dw, dh);
+          const ice = floe(n);
+          if (ice) g.drawImage(ice, x, y, tw, th);
           return;
         }
         if (now > goneAt + SINK_MS) {
-          // Rings where it went down.
-          const age = (now - goneAt - SINK_MS) / 900;
-          if (age < 1) ripple(x + tw / 2, y + th * 0.6, tw * (0.2 + age * 0.4), 1 - age, p);
+          // A block of it bobs where it went down, then melts away.
+          const age = now - goneAt - SINK_MS;
+          if (age < dt * 1000 + 1) play('ripple', x + tw / 2, y + th * 0.6);
+          if (age < FLOAT_MS) {
+            g.globalAlpha = Math.min(1, (FLOAT_MS - age) / 400);
+            stamp('iceBlock', iceBlock.cell('swim', now + i * 97), iceBlock.pivot, x + tw / 2, y + th * 0.72);
+            g.globalAlpha = 1;
+          }
           return;
         }
+        const ice = floe(2);
+        if (!ice) return;
         const broken = Math.min(1, Math.max(0, 1 - (goneAt - now) / BREAK_MS));
         const sunk = Math.max(0, (now - goneAt) / SINK_MS);
-        const shake = Math.sin(now / 22 + i) * p * (0.5 + broken);
+        const shake = Math.sin(now / 22 + i) * unit * (0.5 + broken);
+        const apart = (broken * 0.07 + sunk * 0.12) * tw;
         g.globalAlpha = 1 - sunk;
-        for (const { c, dx, dy } of art.chunks) {
-          const apart = broken * 0.13 + sunk * 0.22;
-          g.drawImage(c, x + dx * tw * apart + shake, y + bob + dy * th * apart + sunk * th * 0.35, dw, dh);
+        // The floe comes apart along its cracks, in quarters.
+        for (const [qx, qy] of [[0, 0], [1, 0], [0, 1], [1, 1]] as const) {
+          g.drawImage(
+            ice, (qx * TILE) / 2, (qy * TILE) / 2, TILE / 2, TILE / 2,
+            x + (qx * tw) / 2 + (qx * 2 - 1) * apart + shake, y + (qy * th) / 2 + (qy * 2 - 1) * apart + sunk * th * 0.2, tw / 2, th / 2,
+          );
         }
         // A warm flash over the pieces: this one is going.
         if (!sunk && Math.floor((goneAt - now) / 130) % 2 === 0) {
           g.globalAlpha = 0.5;
           g.fillStyle = '#ff4fa3';
-          g.fillRect(x + tw * 0.09, y + bob + th * 0.06, tw * 0.82, th * 0.88);
+          g.fillRect(x + unit, y + unit, tw - unit * 2, th - unit * 2);
         }
         g.globalAlpha = 1;
       });
@@ -173,6 +210,9 @@ export function createScene(canvas: HTMLCanvasElement) {
         g.stroke();
         balls.set(ball.n, ball);
       }
+
+      fx = fx.filter((one) => now - one.born < effectMs(one.name));
+      for (const one of fx) if (!one.above) effectAt(one.name, one.x, one.y, now - one.born, one.size);
 
       // ---------- skaters ----------
       const cast = players.filter((player) => player.id in view.skaters);
@@ -190,25 +230,25 @@ export function createScene(canvas: HTMLCanvasElement) {
         const here = at(k.x, k.y);
         let s = shown.get(player.id);
         if (!s) {
-          s = { n: k.move.n, kind: 'none', dir: 'down', from: here, since: now, fellAt: k.fellAt, stompAt: k.stompAt };
+          s = { n: k.move.n, kind: 'none', dir: 'down', from: here, since: now, fellAt: k.fellAt, stompAt: k.stompAt, landed: true };
           shown.set(player.id, s);
         }
         const place = whereIs(s, here, now);
         if (k.move.n !== s.n) {
-          Object.assign(s, { n: k.move.n, kind: k.move.kind, dir: k.move.dir, from: { x: place.x, y: place.y }, since: now });
+          Object.assign(s, { n: k.move.n, kind: k.move.kind, dir: k.move.dir, from: { x: place.x, y: place.y }, since: now, landed: false });
           if (k.move.kind === 'shoved') pops.push({ text: 'Bump!', colour: '#ffffff', x: here.x, y: here.y - bodyH, born: now });
         }
         // A shoved skater flies out over the water before going under.
         const goesUnder = k.fellAt ? Math.max(k.fellAt, s.kind === 'shoved' && k.shoved ? s.since + TRAVEL_MS.shoved : 0) : 0;
         if (goesUnder && !s.fellAt && now >= goesUnder) {
           s.fellAt = now;
-          burst(here.x, here.y, 26, ['#ffffff', '#8fd8ff', '#8f6bff'], th * 3.2);
+          play('splash', here.x, here.y, 2);
           pops.push({ text: 'Splash!', colour: '#8ff3ff', x: here.x, y: here.y - bodyH * 0.7, born: now });
         }
         if (k.stompAt !== s.stompAt) {
           s.stompAt = k.stompAt;
           s.since = Math.min(s.since, now - TRAVEL_MS.leap);
-          if (k.stompAt) burst(here.x, here.y, 12, ['#ffffff', player.color], th * 2.4);
+          if (k.stompAt) play('shock', here.x, here.y - th * 0.1);
         }
         return { player, k, s, here };
       });
@@ -218,10 +258,7 @@ export function createScene(canvas: HTMLCanvasElement) {
         const tag = (x: number, y: number) => labels.push(() => label(player.name, x, y, h * 0.032, player.color, tw * 1.5));
         if (s.fellAt) {
           const under = now - s.fellAt;
-          if (under < UNDER_MS) {
-            ripple(here.x, here.y, tw * (0.25 + (under / UNDER_MS) * 0.6), 1 - under / UNDER_MS, p);
-            continue;
-          }
+          if (under < UNDER_MS) continue;
           const spot = slot(player.id);
           const up = Math.min(1, (under - UNDER_MS) / 300);
           const bob = Math.sin(now / 420 + noise(spot.y) * 9) * p * 1.5;
@@ -234,7 +271,7 @@ export function createScene(canvas: HTMLCanvasElement) {
           const clip: Action = thrown ? 'throw' : view.overAt ? 'wave' : 'swim';
           avatar(player.avatar, spot.x, spot.y + bodyH * (0.3 + (1 - up) * 0.8) + bob, bodyH, clip, thrown ? now - (thrown.landAt - BALL_MS) : now);
           g.restore();
-          ripple(spot.x, spot.y, tw * 0.36 + Math.sin(now / 420) * p, 0.9, p);
+          effectAt('foam', spot.x, spot.y, now + noise(spot.x) * 500, 1, true);
           tag(spot.x, spot.y - bodyH * 0.92 + bob);
           continue;
         }
@@ -246,6 +283,10 @@ export function createScene(canvas: HTMLCanvasElement) {
         const rock = s.kind === 'teeter' && moving ? Math.sin(spot.done * Math.PI) * 0.16 : 0;
         const stomp = k.stompAt && now - k.stompAt < STOMP_SHOW_MS ? (now - k.stompAt) / STOMP_SHOW_MS : 1;
         const age = now - s.since;
+        if (!moving && !s.landed) {
+          s.landed = true;
+          if (s.kind === 'hop' || s.kind === 'leap') play(s.kind === 'leap' ? 'landing' : 'dust', spot.x, spot.y);
+        }
 
         // Whose tile this is, before the character is drawn on it.
         g.fillStyle = 'rgb(27 13 60 / 0.4)';
@@ -255,15 +296,6 @@ export function createScene(canvas: HTMLCanvasElement) {
         g.strokeStyle = player.color;
         g.lineWidth = p * 1.4;
         g.stroke();
-        if (stomp < 1) {
-          g.globalAlpha = 1 - stomp;
-          g.strokeStyle = '#ffffff';
-          g.lineWidth = p * 3 * (1 - stomp) + p;
-          g.beginPath();
-          g.ellipse(spot.x, spot.y, tw * (0.3 + stomp * 1.15), th * (0.25 + stomp * 1.1), 0, 0, Math.PI * 2);
-          g.stroke();
-          g.globalAlpha = 1;
-        }
 
         let action: Action = 'idle';
         let ms = now + noise(player.name.length) * 900;
@@ -290,23 +322,16 @@ export function createScene(canvas: HTMLCanvasElement) {
         const done = 1 - (ball.landAt - now) / BALL_MS;
         const to = at(ball.x, ball.y);
         if (done >= 1) {
-          burst(to.x, to.y, 14, ['#ffffff', '#e8dcff'], th * 2);
+          play('freeze', to.x, to.y - th * 0.1);
           balls.delete(n);
           continue;
         }
         const from = slot(ball.by);
         const x = from.x + (to.x - from.x) * done;
         const y = from.y - bodyH * 0.5 + (to.y - from.y + bodyH * 0.5) * done - Math.sin(done * Math.PI) * h * 0.2;
-        snowball(x, y, p * 2);
+        snowball(x, y, unit);
       }
-      bits = bits.filter((bit) => now - bit.born < bit.life);
-      for (const bit of bits) {
-        bit.vy += th * 11 * dt;
-        bit.x += bit.vx * dt;
-        bit.y += bit.vy * dt;
-        g.fillStyle = bit.colour;
-        g.fillRect(bit.x, bit.y, bit.size, bit.size);
-      }
+      for (const one of fx) if (one.above) effectAt(one.name, one.x, one.y, now - one.born, one.size);
       for (const draw of labels) draw();
       pops = pops.filter((pop) => now - pop.born < POP_MS);
       for (const pop of pops) {
@@ -336,14 +361,13 @@ export function createScene(canvas: HTMLCanvasElement) {
     g.drawImage(avatarCanvas(look, action, frameAt(clips[action], ms)), x - side / 2, y - side * FEET_Y, side, side);
   }
 
-  function ripple(x: number, y: number, r: number, alpha: number, p: number) {
-    g.globalAlpha = Math.max(0, alpha);
-    g.strokeStyle = '#c9f5ff';
-    g.lineWidth = p * 1.5;
-    g.beginPath();
-    g.ellipse(x, y, r, r * 0.32, 0, 0, Math.PI * 2);
-    g.stroke();
-    g.globalAlpha = 1;
+  /** Draws the frame of an effect `age` ms in, centred on (x, y); nothing once a one-shot is over. */
+  function effectAt(name: Effect, x: number, y: number, age: number, size: number, loop = false) {
+    let left = loop ? age % effectMs(name) : age;
+    const frame = effectClips[name].frames.findIndex(({ ms }) => (left -= ms) < 0);
+    if (frame < 0) return;
+    const side = CELL * unit * size;
+    g.drawImage(effectCanvas(name, frame), x - side / 2, y - side / 2, side, side);
   }
 
   function snowball(x: number, y: number, p: number) {

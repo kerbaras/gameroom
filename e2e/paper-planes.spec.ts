@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { buttonCount, chooseGame, expectSeats, gesture, openPhone, openTv, type Transport } from './harness';
+import { buttonCount, chooseGame, endGame, expectSeats, gesture, openPhone, openTv, type Transport } from './harness';
 
 const finger = { pointerId: 1, pointerType: 'touch', isPrimary: true, bubbles: true };
 /** Puts a finger on the pad `down` of the way from its top edge. */
@@ -99,7 +99,7 @@ for (const transport of ['ws', 'sse'] as const) {
     await expect(bobPad).toHaveAttribute('data-state', 'level');
 
     if (transport === 'sse') {
-      await ann.getByRole('button', { name: 'End game' }).tap();
+      await endGame(ann);
       await expect(tv.getByTestId('stage')).toHaveCount(0);
       return;
     }
