@@ -5,11 +5,12 @@ import { AvatarSprite } from '@tapup/engine/client/avatar';
 import { useTicker } from '@tapup/engine/client/clock';
 import { EffectSprite, PropSprite } from '@tapup/engine/client/sprites';
 import type { Effect } from '@tapup/engine/sprites';
-import { REVEAL_STEP_MS, list, type bluffIt } from './logic';
+import { REVEAL_STEP_MS, type bluffIt } from './logic';
 import './bluff-it.css';
 
 type TvView = ReturnType<typeof bluffIt.tvView>;
 
+const list = (names: string[]) => names.join(', ').replace(/, ([^,]*)$/, ' and $1');
 const secondsLeft = (until: number, now: number) => Math.max(0, Math.ceil((until - now) / 1000));
 /** The last seconds of a timer, when the clock turns red and its bell rings. */
 const LOW_SECONDS = 10;

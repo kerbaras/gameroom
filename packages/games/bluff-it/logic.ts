@@ -1,4 +1,4 @@
-import { game, pick, write, type TablePhone } from '@tapup/engine';
+import { game, pick, write } from '@tapup/engine';
 import { QUESTIONS, type Question } from './questions';
 
 export const ROUNDS = 4;
@@ -26,7 +26,6 @@ interface Table {
   /** The question being played; -1 before the first. */
   round: number;
   order: string[];
-  names: Record<string, string>;
   scores: Record<string, number>;
   lies: Record<string, string>;
   /** Players whose last attempt was the real answer: what they wrote, and how often that happened this round. */
@@ -35,8 +34,6 @@ interface Table {
   votes: Record<string, number>;
   /** Points each player won in the round being revealed. */
   gains: Record<string, number>;
-  /** The TV has uncovered every answer of the round, so the phones may tell theirs. */
-  uncovered: boolean;
 }
 
 /** How an answer is shown: capitals hide who types neatly and who does not. */
@@ -59,8 +56,6 @@ function shuffle<T>(items: T[], rng: () => number): T[] {
   }
   return items;
 }
-
-export const list = (names: string[]) => names.join(', ').replace(/, ([^,]*)$/, ' and $1');
 
 /** Every different lie of the round and the truth, in a random order. */
 function board(t: Table, rng: () => number): Option[] {
@@ -93,22 +88,6 @@ function pay(t: Table): void {
 
 const without = (t: Table, done: Record<string, unknown>) => t.order.filter((id) => !(id in done));
 
-/** What a phone says once the TV has uncovered every answer. */
-function resultFor(t: Table, playerId: string): TablePhone {
-  const name = (id: string) => t.names[id] ?? '?';
-  const vote = t.votes[playerId];
-  const voted = vote === undefined ? undefined : t.options[vote]!;
-  const mine = t.options.findIndex((option) => option.authors.includes(playerId));
-  const fooled = mine < 0 ? [] : t.order.filter((id) => t.votes[id] === mine).map(name);
-  return {
-    big: !voted ? 'No vote' : voted.truth ? 'You found it!' : 'Fooled!',
-    note: [
-      voted && !voted.truth && `You fell for ${voted.authors.length ? `${list(voted.authors.map(name))}'s` : 'our'} lie`,
-      fooled.length > 0 && `You fooled ${list(fooled)}!`,
-    ].filter(Boolean).join('. ') || undefined,
-  };
-}
-
 export const bluffIt = game({
   id: 'bluff-it',
   name: 'Bluff It',
@@ -120,19 +99,17 @@ export const bluffIt = game({
       questions: shuffle([...QUESTIONS], rng).slice(0, ROUNDS),
       round: -1,
       order: players.map((p) => p.id),
-      names: Object.fromEntries(players.map((p) => [p.id, p.name])),
       scores: Object.fromEntries(players.map((p) => [p.id, 0])),
       lies: {},
       tooTrue: {},
       options: [],
       votes: {},
       gains: {},
-      uncovered: false,
     }),
     score: (t, playerId) => t.scores[playerId]!,
     leave(t, playerId) {
       t.order = t.order.filter((id) => id !== playerId);
-      for (const record of [t.names, t.scores, t.lies, t.tooTrue, t.votes, t.gains]) delete record[playerId];
+      for (const record of [t.scores, t.lies, t.tooTrue, t.votes, t.gains]) delete record[playerId];
       // Their lie stays on the board as a decoy that pays nobody.
       for (const option of t.options) option.authors = option.authors.filter((id) => id !== playerId);
     },
@@ -141,7 +118,7 @@ export const bluffIt = game({
     write: {
       ms: WRITE_MS,
       controls: ['lie'],
-      start: (t) => void Object.assign(t, { round: t.round + 1, lies: {}, tooTrue: {}, options: [], votes: {}, gains: {}, uncovered: false }),
+      start: (t) => void Object.assign(t, { round: t.round + 1, lies: {}, tooTrue: {}, options: [], votes: {}, gains: {} }),
       acts: (t) => without(t, t.lies),
       next: () => 'vote',
     },
@@ -155,7 +132,6 @@ export const bluffIt = game({
     reveal: {
       ms: (t) => t.options.length * REVEAL_STEP_MS + REVEAL_HOLD_MS,
       start: pay,
-      cues: (t) => [{ at: t.options.length * REVEAL_STEP_MS, run: (t) => void (t.uncovered = true) }],
       next: (t) => (t.round + 1 < t.questions.length ? 'write' : 'results'),
     },
   })
@@ -207,6 +183,6 @@ export const bluffIt = game({
           chosen: vote === undefined ? undefined : `${vote}`,
         };
       }
-      return t.uncovered ? resultFor(t, playerId) : { note: 'Watch the TV' };
+      return { note: 'Watch the TV' };
     },
   });

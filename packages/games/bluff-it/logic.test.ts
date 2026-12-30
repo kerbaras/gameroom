@@ -26,8 +26,6 @@ const send = (g: Game, player: number, control: string, value: unknown) => g.raw
 const lie = (g: Game, player: number, text: string) => send(g, player, 'lie', { text, done: true });
 const vote = (g: Game, player: number, text: string) => send(g, player, 'vote', `${at(g, text)}`);
 const labels = (g: Game, player: number) => g.pad(player).options!.map((o) => o.label);
-/** To the moment the TV has uncovered every answer. */
-const uncover = (g: Game) => g.advance(g.tv().options.length * REVEAL_STEP_MS);
 const revealMs = (g: Game) => g.tv().options.length * REVEAL_STEP_MS + REVEAL_HOLD_MS;
 
 describe('Bluff It questions', () => {
@@ -190,14 +188,8 @@ describe('Bluff It', () => {
       expect(tv.options[at(g, 'ALPHA')]).toEqual({ text: 'ALPHA', truth: false, authors: ['p1'], voters: ['p2', 'p3'] });
       expect(tv.options[at(g, truth(g))]).toEqual({ text: truth(g), truth: true, authors: [], voters: ['p1'] });
 
-      // The phones say nothing before the TV has.
-      g.advance(5 * REVEAL_STEP_MS - 1);
-      expect(g.pad(0)).toMatchObject({ note: 'Watch the TV' });
-      expect(g.pad(0).big).toBeUndefined();
-      g.advance(1);
-      expect(g.pad(0)).toMatchObject({ big: 'You found it!', note: 'You fooled P2 and P3!' });
-      expect(g.pad(1)).toMatchObject({ big: 'Fooled!', note: "You fell for P1's lie. You fooled P4!" });
-      expect(g.pad(3)).toMatchObject({ big: 'Fooled!', note: "You fell for P2's lie" });
+      // The TV tells who fooled whom.
+      [0, 1, 2, 3].map((i) => g.pad(i)).forEach((pad) => expect(pad).toMatchObject({ use: [], note: 'Watch the TV' }));
     });
   });
 
@@ -215,9 +207,6 @@ describe('Bluff It', () => {
       vote(g, 2, 'A MOON ROCK');
       g.advance(VOTE_MS);
       expect(g.tv().gains).toEqual({ p1: FOOL_POINTS, p2: FOOL_POINTS, p3: 0, p4: 0 });
-      uncover(g);
-      expect(g.pad(2).note).toBe("You fell for P1 and P2's lie");
-      expect(g.pad(3)).toMatchObject({ big: 'No vote', note: undefined });
     });
   });
 
@@ -233,9 +222,6 @@ describe('Bluff It', () => {
       vote(g, 2, 'ONLY ME');
       g.advance(VOTE_MS);
       expect(g.tv().gains).toEqual({ p1: FOOL_POINTS, p2: 0, p3: 0 });
-      uncover(g);
-      expect(g.pad(1).note).toBe('You fell for our lie');
-      expect(g.pad(0)).toMatchObject({ big: 'No vote', note: 'You fooled P3!' });
     });
 
     playGame(bluffIt, 3, (g) => {
@@ -280,8 +266,6 @@ describe('Bluff It', () => {
       // The lie of the player who left is still on the board, but pays nobody.
       expect(tv.options[at(g, 'CHARLIE')]).toMatchObject({ authors: [], voters: ['p1', 'p2'] });
       expect(tv.gains).toEqual({ p1: 0, p2: 0 });
-      uncover(g);
-      expect(g.pad(0).note).toBe('You fell for our lie');
     });
   });
 
