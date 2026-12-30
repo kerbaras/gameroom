@@ -35,12 +35,17 @@
 /* Eight frames side by side: a background eight times as wide moves a frame for every seventh of its travel. */
 @keyframes cu-sway { to { background-position-x: calc(800% / 7); } }
 @media (prefers-reduced-motion: reduce) { .cu__decor { animation: none; } }
-/* The player's avatar, feet in the grass; its ears and hat reach above the row. */
+/*
+ * The player's avatar, feet in the grass; its ears and hat reach above the row. `--along` is how far they are, 0 to 1:
+ * whoever is ahead stands at 1, which is short of the post by half an avatar (22) and a gap, in front of its flag.
+ */
 .cu__runner {
-  position: absolute; bottom: calc(var(--px) * -3); width: calc(var(--px) * 44); height: calc(var(--px) * 44); margin-left: calc(var(--px) * -22);
+  position: absolute; left: calc(var(--along) * (100% - var(--px) * 28)); bottom: calc(var(--px) * -3); width: calc(var(--px) * 44); height: calc(var(--px) * 44); margin-left: calc(var(--px) * -22);
   transition: left 0.15s linear; filter: drop-shadow(0 0.4vh 0 rgb(23 50 77 / 0.4));
 }
 .cu__avatar { position: relative; height: 100%; }
+/* The leader's flag, on their back: its pole behind them and its cloth streaming the way they came, clear of the avatar. */
+.cu__flag { position: absolute; left: calc(var(--px) * -18); width: 100%; height: 100%; transform: scaleX(-1); }
 /* A puff where a foot came down: the same pixel size as the avatar, centred on the foot. */
 .cu__dust { position: absolute; width: 100%; height: 100%; transform: translate(-50%, -50%); }
 
