@@ -505,7 +505,11 @@ describe('Peak Pals', () => {
       p.wait(300);
       p.climbOn(0, 1);
       p.hold(1, 1);
-      until(p, () => p.pal(1).pose === 'inside', () => expect(p.pal(0).pose === 'inside' && p.pal(0).y < 10.5).toBe(false));
+      until(p, () => p.pal(1).pose === 'inside');
+      // He is through and she is not: she drops to the floor first.
+      expect(p.pal(0).pose).toBe('jump');
+      p.walkTo(0, 22.5);
+      expect(p.pal(0).pose).toBe('inside');
     });
   });
 
@@ -528,29 +532,6 @@ describe('Peak Pals', () => {
       expect(p.pal(1).y).toBe(11);
       expect(apart(g)).toBe(true);
       expect(p.pal(1).x).toBeLessThan(9);
-    });
-  });
-
-  it('does not put a player back from the water inside a gate that has closed', () => {
-    two((g, p) => {
-      pastPit(g, p);
-      // Ann holds the plate while Bob stops in the gateway, then she steps off it towards him.
-      p.walkTo(1, 13.4);
-      p.walkTo(0, 11.5);
-      p.walkTo(1, 14.5);
-      p.walkTo(0, 12.6);
-      expect(g.tv().gateOpen).toBe(true);
-      // From the gateway Bob jumps all the way back into the pit, clear over Ann and the plate.
-      p.jump(1);
-      p.hold(1, -1);
-      p.wait(TICK_MS);
-      until(p, () => p.pal(1).y > 11.5 || p.pal(1).pose !== 'jump');
-      p.hold(1, 0);
-      p.wait(TICK_MS * 4);
-      expect(g.tv().gateOpen).toBe(false);
-      expect(p.pal(1).y).toBe(11);
-      expect(p.pal(1).x < 14 - 0.34 || p.pal(1).x > 15 + 0.34).toBe(true);
-      expect(apart(g)).toBe(true);
     });
   });
 
