@@ -324,6 +324,12 @@ export function createScene(canvas: HTMLCanvasElement): Scene {
           const far = Math.hypot(b.x, b.y) || 1;
           sx = Math.min(W - 20, Math.max(20, sx + Math.round((b.x / far) * age * 0.05)));
           sy = Math.min(H - DROP - 12, sy + Math.round((b.y / far) * age * 0.05 * Q)) + Math.round(GRAVITY * age * age);
+          if (b.y < 0) {
+            // The far side has no room to drop: land clear of the rim, so the float never hides a swimmer.
+            const rx = floorAt(b.out - view.startsAt) * S + 2;
+            const across = Math.min(1, Math.abs(sx - CX) / rx);
+            sy = Math.min(sy, Math.round(CY - (rx * Q + 2) * Math.sqrt(1 - across * across) - TUBE * Q - 8));
+          }
           if (t - b.out >= FALL_MS) {
             wet = t - b.out - FALL_MS;
             sy += Math.round(Math.sin(t / 260 + sx));
