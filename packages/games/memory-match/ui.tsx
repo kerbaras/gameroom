@@ -36,7 +36,7 @@ function TvCard({ number, face, won, owner, pointed, fresh, missed }: {
   return (
     <li
       className={`mm-card${face ? ' mm-card--up' : ''}${won ? ' mm-card--won' : ''}${fresh ? ' mm-card--fresh' : ''}${pointed ? ' mm-card--cursor' : ''}`}
-      data-testid={pointed ? 'mm-cursor' : undefined}
+      data-testid={pointed ? 'mm-cursor' : undefined} aria-current={pointed || undefined}
       style={owner ? ({ '--owner': owner.color } as CSSProperties) : undefined}
     >
       <div className="mm-card__flip">
