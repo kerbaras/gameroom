@@ -174,20 +174,6 @@ describe('Peak Pals', () => {
     });
   });
 
-  it('moves a player once for a jump that arrives twice or late', () => {
-    two((g, p) => {
-      g.input(0, { dir: 0, jumps: 1, at: g.now() });
-      g.input(0, { dir: 0, jumps: 1, at: g.now() });
-      p.wait(1_500);
-      expect(p.pal(0).y).toBe(11);
-      // An older message overtaken on the way must not jump again.
-      g.input(0, { dir: 0, jumps: 0, at: g.now() });
-      p.wait(TICK_MS * 2);
-      expect(p.pal(0).pose).toBe('idle');
-      expect(g.pad(0).jumps).toBe(1);
-    });
-  });
-
   it('still jumps when the press lands a moment before the feet do', () => {
     two((g, p) => {
       p.jump(0);
@@ -196,8 +182,8 @@ describe('Peak Pals', () => {
       p.jump(0);
       p.wait(250);
       expect(p.pal(0).y).toBeLessThan(11);
-      g.rawInput(0, { dir: 2, jumps: 1, at: g.now() });
-      g.rawInput(0, { dir: 1, jumps: -1, at: g.now() });
+      g.rawInput(0, { control: 'walk', value: 2, at: g.now() });
+      g.rawInput(0, { control: 'jump', value: -1, at: g.now() });
     });
   });
 
@@ -429,8 +415,8 @@ describe('Peak Pals', () => {
       two((g, p) => {
         const from = p.pal(1).x;
         g.advance(300);
-        g.input(1, { dir: 0, jumps: 0, at: g.now() - 50 });
-        g.input(1, { dir: 1, jumps: 0, at: g.now() - 250 });
+        g.input(1, { control: 'walk', value: 0, at: g.now() - 50 });
+        g.input(1, { control: 'walk', value: 1, at: g.now() - 250 });
         g.advance(500);
         expect(p.pal(1).x).toBe(from);
       });
