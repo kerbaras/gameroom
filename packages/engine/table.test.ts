@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { game, pick, swipe, tap, type ControlInput } from '.';
+import { game, LATE_MS, peek, pick, swipe, tap, type ControlInput } from '.';
 import { playGame } from './testing';
 
 interface Table {
@@ -132,5 +132,54 @@ describe('a game with a table', () => {
     // A swipe and a tap share one touch area, which leaves room for one more.
     expect(() => build(['s', 'a', 'b'])).not.toThrow();
     expect(() => build(['s', 'a', 'b', 'c'])).toThrow('at most 2 controls');
+  });
+
+  it('dates an input by its phone, but no further back than the phase allows', () => {
+    const dated = (lateMs?: number) =>
+      game({ id: 'dated', name: 'Dated', blurb: '', players: [2, 4] })
+        .table({ deal: () => ({ made: [] as number[], length: 0 }), score: () => 0 })
+        .phases({
+          press: {
+            // `start` settles how long the phase is.
+            start: (table) => void (table.length = 9_000),
+            ms: ({ length }) => length,
+            lateMs,
+            controls: ['press'],
+            acts: (_, players) => players,
+            next: () => 'results',
+          },
+        })
+        .control('press', tap('Press'), ({ made }, _, __, { madeAt }) => void made.push(madeAt))
+        .build({ tv: ({ made }, { since, deadline }) => ({ made, since, deadline }), phone: () => ({}) });
+    const press = (at: number): ControlInput => ({ control: 'press', value: true, at, turn: 1 });
+
+    for (const [lateMs, oldest] of [[undefined, LATE_MS], [3_000, 3_000]] as const) {
+      playGame(dated(lateMs), 2, (g) => {
+        expect(g.tv().deadline - g.tv().since).toBe(9_000);
+        g.advance(5_000);
+        const now = g.now();
+        g.input(0, press(now - 100));
+        g.input(0, press(now - 4_000));
+        expect(g.tv().made).toEqual([now - 100, now - oldest]);
+      });
+    }
+  });
+
+  it('leaves a peek on for a player with nothing to do, and takes nothing else from them', () => {
+    const cards = game({ id: 'cards', name: 'Cards', blurb: '', players: [3, 4] })
+      .table({ deal: (players) => ({ first: players[0]!.id, done: [] as string[] }), score: () => 0, fewest: 3 })
+      .phases({ turn: { ms: 1_000, controls: ['card', 'end'], acts: ({ first }) => [first], next: () => 'results' } })
+      .control('card', peek('Peek'), ({ done }, id) => void done.push(`${id}:card`))
+      .control('end', tap('End'), ({ done }, id) => void done.push(`${id}:end`))
+      .build({ tv: ({ done }) => ({ done }), phone: (_, id) => ({ secret: { word: id } }) });
+    const { scores } = playGame(cards, 3, (g) => {
+      expect(g.pad(0).use).toEqual(['card', 'end']);
+      expect(g.pad(1)).toMatchObject({ use: ['card'], secret: { word: 'p2' } });
+      for (const control of ['card', 'end']) g.input(1, { control, value: true, at: 1, turn: 1 });
+      expect(g.tv().done).toEqual([]);
+      // Fewer than `fewest` are left.
+      g.leave(2);
+    });
+    expect(scores).toEqual({ p1: 0, p2: 0 });
   });
 });
