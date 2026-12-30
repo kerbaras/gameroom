@@ -114,11 +114,13 @@ export function Controller({ controls, view: told, send, now, Scene, ahead }: Pr
     : {};
   const playing = !waiting && !finished;
   const big = playing ? view.big : undefined;
+  // A game whose picture needs no words gives it the whole phone.
+  const pictureOnly = !!Scene && !!view.scene && !signal && !view.hand && view.big === undefined && !view.note;
   // Two areas with nothing but a cue on each could be told apart only by trying them.
   const labelled = areasOf(all.map(([, control]) => control)) > 1;
   return (
     <div className={`controller${all.length ? '' : ' controller--idle'}${view.hand ? ' controller--hand' : ''}${all.some(([, { kind }]) => kind === 'write') ? ' controller--write' : ''}${Scene && view.scene ? ' controller--scene' : ''}${signal && !over ? (go ? ' controller--go' : ' controller--wait') : ''}`}>
-      <div className="controller__status">
+      <div className="controller__status" hidden={pictureOnly}>
         {view.hand && (
           <p className="controller__hand" data-testid="controller-hand" aria-label="Your dice">
             {view.hand.map(({ face, lit }, i) => (
