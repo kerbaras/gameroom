@@ -187,7 +187,7 @@ describe('Jetski Dash', () => {
       const mark = course.find((m) => KINDS[m.kind] === kind)!;
       // Passed on the side away from the bank.
       const pass = (gapPx: number) => {
-        const rider: Rider = { x: mark.x + (Math.sign(0.5 - mark.x) * (half + hull + gapPx)) / LANE_PX, v: 0, steer: 0, steerAt: -1, heard: 0, d: mark.at - STEP_MS, next: 0, spinUntil: -1, hits: 0 };
+        const rider: Rider = { x: mark.x + (Math.sign(0.5 - mark.x) * (half + hull + gapPx)) / LANE_PX, aside: 0, v: 0, steer: 0, steerAt: -1, heard: 0, d: mark.at - STEP_MS, next: 0, spinUntil: -1, hits: 0 };
         stepRace([rider], [mark], mark.at);
         return rider.hits;
       };
@@ -199,17 +199,28 @@ describe('Jetski Dash', () => {
   });
 
   it('riders on the same water sit side by side, so none hides another, and each is hit where that leaves them', () => {
-    const rider = (x: number, steer = 0, d = 0): Rider => ({ x, v: 0, steer, steerAt: 1, heard: 0, d, next: 0, spinUntil: -1, hits: 0 });
+    const rider = (x: number, steer = 0, d = 0): Rider => ({ x, aside: 0, v: 0, steer, steerAt: 1, heard: 0, d, next: 0, spinUntil: -1, hits: 0 });
+    /** Where the riders are drawn once they have ridden `ms` together. */
+    const after = (ms: number, riders: Rider[], marks: Mark[] = []) => {
+      for (let t = 0; t < ms; t += STEP_MS) stepRace(riders, marks, t);
+      return across(riders, marks);
+    };
     // Everyone holds right into the same bank: they sit in a row from it instead of in one spot.
     const queue = [0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9].map((x) => rider(x, 1));
-    for (let t = 0; t < 150 * STEP_MS; t += STEP_MS) stepRace(queue, [], t);
+    after(3_000, queue).forEach((x, i) => expect(x).toBeCloseTo(0.955 - (7 - i) * APART, 9));
     expect(queue.map((f) => f.x)).toEqual(queue.map(() => 0.955));
-    across(queue, []).forEach((x, i) => expect(x).toBeCloseTo(0.955 - (7 - i) * APART, 9));
     // Two on one line give way equally; two far enough apart along the course are not side by side.
-    const [left, right] = across([rider(0.5), rider(0.5)], []);
+    const [left, right] = after(1_000, [rider(0.5), rider(0.5)]);
     expect(left! + right!).toBeCloseTo(1, 9);
     expect(right! - left!).toBeCloseTo(APART, 9);
-    expect(across([rider(0.5), rider(0.5, 0, ABREAST_MS)], [])).toEqual([0.5, 0.5]);
+    expect(after(1_000, [rider(0.5), rider(0.5, 0, ABREAST_MS)])).toEqual([0.5, 0.5]);
+    // Two who let go level, however little their lines are apart, are not left one on top of the other.
+    for (let px = -20; px <= 20; px += 0.25) {
+      const idle = [rider(0.5 + px / LANE_PX), rider(0.5)];
+      const [a, b] = after(1_000, idle);
+      expect(Math.abs(a! - b!), `${px} px apart`).toBeGreaterThan(APART - 1e-9);
+      expect(after(5_000, idle)).toEqual([a, b]);
+    }
     // One steering through another slides across them: no jump from one side to the other.
     const [passer, passed] = [rider(0.3, 1), rider(0.5)];
     let [was, sharpest, sides] = [across([passer, passed], []), 0, ''];
@@ -227,10 +238,12 @@ describe('Jetski Dash', () => {
     // Eight on one line through the narrowest gap a row can leave: 20 px of water for the middle of a hull.
     const gap = 20 / LANE_PX;
     const marks = [0.5 - gap / 2 - HULL - 0.05, 0.5 + gap / 2 + HULL + 0.05].map((x): Mark => ({ at: 2_000, x, r: 0.05, kind: 0 }));
-    const drawnAt = (line: number, d: number) => across(Array.from({ length: 8 }, () => rider(line, 0, d)), marks);
     // Well before it they have the water to themselves, and at it they have drawn in to fit, still in a row.
-    expect(drawnAt(0.5, 0)[7]! - drawnAt(0.5, 0)[0]!).toBeCloseTo(7 * APART, 9);
-    const squeezed = drawnAt(0.5, 2_000);
+    const eight = Array.from({ length: 8 }, () => rider(0.5));
+    const open = after(1_000, eight, marks);
+    expect(open[7]! - open[0]!).toBeCloseTo(7 * APART, 9);
+    for (let t = 1_000; t < 2_000; t += STEP_MS) stepRace(eight, marks, t);
+    const squeezed = across(eight, marks);
     expect(squeezed[0]).toBeGreaterThan(0.5 - gap / 2);
     expect(squeezed[7]).toBeLessThan(0.5 + gap / 2);
     squeezed.slice(1).forEach((x, i) => expect(x - squeezed[i]!).toBeGreaterThan(gap / 8));

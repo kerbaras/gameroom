@@ -57,9 +57,9 @@ export const MAX_BEHIND_MS = 1_080;
 export const APART = 0.085;
 /** Riders closer than this along the course are side by side: at this distance one is drawn clear of the other. */
 export const ABREAST_MS = 500;
-/** How far one rider's line passes another's as the two change sides: they slide across each other rather than jump. */
-const SEAT = 0.02;
-/** How fast a bunch may open out again after passing something, widths per s. */
+/** How much of the room they have made keeps two riders on the sides they are on: their lines must cross by this share of it to change sides. */
+const HOLD = 0.25;
+/** How fast a rider moves aside, and how fast a bunch may open out again after passing something, widths per s. */
 const SLIDE = 0.5;
 /** The water a rider moved aside keeps between their hull and an obstacle: a sprite pixel. */
 const CLEAR = 1 / LANE_PX;
@@ -82,6 +82,8 @@ export interface Mark {
 export interface Rider {
   /** The line the rider steers across the bay; `across` is where riders beside them leave them. */
   x: number;
+  /** How far off that line the rider has moved to sit beside others, widths: it remembers which side of them they are on. */
+  aside: number;
   /** Sideways speed, widths per s. */
   v: number;
   /** What the phone last asked for, -1 (hard left) to 1. */
@@ -168,9 +170,9 @@ function steerRider(f: Rider, t: number, ms: number): void {
  * one against a bank holds its water, and the further apart two are along the course the closer they may be across it.
  */
 function spread(riders: readonly Rider[]): number[] {
-  // Riders on the same line sit in the order they joined, and two change sides as one line passes the other, not at every wobble.
-  const seat = riders.map((f, i) => f.x + i * SEAT);
-  const order = riders.map((_, i) => i).sort((a, b) => seat[a]! - seat[b]!);
+  // Riders on the same line sit in the order they joined, and two change sides once one line is clearly past the other, not at every wobble.
+  const seat = riders.map((f) => f.x + f.aside * HOLD);
+  const order = riders.map((_, i) => i).sort((a, b) => seat[a]! - seat[b]! || a - b);
   /** Everyone moved as little as it takes, making room towards `to` (1 is right) and then back off the bank there. */
   const makingRoom = (to: 1 | -1) => {
     const at = order.map((i) => riders[i]!.x);
@@ -180,7 +182,7 @@ function spread(riders: readonly Rider[]): number[] {
         const i = dir === 1 ? k : last - k;
         for (let j = i - dir; j >= 0 && j <= last; j -= dir) {
           const [a, b] = [order[i]!, order[j]!];
-          const room = APART * level(riders[a]!, riders[b]!) * Math.min(1, Math.abs(seat[a]! - seat[b]!) / SEAT);
+          const room = APART * level(riders[a]!, riders[b]!);
           if (room > 0) at[i] = dir === 1 ? Math.max(at[i]!, at[j]! + room) : Math.min(at[i]!, at[j]! - room);
         }
         at[i] = clamp(at[i]!, LEFT_BANK, RIGHT_BANK);
@@ -213,16 +215,21 @@ function berth(f: Rider, course: readonly Mark[]): number {
   return Math.max(0, berth);
 }
 
-/**
- * Where each rider is across the bay: on the line they steer, moved aside to `spread` a bunch out, and the bunch drawn in again
- * as far as its tightest `berth` asks. This is where a rider is drawn and where they are hit.
- */
-export function across(riders: readonly Rider[], course: readonly Mark[]): number[] {
+/** How far aside each rider is asked to sit: out to where `spread` puts them, the bunch drawn in again as far as its tightest `berth` asks. */
+function room(riders: readonly Rider[], course: readonly Mark[]): number[] {
   const aside = spread(riders).map((x, i) => x - riders[i]!.x);
   return riders.map((f, i) => {
     // A bunch draws in together, keeping its order, so nobody in it is left behind another.
     const bunch = Math.max(...riders.map((o, k) => Math.abs(aside[k]!) * level(f, o) * Math.max(0, 1 - Math.abs(f.x - o.x) / APART)));
-    return f.x + aside[i]! * Math.min(1, berth(f, course) / (bunch || 1));
+    return aside[i]! * Math.min(1, berth(f, course) / (bunch || 1));
+  });
+}
+
+/** Where each rider is across the bay: aside of the line they steer, never across the edge of anything in the way. This is where a rider is drawn and where they are hit. */
+export function across(riders: readonly Rider[], course: readonly Mark[]): number[] {
+  return riders.map((f) => {
+    const most = berth(f, course);
+    return clamp(f.x + clamp(f.aside, -most, most), LEFT_BANK, RIGHT_BANK);
   });
 }
 
@@ -246,7 +253,7 @@ function meet(f: Rider, x: number, course: readonly Mark[], t: number): void {
 }
 
 /**
- * Moves every rider one step: across the bay, then down the course (pulling up anyone the leader has left too far behind),
+ * Moves every rider one step: across the bay, then down the course (pulling up anyone the leader has left too far behind), aside for each other,
  * and then into whatever is in the way of where that leaves them.
  */
 export function stepRace(riders: readonly Rider[], course: readonly Mark[], t: number): void {
@@ -255,6 +262,8 @@ export function stepRace(riders: readonly Rider[], course: readonly Mark[], t: n
   riders.forEach((f, i) => riding[i] && (f.d += STEP_MS));
   const lead = Math.max(...riders.map((f) => f.d));
   for (const f of riders) f.d = Math.max(f.d, lead - MAX_BEHIND_MS);
+  const slide = (SLIDE * STEP_MS) / 1000;
+  room(riders, course).forEach((to, i) => (riders[i]!.aside += clamp(to - riders[i]!.aside, -slide, slide)));
   const at = across(riders, course);
   riders.forEach((f, i) => riding[i] && meet(f, at[i]!, course, t));
 }
@@ -296,7 +305,7 @@ export const jetskiDash = defineGame({
       riders: Object.fromEntries(
         players.map((p, i): [string, Rider] => [
           p.id,
-          { x: 0.5 + (i - (players.length - 1) / 2) * (0.7 / Math.max(players.length, 4)), v: 0, steer: 0, steerAt: -1, heard: 0, d: 0, next: 0, spinUntil: -1, hits: 0 },
+          { x: 0.5 + (i - (players.length - 1) / 2) * (0.7 / Math.max(players.length, 4)), aside: 0, v: 0, steer: 0, steerAt: -1, heard: 0, d: 0, next: 0, spinUntil: -1, hits: 0 },
         ]),
       ),
       final: null,
