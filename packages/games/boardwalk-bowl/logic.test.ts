@@ -186,10 +186,12 @@ describe('Boardwalk Bowl', () => {
       g.rawInput(0, null);
       expect(g.tv().bowlers.p1!.shot).toBeNull();
       bowl(g, 0, STRIKE);
+      bowl(g, 1, STRIKE);
       g.leave(1);
       expect(Object.keys(g.tv().bowlers)).toEqual(['p1']);
       g.advance(10 * 60_000);
     });
     expect(game.scores).toEqual({ p1: 10 });
+    expect(game.left).toEqual({ p2: 10 });
   });
 });

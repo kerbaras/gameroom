@@ -272,8 +272,8 @@ function Surface({ control, stuck, made, fill, into, waiting, startsIn, disabled
   const byTap = kind === 'blow' && !hears;
   /** What to do on this phone, by what it can feel and hear. */
   const how = byTap ? control.tap : bySwipe ? control.swipe : kind === 'steer' && !steering.leaning ? control.touch : control.label;
-  // The cue alone would hide that a peek has a secret, and which way of a swipe does what.
-  const wordy = kind === 'peek' || (kind === 'swipe' && control.ways.length > 1);
+  // The cue alone would hide that a peek has a secret, which way of a swipe does what, and which half of the phone steers where.
+  const wordy = kind === 'peek' || (kind === 'swipe' && control.ways.length > 1) || (kind === 'steer' && !steering.leaning);
   // The microphone is asked for in words: no cue says it.
   const text = kind === 'blow' && access === 'asking' ? 'Allow the microphone…'
     : kind === 'blow' && waiting && access === 'off' ? 'Tap to turn on your microphone'

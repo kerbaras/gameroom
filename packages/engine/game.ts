@@ -403,6 +403,7 @@ class Builder<Level, Body> {
         finishIfOver(s, ctx);
       },
 
+      scores: scoresOf,
       tvView: (s) => views.tv(s.world, clockOf(s), scoresOf(s)),
       padView(s, playerId) {
         const { holds, made, startsAt, finishAt } = s;
