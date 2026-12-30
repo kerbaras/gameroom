@@ -55,6 +55,8 @@ export interface PhoneText {
   fill?: number;
   /** This player is done before the others: their controls switch off. */
   done?: boolean;
+  /** Something to feel instead of read: the phone buzzes each time this turns true. */
+  buzz?: boolean;
 }
 
 export interface Clock {
@@ -144,7 +146,7 @@ class Builder<Level, Body> {
 
   build<TvV>(views: {
     tv(world: World<Level, Body>, clock: Clock): TvV;
-    phone?(body: Body): PhoneText;
+    phone?(body: Body, world: World<Level, Body>, clock: Clock): PhoneText;
   }): GameDef<State<Level, Body>, ControlInput, TvV, PhoneView> & { controls: Controls } {
     const { id, name, blurb, players: [minPlayers, maxPlayers] } = this.info;
     const { world: worldDef, round, controls, handlers } = this.spec;
@@ -253,10 +255,10 @@ class Builder<Level, Body> {
       },
 
       tvView: ({ world, startsAt, finishAt, endsAt, t }) => views.tv(world, { startsAt, finishAt, endsAt, t }),
-      padView({ world, holds, made, startsAt, finishAt }, playerId) {
+      padView({ world, holds, made, startsAt, finishAt, endsAt, t }, playerId) {
         const body = world.bodies[playerId];
         const held = Object.entries(holds[playerId] ?? {}).flatMap(([control, { down }]) => (down ? [control] : []));
-        return { startsAt, finishAt, held, made: made[playerId] ?? {}, ...(body && views.phone?.(body)) };
+        return { startsAt, finishAt, held, made: made[playerId] ?? {}, ...(body && views.phone?.(body, world, { startsAt, finishAt, endsAt, t })) };
       },
     });
     return { ...def, controls };

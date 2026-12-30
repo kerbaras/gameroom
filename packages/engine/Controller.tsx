@@ -39,6 +39,10 @@ export function Controller({ controls, view, send, now }: Props) {
   const waiting = t < view.startsAt;
   const finished = t >= view.finishAt;
   const over = finished || !!view.done;
+  const buzz = !!view.buzz && !over;
+  useEffect(() => {
+    if (buzz) navigator.vibrate?.([40, 60, 40]);
+  }, [buzz]);
   const big = waiting ? Math.ceil((view.startsAt - t) / 1000) : view.big;
   return (
     <div className="controller">
@@ -110,7 +114,7 @@ function Surface({ control, stuck, made, fill, waiting, disabled: over, send }: 
   const canShake = useMotionAccess() === 'granted';
   // A phone that reloaded during a hold has no finger on it yet, and the lift it missed will never come.
   useEffect(() => {
-    if (stuck) send(false);
+    if (stuck && kind === 'hold') send(false);
   }, []);
   const steering = useSteer(kind === 'steer' ? control.axis : null, disabled, send);
   const lastHold = useRef(false);
@@ -132,9 +136,10 @@ function Surface({ control, stuck, made, fill, waiting, disabled: over, send }: 
   const bySwipe = kind === 'shake' && !canShake;
   const byTap = kind === 'blow' && !hears;
   /** What to do on this phone, by what it can feel and hear. */
-  const how = byTap ? control.tap : bySwipe ? control.swipe : control.label;
+  const how = byTap ? control.tap : bySwipe ? control.swipe : kind === 'steer' && !steering.leaning ? control.touch : control.label;
   const text = kind === 'mash' ? null
-    : kind === 'steer' && !steering.leaning ? control.touch
+    // Eyes are on the TV once a steer moves something: there is nothing to read then.
+    : kind === 'steer' && !waiting ? null
     : kind === 'blow' && access === 'asking' ? 'Allow the microphone…'
     : kind === 'blow' && waiting && access === 'off' ? 'Tap to turn on your microphone'
     : effort && waiting ? 'Get ready…'
@@ -144,7 +149,7 @@ function Surface({ control, stuck, made, fill, waiting, disabled: over, send }: 
     <GestureSurface
       className={`controller__control${on ? ' controller__control--on' : ''}`}
       data-testid="gesture"
-      data-state={on ? 'on' : 'off'}
+      data-state={kind === 'steer' ? steering.way : on ? 'on' : 'off'}
       aria-label={how}
       disabled={disabled}
       onPress={(at) => {
@@ -169,6 +174,7 @@ function Surface({ control, stuck, made, fill, waiting, disabled: over, send }: 
           {orShake && canShake && <CueSprite name="shake" className="controller__cue" />}
         </span>
       )}
+      {kind === 'steer' && <Stick axis={control.axis} steer={steering.steer} way={steering.way} leaning={steering.leaning} />}
       {!over && text && <span>{text}</span>}
       {!over && hears && <Bar fill={strength} thin />}
     </GestureSurface>
@@ -183,6 +189,7 @@ function useSteer(axis: SteerAxis | null, off: boolean, send: (steer: number) =>
   const canTilt = useMotionAccess() === 'granted';
   // A phone can allow motion and still never report any: it leans once a reading arrives.
   const [leaning, setLeaning] = useState(false);
+  const [shown, show] = useState(0);
   const lean = useRef(0);
   const finger = useRef<number | null>(null);
   const held = useRef(false);
@@ -192,6 +199,7 @@ function useSteer(axis: SteerAxis | null, off: boolean, send: (steer: number) =>
   const say = (force = false) => {
     if (!axis || latest.current.off) return;
     const steer = finger.current ?? lean.current;
+    show(steer);
     const since = Date.now() - sent.current.at;
     const turned = Math.abs(steer - sent.current.steer);
     // Coming back to centre and a finger landing or lifting go out at once; a slow lean is thinned out.
@@ -218,8 +226,12 @@ function useSteer(axis: SteerAxis | null, off: boolean, send: (steer: number) =>
     finger.current = steer;
     say(true);
   };
+  const steer = off ? 0 : shown;
+  const way = steer === 0 ? 'centre' : axis === 'y' ? (steer > 0 ? 'up' : 'down') : steer > 0 ? 'right' : 'left';
   return {
     leaning,
+    steer,
+    way,
     hold(at: Press | null) {
       held.current = !!at;
       point(at && (axis === 'y' ? (at.y < 0.5 ? 1 : -1) : at.x < 0.5 ? -1 : 1));
@@ -231,6 +243,20 @@ function useSteer(axis: SteerAxis | null, off: boolean, send: (steer: number) =>
       point((keys as Partial<Record<SwipeDir, number>>)[dir] ?? null);
     },
   };
+}
+
+/** The way the phone is steering: an arrow at each end, and a bubble that follows the lean or the finger. */
+function Stick({ axis, steer, way, leaning }: { axis: SteerAxis; steer: number; way: string; leaning: boolean }) {
+  const [least, most] = axis === 'y' ? ['down', 'up'] : ['left', 'right'];
+  return (
+    <span className={`controller__stick controller__stick--${axis}`} data-testid="controller-stick" data-by={leaning ? 'tilt' : 'touch'} aria-hidden="true">
+      <span className={`controller__end${way === least ? ' controller__end--on' : ''}`}>{axis === 'y' ? '▼' : '◀'}</span>
+      <span className="controller__track">
+        <span className="controller__bubble" style={{ [axis === 'y' ? 'bottom' : 'left']: `${50 + steer * 42}%` }} />
+      </span>
+      <span className={`controller__end${way === most ? ' controller__end--on' : ''}`}>{axis === 'y' ? '▲' : '▶'}</span>
+    </span>
+  );
 }
 
 function Bar({ fill, thin }: { fill: number; thin?: boolean }) {

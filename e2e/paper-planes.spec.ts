@@ -27,8 +27,8 @@ async function startPaperPlanes(browser: Parameters<typeof openTv>[0], transport
   return { tv, ann, bob, looks };
 }
 
-/** What a player could read on the pad: its text without the two arrows of the stick. */
-const padWords = async (pad: Locator) => (await pad.innerText()).replace(/[▲▼\s]/g, '');
+/** What a player could read on the phone: its text without the two arrows of the stick. */
+const words = async (phone: Page) => (await phone.locator('.controller').innerText()).replace(/[▲▼\s]/g, '');
 const flier = (tv: Page, name: string) => tv.getByTestId('pln-flier').filter({ hasText: name });
 const metres = async (chip: Locator) => parseInt(await chip.getByTestId('pln-metres').innerText(), 10);
 
@@ -49,41 +49,42 @@ for (const transport of ['ws', 'sse'] as const) {
 
     const annPad = ann.getByTestId('gesture');
     const bobPad = bob.getByTestId('gesture');
-    await expect(ann.getByTestId('pln-pad-control')).toHaveAttribute('data-control', 'touch');
+    await expect(ann.getByTestId('controller-stick')).toHaveAttribute('data-by', 'touch');
+    await expect(annPad).toContainText('Hold the top to climb, the bottom to dive');
     // Bob's phone settles in his hand before the throw: that is where level is.
     await hold(bob, 40);
-    await expect(bob.getByTestId('pln-pad-control')).toHaveAttribute('data-control', 'tilt');
-    await expect(bobPad).toHaveAttribute('data-state', 'level');
-    // Before the throw the phones show the stick and its arrows: the countdown and the how-to are on the TV.
+    await expect(bob.getByTestId('controller-stick')).toHaveAttribute('data-by', 'tilt');
+    await expect(bobPad).toContainText('Tilt back to climb, forward to dive');
+    await expect(bobPad).toHaveAttribute('data-state', 'centre');
     await expect(tv.locator('.pln__how')).toBeVisible();
-    for (const pad of [annPad, bobPad]) expect(await padWords(pad)).toBe('');
     await expect(tv.getByTestId('pln-banner')).toHaveText('Throw!', { timeout: 10_000 });
 
     // Bob tips his phone back and the nose comes up, forward and it goes down, level and it levels.
     await hold(bob, 65);
-    await expect(bobPad).toHaveAttribute('data-state', 'climb');
+    await expect(bobPad).toHaveAttribute('data-state', 'up');
     await hold(bob, 15);
-    await expect(bobPad).toHaveAttribute('data-state', 'dive');
+    await expect(bobPad).toHaveAttribute('data-state', 'down');
     await hold(bob, 41);
-    await expect(bobPad).toHaveAttribute('data-state', 'level');
+    await expect(bobPad).toHaveAttribute('data-state', 'centre');
 
     // Ann holds the top half, then the bottom half: she dives into the lake while Bob glides on.
     await touchDown(annPad, 0.2);
-    await expect(annPad).toHaveAttribute('data-state', 'climb');
+    await expect(annPad).toHaveAttribute('data-state', 'up');
     // Her thumb sliding a little while it holds does not flip the stick.
     const annBox = (await annPad.boundingBox())!;
     await annPad.dispatchEvent('pointermove', { ...finger, clientX: annBox.x + annBox.width / 2, clientY: annBox.y + annBox.height * 0.4 });
-    await expect(annPad).toHaveAttribute('data-state', 'climb');
+    await expect(annPad).toHaveAttribute('data-state', 'up');
     await lift(annPad);
-    await expect(annPad).toHaveAttribute('data-state', 'level');
+    await expect(annPad).toHaveAttribute('data-state', 'centre');
     // In the air the distance ticks on the TV only: nothing on a phone is there to be read.
     await expect.poll(() => metres(flier(tv, 'Bob'))).toBeGreaterThan(5);
-    for (const pad of [annPad, bobPad]) expect(await padWords(pad)).toBe('');
+    for (const phone of [ann, bob]) expect(await words(phone)).toBe('');
     await touchDown(annPad, 0.8);
-    await expect(annPad).toHaveAttribute('data-state', 'dive');
+    await expect(annPad).toHaveAttribute('data-state', 'down');
     await expect(flier(tv, 'Ann')).toHaveAttribute('data-down', 'true', { timeout: 8_000 });
     await lift(annPad);
-    await expect(annPad).toContainText('Splashdown! 2nd of 2');
+    await expect(ann.getByTestId('controller-big')).toHaveText('2nd');
+    await expect(ann.getByText('Splashdown!')).toBeVisible();
     const annFlew = await metres(flier(tv, 'Ann'));
     expect(annFlew).toBeGreaterThan(20);
     await expect(flier(tv, 'Bob')).not.toHaveAttribute('data-down', 'true');
@@ -93,16 +94,19 @@ for (const transport of ['ws', 'sse'] as const) {
 
     // A finger still flies a phone that tilts.
     await touchDown(bobPad, 0.2);
-    await expect(bobPad).toHaveAttribute('data-state', 'climb');
+    await expect(bobPad).toHaveAttribute('data-state', 'up');
     await lift(bobPad);
-    await expect(bobPad).toHaveAttribute('data-state', 'level');
+    await expect(bobPad).toHaveAttribute('data-state', 'centre');
     // So do the arrow keys, for someone who can neither tilt nor hold.
     await bobPad.press('ArrowDown');
-    await expect(bobPad).toHaveAttribute('data-state', 'dive');
+    await expect(bobPad).toHaveAttribute('data-state', 'down');
     await bobPad.press('ArrowUp');
-    await expect(bobPad).toHaveAttribute('data-state', 'climb');
+    await expect(bobPad).toHaveAttribute('data-state', 'up');
+    // Climbing until the plane stalls is felt in the hand, not read.
+    await bob.evaluate(() => Object.assign(navigator, { vibrate: (pattern: unknown) => (document.title = JSON.stringify(pattern)) }));
+    await expect(bob).toHaveTitle('[40,60,40]', { timeout: 10_000 });
     await bobPad.press('ArrowLeft');
-    await expect(bobPad).toHaveAttribute('data-state', 'level');
+    await expect(bobPad).toHaveAttribute('data-state', 'centre');
 
     if (transport === 'sse') {
       await endGame(ann);

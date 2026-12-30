@@ -70,7 +70,7 @@ for (const transport of ['ws', 'sse'] as const) {
 
     const annPad = ann.getByTestId('gesture');
     const bobPad = bob.getByTestId('gesture');
-    await expect(ann.getByTestId('jd-pad-control')).toHaveAttribute('data-control', 'touch');
+    await expect(ann.getByTestId('controller-stick')).toHaveAttribute('data-by', 'touch');
     await expect(annPad).toContainText('Hold a side to steer');
     await expect(tv.getByTestId('jd-banner')).toHaveText('Go!', { timeout: 10_000 });
     const [annStart, bobStart] = (await ridersAcross(tv, ['Ann', 'Bob'])) as [number, number];
@@ -84,16 +84,16 @@ for (const transport of ['ws', 'sse'] as const) {
     await annPad.dispatchEvent('pointermove', { ...finger, clientX: annBox.x + annBox.width * 0.4, clientY: annBox.y + annBox.height / 2 });
     await expect(annPad).toHaveAttribute('data-state', 'left');
     await lift(annPad);
-    await expect(annPad).toHaveAttribute('data-state', 'straight');
+    await expect(annPad).toHaveAttribute('data-state', 'centre');
 
     // Bob leans his phone to the right: his jetski goes right.
     await lean(bob, 30);
-    await expect(bob.getByTestId('jd-pad-control')).toHaveAttribute('data-control', 'tilt');
+    await expect(bob.getByTestId('controller-stick')).toHaveAttribute('data-by', 'tilt');
     await expect(bobPad).toHaveAttribute('data-state', 'right');
-    await expect(bobPad).toContainText('Tilt to steer');
+    await expect(bobPad).toHaveAccessibleName('Tilt to steer');
     await expect.poll(async () => (await ridersAcross(tv, ['Bob']))[0], { timeout: 5_000 }).toBeGreaterThan(bobStart + 0.1);
     await lean(bob, 1);
-    await expect(bobPad).toHaveAttribute('data-state', 'straight');
+    await expect(bobPad).toHaveAttribute('data-state', 'centre');
     // A finger still steers a phone that tilts.
     await touchDown(bobPad, 0.2);
     await expect(bobPad).toHaveAttribute('data-state', 'left');
@@ -104,7 +104,7 @@ for (const transport of ['ws', 'sse'] as const) {
     await bobPad.press('ArrowRight');
     await expect(bobPad).toHaveAttribute('data-state', 'right');
     await bobPad.press('ArrowUp');
-    await expect(bobPad).toHaveAttribute('data-state', 'straight');
+    await expect(bobPad).toHaveAttribute('data-state', 'centre');
 
     if (transport === 'sse') {
       await endGame(ann);
