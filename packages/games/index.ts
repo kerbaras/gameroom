@@ -9,6 +9,7 @@ import { daydream } from './daydream/logic';
 import { fizzShake } from './fizz-shake/logic';
 import { goGoFreeze } from './go-go-freeze/logic';
 import { jetskiDash } from './jetski-dash/logic';
+import { paperPlanes } from './paper-planes/logic';
 import { liarsDice } from './liars-dice/logic';
 import { licenseToCrash } from './license-to-crash/logic';
 import { hotPotatoQuiz } from './hot-potato-quiz/logic';
@@ -52,6 +53,7 @@ export const GAMES: readonly GameDef[] = [
   licenseToCrash as GameDef,
   bumperBuddies as GameDef,
   jetskiDash as GameDef,
+  paperPlanes as GameDef,
   boardwalkBowl as GameDef,
   thinIce as GameDef,
   starCrew as GameDef,

@@ -1,0 +1,21 @@
+Paper Planes art
+
+The pilots are the players' own avatars, drawn by the console (packages/engine/avatar).
+
+art/dusk.webp, art/gull.png, art/storm.png, art/flag.png, art/boost.png,
+art/splash.png, art/star.png, art/cliff.png, art/hilltop.png
+  Owner supplied: all from the Sunset Club sprite kit the repository owner
+  provided for this project. dusk.webp is the kit's backdrop cropped to the
+  dusk sky and lake (the same crop Go Go Freeze uses); gull.png is the flying
+  frames of the kit's gull; cliff.png is the moss row of the kit's four
+  side-view terrain sheets (Worlds/Terrain/side*.png), one variant per row;
+  hilltop.png is the oak, bush, flower, sign, checkpoint, rock and reed rows
+  of the kit's terrain fixtures (Worlds/Terrain/props.png); the rest are the
+  kit's prop and effect strips, unchanged.
+
+thumbnail.webp
+  A screenshot of the game running.
+
+Everything else on the TV (the paper darts, the rings, the lake, the wind and
+the lettering) is drawn in code by scene.ts. No third-party pack
+is used.
