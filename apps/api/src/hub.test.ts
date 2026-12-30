@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LAUNCH_MS, LOAD_CAP_MS, type ServerMsg } from '@tapup/shared/protocol';
+import { GAMES } from '@tapup/games';
 import { Hub, type Conn } from './hub';
 import { HOST_GRACE_MS, RoomStore, SEAT_GRACE_MS } from './rooms';
 
@@ -508,6 +509,11 @@ describe('Hub', () => {
       // Nobody bids, so each turn runs out of time until one player is out of dice.
       for (let i = 0; i < 100 && tv.last('room')!.d.phase !== 'results'; i++) vi.advanceTimersByTime(60_000);
       expect(tv.last('room')!.d).toMatchObject({ phase: 'results', results: { [bobId]: 0 }, quit: [bobId] });
+    });
+
+    it('break a tie against who left only in the games won by staying to the end, not in ones won on score or as a crew', () => {
+      const outlast = GAMES.filter((g) => g.outlast).map((g) => g.id);
+      expect(outlast.sort()).toEqual(['go-go-freeze', 'liars-dice', 'tap-derby', 'tug-of-war']);
     });
 
     it('keep a player whose seat expires once the game is over', () => {
