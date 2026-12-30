@@ -64,6 +64,17 @@ test('Tap Derby: taps made while the phone is offline reach the race when it is 
   await expect(phone.locator('.td-pad__big')).toHaveText('30%');
 });
 
+/** A swipe up on the vote card in one step: the last vote takes the card away before a locator could lift the finger. */
+const swipeUp = (phone: Page) =>
+  phone.getByTestId('hs-card').evaluate((card) => {
+    const box = card.getBoundingClientRect();
+    const at = { pointerId: 1, pointerType: 'touch', isPrimary: true, bubbles: true, clientX: box.x + box.width / 2 };
+    const y = box.y + box.height / 2;
+    card.dispatchEvent(new PointerEvent('pointerdown', { ...at, clientY: y }));
+    card.dispatchEvent(new PointerEvent('pointermove', { ...at, clientY: y - 80 }));
+    card.dispatchEvent(new PointerEvent('pointerup', { ...at, clientY: y - 80 }));
+  });
+
 test('Hot Seat Polls: a vote cast while the phone is offline is counted when it is back', async ({ browser }) => {
   const { tv, joinUrl } = await openTv(browser);
   const { phone, cut, restore } = await cuttablePhone(browser, joinUrl, 'Ann');
@@ -71,15 +82,16 @@ test('Hot Seat Polls: a vote cast while the phone is offline is counted when it 
   await start(phone, 'Hot Seat Polls');
   await expect(tv.getByText('Round 1/6')).toBeVisible({ timeout: 15_000 });
 
+  const locked = phone.locator('.hs-card[data-state="locked"]');
   cut();
-  await phone.getByRole('button', { name: /^Vote for/ }).tap();
-  await expect(phone.getByText('Vote locked in')).toBeVisible();
+  await gesture(phone.getByTestId('hs-card'), 'up');
+  await expect(locked).toBeVisible();
   await phone.waitForTimeout(300);
   await restore();
 
   await expect(tv.getByText('1/3 voted')).toBeVisible();
-  await expect(phone.getByText('Vote locked in')).toBeVisible();
+  await expect(locked).toBeVisible();
   // The round ends on the third vote instead of waiting out its timer for Ann.
-  for (const other of others) await other.getByRole('button', { name: /^Vote for/ }).tap();
+  for (const other of others) await swipeUp(other);
   await expect(tv.getByTestId('hs-verdict')).toBeVisible({ timeout: 5_000 });
 });
