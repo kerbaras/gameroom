@@ -16,7 +16,7 @@ async function roomWithSlowPhone(browser: Browser) {
   await chooseGame(ann, 'Heist');
   await gesture(ann.getByTestId('gesture'));
   await expect(tv.getByTestId('stage')).toHaveAttribute('data-game', 'heist');
-  return { tv, bob, arrive };
+  return { tv, bob, arrive, joinUrl };
 }
 
 const onStage = (tv: Page) => tv.locator('.stage > *');
@@ -41,4 +41,32 @@ test('a phone that never loads the game holds the room for five seconds, no long
   const started = Date.now();
   await expect(onStage(tv)).not.toHaveCount(0, { timeout: 8_000 });
   expect(Date.now() - started).toBeGreaterThan(3_000);
+});
+
+test('a seated player who reloads while the game is starting is still in it, and is not told to wait for the next one', async ({ browser }) => {
+  const { tv, bob, arrive } = await roomWithSlowPhone(browser);
+  await expect(tv.getByTestId('launch-wait')).toBeVisible();
+  await bob.reload();
+
+  await expect(bob.getByTestId('pad-starting')).toBeVisible();
+  expect((await bob.locator('main').innerText()).trim()).toBe('');
+  // The room stops waiting for Bob's phone and begins: he is in the game, so his phone still has nothing to read.
+  await expect(onStage(tv)).not.toHaveCount(0, { timeout: 8_000 });
+  await expect(bob.getByTestId('pad-starting')).toBeVisible();
+  expect((await bob.locator('main').innerText()).trim()).toBe('');
+
+  arrive();
+  await expect(bob.locator('.pad__game')).toBeVisible();
+});
+
+test('a phone that joins once the game has begun is told it plays the next one', async ({ browser }) => {
+  const { tv, arrive, joinUrl } = await roomWithSlowPhone(browser);
+  arrive();
+  await expect(onStage(tv)).not.toHaveCount(0);
+  const cat = await openPhone(browser, joinUrl, 'Cat');
+
+  await expect(cat.getByText('A game is running. You are in the next one.')).toBeVisible();
+  await cat.reload();
+  await expect(cat.getByText('A game is running. You are in the next one.')).toBeVisible();
+  await expect(cat.getByTestId('pad-starting')).toHaveCount(0);
 });

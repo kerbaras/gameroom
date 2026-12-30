@@ -42,18 +42,52 @@ export async function expectSeats(tv: Page, names: string[]) {
   await expect(tv.getByTestId('seat').locator('.seat__name')).toHaveText(names);
 }
 
+/**
+ * Records every text an element shows from now on, and returns a function that gives them so far. For a line
+ * that is only up for a moment: the page sees each change, where a test asking again and again can look
+ * just before and just after it.
+ */
+export async function textsOf(el: Locator): Promise<() => Promise<string[]>> {
+  const seen = await el.evaluateHandle((node) => {
+    const texts = [node.textContent ?? ''];
+    new MutationObserver(() => texts.push(node.textContent ?? '')).observe(node, { childList: true, characterData: true, subtree: true });
+    return texts;
+  });
+  return () => seen.jsonValue();
+}
+
 /** `diagonal` is a stroke at 45 degrees, which reads as no direction. */
 const STEPS = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1], diagonal: [1, 1] } as const;
 
-/** Drags one finger across a gesture surface, or with no direction touches and lifts it. */
-export async function gesture(surface: Locator, dir?: keyof typeof STEPS) {
-  const box = (await surface.boundingBox())!;
-  const from = { clientX: box.x + box.width / 2, clientY: box.y + box.height / 2 };
-  const pointer = { pointerId: 1, pointerType: 'touch', isPrimary: true, bubbles: true };
-  await surface.dispatchEvent('pointerdown', { ...pointer, ...from });
-  const to = dir ? { clientX: from.clientX + STEPS[dir][0] * 80, clientY: from.clientY + STEPS[dir][1] * 80 } : from;
-  if (dir) await surface.dispatchEvent('pointermove', { ...pointer, ...to });
-  await surface.dispatchEvent('pointerup', { ...pointer, ...to });
+/**
+ * Drags one finger across a gesture surface, or with no direction touches and lifts it. The whole touch
+ * runs inside the page, so how long the finger stays down does not depend on how busy the machine running
+ * the test is: a touch held too long is no tap. After the finger goes down the page gets one turn to react,
+ * not a frame, since a busy machine can take longer over a frame than a tap may last. A drag is painted
+ * before the finger lifts, for surfaces that follow the finger; by then it is already a drag, however long that takes.
+ * With `when`, the finger goes down the moment the surface matches that selector, for a touch the game
+ * only accepts within a short window: start it before the action that opens the window.
+ */
+export async function gesture(surface: Locator, dir?: keyof typeof STEPS, when?: string) {
+  const [dx, dy] = dir ? STEPS[dir] : [0, 0];
+  await surface.evaluate(async (el, { dx, dy, when }) => {
+    const turn = () => new Promise((resolve) => setTimeout(resolve));
+    const frame = () => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve)));
+    while (when && !el.matches(when)) await turn();
+    const box = el.getBoundingClientRect();
+    const from = { clientX: box.x + box.width / 2, clientY: box.y + box.height / 2 };
+    const to = { clientX: from.clientX + dx, clientY: from.clientY + dy };
+    const touch = (type: string, at: typeof from) =>
+      el.dispatchEvent(new PointerEvent(type, { pointerId: 1, pointerType: 'touch', isPrimary: true, bubbles: true, ...at }));
+    touch('pointerdown', from);
+    await turn();
+    if (dx || dy) {
+      touch('pointermove', to);
+      await frame();
+    }
+    touch('pointerup', to);
+    await frame();
+  }, { dx: dx * 80, dy: dy * 80, when });
 }
 
 /** How many buttons a phone shows; the controller never shows more than two. */

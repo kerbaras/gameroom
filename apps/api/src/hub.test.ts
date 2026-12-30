@@ -214,7 +214,7 @@ describe('Hub', () => {
       hub.handle(host.conn, { t: 'pad.hello', d: { code, name: 'Ann' } });
       hub.handle(guest.conn, { t: 'pad.hello', d: { code, name: 'Bob' } });
       hub.handle(host.conn, { t: 'menu', d: { action: 'start', gameId: 'count-up' } });
-      return { hub, tv, host, guest };
+      return { hub, tv, host, guest, code };
     }
 
     const loaded = (hub: Hub, ...screens: ReturnType<typeof fakeConn>[]) => {
@@ -259,6 +259,36 @@ describe('Hub', () => {
       expect(tv.last('view')).toBeUndefined();
       vi.advanceTimersByTime(1);
       expect(tv.last('view')).toBeDefined();
+    });
+
+    it('deals in a player who reloads while the game is being named, and one who joins before it begins', () => {
+      const { hub, tv, host, guest, code } = launch();
+      const reloaded = fakeConn();
+      hub.handle(reloaded.conn, { t: 'pad.hello', d: { code, playerToken: guest.last('welcome')!.d.token } });
+      hub.handle(fakeConn().conn, { t: 'pad.hello', d: { code, name: 'Cat' } });
+      expect(tv.last('room')!.d.sittingOut).toEqual([]);
+
+      vi.advanceTimersByTime(LOAD_CAP_MS);
+      expect(reloaded.last('view')).toBeDefined();
+      hub.disconnected(host.conn);
+      expect(tv.last('room')!.d).toMatchObject({ phase: 'playing', sittingOut: [] });
+    });
+
+    it('sits out a player who joins once the game has begun, until the next one', () => {
+      const { hub, tv, host, guest, code } = launch();
+      loaded(hub, tv, host, guest);
+      vi.advanceTimersByTime(LAUNCH_MS);
+      const late = fakeConn();
+      hub.handle(late.conn, { t: 'pad.hello', d: { code, name: 'Cat' } });
+      const { playerId, token } = late.last('welcome')!.d;
+      expect(tv.last('room')!.d.sittingOut).toEqual([playerId]);
+
+      const reloaded = fakeConn();
+      hub.handle(reloaded.conn, { t: 'pad.hello', d: { code, playerToken: token } });
+      expect(reloaded.last('room')!.d.sittingOut).toEqual([playerId]);
+
+      hub.handle(host.conn, { t: 'menu', d: { action: 'end' } });
+      expect(tv.last('room')!.d).toMatchObject({ phase: 'lobby', sittingOut: [] });
     });
 
     it('stops waiting for a phone that drops while the others have the game', () => {

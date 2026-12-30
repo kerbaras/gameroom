@@ -65,6 +65,8 @@ export const RoomState = z.object({
   /** False while the TV is away, so phones can say why nothing is happening. */
   tvConnected: z.boolean(),
   gameId: z.string().nullable(),
+  /** Ids of the players who joined after the running game began, so they watch it and play the next one. */
+  sittingOut: z.array(z.string()),
   /** The game selected on the home screen; null means the first one. */
   focus: z.string().nullable(),
   /** Scores by player id of the game that just ended; set in the `results` phase. */
