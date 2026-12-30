@@ -30,3 +30,9 @@
 @media (prefers-reduced-motion: reduce) {
   .jd__banner { animation: none; }
 }
+/* A TV stood on end is narrow: two riders to a row, so a chip still has room for a name that can be read. */
+@media (orientation: portrait) {
+  .jd__board { row-gap: 1.2vh; }
+  .jd__rider { font-size: 3.4vw; max-width: 47vw; }
+  .jd__board:has(.jd__rider:nth-child(5)) ~ .jd__banner { top: 28vh; font-size: 12vh; }
+}

@@ -168,12 +168,13 @@ describe('Jetski Dash', () => {
         expect(hit!.hits).toBe(1);
         expect(clear!.hits).toBe(0);
         // The spin is felt, not read: the TV shows it, and a line of text would pull eyes to the phone and move the pad under the thumb.
-        expect(g.pad(on)).toMatchObject({ big: '2nd', buzz: true, note: undefined });
-        expect(g.pad(off)).toMatchObject({ big: '1st', buzz: false, note: undefined });
+        expect(g.pad(on)).toMatchObject({ big: '2nd', buzz: true });
+        expect(g.pad(on)).not.toHaveProperty('note');
+        expect(g.pad(off)).toMatchObject({ big: '1st', buzz: false });
         g.advance(SPIN_MS);
         [hit, clear] = riders();
         expect(clear!.d - hit!.d).toBe(SPIN_MS);
-        expect(g.pad(on)).toMatchObject({ buzz: false, note: undefined });
+        expect(g.pad(on)).toMatchObject({ buzz: false });
       },
       { seed: 3 },
     );

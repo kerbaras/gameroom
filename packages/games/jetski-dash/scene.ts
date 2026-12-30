@@ -1,6 +1,6 @@
 import { avatarCanvas } from '@tapup/engine/client/avatar';
 import { effectCanvas } from '@tapup/engine/client/sprites';
-import type { Avatar } from '@tapup/engine/avatar';
+import { frameAt, type Avatar } from '@tapup/engine/avatar';
 import { effectClips, type Effect } from '@tapup/engine/sprites';
 import type { Player } from '@tapup/shared/protocol';
 import { acrossIn, buildCourse, KINDS, LANE_PX, MAX_BEHIND_MS, SPIN_MS, STEP_MS, stepRace, type Mark, type Rider } from './logic';

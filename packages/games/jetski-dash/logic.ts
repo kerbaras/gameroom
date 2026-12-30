@@ -300,7 +300,7 @@ export const jetskiDash = game({
     phone(f, { bodies }, { t }) {
       const ridden = (o: Rider) => o.final ?? o.d;
       const place = 1 + Object.values(bodies).filter((o) => ridden(o) > ridden(f)).length;
-      const spinning = t < f.spinUntil;
-      return { big: ordinal(place), note: spinning ? 'Splash! Hang on…' : undefined, buzz: spinning };
+      // A spin is felt, not read: the TV shows it, and a line of text would move the pad under the thumb.
+      return { big: ordinal(place), buzz: t < f.spinUntil };
     },
   });
