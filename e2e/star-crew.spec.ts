@@ -116,7 +116,8 @@ for (const transport of ['ws', 'sse'] as const) {
     await lifter.evaluate((pad: HTMLElement) => pad.click());
     await expect(lifter).toHaveAttribute('data-state', 'centre');
     await tv.waitForTimeout(700);
-    expect(Math.abs((await fins(tv)).y - stopped.y)).toBeLessThan(0.04);
+    const nudged = await fins(tv);
+    expect(Math.abs(nudged.y - stopped.y)).toBeLessThan(0.04);
 
     // Bob's only moves it left and right.
     const strafer = bob.getByTestId('gesture');
@@ -125,7 +126,7 @@ for (const transport of ['ws', 'sse'] as const) {
     await expect.poll(async () => (await fins(tv)).x, { timeout: 5_000 }).toBeGreaterThan(start.x + 0.25);
     await lift(strafer);
     if (SHOTS) await bob.screenshot({ path: `${SHOTS}/pad-strafe.png` });
-    expect(Math.abs((await fins(tv)).y - stopped.y)).toBeLessThan(0.03);
+    expect(Math.abs((await fins(tv)).y - nudged.y)).toBeLessThan(0.03);
 
     // Cat's turns the cannon and Dan's fires it: bring the ship down, point the cannon up, and the bolts fly up the screen.
     await touchDown(lifter, 0.5, 0.9);
