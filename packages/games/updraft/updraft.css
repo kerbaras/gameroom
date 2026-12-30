@@ -4,19 +4,21 @@
 .ud__flyer {
   display: flex; align-items: center; gap: 0.7vw; padding: 0.4vh 1.2vw 0.4vh 0.5vw; border-radius: 99rem;
   background: var(--player); color: #1b0d3c; border: 0.35vh solid #1b0d3c; box-shadow: 0 0.5vh 0 #1b0d3c;
-  font-size: 2.2vw; font-weight: 400; line-height: 1.1; min-width: 0; max-width: 23vw;
+  --name: 2.2vw; font-size: 2.2vw; font-weight: 400; line-height: 1.1; min-width: 0; max-width: 23vw;
 }
 .ud__face { flex: none; height: 5.4vh; margin: -1.6vh 0 -0.2vh; }
-.ud__name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* `--fit` shrinks the letters of a name too wide for its chip; the chip keeps its height. */
+.ud__name { min-width: 0; white-space: nowrap; overflow: hidden; font-size: calc(var(--name) * var(--fit, 1)); line-height: calc(var(--name) * 1.1); }
 .ud__score { font-variant-numeric: tabular-nums; }
-/* A full room: narrower chips, the name over the score. */
+/* A full room: narrower chips, the name across the top, where it has the chip's whole width. */
 .ud__board--full { gap: 0.6vw; }
 .ud__board--full .ud__flyer {
-  flex: 1 1 0; max-width: 12vw; display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 0.4vw;
-  padding: 0.3vh 0.6vw 0.3vh 0.4vw; border-radius: 2.2vh; font-size: min(2.2vw, 3.9vh); line-height: 1;
+  --name: min(1.7vw, 3vh); flex: 1 1 0; max-width: 15vw; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; column-gap: 0.4vw;
+  padding: 0.5vh 0.5vw 0.3vh; border-radius: 2.2vh; font-size: min(2.2vw, 3.9vh); line-height: 1;
 }
-.ud__board--full .ud__face { grid-row: 1 / span 2; align-self: center; height: 6.2vh; margin: -1.2vh 0 0; }
-.ud__board--full .ud__name { font-size: min(1.6vw, 2.85vh); }
+.ud__board--full .ud__name { grid-area: 1 / 1 / auto / -1; text-align: center; }
+.ud__board--full .ud__face { grid-area: 2 / 1; justify-self: end; height: 4.6vh; margin: 0; }
+.ud__board--full .ud__score { grid-area: 2 / 2; }
 .ud__route { position: absolute; left: 0; right: 0; bottom: 0; height: 1.4vh; background: rgb(27 13 60 / 0.55); }
 .ud__flown { display: block; height: 100%; background: #fff36b; transition: width 0.1s linear; }
 .ud__banner {
