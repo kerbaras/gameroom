@@ -164,11 +164,7 @@ export const boardwalkBowl = game({
       ),
     }),
     phone(bowler, { map }, { t }) {
-      const waits = map.phase !== 'bowling' || finished(map, bowler);
-      const rolling = t < bowler.readyAt;
-      return {
-        note: rolling ? 'Rolling…' : map.phase === 'over' ? 'Watch the TV' : waits ? 'Frame bowled. Watch the lanes!' : undefined,
-        seat: waits || rolling ? 'watch' : 'bowl',
-      };
+      const waits = map.phase !== 'bowling' || finished(map, bowler) || t < bowler.readyAt;
+      return waits ? { note: 'Watch the TV', seat: 'watch' } : { seat: 'bowl' };
     },
   });
