@@ -36,6 +36,8 @@ test('Burrow Blast: each player is the character they built, on the TV and on th
     expect(box.width).toBeLessThan(120);
     await expect(tv.locator('.bb__chip').nth(i).locator('.avatar')).toHaveAttribute('data-avatar', look(avatar));
     await expect(phones[i]!.getByTestId('bb-pad').locator('.avatar')).toHaveAttribute('data-avatar', look(avatar));
+    // Each seat fights with its own weapon from the sprite kit.
+    await expect(tv.getByTestId('bb-mole').nth(i).getByTestId('bb-gear')).toHaveAttribute('data-gear', ['rocketPod', 'cherryBomb'][i]!);
     expect(await buttonCount(phones[i]!)).toBeLessThanOrEqual(2);
   }
 });
@@ -91,7 +93,10 @@ test('Burrow Blast: one drag aims on the TV and letting go throws', async ({ bro
     tv
       .locator('.bb__aim')
       .last()
-      .evaluate((dot) => ['cx', 'cy'].map((at) => Math.round(Number(dot.getAttribute(at)))) as [number, number])
+      .evaluate((dot) => {
+        const box = (dot as SVGRectElement).getBBox();
+        return [Math.round(box.x + box.width / 2), Math.round(box.y + box.height / 2)] as [number, number];
+      })
       .then(([x, y]) => ({ x, y: -y }));
 
   // The phone is one surface with one line on it: nothing to read, and no button but the host's End game.
@@ -105,7 +110,7 @@ test('Burrow Blast: one drag aims on the TV and letting go throws', async ({ bro
   const idle = await touch(waiting);
   await idle.to(60, 120);
   await idle.lift();
-  await expect(tv.getByTestId('bb-turnip')).toHaveCount(0);
+  await expect(tv.getByTestId('bb-shot')).toHaveCount(0);
   expect(await state(phone)).toBe('aim');
 
   // The barrel on the TV follows the finger while it is down: flat to the right, then straight up.
@@ -116,10 +121,11 @@ test('Burrow Blast: one drag aims on the TV and letting go throws', async ({ bro
   expect(flat.x).toBeGreaterThan(20);
   await finger.to(0, 150);
   await expect.poll(barrel).toEqual({ x: 0, y: flat.x + flat.y });
-  await expect(tv.getByTestId('bb-turnip')).toHaveCount(0);
+  await expect(tv.getByTestId('bb-shot')).toHaveCount(0);
 
+  // What flies is the thrower's own projectile from the sprite kit.
   await finger.lift();
-  await expect(tv.getByTestId('bb-turnip')).toBeVisible();
+  await expect(tv.getByTestId('bb-shot')).toHaveAttribute('data-gear', phone === phones[0] ? 'rocketPod' : 'cherryBomb');
   await expect(phone.getByTestId('bb-pad')).toHaveAttribute('data-state', 'wait');
 });
 
