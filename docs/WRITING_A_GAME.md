@@ -39,15 +39,15 @@ export const updraft = game({ id: 'updraft', name: 'Updraft', blurb: '…', play
   .build({ tv: ({ map, bodies }, clock) => ({ … }), phone: (body) => ({ big: String(body.score) }) });
 ```
 
-- **Controls** are `hold(label, heldLabel)`, `tap(label)`, `swipe(label)`, `mash(label)`, `shake(label, …)`, `blow(label, …)` and `steer(axis, label, touchLabel)`, one or two per game. The phone draws one touch area for each; leave `Pad` out of the game's `GameUi`.
+- **Controls** are `hold(label, heldLabel)`, `tap(label)`, `swipe(label)`, `mash(label)`, `shake(label, …)`, `blow(label, …)` and `steer(axis, label, touchLabel)`, one or two per game. The phone draws one touch area for each, except that a `swipe` and a `tap` share the whole phone, as in Thin Ice; leave `Pad` out of the game's `GameUi`.
 - **`mash`, `shake` and `blow` count effort.** The handler gets how much is new. The engine sends it in batches, ignores what comes before the start, takes what a slow link delivers in the outro, and drops anything past `perSecond`. Tap Derby, Fizz Shake and Puff Pop are the references.
 - **`steer` gives -1 to 1**, by leaning the phone (`'x'` for left and right, `'y'` like a stick) or by holding one half of it. The phone repeats it twice a second, so a game can centre one it has not heard from: keep `ctx.t` with it. Jetski Dash and Paper Planes are the references.
-- **`map` and `physics` are optional**, for a game where only the players' controls change anything.
+- **`map` and `physics` are optional**, for a game where only the players' controls change anything. `map(rng, players, round)` can size itself to the room, and `step(world, t, rng)` can draw random numbers.
 - **A race can end early:** `ctx.finishIn(ms)` in a handler moves the end of play, a round's `over(world)` ends it at once, and a phone view with `done: true` switches off one player's controls. `buzz: true` is something to feel as well as read, like a stall: say it in `note` too, since iPhones cannot buzz. A world's `leave` decides what happens to the body of a player who left; without it the body is removed.
 - **A slow link is forgiven by date:** `ctx.madeAt` is when the phone made the input, on the same clock as `ctx.t` and at most `LATE_MS` (600 ms) before it. Judge a release or a press by it when a moment decides, as Go Go Freeze does at red.
 - **Several rounds:** `count` in `.round(…)` plays that many, each with a new map and new bodies, and adds up the scores. `tv` gets the totals as its third argument. A hold can charge: `hold(label, heldLabel, chargeMs)` fills a bar on the phone. Bumper Buddies is the reference for both.
 - **The engine takes care of** the countdown, stepping the physics by the server clock, input that arrives out of order, letting go for a phone that dropped or reloaded, players who leave, and ending the round.
-- **The game keeps** its map, physics, scoring and TV screen. A step must only use `world` and `t`, so the TV can run the same step between views.
+- **The game keeps** its map, physics, scoring and TV screen. When the TV runs the same step between views, the step must only use `world` and `t`: the TV cannot draw the same random numbers.
 - `build` returns a `GameDef`, so everything below holds and the game is registered and tested like any other. Updraft (`packages/games/updraft/`) is the reference. Turn-based and hidden-information games still use `defineGame`.
 
 ## The logic: `GameDef`
