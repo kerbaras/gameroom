@@ -13,6 +13,8 @@ export interface World<Level, Body> {
 
 /** What the engine lets a game do on top of `Ctx`. */
 export interface EngineCtx extends Ctx {
+  /** Ms since the round started; negative during the countdown. */
+  t: number;
   /** Ends play `ms` from now instead of when it was going to end. */
   finishIn(ms: number): void;
 }
@@ -39,6 +41,8 @@ export interface RoundDef<Level, Body> {
   /** The world keeps moving this long after play ends, before the results. */
   outroMs: number;
   score(body: Body, world: World<Level, Body>): number;
+  /** Ends play as soon as this is true after a step or a leave, instead of at `playMs`. */
+  over?(world: World<Level, Body>): boolean;
 }
 
 /** What the phone shows besides its controls. */
@@ -51,6 +55,8 @@ export interface PhoneText {
   fill?: number;
   /** This player is done before the others: their controls switch off. */
   done?: boolean;
+  /** Something to feel as well as read: a phone that can buzzes each time this turns true. iPhones cannot, so say it in `note` too. */
+  buzz?: boolean;
 }
 
 export interface Clock {
@@ -66,7 +72,7 @@ export interface Clock {
 export interface PhoneView extends PhoneText {
   startsAt: number;
   finishAt: number;
-  /** Holds the server believes are down. */
+  /** Holds the server believes are down, and steers it believes are off centre. */
   held: string[];
   /** How much of each mash, shake and blow the server has counted. */
   made: Record<string, number>;
@@ -74,7 +80,7 @@ export interface PhoneView extends PhoneText {
 
 interface State<Level, Body> extends Clock {
   world: World<Level, Body>;
-  /** By player, then control: whether a hold is down, and when its phone last changed it. */
+  /** By player, then control: whether a hold is down or a steer is off centre, and when its phone last changed it. */
   holds: Record<string, Record<string, { down: boolean; at: number }>>;
   /** By player, then control: how much of a mash, a shake or a blow has counted. */
   made: Record<string, Record<string, number>>;
@@ -140,7 +146,7 @@ class Builder<Level, Body> {
 
   build<TvV>(views: {
     tv(world: World<Level, Body>, clock: Clock): TvV;
-    phone?(body: Body): PhoneText;
+    phone?(body: Body, world: World<Level, Body>, clock: Clock): PhoneText;
   }): GameDef<State<Level, Body>, ControlInput, TvV, PhoneView> & { controls: Controls } {
     const { id, name, blurb, players: [minPlayers, maxPlayers] } = this.info;
     const { world: worldDef, round, controls, handlers } = this.spec;
@@ -149,16 +155,21 @@ class Builder<Level, Body> {
 
     const engineCtx = (s: State<Level, Body>, ctx: Ctx): EngineCtx => ({
       ...ctx,
+      t: ctx.now() - s.startsAt,
       finishIn(ms) {
         s.finishAt = ctx.now() + ms;
         s.endsAt = ctx.setTimer('end', ms + round.outroMs);
       },
     });
-    const advance = (s: State<Level, Body>, now: number) => {
+    const finishIfOver = (s: State<Level, Body>, ctx: Ctx) => {
+      if (ctx.now() < s.finishAt && round.over?.(s.world)) engineCtx(s, ctx).finishIn(0);
+    };
+    const advance = (s: State<Level, Body>, ctx: Ctx) => {
       if (!physics) return;
       const { stepMs, step } = physics;
-      const until = Math.min(now, s.endsAt) - s.startsAt;
+      const until = Math.min(ctx.now(), s.endsAt) - s.startsAt;
       for (; s.t + stepMs <= until; s.t += stepMs) step(s.world, s.t);
+      finishIfOver(s, ctx);
     };
     const apply = (s: State<Level, Body>, ctx: Ctx, playerId: string, control: string, value: unknown) => {
       const body = s.world.bodies[playerId];
@@ -203,35 +214,35 @@ class Builder<Level, Body> {
       onInput(s, ctx, playerId, { control, value, at }) {
         const holds = s.holds[playerId];
         if (!holds) return;
-        if (typeof value === 'boolean' && controls[control]!.kind === 'hold') {
+        const { kind } = controls[control]!;
+        if (kind === 'hold' || kind === 'steer') {
           // Inputs can overtake each other on the way, so a press must not undo the release that followed it.
           if (at <= (holds[control]?.at ?? -1)) return;
-          holds[control] = { down: value, at };
-        }
-        if (typeof value === 'number') {
+          holds[control] = { down: !!value, at };
+        } else if (typeof value === 'number') {
           value = counted(s, ctx, playerId, control, value);
           if (!value) return;
           const made = s.made[playerId]!;
           made[control] = (made[control] ?? 0) + value;
         }
-        advance(s, ctx.now());
+        advance(s, ctx);
         apply(s, ctx, playerId, control, value);
       },
 
       onTimer(s, ctx, timer) {
-        advance(s, ctx.now());
+        advance(s, ctx);
         if (timer === 'view') ctx.setTimer('view', VIEW_MS);
         else ctx.end(Object.fromEntries(Object.entries(s.world.bodies).map(([p, body]) => [p, round.score(body, s.world)])));
       },
 
       onConnection(s, ctx, playerId, connected) {
         if (connected) return;
-        advance(s, ctx.now());
+        advance(s, ctx);
         // A phone that is gone can never send the release.
         for (const [control, held] of Object.entries(s.holds[playerId] ?? {})) {
           if (!held.down) continue;
           held.down = false;
-          apply(s, ctx, playerId, control, false);
+          apply(s, ctx, playerId, control, controls[control]!.kind === 'steer' ? 0 : false);
         }
       },
 
@@ -240,13 +251,14 @@ class Builder<Level, Body> {
         else delete s.world.bodies[playerId];
         delete s.holds[playerId];
         delete s.made[playerId];
+        finishIfOver(s, ctx);
       },
 
       tvView: ({ world, startsAt, finishAt, endsAt, t }) => views.tv(world, { startsAt, finishAt, endsAt, t }),
-      padView({ world, holds, made, startsAt, finishAt }, playerId) {
+      padView({ world, holds, made, startsAt, finishAt, endsAt, t }, playerId) {
         const body = world.bodies[playerId];
         const held = Object.entries(holds[playerId] ?? {}).flatMap(([control, { down }]) => (down ? [control] : []));
-        return { startsAt, finishAt, held, made: made[playerId] ?? {}, ...(body && views.phone?.(body)) };
+        return { startsAt, finishAt, held, made: made[playerId] ?? {}, ...(body && views.phone?.(body, world, { startsAt, finishAt, endsAt, t })) };
       },
     });
     return { ...def, controls };

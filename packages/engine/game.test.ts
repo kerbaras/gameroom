@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { playGame } from './testing';
 import { Controller } from './Controller';
-import { blow, game, hold, mash, MAX_BATCH, shake, swipe, tap, type PhoneView } from '.';
+import { blow, game, hold, mash, MAX_BATCH, shake, steer, swipe, tap, type PhoneView } from '.';
 
 /** Runners on a random track: holding runs, a tap jumps. */
 const runners = () =>
@@ -54,6 +54,52 @@ describe('the engine', () => {
     };
     expect(mapOf(3)).toBe(mapOf(3));
     expect(mapOf(3)).not.toBe(mapOf(4));
+  });
+
+  describe('a steered race to 1 000', () => {
+    const steered = game({ id: 'steered', name: 'Steered', blurb: '', players: [1, 8] })
+      .world({
+        spawn: () => ({ x: 0, by: 0, heard: -1 }),
+        physics: { stepMs: 20, step: ({ bodies }) => Object.values(bodies).forEach((body) => (body.x += 20 * body.by)) },
+      })
+      .round({ readyMs: 1_000, playMs: 60_000, outroMs: 500, score: (body) => body.x, over: ({ bodies }) => Object.values(bodies).some((b) => b.x >= 1_000) })
+      .control('lean', steer('x', 'Tilt', 'Hold a side'), (body, by, _world, { t }) => Object.assign(body, { by, heard: t }))
+      .build({ tv: (world, clock) => ({ ...world, ...clock }), phone: (body, { bodies }, { t }) => ({ note: `${body.x} of ${Object.keys(bodies).length} at ${t}` }) });
+    const lean = (value: unknown, at: number) => ({ control: 'lean', value: value as number, at });
+
+    it('keeps the newest lean, refuses one off the scale and centres a phone that is lost', () => {
+      playGame(steered, 2, (g) => {
+        g.input(0, lean(1, 2));
+        g.input(0, lean(-1, 1));
+        for (const bad of [1.1, true, 'left']) g.rawInput(0, lean(bad, 3));
+        expect(g.tv().bodies.p1).toEqual({ x: 0, by: 1, heard: -1_000 });
+        expect(g.pad(0).held).toEqual(['lean']);
+        g.advance(1_200);
+        expect(g.pad(0).note).toBe('200 of 2 at 200');
+        g.connection(0, false);
+        expect(g.tv().bodies.p1).toMatchObject({ x: 200, by: 0, heard: 200 });
+      });
+    });
+
+    it('ends as soon as the world says it is over, and after the outro', () => {
+      const played = playGame(steered, 2, (g) => {
+        g.input(0, lean(1, 1));
+        g.advance(2_000);
+        expect(g.tv().finishAt).toBe(g.now());
+        g.advance(499);
+        expect(g.scores).toBeNull();
+        g.advance(1);
+      });
+      expect(played.scores).toEqual({ p1: 1_500, p2: 0 });
+    });
+
+    it('draws which way it steers, with the prompt only before the start', () => {
+      const view: PhoneView = { startsAt: 1_000, finishAt: 9_000, held: [], made: {} };
+      const phone = (now: number) => renderToStaticMarkup(createElement(Controller, { controls: steered.controls, view, send: () => {}, now: () => now }));
+      expect(phone(0)).toContain('<span>Hold a side</span>');
+      expect(phone(2_000)).not.toContain('<span>Hold a side</span>');
+      for (const now of [0, 2_000]) expect(phone(now)).toContain('controller__stick--x');
+    });
   });
 
   it('drops a press that arrives after its release, and counts every tap', () => {

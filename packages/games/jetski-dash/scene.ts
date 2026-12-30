@@ -1,8 +1,8 @@
-import { avatarCanvas } from '../../engine/client/avatar';
-import { effectCanvas } from '../../engine/client/sprites';
-import { clips, frameAt, type Action, type Avatar } from '../../engine/avatar';
-import { effectClips, type Effect } from '../../engine/sprites';
-import type { Player } from '../../shared/protocol';
+import { avatarCanvas } from '@tapup/engine/client/avatar';
+import { effectCanvas } from '@tapup/engine/client/sprites';
+import { clips, frameAt, type Action, type Avatar } from '@tapup/engine/avatar';
+import { effectClips, type Effect } from '@tapup/engine/sprites';
+import type { Player } from '@tapup/shared/protocol';
 import { acrossIn, buildCourse, KINDS, LANE_PX, MAX_BEHIND_MS, SPIN_MS, STEP_MS, stepRace, type Mark, type Rider } from './logic';
 import { fixtures, jetski, life, sheet, tile, TILE, TILE_SHEETS, type Fixture, type Material, type View } from './sprites';
 

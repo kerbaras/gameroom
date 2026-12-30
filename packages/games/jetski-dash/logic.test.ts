@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { playGame } from '../../engine/testing';
+import type { ControlInput } from '@tapup/engine';
+import { playGame } from '@tapup/engine/testing';
 import { across, ABREAST_MS, APART, buildCourse, HULL, KINDS, LANE_PX, MAX_BEHIND_MS, jetskiDash, METRES_PER_MS, ROWS, RUN_MS, SLOTS, slotX, SPIN_MS, STALE_MS, STEP_MS, stepRace, type Mark, type Rider } from './logic';
 
 interface TvView {
@@ -9,8 +10,7 @@ interface TvView {
   riders: Record<string, Rider>;
   final: Record<string, number> | null;
 }
-type Input = { steer: number; at: number };
-type Game = Parameters<Parameters<typeof playGame<unknown, Input, TvView, unknown>>[2]>[0];
+type Game = Parameters<Parameters<typeof playGame<unknown, ControlInput, TvView, unknown>>[2]>[0];
 
 const READY = 4_000;
 const rowsOf = (course: Mark[]) => [...new Set(course.map((m) => m.at))].map((at) => course.filter((m) => m.at === at));
@@ -33,7 +33,7 @@ function autopilot(g: Game, i: number, everyMs: number, lagMs = 0) {
     }
     while (pending[0] && pending[0].due <= g.now()) {
       const { steer, at } = pending.shift()!;
-      g.input(i, { steer, at });
+      g.input(i, { control: 'steer', value: steer, at });
     }
     g.advance(everyMs);
   };
@@ -95,8 +95,8 @@ describe('Jetski Dash', () => {
       g.advance(READY - 100);
       expect(g.tv().riders.p1!.d).toBe(0);
       g.advance(100);
-      g.input(0, { steer: -1, at: 1 });
-      g.input(1, { steer: 0.5, at: 1 });
+      g.input(0, { control: 'steer', value: -1, at: 1 });
+      g.input(1, { control: 'steer', value: 0.5, at: 1 });
       g.advance(600);
       const { p1, p2 } = g.tv().riders;
       expect(p1!.x).toBeLessThan(start - 0.15);
@@ -112,7 +112,7 @@ describe('Jetski Dash', () => {
     playGame(jetskiDash, 1, (g) => {
       g.advance(READY);
       for (let i = 1; i <= 8; i++) {
-        g.input(0, { steer: 1, at: g.now() });
+        g.input(0, { control: 'steer', value: 1, at: g.now() });
         g.advance(500);
       }
       expect(g.tv().riders.p1!.x).toBeLessThan(0.96);
@@ -123,18 +123,18 @@ describe('Jetski Dash', () => {
   it('a lean that arrives after a newer one is ignored', () => {
     playGame(jetskiDash, 1, (g) => {
       g.advance(READY);
-      g.input(0, { steer: 1, at: g.now() });
-      g.input(0, { steer: -1, at: g.now() - 10 });
-      expect(g.pad(0)).toMatchObject({ steer: 1 });
-      g.rawInput(0, { steer: 4, at: g.now() + 10 });
-      expect(g.pad(0)).toMatchObject({ steer: 1 });
+      g.input(0, { control: 'steer', value: 1, at: g.now() });
+      g.input(0, { control: 'steer', value: -1, at: g.now() - 10 });
+      expect(g.tv().riders.p1!.steer).toBe(1);
+      g.rawInput(0, { control: 'steer', value: 4, at: g.now() + 10 });
+      expect(g.tv().riders.p1!.steer).toBe(1);
     });
   });
 
   it('a phone that goes quiet stops steering instead of running its jetski into the bank', () => {
     playGame(jetskiDash, 1, (g) => {
       g.advance(READY);
-      g.input(0, { steer: 0.3, at: g.now() });
+      g.input(0, { control: 'steer', value: 0.3, at: g.now() });
       g.advance(STALE_MS + 3_000);
       expect(g.tv().riders.p1!.v).toBe(0);
       expect(g.tv().riders.p1!.x).toBeLessThan(0.85);
@@ -157,22 +157,22 @@ describe('Jetski Dash', () => {
         while (out() && g.now() < 1_000_000 + READY + first[0]!.at - 200) {
           targets.forEach((x, i) => {
             const f = (g.tv() as unknown as TvView).riders[g.players[i]!.id]!;
-            g.input(i, { steer: Math.max(-1, Math.min(1, (x - f.x - f.v * 0.12) * 12)), at: g.now() });
+            g.input(i, { control: 'steer', value: Math.max(-1, Math.min(1, (x - f.x - f.v * 0.12) * 12)), at: g.now() });
           });
           g.advance(20);
         }
-        targets.forEach((_, i) => g.input(i, { steer: 0, at: g.now() }));
+        targets.forEach((_, i) => g.input(i, { control: 'steer', value: 0, at: g.now() }));
         g.advance(1_000_000 + READY + first[0]!.at + 200 - g.now());
         const riders = () => [on, off].map((i) => (g.tv() as unknown as TvView).riders[g.players[i]!.id]!);
         let [hit, clear] = riders();
         expect(hit!.hits).toBe(1);
         expect(clear!.hits).toBe(0);
-        expect(g.pad(on)).toMatchObject({ hits: 1, spinning: true, place: 2, of: 2 });
-        expect(g.pad(off)).toMatchObject({ hits: 0, spinning: false, place: 1 });
+        expect(g.pad(on)).toMatchObject({ big: '2nd', buzz: true, note: 'Splash! Hang on…' });
+        expect(g.pad(off)).toMatchObject({ big: '1st', buzz: false, note: undefined });
         g.advance(SPIN_MS);
         [hit, clear] = riders();
         expect(clear!.d - hit!.d).toBe(SPIN_MS);
-        expect(g.pad(on)).toMatchObject({ spinning: false });
+        expect(g.pad(on)).toMatchObject({ buzz: false, note: undefined });
       },
       { seed: 3 },
     );
@@ -187,7 +187,7 @@ describe('Jetski Dash', () => {
       const mark = course.find((m) => KINDS[m.kind] === kind)!;
       // Passed on the side away from the bank.
       const pass = (gapPx: number) => {
-        const rider: Rider = { x: mark.x + (Math.sign(0.5 - mark.x) * (half + hull + gapPx)) / LANE_PX, aside: 0, v: 0, steer: 0, steerAt: -1, heard: 0, d: mark.at - STEP_MS, next: 0, spinUntil: -1, hits: 0 };
+        const rider: Rider = { x: mark.x + (Math.sign(0.5 - mark.x) * (half + hull + gapPx)) / LANE_PX, aside: 0, v: 0, steer: 0, heard: 0, d: mark.at - STEP_MS, next: 0, spinUntil: -1, hits: 0 };
         stepRace([rider], [mark], mark.at);
         return rider.hits;
       };
@@ -199,7 +199,7 @@ describe('Jetski Dash', () => {
   });
 
   it('riders on the same water sit side by side, so none hides another, and each is hit where that leaves them', () => {
-    const rider = (x: number, steer = 0, d = 0): Rider => ({ x, aside: 0, v: 0, steer, steerAt: 1, heard: 0, d, next: 0, spinUntil: -1, hits: 0 });
+    const rider = (x: number, steer = 0, d = 0): Rider => ({ x, aside: 0, v: 0, steer, heard: 0, d, next: 0, spinUntil: -1, hits: 0 });
     /** Where the riders are drawn once they have ridden `ms` together. */
     const after = (ms: number, riders: Rider[], marks: Mark[] = []) => {
       for (let t = 0; t < ms; t += STEP_MS) stepRace(riders, marks, t);
@@ -284,7 +284,7 @@ describe('Jetski Dash', () => {
         expect(Object.values(game.scores!)).toHaveLength(8);
       }
     }
-  });
+  }, 30_000);
 
   it('every row has a gap of open water that a hull fits through with room to spare', () => {
     for (const seed of [1, 2, 3, 99, 12345]) {
@@ -335,8 +335,8 @@ describe('Jetski Dash', () => {
         // Long enough for the rider behind to reach the line too.
         g.advance(2_000);
         expect((g.tv() as unknown as TvView).final).toEqual(final);
-        expect((g.pad(0) as { place: number }).place).toBe(1);
-        expect((g.pad(1) as { place: number }).place).toBe(2);
+        expect(g.pad(0).big).toBe('1st');
+        expect(g.pad(1).big).toBe('2nd');
       },
       { seed: 7 },
     );

@@ -476,7 +476,7 @@ test('a held surface follows the thumb that is still down when the other one lif
   await chooseGame(ann, 'Jetski Dash');
   await gesture(ann.getByTestId('gesture'));
   const pad = bob.getByTestId('gesture');
-  await expect(pad).toHaveAttribute('data-state', 'straight');
+  await expect(pad).toHaveAttribute('data-state', 'centre');
   const box = (await pad.boundingBox())!;
   const thumb = (pointerId: number, side: 'left' | 'right') => ({
     pointerId,
@@ -497,7 +497,7 @@ test('a held surface follows the thumb that is still down when the other one lif
   await pad.dispatchEvent('pointerup', thumb(1, 'left'));
   await expect(pad).toHaveAttribute('data-state', 'right');
   await pad.dispatchEvent('pointerup', thumb(3, 'right'));
-  await expect(pad).toHaveAttribute('data-state', 'straight');
+  await expect(pad).toHaveAttribute('data-state', 'centre');
 });
 
 test('a thumb that slid across the surface holds the side it is on now, not the side it landed on', async ({ browser }) => {
@@ -505,7 +505,7 @@ test('a thumb that slid across the surface holds the side it is on now, not the 
   await chooseGame(ann, 'Jetski Dash');
   await gesture(ann.getByTestId('gesture'));
   const pad = bob.getByTestId('gesture');
-  await expect(pad).toHaveAttribute('data-state', 'straight');
+  await expect(pad).toHaveAttribute('data-state', 'centre');
   const box = (await pad.boundingBox())!;
   const thumb = (pointerId: number, across: number) => ({
     pointerId,

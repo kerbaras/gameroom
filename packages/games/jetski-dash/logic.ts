@@ -1,6 +1,5 @@
-import { z } from 'zod';
-import { placeOf } from '../../shared/results';
-import { defineGame } from '../../engine/game-sdk';
+import { game, steer } from '@tapup/engine';
+import { ordinal } from '@tapup/shared/results';
 
 /**
  * Jetski Dash: everyone rides the same bay at the same fixed speed and only steers, by tilting the
@@ -14,7 +13,6 @@ import { defineGame } from '../../engine/game-sdk';
 
 export const STEP_MS = 20;
 const READY_MS = 4_000;
-const TICK_MS = 100;
 /** Lets the pack reach the line on the TV before the results. */
 const PHOTO_MS = 2_500;
 
@@ -88,8 +86,6 @@ export interface Rider {
   v: number;
   /** What the phone last asked for, -1 (hard left) to 1. */
   steer: number;
-  /** When the phone asked, on its own clock; orders the asks. */
-  steerAt: number;
   /** Race ms when the server heard it. */
   heard: number;
   /** Ms of course ridden. */
@@ -99,17 +95,8 @@ export interface Rider {
   /** Race ms until which the jetski is spinning, or -1. */
   spinUntil: number;
   hits: number;
-}
-
-interface State {
-  startsAt: number;
-  /** Race ms simulated so far; a multiple of STEP_MS. */
-  t: number;
-  seed: number;
-  course: Mark[];
-  riders: Record<string, Rider>;
-  /** Metres by player id, fixed when the first rider crosses the line. */
-  final: Record<string, number> | null;
+  /** Metres ridden when the first rider crossed the line, which is what counts; everyone rides on for the photo. */
+  final?: number;
 }
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
@@ -265,80 +252,55 @@ export function stepRace(riders: readonly Rider[], course: readonly Mark[], t: n
 /** A rider's score, to the tenth of a metre: one step of the race is 0.6 m, so only riders level on the water tie. */
 const metres = (f: Rider) => Math.round(Math.min(f.d, RUN_MS) * METRES_PER_MS * 10) / 10;
 
-function ride(s: State, now: number): boolean {
-  let won = false;
-  while (s.t + STEP_MS <= now - s.startsAt) {
-    stepRace(Object.values(s.riders), s.course, s.t);
-    s.t += STEP_MS;
-    if (!s.final && Object.values(s.riders).some((f) => f.d >= RUN_MS)) {
-      s.final = Object.fromEntries(Object.entries(s.riders).map(([id, f]) => [id, metres(f)]));
-      won = true;
-    }
-  }
-  return won;
+const called = (riders: Record<string, Rider>) => Object.values(riders).some((f) => f.final !== undefined);
+
+interface Bay {
+  /** What the TV lays the same course out from. */
+  seed: number;
+  course: Mark[];
 }
 
-export const jetskiDash = defineGame({
+export const jetskiDash = game({
   id: 'jetski-dash',
   name: 'Jetski Dash',
   blurb: 'Tilt your phone to steer. Dodge the rocks and buoys at full speed.',
-  minPlayers: 1,
-  maxPlayers: 8,
-  input: z.object({ steer: z.number().min(-1).max(1), at: z.number().int().nonnegative() }),
-
-  init(ctx, players): State {
-    const startsAt = ctx.now() + READY_MS;
-    ctx.setTimer('tick', READY_MS + TICK_MS);
-    ctx.setTimer('end', READY_MS + CAP_MS);
-    const seed = Math.floor(ctx.rng() * 0x7fffffff);
-    return {
+  players: [1, 8],
+})
+  .world({
+    map(rng): Bay {
+      const seed = Math.floor(rng() * 0x7fffffff);
+      return { seed, course: buildCourse(seed) };
+    },
+    spawn: (i, count): Rider => ({
+      x: 0.5 + (i - (count - 1) / 2) * (0.7 / Math.max(count, 4)), aside: 0, v: 0, steer: 0, heard: 0, d: 0, next: 0, spinUntil: -1, hits: 0,
+    }),
+    physics: {
+      stepMs: STEP_MS,
+      step({ map, bodies }, t) {
+        const riders = Object.values(bodies);
+        stepRace(riders, map.course, t);
+        if (!called(bodies) && riders.some((f) => f.d >= RUN_MS)) for (const f of riders) f.final = metres(f);
+      },
+    },
+  })
+  .round({ readyMs: READY_MS, playMs: CAP_MS, outroMs: PHOTO_MS, score: (f) => f.final ?? metres(f), over: ({ bodies }) => called(bodies) })
+  .control('steer', steer('x', 'Tilt to steer', 'Hold a side to steer'), (f, to, _world, { t }) => {
+    f.steer = to;
+    f.heard = Math.max(0, t);
+  })
+  .build({
+    tv: ({ map, bodies }, { startsAt, t }) => ({
       startsAt,
-      t: 0,
-      seed,
-      course: buildCourse(seed),
-      riders: Object.fromEntries(
-        players.map((p, i): [string, Rider] => [
-          p.id,
-          { x: 0.5 + (i - (players.length - 1) / 2) * (0.7 / Math.max(players.length, 4)), aside: 0, v: 0, steer: 0, steerAt: -1, heard: 0, d: 0, next: 0, spinUntil: -1, hits: 0 },
-        ]),
-      ),
-      final: null,
-    };
-  },
-
-  onInput(s, ctx, playerId, input) {
-    const f = s.riders[playerId];
-    // The SSE fallback posts each input on its own request, so an older lean can arrive after a newer one.
-    if (!f || input.at <= f.steerAt) return;
-    if (ride(s, ctx.now())) ctx.setTimer('end', PHOTO_MS);
-    f.steerAt = input.at;
-    f.steer = input.steer;
-    f.heard = Math.max(0, ctx.now() - s.startsAt);
-  },
-
-  onTimer(s, ctx, name) {
-    if (ride(s, ctx.now())) ctx.setTimer('end', PHOTO_MS);
-    if (name === 'tick') ctx.setTimer('tick', TICK_MS);
-    else if (name === 'end') ctx.end(s.final ?? Object.fromEntries(Object.entries(s.riders).map(([id, f]) => [id, metres(f)])));
-  },
-
-  onLeave(s, _ctx, playerId) {
-    delete s.riders[playerId];
-  },
-
-  tvView: (s) => ({ startsAt: s.startsAt, runMs: RUN_MS, t: s.t, seed: s.seed, riders: s.riders, final: s.final }),
-  padView: (s, playerId) => {
-    const f = s.riders[playerId];
-    // Everyone rides on past the line for the photo, so once it is crossed the places are the ones the results will show.
-    const place = s.final ? placeOf(s.final, playerId) : f ? Object.values(s.riders).filter((o) => o.d > f.d).length + 1 : 1;
-    return {
-      startsAt: s.startsAt,
-      place,
-      of: Object.keys(s.riders).length,
-      hits: f?.hits ?? 0,
-      spinning: f ? s.t < f.spinUntil : false,
-      steer: f?.steer ?? 0,
-      over: s.final !== null,
-    };
-  },
-});
+      runMs: RUN_MS,
+      t,
+      seed: map.seed,
+      riders: bodies,
+      final: called(bodies) ? Object.fromEntries(Object.entries(bodies).map(([id, f]) => [id, f.final!])) : null,
+    }),
+    phone(f, { bodies }, { t }) {
+      const ridden = (o: Rider) => o.final ?? o.d;
+      const place = 1 + Object.values(bodies).filter((o) => ridden(o) > ridden(f)).length;
+      const spinning = t < f.spinUntil;
+      return { big: ordinal(place), note: spinning ? 'Splash! Hang on…' : undefined, buzz: spinning };
+    },
+  });
