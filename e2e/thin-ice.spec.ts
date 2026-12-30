@@ -37,12 +37,19 @@ test('Thin Ice: swipes hop, a tap stomps, standing still sinks, and three rounds
   await gesture(pad);
   await expect(charge).toHaveAttribute('data-ready', 'false');
 
-  // Ann keeps to fresh ice while Bob never moves, so the ice under him goes first.
-  for (const dir of ['left', 'left', 'left', 'down', 'right', 'right', 'right', 'right'] as const) {
-    await gesture(pad, dir);
-    await ann.waitForTimeout(700);
-  }
-  await expect(skaters.nth(1)).toHaveAttribute('data-wet', 'true', { timeout: 15_000 });
-  await expect(bob.getByTestId('gesture')).toHaveAttribute('data-state', /wet|over/);
+  // Bob never moves, so the ice under him goes first. Ann keeps to ice nobody has cracked, which holds however slowly
+  // she hops: the tile to her left, stepped on once and stomped beside, would break under her 900 ms after she landed.
+  // Bob is only shown in the water until the next round, so watch for it while she moves, not after.
+  const sinks = (async () => {
+    await expect(skaters.nth(1)).toHaveAttribute('data-wet', 'true', { timeout: 15_000 });
+    await expect(bob.getByTestId('gesture')).toHaveAttribute('data-state', /wet|over/);
+  })();
+  const moves = (async () => {
+    for (const dir of ['down', 'left', 'left', 'left', 'up', 'up', 'right', 'right'] as const) {
+      await gesture(pad, dir);
+      await ann.waitForTimeout(700);
+    }
+  })();
+  await Promise.all([sinks, moves]);
   await expect(tv.getByTestId('results')).toBeVisible({ timeout: 90_000 });
 });
