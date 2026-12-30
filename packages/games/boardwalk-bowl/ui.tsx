@@ -216,7 +216,7 @@ function Sky() {
   return <canvas ref={canvas} className="bwl__sky-art" />;
 }
 
-function Lane({ player, bowler, view, best, now }: { player: Player; bowler: Bowler; view: TvView; best: number; now: () => number }) {
+function Lane({ player, bowler, view, best, final, now }: { player: Player; bowler: Bowler; view: TvView; best: number; final: boolean; now: () => number }) {
   const t = now();
   const shot = bowler.shot;
   const score = scoreOf(bowler.frames);
@@ -240,7 +240,7 @@ function Lane({ player, bowler, view, best, now }: { player: Player; bowler: Bow
           : open
             ? 'ready'
             : 'idle';
-  const champion = view.phase === 'over' && score === best && score > 0;
+  const champion = final && score === best && score > 0;
   const dust = useEffects<{ x: number; y: number }>();
   // The sheet only shows a ball once it has been seen to land.
   const shown = bowler.frames.map((balls, i) => (i === view.frame && shot && !landed ? balls.slice(0, -1) : balls));
@@ -328,6 +328,8 @@ export const boardwalkBowlUi: GameUi<Throw, TvView, PadView> = {
     const t = now();
     const bowling = players.filter((p) => p.id in view.bowlers);
     const best = Math.max(0, ...Object.values(view.bowlers).map((b) => scoreOf(b.frames)));
+    // The prize waits for the last ball on every lane to come to rest.
+    const final = view.phase === 'over' && Object.values(view.bowlers).every((b) => t >= b.readyAt);
     const headline =
       view.phase === 'ready'
         ? `Bowlers ready… ${secondsLeft(view.until, t)}`
@@ -348,7 +350,7 @@ export const boardwalkBowlUi: GameUi<Throw, TvView, PadView> = {
         </div>
         <ul className="bwl__alley" style={{ '--lanes': bowling.length } as CSSProperties}>
           {bowling.map((p) => (
-            <Lane key={p.id} player={p} bowler={view.bowlers[p.id]!} view={view} best={best} now={now} />
+            <Lane key={p.id} player={p} bowler={view.bowlers[p.id]!} view={view} best={best} final={final} now={now} />
           ))}
         </ul>
       </div>
