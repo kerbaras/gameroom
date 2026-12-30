@@ -8,6 +8,9 @@ const WEIGH_MS = 1_500;
 /** Then no more butter counts, and the winner cheers. */
 const CHEER_MS = 1_500;
 
+/** Nobody left to beat: the round is over, and the butter as it was. */
+const alone = ({ bodies }: { bodies: Record<string, unknown> }) => Object.keys(bodies).length < 2;
+
 export const butterChurn = game({
   id: 'butter-churn',
   name: 'Butter Churn',
@@ -20,10 +23,10 @@ export const butterChurn = game({
     playMs: CHURN_MS,
     outroMs: WEIGH_MS + CHEER_MS,
     score: ({ grams }) => grams,
-    over: ({ bodies }) => Object.keys(bodies).length < 2,
+    over: alone,
   })
-  .control('churn', shake('Shake!', { swipe: 'Swipe fast!', perSecond: 34, shows: { unit: 'g' } }), (churn, grams, _world, { t }) => {
-    if (t < CHURN_MS + WEIGH_MS) churn.grams += grams;
+  .control('churn', shake('Shake!', { swipe: 'Swipe fast!', perSecond: 34, shows: { unit: 'g' } }), (churn, grams, world, { t }) => {
+    if (t < CHURN_MS + WEIGH_MS && !alone(world)) churn.grams += grams;
   })
   .build({
     tv: ({ bodies }, { startsAt, finishAt }) => ({

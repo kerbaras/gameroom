@@ -57,6 +57,11 @@ describe('Butter Churn', () => {
       expect(g.tv().endsAt).toBeGreaterThan(g.now());
       g.leave(2);
       expect(g.tv().endsAt).toBe(g.now());
+      // The butter is final: more of it changes nothing, not even while the last player cheers.
+      g.input(0, churn(12));
+      g.advance(g.tv().weighedAt - g.now());
+      g.input(0, churn(12));
+      expect(g.tv().butter).toEqual({ p1: 8 });
       g.advance(4_000);
     });
     expect(game.scores).toEqual({ p1: 8 });
