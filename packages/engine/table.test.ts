@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { game, LATE_MS, peek, pick, swipe, tap, type ControlInput } from '.';
+import { lookAhead } from './Controller';
 import { playGame } from './testing';
 
 interface Table {
@@ -116,6 +117,17 @@ describe('a game with a table', () => {
     expect(scores).toEqual({ p2: 1 });
   });
 
+  it('ranks a player who left with the score they had', () => {
+    const { scores, left } = playGame(words(), 3, (g) => {
+      g.input(0, word('hi', 1));
+      g.leave(0);
+      g.input(2, word('hi', 2));
+      g.leave(1);
+    });
+    expect(scores).toEqual({ p3: 1 });
+    expect(left).toEqual({ p1: 1, p2: 0 });
+  });
+
   it('refuses a phase with a control nobody declared, or more than two', () => {
     const table = { deal: () => ({}), score: () => 0 };
     const build = (controls: string[]) =>
@@ -181,5 +193,27 @@ describe('a game with a table', () => {
       g.leave(2);
     });
     expect(scores).toEqual({ p1: 0, p2: 0 });
+  });
+
+  it('lets a phone show what it has sent until the game has dealt with it or the phase is over', () => {
+    const dial = game({ id: 'dial', name: 'Dial', blurb: '', players: [2, 4] })
+      .table({ deal: () => ({ value: 0 }), score: () => 0 })
+      .phases({ turn: { ms: 1_000, controls: ['turn'], acts: (_, players) => players, next: () => 'turn' } })
+      .control('turn', swipe('Turn'), (table) => void (table.value += 1))
+      .build({ tv: () => ({}), phone: ({ value }) => ({ big: `${value}`, ahead: value }) });
+    playGame(dial, 2, (g) => {
+      const sent = [1, 2].map((ms): ControlInput => ({ control: 'turn', value: 'up', at: g.now() + ms, turn: 1 }));
+      const shown = () =>
+        lookAhead(g.pad(0), sent, (view) => ({ ...view, big: `${(view.ahead as number) + 1}`, ahead: (view.ahead as number) + 1 })).big;
+      expect(shown()).toBe('2');
+      g.input(0, sent[0]!);
+      expect([g.pad(0).big, shown()]).toEqual(['1', '2']);
+      g.input(0, sent[1]!);
+      expect([g.pad(0).big, shown()]).toEqual(['2', '2']);
+      sent.push({ ...sent[1]!, at: g.now() + 3 });
+      expect(shown()).toBe('3');
+      g.advance(1_000);
+      expect(shown()).toBe('2');
+    });
   });
 });

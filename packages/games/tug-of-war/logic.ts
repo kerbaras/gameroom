@@ -40,6 +40,8 @@ interface Rope {
   beatMs: number;
   /** Where the knot is, from -1 to 1. A round is over once it gets to either end. */
   at: number;
+  /** A team with nobody left on the rope let go of it. */
+  forfeit?: true;
 }
 
 interface Puller {
@@ -53,6 +55,8 @@ const beatOf = (round: number) => BEAT_MS[Math.min(round, BEAT_MS.length) - 1]!;
 const sizeOf = (pullers: Record<string, Puller>, team: Team) => Object.values(pullers).filter((p) => p.team === team).length;
 /** The team holding more rope; null when it is level. */
 export const ahead = (rope: number): Team | null => (rope === 0 ? null : rope < 0 ? 0 : 1);
+/** What the round is worth to a team: 1 for taking it, and a whole match when the other team let go, so no one who left ranks above those who stayed. */
+const worth = ({ at, forfeit }: Rope, team: Team) => (ahead(at) !== team ? 0 : forfeit ? ROUNDS : 1);
 
 export const tugOfWar = game({
   id: 'tug-of-war',
@@ -70,6 +74,7 @@ export const tugOfWar = game({
       const settled = Math.abs(map.at) === 1 || t >= ROUND_MS + SETTLE_MS;
       // A team with nobody left on the rope has let go, even of a round it had just won: the match ends here.
       map.at = gone === 0 ? 1 : -1;
+      map.forfeit = true;
       if (!settled) finishIn(0);
     },
   })
@@ -80,7 +85,7 @@ export const tugOfWar = game({
     outroMs: SETTLE_MS + SHOW_MS,
     lateMs: LAG_MS,
     // Teammates win or lose together: everyone scores the rounds their team took.
-    score: ({ team }, { map }) => (ahead(map.at) === team ? 1 : 0),
+    score: ({ team }, { map }) => worth(map, team),
     decided: ({ bodies }, scores) => Math.max(...Object.values(scores)) > ROUNDS / 2 || !sizeOf(bodies, 0) || !sizeOf(bodies, 1),
   })
   .control('pull', tap('Tap on the beat'), (p, _, { map, bodies }, { t, madeAt, finishIn }) => {
@@ -107,7 +112,7 @@ export const tugOfWar = game({
       /** Rounds a team took before this one. */
       const wins = ([0, 1] as const).map((team) => {
         const one = pullers.find(([, p]) => p.team === team);
-        return one ? scores[one[0]]! - (ahead(map.at) === team ? 1 : 0) : 0;
+        return one ? scores[one[0]]! - worth(map, team) : 0;
       });
       return {
         round,
@@ -122,7 +127,6 @@ export const tugOfWar = game({
     },
     phone: ({ team, last }, { map }) => ({
       big: last ? WORD[last.pull] : undefined,
-      outcome: ahead(map.at) === null ? 'Level!' : ahead(map.at) === team ? 'Round won!' : 'Splash!',
       note: `Team ${TEAM[team]}`,
       // How much of the rope their team holds.
       fill: ((team === 0 ? -map.at : map.at) + 1) / 2,

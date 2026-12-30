@@ -66,15 +66,11 @@ export interface RoundDef<Level, Body> {
 export interface PhoneText {
   /** The one big number or word. */
   big?: string;
-  /** What takes its place once play has ended, as things stand now. The phone knows the time, so nothing has to be sent then. */
-  outcome?: string;
   /** A short line under it. */
   note?: string;
-  /** What takes the note's place once play has ended, instead of "Round over" or "Finish!". */
-  outcomeNote?: string;
   /** How full the bar under the controls' cue is, 0 to 1. */
   fill?: number;
-  /** Ms between the beats this player taps along to, the first as the round starts: the phone counts them in, shows them and ticks. */
+  /** Ms between the beats this player taps along to, the first as the round starts: the phone shows them and ticks, from the count-in on. */
   beatMs?: number;
   /** Which of the game's `seats` this player is in: their phone has that seat's controls and no others. */
   seat?: string;
@@ -109,6 +105,10 @@ export interface PhoneView extends PhoneText {
   more: boolean;
   /** For a game with a table: which phase this is, what there is to `pick` from, and what the player picked. */
   turn?: number;
+  /** When this phone made the last input this view has in it. */
+  heard?: number;
+  /** What the game's `ahead` works from. */
+  ahead?: unknown;
   options?: PickOption[];
   chosen?: string;
   die?: number;
@@ -400,6 +400,7 @@ class Builder<Level, Body> {
         finishIfOver(s, ctx);
       },
 
+      scores: scoresOf,
       tvView: (s) => views.tv(s.world, clockOf(s), scoresOf(s)),
       padView(s, playerId) {
         const { holds, made, startsAt, finishAt } = s;

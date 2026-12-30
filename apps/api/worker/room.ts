@@ -71,7 +71,7 @@ export class RoomObject extends DurableObject<Env> {
     // A restart closes every socket without a word, and takes the running game with it.
     if (room.tvConnected && !tv) this.store.tvLeft(room);
     for (const seat of room.seats) if (seat.connected && !seated.has(seat.id)) this.store.padLeft(room, seat.id);
-    if (room.phase === 'playing') Object.assign(room, { phase: 'lobby', gameId: null, results: null });
+    if (room.phase === 'playing') Object.assign(room, { phase: 'lobby', gameId: null, results: null, leavers: [] });
     this.settle();
   }
 

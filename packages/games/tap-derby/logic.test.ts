@@ -133,4 +133,41 @@ describe('Tap Derby', () => {
     const horses = { a: horse(100, 2), b: horse(100, 1), c: horse(60), d: horse(60), e: horse(10) };
     expect(Object.values(horses).map((each) => placeOf(each, horses))).toEqual([2, 1, 3, 3, 5]);
   });
+
+  it('has no winner when nobody left the gate', () => {
+    const game = playGame(tapDerby, 3, (g) => g.advance(3_000 + 45_000));
+    expect(game.scores).toEqual({ p1: 0, p2: 0, p3: 0 });
+  });
+
+  it('does not keep the finishers waiting for a rider whose phone is gone', () => {
+    const game = playGame(tapDerby, 3, (g) => {
+      g.advance(3_000);
+      gallop(g, { 0: GOAL - 10, 1: GOAL - 10, 2: 30 });
+      g.connection(2, false);
+      gallop(g, { 0: 10 });
+      // Bob is still riding, so the last call runs.
+      g.advance(2_000);
+      expect(g.scores).toBeNull();
+      gallop(g, { 1: 10 });
+      g.advance(1_999);
+      expect(g.scores).toBeNull();
+      g.advance(1);
+    });
+    expect(game.scores).toEqual({ p1: 3, p2: 2, p3: 1 });
+  });
+
+  it('waits again for a rider who comes back and gallops', () => {
+    const game = playGame(tapDerby, 2, (g) => {
+      g.advance(3_000);
+      gallop(g, { 0: GOAL - 10, 1: 30 });
+      g.connection(1, false);
+      g.connection(1, true);
+      g.input(1, tap(5));
+      gallop(g, { 0: 10 });
+      g.advance(2_000);
+      expect(g.scores).toBeNull();
+      g.advance(6_000);
+    });
+    expect(game.scores).toEqual({ p1: 2, p2: 1 });
+  });
 });

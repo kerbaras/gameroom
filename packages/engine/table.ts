@@ -58,6 +58,8 @@ export interface TablePhone extends Pick<PhoneText, 'big' | 'note' | 'buzz'> {
   signal?: Signal;
   /** What this player can choose from with a `pick`, the first one on show. The engine takes no other answer. */
   options?: PickOption[];
+  /** What the game's `ahead` needs to work out this phone's next screen by itself. Only this player gets it. */
+  ahead?: unknown;
   /** The id of what they chose. */
   chosen?: string;
 }
@@ -68,6 +70,8 @@ interface State<Table, Phase extends string> extends TableClock<Phase> {
   players: string[];
   /** Goes up with every phase. An input carrying another number was meant for a phase that is over. */
   turn: number;
+  /** By player: when they made the last input the game has dealt with, taken or not. */
+  heard: Record<string, number>;
 }
 
 type Handler<Table> = (table: Table, playerId: string, value: never, ctx: TableCtx) => void;
@@ -106,6 +110,8 @@ export class TableBuilder<Table, Phase extends string> {
     tv(table: Table, clock: TableClock<Phase>): TvV;
     /** Private to one player. */
     phone(table: Table, playerId: string, clock: TableClock<Phase>): TablePhone;
+    /** The game's `GameUi` has an `ahead`, which works from what `phone` returns as `ahead`. */
+    ahead?: true;
   }): GameDef<State<Table, Phase>, ControlInput, TvV, PhoneView> & { controls: Controls } {
     const { id, name, blurb, players: [minPlayers, maxPlayers] } = this.info;
     const { table: tableDef, phases, controls, handlers } = this.spec;
@@ -161,13 +167,14 @@ export class TableBuilder<Table, Phase extends string> {
 
       init(ctx, players) {
         const phase = Object.keys(phases)[0] as Phase;
-        const s: S = { table: tableDef.deal(players, ctx.rng), players: players.map((p) => p.id), phase, turn: 0, since: 0, deadline: 0 };
+        const s: S = { table: tableDef.deal(players, ctx.rng), players: players.map((p) => p.id), phase, turn: 0, since: 0, deadline: 0, heard: {} };
         enter(s, ctx, phase);
         return s;
       },
 
       onInput(s, ctx, playerId, { control, value, turn, at }) {
         if (turn !== s.turn || !phases[s.phase].controls?.includes(control) || !acting(s)?.includes(playerId)) return;
+        s.heard[playerId] = Math.max(at, s.heard[playerId] ?? 0);
         if (controls[control]!.kind === 'pick') {
           const { options } = views.phone(s.table, playerId, clockOf(s));
           if (!options?.some((option) => option.id === value)) return;
@@ -186,6 +193,7 @@ export class TableBuilder<Table, Phase extends string> {
         else finishIfDone(s, ctx);
       },
 
+      scores: scoresOf,
       tvView: (s) => views.tv(s.table, clockOf(s)),
       padView: (s, playerId) => {
         const phone = views.phone(s.table, playerId, clockOf(s));
@@ -199,6 +207,7 @@ export class TableBuilder<Table, Phase extends string> {
           made: {},
           more: false,
           turn: s.turn,
+          heard: s.heard[playerId],
           // A phone with nothing to do has only its note to show, unless it still shows what its player chose.
           use: acts || phone.chosen !== undefined ? names : names.filter((name) => controls[name]!.kind === 'peek'),
           done: !acts,
@@ -206,6 +215,6 @@ export class TableBuilder<Table, Phase extends string> {
         };
       },
     });
-    return { ...def, controls };
+    return { ...def, controls, ahead: views.ahead };
   }
 }
