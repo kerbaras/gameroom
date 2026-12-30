@@ -47,12 +47,16 @@ test("Liar's Dice: the bid is made on the dial, and only the player whose turn i
   await expect(shown).toHaveText('1 ×');
   await gesture(dial(bidder), 'up');
   await expect(shown).toHaveText('2 ×');
+  // A swipe that falls short does neither, and the next one works as usual.
+  await gesture(dial(bidder), 'up', undefined, 20);
+  await gesture(dial(bidder), 'up');
+  await expect(shown).toHaveText('3 ×');
   // Assistive technology activates the dial with a click that no pointer made.
   await dial(bidder).evaluate((el) => (el as HTMLElement).click());
   await expect(dial(bidder)).toHaveCount(0);
 
   const [caller] = await onTurn();
   await liar(caller).tap();
-  await expect(caller.getByText(/The bid was 2/)).toBeVisible();
+  await expect(caller.getByText(/The bid was 3/)).toBeVisible();
   await expect(tv.locator('[data-sprite="bell"]')).toBeVisible();
 });

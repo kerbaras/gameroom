@@ -203,7 +203,7 @@ export const liarsDice = game({
   .control('dial', swipe('Swipe up or across'), (table, _, dir) => {
     table.dial = turnDial(table.dial!, dir, table.bid, totalDice(table));
   })
-  .control('bid', tap('Tap to bid'), (table, _, __, ctx) => placeBid(table, table.dial!, ctx))
+  .control('bid', tap('Tap to bid', { careful: true }), (table, _, __, ctx) => placeBid(table, table.dial!, ctx))
   .control('liar', tap('Liar!'), (table, _, __, ctx) => challenge(table, ctx))
   .build({
     tv: (table, { phase, deadline }) => ({

@@ -68,7 +68,7 @@ const STEPS = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1], diagona
  * With `when`, the finger goes down the moment the surface matches that selector, for a touch the game
  * only accepts within a short window: start it before the action that opens the window.
  */
-export async function gesture(surface: Locator, dir?: keyof typeof STEPS, when?: string) {
+export async function gesture(surface: Locator, dir?: keyof typeof STEPS, when?: string, px = 80) {
   const [dx, dy] = dir ? STEPS[dir] : [0, 0];
   await surface.evaluate(async (el, { dx, dy, when }) => {
     const turn = () => new Promise((resolve) => setTimeout(resolve));
@@ -87,7 +87,7 @@ export async function gesture(surface: Locator, dir?: keyof typeof STEPS, when?:
     }
     touch('pointerup', to);
     await frame();
-  }, { dx: dx * 80, dy: dy * 80, when });
+  }, { dx: dx * px, dy: dy * px, when });
 }
 
 /** Swipes the host's remote until the home screen has `name` selected, however long the menu is. */
