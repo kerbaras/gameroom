@@ -64,6 +64,13 @@
 .controller--hand:not(.controller--idle) { flex-direction: column; gap: 1rem; }
 .controller--hand:not(.controller--idle) .controller__status { position: static; }
 .controller--hand:not(.controller--idle) .controller__big { background: #fff8de; }
+/* A picture only this player may see fills the phone under the words, and the touch areas lie over it. */
+.controller--scene { flex-direction: column; gap: 0.75rem; }
+.controller--scene .controller__status { position: static; flex: none; max-width: none; padding: 0.75rem 1rem; }
+.controller__scene { flex: 1; min-height: 0; display: grid; place-items: center; }
+.controller--scene .controller__controls { position: absolute; inset: 0; }
+.controller--scene .controller__control { background: none; border-color: transparent; box-shadow: none; }
+.controller--scene .controller__control > * { display: none; }
 /* Nothing to do but look up: what the phone has to say takes the whole of it. */
 .controller--idle .controller__controls { display: none; }
 .controller--idle .controller__status {

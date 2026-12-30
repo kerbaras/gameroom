@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type FC } from 'react';
 import { useTicker } from './client/clock';
 import { GestureSurface, SHAKE_MIN, useMotionAccess, useShake, useTilt, type Press } from './client/gestures';
 import { useBlow } from './client/mic';
@@ -28,13 +28,15 @@ interface Props {
   view: PhoneView;
   send: (input: ControlInput) => void;
   now: () => number;
+  /** The game's drawing of `view.scene`. */
+  Scene?: FC<{ scene: any; now: () => number }>;
 }
 
 /**
  * The phone of a game that declares its controls: one touch area for each, sharing the screen, so a single control is
  * the whole phone, and so are a swipe and a tap together. Before the round it counts down, and after it the controls are off.
  */
-export function Controller({ controls, view, send, now }: Props) {
+export function Controller({ controls, view, send, now, Scene }: Props) {
   const { beatMs, signal } = view;
   useTicker(signal ? 16 : beatMs ? 33 : undefined);
   const lastAt = useRef(0);
@@ -71,7 +73,7 @@ export function Controller({ controls, view, send, now }: Props) {
     : {};
   const big = waiting ? Math.ceil((view.startsAt - t) / (beatMs ?? 1000)) : (finished && view.outcome) || view.big;
   return (
-    <div className={`controller${all.length ? '' : ' controller--idle'}${view.hand ? ' controller--hand' : ''}${signal && !over ? (go ? ' controller--go' : ' controller--wait') : ''}`}>
+    <div className={`controller${all.length ? '' : ' controller--idle'}${view.hand ? ' controller--hand' : ''}${Scene && view.scene ? ' controller--scene' : ''}${signal && !over ? (go ? ' controller--go' : ' controller--wait') : ''}`}>
       <div className="controller__status">
         {view.hand && (
           <p className="controller__hand" data-testid="controller-hand" aria-label="Your dice">
@@ -88,6 +90,11 @@ export function Controller({ controls, view, send, now }: Props) {
         )}
         <p className="controller__note">{finished ? (view.outcomeNote ?? (view.more ? 'Round over' : 'Finish!')) : !waiting && (missed ? signal.missed : go ? signal.note : view.note)}</p>
       </div>
+      {Scene && !!view.scene && (
+        <div className="controller__scene" data-testid="controller-scene">
+          <Scene scene={view.scene} now={now} />
+        </div>
+      )}
       <div
         className="controller__controls"
         onKeyDownCapture={(e) => {

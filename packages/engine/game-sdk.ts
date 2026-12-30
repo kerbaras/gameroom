@@ -63,4 +63,6 @@ export interface GameUi<In = unknown, TvV = unknown, PadV = unknown> {
   Tv: FC<{ view: TvV; players: Player[]; now: () => number }>;
   /** Left out by a game that declares `controls`. */
   Pad?: FC<{ view: PadV; me: Player; send: (input: In) => void; now: () => number }>;
+  /** Draws the `scene` of a game that declares `controls`, between the words and the touch areas. It takes no touches. */
+  Scene?: FC<{ scene: any; now: () => number }>;
 }

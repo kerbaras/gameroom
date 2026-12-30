@@ -1,4 +1,4 @@
-import { defineGame, type Ctx, type GameDef } from './game-sdk';
+import { defineGame, type Ctx, type GameDef, type Player } from './game-sdk';
 import { controlInput, MAX_BATCH, MAX_CONTROLS, type Control, type ControlInput, type Controls, type ControlValues, type PickOption } from './controls';
 import { TableBuilder, type PhaseDef, type TableDef } from './table';
 
@@ -25,12 +25,14 @@ export interface EngineCtx extends Ctx {
 }
 
 export interface WorldDef<Level, Body> {
-  /** Makes a round's map, for a game that has one. Draw every random number from `rng`, so a seed always gives the same map. */
-  map?(rng: () => number, players: number, round: number): Level;
+  /** Makes a round's map, for a game that has one. Draw every random number from `rng`, so a seed always gives the same map. `before` is the world of the round that ended. */
+  map?(rng: () => number, players: number, round: number, before?: World<Level, Body>): Level;
   /** Puts player `index` of `count` into the world, at the start of each round. `before` is what they were as the last one ended. */
-  spawn(index: number, count: number, map: Level, before?: Body): Body;
+  spawn(index: number, count: number, map: Level, before: Body | undefined, player: Player): Body;
   /** A player left for good. Without it their body is taken out of the world. */
   leave?(world: World<Level, Body>, playerId: string, ctx: EngineCtx): void;
+  /** A player's phone lost its connection. Holds are let go anyway; this is for what goes on without one. */
+  away?(body: Body): void;
   /** For a world that moves by itself; without it only the players' controls change anything. */
   physics?: {
     stepMs: number;
@@ -76,6 +78,8 @@ export interface PhoneText {
   seat?: string;
   /** This player is done before the others: their controls switch off. */
   done?: boolean;
+  /** What the game's own `Scene` draws on this phone, for something only this player may see. */
+  scene?: unknown;
   /** Something to feel as well as read: a phone that can buzzes each time this turns true. iPhones cannot, so say it in `note` too. */
   buzz?: boolean;
 }
@@ -140,6 +144,8 @@ export interface HandDie {
 
 interface State<Level, Body> extends Clock {
   world: World<Level, Body>;
+  /** Everyone who started, by player id. */
+  cast: Record<string, Player>;
   /** By player, then control: whether a hold is down or a steer is off centre, and when its phone last changed it. */
   holds: Record<string, Record<string, { down: boolean; at: number }>>;
   /** By player, then control: how much of a mash, a shake or a blow has counted. */
@@ -246,18 +252,19 @@ class Builder<Level, Body> {
     const more = (s: State<Level, Body>) =>
       s.round < rounds && Object.keys(s.holds).length >= minPlayers && !round.decided?.(s.world, scoresOf(s));
 
-    const startRound = (ctx: Ctx, players: string[], number: number, last?: State<Level, Body>): State<Level, Body> => {
+    const startRound = (ctx: Ctx, cast: Record<string, Player>, players: string[], number: number, last?: State<Level, Body>): State<Level, Body> => {
       const readyMs = typeof round.readyMs === 'number' ? round.readyMs : round.readyMs(number);
       const startsAt = ctx.now() + readyMs;
       if (physics) ctx.setTimer('view', readyMs + viewMs);
-      const map = worldDef.map?.(ctx.rng, players.length, number) as Level;
+      const map = worldDef.map?.(ctx.rng, players.length, number, last?.world) as Level;
       return {
         startsAt,
         finishAt: startsAt + round.playMs,
         endsAt: ctx.setTimer('end', readyMs + round.playMs + round.outroMs),
         t: 0,
         round: number,
-        world: { map, bodies: Object.fromEntries(players.map((p, i) => [p, worldDef.spawn(i, players.length, map, last?.world.bodies[p])])) },
+        world: { map, bodies: Object.fromEntries(players.map((p, i) => [p, worldDef.spawn(i, players.length, map, last?.world.bodies[p], cast[p]!)])) },
+        cast,
         holds: Object.fromEntries(players.map((p) => [p, {}])),
         made: Object.fromEntries(players.map((p) => [p, {}])),
         seats: {},
@@ -332,7 +339,7 @@ class Builder<Level, Body> {
       maxPlayers,
       input: controlInput(controls),
 
-      init: (ctx, players) => startRound(ctx, players.map((p) => p.id), 1),
+      init: (ctx, players) => startRound(ctx, Object.fromEntries(players.map((p) => [p.id, p])), players.map((p) => p.id), 1),
 
       onInput(s, ctx, playerId, { control, value, at }) {
         const holds = s.holds[playerId];
@@ -364,7 +371,7 @@ class Builder<Level, Body> {
       onTimer(s, ctx, timer) {
         advance(s, ctx);
         if (timer === 'view') ctx.setTimer('view', viewMs);
-        else if (more(s)) Object.assign(s, startRound(ctx, Object.keys(s.holds), s.round + 1, s));
+        else if (more(s)) Object.assign(s, startRound(ctx, s.cast, Object.keys(s.holds), s.round + 1, s));
         else ctx.end(scoresOf(s));
       },
 
@@ -374,6 +381,8 @@ class Builder<Level, Body> {
         if (connected) return;
         advance(s, ctx);
         letGo(s, ctx, playerId);
+        const body = s.world.bodies[playerId];
+        if (body) worldDef.away?.(body);
       },
 
       onLeave(s, ctx, playerId) {
