@@ -2,8 +2,13 @@ Word Bomb art
 
 The players are the console's avatars, drawn by the framework (packages/engine/client/avatar).
 
-Every image in art/ is original pixel art drawn for this game in the console's Sunset Club style,
-part of this repository under its own licence; none comes from a third-party pack.
+The bomb, hearts, coins, trophy and every effect (spark, burst, smoke, alert, stun, pop, confetti) are the
+Sunset Club sprite kit's, drawn by the framework (packages/engine/client/sprites).
+
+art/ground.png is four "orchard" tiles from the kit's side view terrain (dist/kit/Terrain/side.png and
+side-1 to side-3, built by `npm run assets`), set side by side. The other images in art/ (the dusk sky)
+are original pixel art drawn for this game in the same style. All of it is part of this repository under
+its own licence; none comes from a third-party pack.
 The type is the console's display font.
 
 Other files:
