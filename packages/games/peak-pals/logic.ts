@@ -51,7 +51,7 @@ interface Body {
 interface Pal extends Body {
   dir: -1 | 0 | 1;
   facing: -1 | 1;
-  /** How far the player has walked under their own steam since then, in tiles. */
+  /** How far the player has walked under their own steam since `dir` last changed, in tiles. */
   run: number;
   /** The last moments of that walk, oldest first: when, and how far. */
   trail: Array<[at: number, dx: number]>;

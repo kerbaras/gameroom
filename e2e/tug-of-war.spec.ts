@@ -114,3 +114,34 @@ test('Tug of War: eight pullers each show their whole name, apart from the other
     expect(tag.bottom, tag.name!).toBeLessThanOrEqual(720);
   }
 });
+
+test('Tug of War: the ring on the phone stays clear of the words and the bar, upright and on its side', async ({ browser }) => {
+  const { tv, joinUrl } = await openTv(browser);
+  const ann = await openPhone(browser, joinUrl, 'Ann');
+  await openPhone(browser, joinUrl, 'Bob');
+  await expectSeats(tv, ['Ann', 'Bob']);
+  await chooseGame(ann, 'Tug of War');
+  await gesture(ann.getByTestId('gesture'));
+  await expect(ann.getByText('Team Sun')).toBeVisible({ timeout: 8_000 });
+  for (const size of [{ width: 390, height: 844 }, { width: 320, height: 568 }, { width: 844, height: 390 }, { width: 568, height: 320 }]) {
+    await ann.setViewportSize(size);
+    // The ring only shrinks from its full size, so its box is measured without the scale.
+    const overlaps = () =>
+      ann.evaluate(() => {
+        const box = (el: Element) => el.getBoundingClientRect();
+        const ring = document.querySelector<HTMLElement>('[data-testid="controller-ring"]')!;
+        const { x, y, width, height } = box(ring);
+        const [cx, cy, half] = [x + width / 2, y + height / 2, ring.offsetWidth / 2];
+        const pad = box(document.querySelector('[data-testid="gesture"]')!);
+        const others = [...document.querySelectorAll('[data-testid="gesture"] > :not(.controller__cues), .controller__status > *')];
+        return [
+          ...others.filter((el) => {
+            const r = box(el);
+            return r.left < cx + half && r.right > cx - half && r.top < cy + half && r.bottom > cy - half;
+          }).map((el) => el.textContent || el.className),
+          ...(cy + half > pad.bottom || cy - half < pad.top ? ['the edge'] : []),
+        ];
+      });
+    await expect.poll(overlaps, { message: `${size.width} x ${size.height}` }).toEqual([]);
+  }
+});
