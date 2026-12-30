@@ -353,6 +353,53 @@ describe('a game with a round to spare', () => {
   });
 });
 
+describe('a game with a picture for one phone', () => {
+  /** One walker, the next player each round, goes on by themselves until told to stop. Only their phone shows where they are. */
+  const walkers = game({ id: 'walkers', name: 'Walkers', blurb: '', players: [2, 4] })
+    .world<{ walker: number }, { walks: boolean; going: boolean; x: number; name: string }>({
+      map: (_rng, players, _round, before) => ({ walker: before ? (before.map.walker + 1) % players : 0 }),
+      spawn: (index, _count, { walker }, _before, { name }) => ({ walks: index === walker, going: false, x: 0, name }),
+      away(body) {
+        body.going = false;
+      },
+      physics: {
+        stepMs: 20,
+        step({ bodies }) {
+          for (const body of Object.values(bodies)) if (body.going) body.x++;
+        },
+      },
+    })
+    .round({ count: 2, readyMs: 0, playMs: 1_000, outroMs: 0, score: ({ x }) => x })
+    .control('go', tap('Tap to go'), (body) => {
+      body.going = true;
+    })
+    .build({
+      tv: ({ bodies }) => Object.values(bodies).map(({ name }) => name),
+      scene: ({ walks, x }) => (walks ? { x } : undefined),
+    });
+
+  it('sends the picture to that phone alone, and makes the next round from the last', () => {
+    playGame(walkers, 2, (g) => {
+      expect(walkers.scene).toBe(true);
+      expect(twoControls.scene).toBe(false);
+      expect(g.tv()).toEqual(g.players.map(({ name }) => name));
+      expect([g.pad(0).scene, g.pad(1).scene]).toEqual([{ x: 0 }, undefined]);
+      g.advance(1_000);
+      expect([g.pad(0).scene, g.pad(1).scene]).toEqual([undefined, { x: 0 }]);
+    });
+  });
+
+  it('stops what goes on without a hold when its phone is lost', () => {
+    playGame(walkers, 2, (g) => {
+      g.input(0, { control: 'go', value: true, at: g.now() });
+      g.advance(200);
+      g.connection(0, false);
+      g.advance(400);
+      expect(g.pad(0).scene).toEqual({ x: 10 });
+    });
+  });
+});
+
 describe('a game of effort', () => {
   const pumps = game({ id: 'pumps', name: 'Pumps', blurb: '', players: [1, 8] })
     .world({ spawn: () => ({ air: 0, taps: 0 }) })
@@ -429,6 +476,17 @@ describe('the phone', () => {
 
   it("has only the touch areas of the player's seat", () => {
     expect(labels(draw({ a: tap('Jump'), b: tap('Duck'), c: tap('Fire') }, 2_000, { use: ['c'] }))).toEqual(['Fire']);
+  });
+
+  it('draws the picture this phone was given, and the touch areas over it', () => {
+    const Scene = ({ scene }: { scene: { x: number } }) => createElement('i', null, `at ${scene.x}`);
+    const shown = (scene?: unknown) => {
+      const view: PhoneView = { startsAt: 0, finishAt: 1_000, held: [], made: {}, more: false, scene };
+      return renderToStaticMarkup(createElement(Controller, { controls: twoControls.controls, view, send: () => {}, now: () => 500, Scene }));
+    };
+    expect(shown({ x: 3 })).toContain('at 3');
+    expect(shown({ x: 3 })).toContain('controller--scene');
+    expect(shown()).not.toContain('controller--scene');
   });
 
   it('counts a beat in, then closes a ring on the cue with every one', () => {
