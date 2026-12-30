@@ -109,7 +109,17 @@ test('Peak Pals: one player stands on the other to reach the key, and both go th
   await walkOn(bob).focus();
   await bob.keyboard.press('ArrowRight');
   await expect.poll(async () => (await where(tv, 1)).x).toBeGreaterThan(bobStart + 0.5);
+  // Space and the up arrow jump from there, and the walk goes on.
+  const bobPal = tv.getByTestId('pp-pal').nth(1);
+  for (const key of ['Space', 'ArrowUp']) {
+    await expect(bobPal).not.toHaveAttribute('data-pose', 'jump');
+    await bob.keyboard.press(key);
+    await expect(bobPal).toHaveAttribute('data-pose', 'jump');
+    await expect(walkOn(bob)).toHaveAttribute('data-state', 'right');
+  }
   await bob.keyboard.press('ArrowDown');
+  await expect(walkOn(bob)).toHaveAttribute('data-state', 'centre');
+  await expect(bobPal).not.toHaveAttribute('data-pose', 'jump');
 
   // Two thumbs on the walking surface: the newest one leads, and lifting it hands back to the one still down.
   const surface = walkOn(bob);
