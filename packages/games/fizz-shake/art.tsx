@@ -69,16 +69,16 @@ function runs(pick: (x: number, y: number) => string | null): Array<{ fill: stri
 }
 
 /**
- * A soda bottle with the player's cap on. `pressure` is how close it is to popping, 0 to 1: the foam climbs the neck
- * a pixel at a time.
+ * A soda bottle with the player's cap on, or `open` once it has popped. `pressure` is how close it is to popping,
+ * 0 to 1: the foam climbs the neck a pixel at a time.
  */
-export function Bottle({ pressure, flavour }: { pressure: number; flavour: number }) {
+export function Bottle({ pressure, flavour, open = false }: { pressure: number; flavour: number; open?: boolean }) {
   const [drink, deep] = FLAVOURS[flavour % FLAVOURS.length]!;
   const p = Math.max(0, Math.min(1, pressure));
   const foamTop = DRINK_TOP - Math.round(p * (DRINK_TOP - MOUTH));
   const art = runs((x, y) => {
     const at = BOTTLE[y]![x]!;
-    if (at === '.') return null;
+    if (at === '.' || (open && y < MOUTH)) return null;
     if (at === '#') return INK;
     if (at === 'c') return 'var(--player)';
     if (at === 'C') return IVORY;
