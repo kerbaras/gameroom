@@ -1,0 +1,20 @@
+{
+  "name": "@tapup/games",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "exports": {
+    ".": "./index.ts",
+    "./*/ui": "./*/ui.tsx",
+    "./*": "./*.ts"
+  },
+  "dependencies": {
+    "@tapup/engine": "*",
+    "@tapup/shared": "*",
+    "react": "^19.3.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.4"
+  }
+}

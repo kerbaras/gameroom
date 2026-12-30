@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { GAMES } from '../../../../packages/games';
-import type { RoomState } from '../../../../packages/shared/protocol';
-import { GestureSurface } from '../../../../packages/engine/client/gestures';
+import { GAMES } from '@tapup/games';
+import type { RoomState } from '@tapup/shared/protocol';
+import { GestureSurface } from '@tapup/engine/client/gestures';
 import { thumbnailOf } from '../thumbnails';
 
 /** The game the home screen has selected: the room's choice, or the first game before anyone chose. */

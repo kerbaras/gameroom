@@ -1,5 +1,5 @@
 import { randomBytes, randomInt } from 'node:crypto';
-import { avatarColor, avatarFor, colors } from '../../../packages/engine/avatar';
+import { avatarColor, avatarFor, colors } from '@tapup/engine/avatar';
 import {
   CODE_ALPHABET,
   CODE_LENGTH,
@@ -11,7 +11,7 @@ import {
   type ErrorCode,
   type RoomPhase,
   type RoomState,
-} from '../../../packages/shared/protocol';
+} from '@tapup/shared/protocol';
 
 export const PLAYER_GLYPHS = ['★', '♥', '♦', '♣', '♠', '▲', '●', '■'];
 

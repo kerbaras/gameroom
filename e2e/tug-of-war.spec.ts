@@ -77,3 +77,41 @@ test('Tug of War: taps on the beat pull the rope, taps off it pull the wrong way
   await expect(tv.getByTestId('results')).toBeVisible({ timeout: 10_000 });
   await expect(tv.getByTestId('results')).toContainText('Ann');
 });
+
+test('Tug of War: eight pullers each show their whole name, apart from the others and on the TV however far the rope goes', async ({
+  browser,
+}) => {
+  test.setTimeout(60_000);
+  const { tv, joinUrl } = await openTv(browser);
+  // The widest name the join form takes, on the last seat of its team: the one nearest the edge of the TV.
+  const names = ['Bo', 'Max', 'Guadalupe_99', 'Christopher', 'Ann', 'Dmitri', 'WWWWWWWWWWWW', 'Maximiliano'];
+  const phones: Page[] = [];
+  for (const name of names) phones.push(await openPhone(browser, joinUrl, name));
+  await expectSeats(tv, names);
+  await chooseGame(phones[0]!, 'Tug of War');
+  await gesture(phones[0]!.getByTestId('gesture'));
+  await expect(tv.getByTestId('tug-puller')).toHaveCount(8);
+  await tv.evaluate(() => document.fonts.ready);
+
+  const tags = () =>
+    tv.getByTestId('tug-name').evaluateAll((all) =>
+      all.map((el) => {
+        const { left, right, top, bottom } = el.getBoundingClientRect();
+        return { name: el.textContent, cut: el.scrollWidth > el.clientWidth, left, right, top, bottom };
+      }),
+    );
+  await expect.poll(async () => (await tags()).filter((tag) => tag.cut).map((tag) => tag.name)).toEqual([]);
+  const all = await tags();
+  expect(all.map((tag) => tag.name).sort()).toEqual([...names].sort());
+  const touching = all.flatMap((a, i) =>
+    all.slice(i + 1).filter((b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom).map((b) => `${a.name} + ${b.name}`),
+  );
+  expect(touching).toEqual([]);
+  // A won round drags the rope a tenth of the TV's width either way.
+  const drag = 128;
+  for (const tag of all) {
+    expect(tag.left, tag.name!).toBeGreaterThanOrEqual(drag);
+    expect(tag.right, tag.name!).toBeLessThanOrEqual(1280 - drag);
+    expect(tag.bottom, tag.name!).toBeLessThanOrEqual(720);
+  }
+});
