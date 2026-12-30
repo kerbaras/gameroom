@@ -119,24 +119,22 @@ export function Controller({ controls, view: told, send, now, Scene, ahead }: Pr
   const labelled = areasOf(all.map(([, control]) => control)) > 1;
   return (
     <div className={`controller${all.length ? '' : ' controller--idle'}${view.hand ? ' controller--hand' : ''}${Scene && view.scene ? ' controller--scene' : ''}${signal && !over ? (go ? ' controller--go' : ' controller--wait') : ''}`}>
-      {!pictureOnly && (
-        <div className="controller__status">
-          {view.hand && (
-            <p className="controller__hand" data-testid="controller-hand" aria-label="Your dice">
-              {view.hand.map(({ face, lit }, i) => (
-                <Die key={i} value={face} hit={lit} />
-              ))}
-            </p>
-          )}
-          {big !== undefined && (
-            <p className="controller__big" data-testid="controller-big" style={{ '--chars': String(big).length } as CSSProperties}>
-              {big}
-              {view.die && <Die value={view.die} />}
-            </p>
-          )}
-          <p className="controller__note" role={signal && 'status'}>{playing && (missed ? signal.missed : go ? signal!.note : view.note)}</p>
-        </div>
-      )}
+      <div className="controller__status" hidden={pictureOnly}>
+        {view.hand && (
+          <p className="controller__hand" data-testid="controller-hand" aria-label="Your dice">
+            {view.hand.map(({ face, lit }, i) => (
+              <Die key={i} value={face} hit={lit} />
+            ))}
+          </p>
+        )}
+        {big !== undefined && (
+          <p className="controller__big" data-testid="controller-big" style={{ '--chars': String(big).length } as CSSProperties}>
+            {big}
+            {view.die && <Die value={view.die} />}
+          </p>
+        )}
+        <p className="controller__note" role={signal && 'status'}>{playing && (missed ? signal.missed : go ? signal!.note : view.note)}</p>
+      </div>
       {Scene && !!view.scene && (
         <div className="controller__scene" data-testid="controller-scene">
           <Scene scene={view.scene} now={now} press={pressed} />
