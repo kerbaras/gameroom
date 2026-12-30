@@ -1,6 +1,6 @@
 import { spawn, type ChildProcess } from 'node:child_process';
-import { chromium, expect, test, type Browser, type Locator, type Page } from '@playwright/test';
-import { expectSeats, openPhone, openTv } from './harness';
+import { chromium, expect, type Browser, type Locator, type Page } from '@playwright/test';
+import { expectSeats, openPhone, openTv, test } from './harness';
 
 const LONG_NAMES = ['Maximiliano!', 'José María', 'WWWWWWWWWWWW'];
 

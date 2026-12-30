@@ -1,5 +1,5 @@
-import { expect, test } from '@playwright/test';
-import { PHONE, expectSeats, gesture, openPhone, openTv } from './harness';
+import { expect } from '@playwright/test';
+import { PHONE, expectSeats, gesture, openPhone, openTv, test } from './harness';
 
 const look = (avatar: { animal: number; color: number; outfit: number; accessory: number }) =>
   `${avatar.animal}.${avatar.color}.${avatar.outfit}.${avatar.accessory}`;

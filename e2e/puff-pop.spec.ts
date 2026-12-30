@@ -1,5 +1,5 @@
-import { expect, test, type Browser, type Page } from '@playwright/test';
-import { PHONE, buttonCount, chooseGame, expectSeats, gesture, openPhone as joinPhone, openTv } from './harness';
+import { expect, type Browser, type Page } from '@playwright/test';
+import { PHONE, buttonCount, chooseGame, expectSeats, gesture, openPhone as joinPhone, openTv, test } from './harness';
 
 type Mic = 'allowed' | 'refused';
 

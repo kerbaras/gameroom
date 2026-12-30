@@ -1,5 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
-import { PHONE, buttonCount, chooseGame, gesture, openPhone, openTv } from './harness';
+import { expect, type Page } from '@playwright/test';
+import { PHONE, buttonCount, chooseGame, gesture, openPhone, openTv, test } from './harness';
 
 const CAST = [
   { name: 'Ann', avatar: { animal: 0, color: 0, outfit: 1, accessory: 1 } },

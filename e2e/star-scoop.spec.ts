@@ -1,5 +1,5 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
-import { buttonCount, chooseGame, expectSeats, gesture, openPhone, openTv } from './harness';
+import { expect, type Locator, type Page } from '@playwright/test';
+import { buttonCount, chooseGame, expectSeats, gesture, openPhone, openTv, test } from './harness';
 
 /** The left and right halves of a phone, each a control of its own. */
 const press = (phone: Page, side: 'left' | 'right') => gesture(phone.getByTestId('gesture').nth(side === 'left' ? 0 : 1));

@@ -1,5 +1,5 @@
-import { expect, test, type Browser, type Locator, type Page } from '@playwright/test';
-import { chooseGame, endGame, expectSeats, gesture, openPhone, openTv } from './harness';
+import { expect, type Browser, type Locator, type Page } from '@playwright/test';
+import { chooseGame, endGame, expectSeats, gesture, openPhone, openTv, test } from './harness';
 
 /** Taps the phone every `everyMs` for as long as its surface takes touches, and returns how many taps that was. */
 const tapUntilOff = (phone: Page, everyMs: number) =>
