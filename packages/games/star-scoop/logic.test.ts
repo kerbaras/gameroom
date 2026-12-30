@@ -154,6 +154,24 @@ describe('star scoop', () => {
     });
   });
 
+  it('a ship pressed the same way again after a late release flies on, never back', () => {
+    playGame(starScoop, 1, (g) => {
+      g.advance(READY_MS);
+      const way = ship(g, 0).x < FIELD / 2 ? 1 : -1;
+      steer(g, 0, way);
+      g.advance(400);
+      // The thumb lifted 150 ms before the server heard it, and went down again 80 ms later.
+      steer(g, 0, 0, g.now() - 150);
+      const stopped = ship(g, 0).x;
+      g.advance(30);
+      steer(g, 0, way, g.now() - 100);
+      for (let was = stopped, i = 0; i < 3; i++, was = ship(g, 0).x) {
+        g.advance(50);
+        expect((ship(g, 0).x - was) * way).toBeGreaterThan(0);
+      }
+    });
+  });
+
   it('a rock costs two points, the score never goes below zero, and the TV is told what it took', () => {
     playGame(starScoop, 1, (g) => {
       g.advance(READY_MS);

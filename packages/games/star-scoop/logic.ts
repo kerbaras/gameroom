@@ -219,8 +219,10 @@ function steer(ship: Ship, to: number, late: number): void {
   for (let k = ship.trail.length - late; k < ship.trail.length; k++) ship.trail[k] = steered(ship.trail[k - 1]!, to, STEP_MS);
   if (late > 0) ship.aim = ship.trail.at(-1)!;
   // A ship let go of coasts on to where the thumb lifted, or stops if it is already past there: it never backs up.
-  if (to === 0 && (ship.aim - ship.x) * ship.dir <= 0) ship.aim = ship.x;
-  if (ship.trail.length) ship.trail[ship.trail.length - 1] = ship.aim;
+  if (to !== 0 || (ship.aim - ship.x) * ship.dir > 0) return;
+  ship.aim = ship.x;
+  // It has been stopped there since the thumb lifted, so a later press dated back to then steers it from there.
+  ship.trail.fill(ship.x, Math.max(0, ship.trail.length - late - 1));
 }
 
 const round = (v: number) => Math.round(v * 10) / 10;
