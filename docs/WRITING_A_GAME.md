@@ -50,7 +50,20 @@ export const updraft = game({ id: 'updraft', name: 'Updraft', blurb: '…', play
 - **A beat:** return `beatMs` from `phone` and the phone counts the beats in, closes a ring on the cue with each one and ticks in the hand. Judge the tap by `ctx.madeAt`. Tug of War is the reference.
 - **The engine takes care of** the countdown, stepping the physics by the server clock, input that arrives out of order, letting go for a phone that dropped or reloaded, players who leave, and ending the round.
 - **The game keeps** its map, physics, scoring and TV screen. When the TV runs the same step between views, the step must only use `world` and `t`: the TV cannot draw the same random numbers.
-- `build` returns a `GameDef`, so everything below holds and the game is registered and tested like any other. Updraft (`packages/games/updraft/`) is the reference. Turn-based and hidden-information games still use `defineGame`.
+- `build` returns a `GameDef`, so everything below holds and the game is registered and tested like any other. Updraft (`packages/games/updraft/`) is the reference.
+
+### Turns, answers and votes
+
+A game that is not played in one moving world has a table and phases instead: `game(info).table(…).phases(…).control(…).build(…)`. Hot Seat Polls (`packages/games/hot-seat-polls/`) is the reference.
+
+- **`table`** has `deal(players, rng)` for everything the game keeps, `score(table, playerId)`, and `leave(table, playerId, phase)` to take out a player who left.
+- **`phases`** names each step and opens on the first. `ms` is the longest it lasts, `start` and `end` change the table, and `next(table)` names the phase after it or `'results'`.
+- **`acts(table, players)`** returns who still has something to do. Only their controls work, and the phase ends once nobody is left: everyone who has not voted, or the one player whose turn it is. Leave it out for a phase to watch on the TV.
+- **`pick(label)`** chooses one of the `options` that `phone` returns: swipe sideways to go round them, up to choose. The engine takes no answer it did not offer to that player. Return what they chose as `chosen`, so a phone that reloads still shows it.
+- **Secrets:** `tv(table, clock)` is public and `phone(table, playerId, clock)` goes to one player. Never return the whole table from either.
+- **The engine takes care of** the timers, answers that arrive after their phase or twice, and ending the game when too few players are left.
+
+Games not moved to the engine yet use `defineGame` directly.
 
 ## The logic: `GameDef`
 

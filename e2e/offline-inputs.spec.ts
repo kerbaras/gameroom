@@ -63,7 +63,7 @@ test('Tap Derby: taps made while the phone is offline reach the race when it is 
 
 /** A swipe up on the vote card in one step: the last vote takes the card away before a locator could lift the finger. */
 const swipeUp = (phone: Page) =>
-  phone.getByTestId('hs-card').evaluate((card) => {
+  phone.getByTestId('gesture').evaluate((card) => {
     const box = card.getBoundingClientRect();
     const at = { pointerId: 1, pointerType: 'touch', isPrimary: true, bubbles: true, clientX: box.x + box.width / 2 };
     const y = box.y + box.height / 2;
@@ -79,9 +79,9 @@ test('Hot Seat Polls: a vote cast while the phone is offline is counted when it 
   await start(phone, 'Hot Seat Polls');
   await expect(tv.getByText('Round 1/6')).toBeVisible({ timeout: 15_000 });
 
-  const locked = phone.locator('.hs-card[data-state="locked"]');
+  const locked = phone.locator('[data-testid="gesture"][data-state="locked"]');
   cut();
-  await gesture(phone.getByTestId('hs-card'), 'up');
+  await gesture(phone.getByTestId('gesture'), 'up');
   await expect(locked).toBeVisible();
   await phone.waitForTimeout(300);
   await restore();

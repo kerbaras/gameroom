@@ -10,7 +10,7 @@ const look = (avatar: (typeof CAST)[number]['avatar']) => Object.values(avatar).
 
 /** A swipe up on the card in one step: the last vote takes the card away, so a locator would wait for the next round's card to lift the finger. */
 const swipeUp = (phone: Page) =>
-  phone.getByTestId('hs-card').evaluate((card) => {
+  phone.getByTestId('gesture').evaluate((card) => {
     const box = card.getBoundingClientRect();
     const at = { pointerId: 1, pointerType: 'touch', isPrimary: true, bubbles: true, clientX: box.x + box.width / 2 };
     const y = box.y + box.height / 2;
@@ -46,22 +46,22 @@ test('each player stands on their podium as the avatar they built, through to th
       await expect(sprite).toHaveAccessibleName(name);
     }
     // Every phone opens on the player after its own: Ann's card is Bob, and it wears Bob's avatar.
-    await expect(phones[0]!.getByTestId('hs-card').locator('.avatar')).toHaveAttribute('data-avatar', look(CAST[1]!.avatar));
+    await expect(phones[0]!.getByTestId('gesture').locator('.avatar')).toHaveAttribute('data-avatar', look(CAST[1]!.avatar));
     // Ann and Cleo vote for Bob, Bob for Cleo, so Bob takes the hot seat every round. Cleo's card opens on Ann and stays where she leaves it.
-    if (round === 1) await gesture(phones[2]!.getByTestId('hs-card'), 'left');
+    if (round === 1) await gesture(phones[2]!.getByTestId('gesture'), 'left');
     // The card is the only control: no vote button, and nothing to read but a name. The host also has End game.
     if (round === 1) {
       expect(await buttonCount(phones[1]!)).toBe(0);
       expect(await buttonCount(phones[0]!)).toBe(1);
-      await expect(phones[1]!.locator('.hs-pad')).toHaveText('Cleo');
+      await expect(phones[1]!.getByTestId('controller-option')).toHaveText('Cleo');
     }
     for (const phone of phones) {
       await swipeUp(phone);
       // The card locks at once; the last vote in takes it away for the result.
-      await expect(phone.locator('.hs-card[data-state="open"]')).toHaveCount(0);
+      await expect(phone.locator('[data-testid="gesture"][data-state="open"]')).toHaveCount(0);
     }
-    await expect(phones[0]!.getByTestId('hs-pad-result')).toHaveText('+1');
-    await expect(phones[1]!.getByTestId('hs-pad-result')).toHaveText('0');
+    await expect(phones[0]!.getByTestId('controller-big')).toHaveText('+1');
+    await expect(phones[1]!.getByTestId('controller-big')).toHaveText('0');
     await expect(tv.getByTestId('hs-verdict')).toContainText('Bob');
     await expect(tv.locator('.hs-seat--hot .avatar')).toHaveAttribute('data-avatar', look(CAST[1]!.avatar));
   }
@@ -83,8 +83,8 @@ test('a full room swipes hard at the card and every vote lands once', async ({ b
   await expect(tv.getByText('Round 1/6')).toBeVisible({ timeout: 15_000 });
 
   const [ann, bob, cleo] = phones as [Page, Page, Page];
-  const card = ann.getByTestId('hs-card');
-  const name = ann.locator('.hs-card__name');
+  const card = ann.getByTestId('gesture');
+  const name = ann.getByTestId('controller-option');
   const clock = tv.getByTestId('hs-clock');
 
   // Eight names fit: the card and End game stay inside the screen, and the card is the only thing to touch.
@@ -131,13 +131,13 @@ test('a full room swipes hard at the card and every vote lands once', async ({ b
   await expect(card).toHaveAttribute('data-state', 'locked');
   await expect(name).toHaveText('Bob');
   await cleo.reload();
-  await expect(cleo.getByTestId('hs-card')).toHaveAttribute('data-state', 'open');
+  await expect(cleo.getByTestId('gesture')).toHaveAttribute('data-state', 'open');
 
   // Everyone but Bob votes Bob, all at the same moment.
   await Promise.all(
     phones.slice(2).map(async (phone) => {
-      const theirs = phone.getByTestId('hs-card');
-      while ((await phone.locator('.hs-card__name').innerText()) !== 'Bob') await gesture(theirs, 'left');
+      const theirs = phone.getByTestId('gesture');
+      while ((await phone.getByTestId('controller-option').innerText()) !== 'Bob') await gesture(theirs, 'left');
       await gesture(theirs, 'up');
       await expect(theirs).toHaveAttribute('data-state', 'locked');
     }),
@@ -145,9 +145,9 @@ test('a full room swipes hard at the card and every vote lands once', async ({ b
   await expect(clock).toContainText('7/8 voted');
 
   // Bob's vote is the last in, cast the way a keyboard or a screen reader does. It is not for himself, so he gets no point.
-  await bob.getByTestId('hs-card').press('Enter');
+  await bob.getByTestId('gesture').press('Enter');
   await expect(tv.getByTestId('hs-verdict')).toContainText('Bob');
-  await expect(ann.getByTestId('hs-pad-result')).toHaveText('+1');
-  await expect(bob.getByTestId('hs-pad-result')).toHaveText('0');
+  await expect(ann.getByTestId('controller-big')).toHaveText('+1');
+  await expect(bob.getByTestId('controller-big')).toHaveText('0');
   await expect(tv.getByTestId('hs-score')).toHaveText(['1 pt', '0 pt', '1 pt', '1 pt', '1 pt', '1 pt', '1 pt', '1 pt']);
 });
