@@ -22,10 +22,12 @@ const SCREEN_MS = 5_200;
 const FLYER_X = 0.1;
 /** Half a flyer's height, in course heights: gates are drawn this much wider than they score. */
 const FLYER_HALF = 0.035;
-/** Where the ceiling is, as a share of the screen: under the scores, with room for a name. */
-const CEILING = 0.17;
+/** The highest a name may be, as a share of the screen: just under the scores. */
+const SCORES = 0.115;
 /** From the bottom of the screen to the floor, in stage pixels: a flyer down there skims the lake. */
-const FLOOR = 20;
+const FLOOR = 23;
+/** From the bottom of the screen to the rings a flyer leaves on the water: their widest clears the progress bar. */
+const WATER = 16;
 /** Where a flyer's middle sits in the avatar cell. */
 const MIDDLE = [X, 42] as const;
 const STAR = itemClip('sunStar');
@@ -190,7 +192,8 @@ export function createScene(canvas: HTMLCanvasElement) {
       const rest = Math.max(0, view.t + ahead - stepped) / 1000;
 
       const ground = h - FLOOR;
-      const top = h * CEILING;
+      // At the ceiling there is still room for a name between the flyer and the scores.
+      const top = h * (SCORES + 0.01) + 20;
       const px = w / SCREEN_MS;
       const last = w * FLYER_X;
       const toX = (at: number) => last + (at - t) * px;
@@ -277,7 +280,7 @@ export function createScene(canvas: HTMLCanvasElement) {
         was.score = f.score;
         was.bumps = f.bumps;
         const low = toY(was.y) + Y - MIDDLE[1] >= h - FLOOR + 4;
-        if (low && !was.low) bursts.push({ name: 'splash', x, y: h - 14, at: now });
+        if (low && !was.low) bursts.push({ name: 'splash', x, y: h - WATER, at: now });
         was.low = low;
         if (!was.home && t + f.lead >= view.runMs) {
           was.home = true;
@@ -299,7 +302,7 @@ export function createScene(canvas: HTMLCanvasElement) {
           bursts.push({ name: 'dust', x: x - 14, y: y + 16, at: now });
         }
         cast.push({ player, x, y, action, ms: now - was.since, tumble: tumbling ? sinceBump : -1 });
-        names.push({ id, text: player.name.length > 10 ? `${player.name.slice(0, 9)}…` : player.name, x, y: y - 30, colour: player.color });
+        names.push({ id, text: player.name.length > 10 ? `${player.name.slice(0, 9)}…` : player.name, x, y, colour: player.color });
       }
       for (const id of shown.keys()) if (!seen.has(id)) shown.delete(id);
 
@@ -322,7 +325,7 @@ export function createScene(canvas: HTMLCanvasElement) {
         p.drawImage(avatarCanvas(player.avatar, action, frame), -MIDDLE[0], -MIDDLE[1]);
         p.restore();
         if (tumble >= 0) effect('stun', tumble, x, y - 22);
-        if (shown.get(player.id)!.low) effect('ripple', now % duration(effectClips.ripple), x, h - 10);
+        if (shown.get(player.id)!.low) effect('ripple', now % duration(effectClips.ripple), x, h - WATER);
       }
       bursts.filter(inFront).forEach(play);
 
@@ -336,25 +339,35 @@ export function createScene(canvas: HTMLCanvasElement) {
       g.textAlign = 'center';
       g.textBaseline = 'middle';
       g.lineJoin = 'round';
-      // Names that would run into each other are stacked.
-      const placed: Array<{ id: string; x: number; y: number; half: number }> = [];
+      // Labels that would run into each other are stacked: up from over the flyer, or down from under it once that
+      // would reach the scores.
+      const placed: Array<{ x: number; y: number; half: number; line: number }> = [];
+      const place = (text: string, x: number, over: number, under: number, line: number, highest: number) => {
+        const half = g.measureText(text).width / 2 + line * 0.3;
+        const at = { x: Math.max(half, x), y: over, half, line };
+        const taken = () => placed.some((other) => Math.abs(other.x - at.x) < other.half + half && Math.abs(other.y - at.y) < (other.line + line) / 2);
+        while (at.y >= highest && taken()) at.y -= line;
+        if (at.y < highest) for (at.y = under; taken(); ) at.y += line;
+        placed.push(at);
+        return at;
+      };
+      const highest = height * SCORES;
       for (const name of names.sort((a, b) => b.y - a.y || a.x - b.x)) {
-        const half = g.measureText(name.text).width / 2 + size * 0.3;
-        const x = Math.max(half, name.x * zoom);
-        let y = name.y * zoom;
-        while (placed.some((other) => Math.abs(other.x - x) < other.half + half && Math.abs(other.y - y) < size * 1.05)) y -= size * 1.05;
-        placed.push({ id: name.id, x, y, half });
-        label(name.text, x, y, size, name.colour);
+        const at = place(name.text, name.x * zoom, (name.y - 30) * zoom, (name.y + 30) * zoom, size * 1.05, highest);
+        label(name.text, at.x, at.y, size, name.colour);
       }
 
-      g.font = font(height * 0.045);
+      const big = height * 0.045;
+      const rise = height * 0.05;
+      g.font = font(big);
       pops = pops.filter((pop) => now - pop.at < POP_MS);
       for (const pop of pops) {
-        const over = placed.find((name) => name.id === pop.id);
-        if (!over) continue;
+        const from = names.find((name) => name.id === pop.id);
+        if (!from) continue;
         const age = (now - pop.at) / POP_MS;
+        const at = place(pop.text, from.x * zoom, (from.y - 42) * zoom, (from.y + 42) * zoom, big * 1.05, highest + rise);
         g.globalAlpha = 1 - age ** 3;
-        label(pop.text, over.x, over.y - height * (0.04 + age * 0.05), height * 0.045, pop.colour);
+        label(pop.text, at.x, at.y - (at.y < from.y * zoom ? age * rise : 0), big, pop.colour);
         g.globalAlpha = 1;
       }
     },
