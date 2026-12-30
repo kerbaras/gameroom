@@ -208,6 +208,13 @@ function Surface({ control, stuck, made, fill, into, waiting, startsIn, disabled
   const canShake = motion === 'granted';
   // A reloaded iPhone that will not say again whether it may feel motion has to be touched first: the touch asks.
   const touchFirst = motion === 'unknown' && (kind === 'shake' || orShake);
+  // Asked as a finger lifts, tap or swipe: a hold that the page ended by itself is no touch to ask from.
+  useEffect(() => {
+    if (!touchFirst) return;
+    const ask = () => void requestMotion();
+    window.addEventListener('pointerup', ask);
+    return () => window.removeEventListener('pointerup', ask);
+  }, [touchFirst]);
   // A phone that reloaded during a hold has no finger on it yet, and the lift it missed will never come.
   useEffect(() => {
     if (stuck && kind === 'hold') send(false);
@@ -265,7 +272,6 @@ function Surface({ control, stuck, made, fill, into, waiting, startsIn, disabled
       // The thumb left behind has been down a while; it steers from when the other lifted.
       onHandover={(thumb, at) => steering.hold(thumb, at)}
       onRelease={(at) => {
-        if (touchFirst) void requestMotion();
         press(false, at);
         steering.hold(null, at);
       }}
