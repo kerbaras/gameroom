@@ -200,7 +200,7 @@ export const liarsDice = game({
     call: { ...turn, controls: ['liar'] },
     reveal: { ms: REVEAL_MS, next: ({ reveal }) => (reveal!.final ? 'results' : 'open') },
   })
-  .control('dial', swipe('Swipe up or across'), (table, _, dir) => {
+  .control('dial', swipe('Swipe up or across', ['up', 'right']), (table, _, dir) => {
     table.dial = turnDial(table.dial!, dir, table.bid, totalDice(table));
   })
   .control('bid', tap('Tap to bid', { careful: true }), (table, _, __, ctx) => placeBid(table, table.dial!, ctx))
