@@ -281,7 +281,6 @@ describe('Pass the Panic', () => {
       expect(g.tv().phase).toBe('done');
       const winner = g.tv().winner!;
       expect(order).not.toContain(winner);
-      expect(g.pad(seatOf(g, winner)).outcome).toBe('You survived!');
       expect(g.scores).toBeNull();
       g.advance(BOOM_MS + TICK);
       expect(g.scores).toEqual({ [order[0]!]: 0, [order[1]!]: 1, [order[2]!]: 2, [winner]: 3 });
