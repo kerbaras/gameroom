@@ -61,6 +61,8 @@ export interface RoundDef<Level, Body> {
 export interface PhoneText {
   /** The one big number or word. */
   big?: string;
+  /** What takes its place once play has ended, as things stand now. The phone knows the time, so nothing has to be sent then. */
+  outcome?: string;
   /** A short line under it. */
   note?: string;
   /** How full the bar under the controls' cue is, 0 to 1. */

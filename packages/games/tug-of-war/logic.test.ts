@@ -138,8 +138,8 @@ describe('Tug of War', () => {
       countIn(g);
       pullUntilWon(g, [1, 3]);
       expect(g.tv()).toMatchObject({ round: 1, rope: 1 });
-      expect(g.pad(0).big).toBe('Splash!');
-      expect(g.pad(3).big).toBe('Round won!');
+      expect(g.pad(0).outcome).toBe('Splash!');
+      expect(g.pad(3).outcome).toBe('Round won!');
       g.advance(SETTLE_MS + SHOW_MS);
       expect(g.tv()).toMatchObject({ round: 2, wins: [0, 1], rope: 0, beatMs: BEAT_MS[1] });
       countIn(g);
@@ -154,8 +154,10 @@ describe('Tug of War', () => {
       countIn(g);
       g.advance(BEAT_MS[0]);
       tapAt(g, 0, 1, 0);
+      expect([0, 1].map((p) => g.pad(p).outcome)).toEqual(['Round won!', 'Splash!']);
       g.advance(ROUND_MS + SETTLE_MS + SHOW_MS - BEAT_MS[0]);
       expect(g.tv()).toMatchObject({ round: 2, wins: [1, 0] });
+      expect(g.pad(0).outcome).toBe('Level!');
       countIn(g);
       g.advance(ROUND_MS + SETTLE_MS + SHOW_MS);
       expect(g.tv()).toMatchObject({ round: 3, wins: [1, 0] });

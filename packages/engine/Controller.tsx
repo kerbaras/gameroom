@@ -64,7 +64,7 @@ export function Controller({ controls, view, send, now }: Props) {
     taps.length === 2 ? { ArrowLeft: taps[0]!, ArrowRight: taps[1]! }
     : taps.length && all.some(([, control]) => control.kind === 'steer' && control.axis === 'x') ? { ArrowUp: taps[0]!, ' ': taps[0]! }
     : {};
-  const big = waiting ? Math.ceil((view.startsAt - t) / (beatMs ?? 1000)) : view.big;
+  const big = waiting ? Math.ceil((view.startsAt - t) / (beatMs ?? 1000)) : (finished && view.outcome) || view.big;
   return (
     <div className="controller">
       <div className="controller__status">

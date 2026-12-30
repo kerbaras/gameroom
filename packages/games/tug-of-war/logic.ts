@@ -121,7 +121,8 @@ export const tugOfWar = game({
       };
     },
     phone: ({ team, last }, { map }) => ({
-      big: Math.abs(map.at) === 1 ? (ahead(map.at) === team ? 'Round won!' : 'Splash!') : last ? WORD[last.pull] : undefined,
+      big: last ? WORD[last.pull] : undefined,
+      outcome: ahead(map.at) === null ? 'Level!' : ahead(map.at) === team ? 'Round won!' : 'Splash!',
       note: `Team ${TEAM[team]}`,
       // How much of the rope their team holds.
       fill: ((team === 0 ? -map.at : map.at) + 1) / 2,
