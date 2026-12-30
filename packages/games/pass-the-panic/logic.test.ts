@@ -269,6 +269,19 @@ describe('Pass the Panic', () => {
     expect(g.scores).not.toBeNull();
   });
 
+  it('ranks a player who left with the points they had', () => {
+    const g = play(3, (g) => {
+      untilBoom(g);
+      const first = g.tv().boom!;
+      g.advance(BOOM_MS + TICK);
+      const gone = g.players.find(({ id }) => id !== first)!.id;
+      g.leave(seatOf(g, gone));
+      g.advance(2 * BOOM_MS);
+      expect(g.left).toEqual({ [gone]: 1 });
+    });
+    expect(g.scores).not.toBeNull();
+  });
+
   it('plays down to one survivor and scores a point per player outlasted', () => {
     const g = play(4, (g) => {
       const order: string[] = [];

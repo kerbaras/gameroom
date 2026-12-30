@@ -268,6 +268,28 @@ describe('sardines', () => {
     expect(rounds).toEqual([1, 3, 3, 3, 4, 4, 4, 4]);
   });
 
+  it('counts on the TV only the rounds that will be played once players who have yet to hide leave', () => {
+    for (const n of [4, 8]) {
+      playGame(sardines, n, (g) => {
+        const planned = g.tv().rounds;
+        // All but the hider and one seeker go, so at least one who was still to hide takes their round along.
+        for (const i of seekers(g).slice(1)) g.leave(i);
+        let played = 1;
+        const shown = [g.tv().rounds];
+        while (!g.scores) {
+          const round = g.tv().round;
+          g.advance(STEP_MS);
+          if (g.scores || g.tv().round === round) continue;
+          played++;
+          shown.push(g.tv().rounds);
+        }
+        expect(played).toBeLessThan(planned);
+        // From the moment they left, every round shows the number the game ends on.
+        expect(shown).toEqual(Array(played).fill(played));
+      });
+    }
+  });
+
   it('ends the round when the last seeker still searching leaves', () => {
     playGame(sardines, 3, (g) => {
       const spot = hide(g);

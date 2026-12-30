@@ -55,6 +55,9 @@
   background: var(--card); border: var(--edge) solid var(--ink); box-shadow: 0.7vw 0.7vw 0 var(--ink);
   /* One unit of the card's contents: `--bi-fit` shrinks them when they would not fit (see OptionCard). */
   --u: calc(1vw * var(--bi-fit, 1));
+  /* One unit of the credits under the answer (who lied, who fell for it): they stop shrinking at 1vw of text, to stay readable from the couch. */
+  --credit-floor: 0.6;
+  --c: calc(1vw * max(var(--bi-fit, 1), var(--credit-floor)));
   transform: rotate(-0.8deg); transition: background 0.3s, filter 0.3s;
   animation: bi-deal 0.35s cubic-bezier(0.2, 1.4, 0.4, 1) backwards;
 }
@@ -62,9 +65,9 @@
 .bi-option:nth-child(3n) { animation-delay: 0.16s; }
 .bi-option__fit { min-width: 0; display: flex; flex-direction: column; align-items: center; gap: calc(0.7 * var(--u)); }
 .bi-option__text { font-size: calc(3.1 * var(--u)); line-height: 1.08; overflow-wrap: anywhere; }
-.bi-option__who { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: calc(0.6 * var(--u)); font-size: calc(1.7 * var(--u)); line-height: 1; }
+.bi-option__who { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: calc(0.6 * var(--c)); font-size: calc(1.7 * var(--c)); line-height: 1; }
 .bi-option__who b { font-weight: 400; }
-.bi-option__liars { display: flex; margin-right: calc(-0.2 * var(--u)); }
+.bi-option__liars { display: flex; margin-right: calc(-0.2 * var(--c)); }
 .bi-option__who i { font-style: normal; opacity: 0.7; }
 .bi-option--lie { background: var(--lie); animation: bi-shake 0.35s; }
 .bi-option--lie .bi-option__text { text-decoration: line-through; text-decoration-thickness: 0.3vw; }
@@ -77,13 +80,13 @@
 .bi-option--lie::after { content: 'Lie!'; }
 .bi-option--truth::after { content: 'True!'; color: var(--true); }
 .bi-chip {
-  display: inline-flex; align-items: center; gap: calc(0.35 * var(--u));
-  font-size: calc(1.7 * var(--u)); line-height: 1; color: var(--ink); background: var(--player);
-  border: calc(0.2 * var(--u)) solid var(--ink); border-radius: 99rem; white-space: nowrap;
-  padding: calc(0.4 * var(--u)) calc(0.9 * var(--u)) calc(0.3 * var(--u)) calc(0.5 * var(--u));
+  display: inline-flex; align-items: center; gap: calc(0.35 * var(--c));
+  font-size: calc(1.7 * var(--c)); line-height: 1; color: var(--ink); background: var(--player);
+  border: calc(0.2 * var(--c)) solid var(--ink); border-radius: 99rem; white-space: nowrap;
+  padding: calc(0.4 * var(--c)) calc(0.9 * var(--c)) calc(0.3 * var(--c)) calc(0.5 * var(--c));
 }
 /* The avatar stands on the chip's bottom edge; its ears and hat rise past the top. */
-.bi-chip__face { width: calc(3 * var(--u)); margin: calc(-1.1 * var(--u)) 0 calc(-0.3 * var(--u)); filter: drop-shadow(calc(0.12 * var(--u)) calc(0.12 * var(--u)) 0 rgb(22 10 44 / 0.45)); }
+.bi-chip__face { width: calc(3 * var(--c)); margin: calc(-1.1 * var(--c)) 0 calc(-0.3 * var(--c)); filter: drop-shadow(calc(0.12 * var(--c)) calc(0.12 * var(--c)) 0 rgb(22 10 44 / 0.45)); }
 
 /* The contestants: each player's avatar on the boardwalk, with a name plate in the player's colour on the planks below. */
 .bi__stage {
@@ -130,13 +133,13 @@
 .bi--packed .bi-seat__podium { font-size: 1.4vw; padding: 0.45vw 0.9vw 0.35vw; }
 /* Seven or more answers: smaller cards, so three rows fit. */
 .bi--dense .bi__options { gap: 1.3vw; }
-.bi--dense .bi-option { padding: 0.4vw 1.2vw 0.3vw; box-shadow: 0.5vw 0.5vw 0 var(--ink); }
+.bi--dense .bi-option { --credit-floor: 0.85; padding: 0.4vw 1.2vw 0.3vw; box-shadow: 0.5vw 0.5vw 0 var(--ink); }
 .bi--dense .bi-option__fit { gap: calc(0.4 * var(--u)); }
 .bi--dense .bi-option__text { font-size: calc(2.6 * var(--u)); line-height: 1.02; }
-.bi--dense .bi-option__who { gap: calc(0.35 * var(--u)); font-size: calc(1.25 * var(--u)); }
+.bi--dense .bi-option__who { gap: calc(0.35 * var(--c)); font-size: calc(1.25 * var(--c)); }
 .bi--dense .bi-option__who i { display: none; }
-.bi--dense .bi-chip { font-size: calc(1.2 * var(--u)); border-width: calc(0.15 * var(--u)); padding: calc(0.3 * var(--u)) calc(0.6 * var(--u)) calc(0.2 * var(--u)) calc(0.35 * var(--u)); }
-.bi--dense .bi-chip__face { width: calc(2.1 * var(--u)); margin: calc(-0.8 * var(--u)) 0 calc(-0.2 * var(--u)); }
+.bi--dense .bi-chip { font-size: calc(1.2 * var(--c)); border-width: calc(0.15 * var(--c)); padding: calc(0.3 * var(--c)) calc(0.6 * var(--c)) calc(0.2 * var(--c)) calc(0.35 * var(--c)); }
+.bi--dense .bi-chip__face { width: calc(2.1 * var(--c)); margin: calc(-0.8 * var(--c)) 0 calc(-0.2 * var(--c)); }
 .bi--dense .bi-option--lie::after, .bi--dense .bi-option--truth::after { top: -0.9vw; right: -0.7vw; font-size: 1.4vw; padding: 0.35vw 0.8vw 0.25vw; }
 .bi--dense .bi-option__trophy { top: -2vw; left: -1.8vw; width: 4.8vw; }
 
