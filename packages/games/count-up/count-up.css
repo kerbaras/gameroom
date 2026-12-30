@@ -10,9 +10,9 @@
 }
 /*
  * Rows shrink with the player count so eight players still fit under the clock. `--px` is one pixel of the kit: a row
- * holds an avatar (44) standing on its lane's ground (16), drawn at one scale.
+ * holds its lane's ground (16) and, standing on it, the flag post (46) clear of the ink (2) under the lane above.
  */
-.cu__bars { --row: min(15vh, 64vh / var(--rows)); --px: calc(var(--row) / 60); list-style: none; display: flex; flex-direction: column; }
+.cu__bars { --row: min(15vh, 64vh / var(--rows)); --px: calc(var(--row) / 64); list-style: none; display: flex; flex-direction: column; }
 .cu__bars li { display: grid; grid-template-columns: 18vw 1fr 8vw; align-items: end; gap: 2vw; height: var(--row); font-size: min(2.6vw, var(--row) * 0.42); font-weight: 800; }
 .cu__name, .cu__count {
   background: var(--player); color: #14162a; border: 0.3vw solid var(--cu-ink); border-radius: 99vw;
