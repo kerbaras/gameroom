@@ -118,13 +118,12 @@ describe('the engine', () => {
       expect(played.scores).toEqual({ p1: 1_500, p2: 0 });
     });
 
-    it('draws which way it steers, with no prompt', () => {
+    it('says which half steers until the start on a phone that cannot feel a lean, then draws it alone', () => {
       const view: PhoneView = { startsAt: 1_000, finishAt: 9_000, held: [], made: {}, more: false };
       const phone = (now: number) => renderToStaticMarkup(createElement(Controller, { controls: steered.controls, view, send: () => {}, now: () => now }));
-      for (const now of [0, 2_000]) {
-        expect(phone(now)).not.toContain('<span>Hold a side</span>');
-        expect(phone(now)).toContain('controller__stick--x');
-      }
+      expect(phone(0)).toContain('<span>Hold a side</span>');
+      expect(phone(2_000)).not.toContain('<span>Hold a side</span>');
+      for (const now of [0, 2_000]) expect(phone(now)).toContain('controller__stick--x');
     });
   });
 
