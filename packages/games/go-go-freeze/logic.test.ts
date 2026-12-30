@@ -424,7 +424,7 @@ describe('Go Go Freeze', () => {
     });
   });
 
-  it('gives no points to a runner who never left the start, so a race nobody ran has no winner', () => {
+  it('gives no points, so names no winner, when nobody left the start line', () => {
     const game = playGame(goGoFreeze, 2, (g: Race) => g.advance(READY + 100_000 + 2_500));
     expect(game.scores).toEqual({ p1: 0, p2: 0 });
   });
