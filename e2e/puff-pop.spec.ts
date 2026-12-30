@@ -94,6 +94,11 @@ test('Puff Pop: blowing into the microphone pops balloons, and a phone that refu
   await gesture(pad);
   await expect.poll(() => popped(tv, 2)).toBe(1);
   await expect(cy.getByTestId('pf-popped')).toHaveText('1');
+  // The burst is the sprite kit's pop effect, on the TV and on the phone, and the phone acts out its gesture.
+  await expect(tv.getByTestId('pf-seat').nth(2).locator('[data-sprite="pop"]')).toBeVisible();
+  await expect(cy.locator('[data-sprite="pop"]')).toBeVisible();
+  await expect(cy.locator('[data-sprite="tap"]')).toBeVisible();
+  await expect(ann.locator('[data-sprite="blow"]')).toBeVisible();
 
   await expect(tv.getByTestId('results')).toBeVisible({ timeout: 40_000 });
   await expect(tv.getByTestId('results')).toContainText('Ann');

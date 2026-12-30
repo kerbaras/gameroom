@@ -1,12 +1,13 @@
 # Burrow Blast TV sprites
 
-Drop PNGs here to replace the drawn art on the TV. Each slot is optional: a missing file keeps the drawn fallback.
-Every pack and its licence is recorded in `../CREDITS.md`; add a row there for any file you add.
+Sheets cut from the Sunset Club sprite kit; `../CREDITS.md` records where each comes from and `../sprites.ts` how each is used.
+A sheet is one row of 8 frames. A kit pixel is drawn half a world unit wide (the world is 320 x 180), the size of an avatar's pixel.
 
-| File | Used for | Drawn at (world is 320 x 180) |
-| --- | --- | --- |
-| `background.png` | Sky and scenery behind the hills | Covers the stage, cropped to 16:9 from the centre |
-| `ground.png` | Seamless dirt tile filling the terrain | Tiled at 16 x 16 |
-| `water.png` | Seamless water tile | Tiled at 16 x 16 |
-| `shot.png` | Projectile, pointing right | 9 x 6, turned along its flight |
-| `explosion-1.png` ... `explosion-N.png` | Explosion frames, played in order over 0.9 s | 52 x 52, centred on the impact |
+| File | Used for |
+| --- | --- |
+| `background.png` | The sunset behind the hills, cropped to 16:9 from the centre |
+| `ground.png`, `turf.png` | The dirt that fills the terrain and the grass that caps it, column by column |
+| `water.png`, `surf.png` | The sea and its top row |
+| `gear-<name>.png` | A seat's weapon in the hand: ready, windup, aim, commit, contact, follow, recover, rest |
+| `shot-<name>.png` | What that weapon fires, pointing right |
+| `fixture-<name>.png` | Scenery standing on the ground, clouds, and the buoy left where somebody drowned |

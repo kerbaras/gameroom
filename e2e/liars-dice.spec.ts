@@ -19,6 +19,8 @@ test("Liar's Dice: the bid is made on the dial, so no phone shows more than two 
     await expect(tv.getByTestId('ld-row').nth(seat).locator('.avatar')).toHaveAttribute('data-avatar', avatar!);
   }
   await expect(tv.getByTestId('ld-turn').locator('.avatar')).toHaveCount(1);
+  // The table is set from the sprite kit.
+  await expect(tv.locator('[data-sprite="chest"]')).toBeVisible();
 
   const status = (phone: Page) => phone.getByTestId('ld-pad-status');
   const mine = (phone: Page) => status(phone).innerText().then((text) => text.startsWith('Your turn'));
@@ -57,4 +59,5 @@ test("Liar's Dice: the bid is made on the dial, so no phone shows more than two 
   const caller = await onTurn();
   await caller.getByRole('button', { name: 'Liar!' }).tap();
   await expect(caller.getByTestId('ld-pad-result')).toBeVisible();
+  await expect(tv.locator('[data-sprite="bell"]')).toBeVisible();
 });

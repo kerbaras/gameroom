@@ -82,7 +82,7 @@ test('Toybox Tussle: teams take turns dropping toys by swipe and tap, or drawing
   await gesture(surface(ann));
   await expect(tv.locator(`.tt__node[data-node="${spot}"] .tt-toy--0`)).toBeVisible();
 
-  // A waiting player's taps do nothing; the turn went to the other team (or stayed with Ann after a Rabbit).
+  // A waiting player's taps do nothing; the turn went to the other team (or stayed with Ann after a Tabby).
   if (await isTurn(bob)) {
     await gesture(surface(ann));
     await expect(tv.locator('.tt__mat .tt__node .tt-toy')).toHaveCount(1);
