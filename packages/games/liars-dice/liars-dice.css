@@ -3,6 +3,7 @@
 .ld-die {
   --die-face: #fff6dc; --die-shade: #dcc39c; --die-pip: #2a1838; --die-line: #2a1838; --px: 0.07em;
   display: inline-grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr); flex: none;
+  forced-color-adjust: none;
   width: 1em; height: 1em; padding: calc(2.4 * var(--px)) calc(2.4 * var(--px)) calc(3.4 * var(--px)); vertical-align: middle;
   background:
     linear-gradient(var(--die-face), var(--die-face)) var(--px) var(--px) / calc(100% - 2 * var(--px)) calc(100% - 4 * var(--px)) no-repeat,
