@@ -248,6 +248,8 @@ const crewOf = ({ bodies }: Flight, ship: Ship) => Object.keys(bodies).filter((i
 
 function step(world: Flight, rng: () => number): void {
   const s = world.map;
+  // Every crew has left: nothing to aim at and nobody watching.
+  if (!s.ships.length) return;
   const { wave, phase } = timeline(s.t);
   if (wave !== s.wave || phase === 'over') {
     // The wave is over: the sky clears and nobody is holding anything in their new seat. One alone keeps theirs.
