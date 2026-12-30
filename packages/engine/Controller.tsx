@@ -115,8 +115,8 @@ function Surface({ control, stuck, made, waiting, disabled: over, send }: {
       onStroke={() => kind === 'shake' && make(1)}
     >
       {kind === 'shake' && !waiting && <Total shows={control.shows} total={total} />}
-      <CueSprite name={bySwipe ? 'swipeUp' : CUES[kind]} className="controller__cue" />
-      {text && <span>{text}</span>}
+      {!over && <CueSprite name={bySwipe ? 'swipeUp' : CUES[kind]} className="controller__cue" />}
+      {!over && text && <span>{text}</span>}
     </GestureSurface>
   );
 }

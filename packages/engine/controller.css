@@ -25,8 +25,10 @@
 .controller__total { font-size: 5.5rem; line-height: 1; font-variant-numeric: tabular-nums; }
 .controller__bar { width: 100%; height: 2.4rem; overflow: hidden; border: var(--block); border-radius: 99rem; background: #fff; }
 .controller__fill { display: block; height: 100%; background: var(--player); transition: width 0.08s linear; }
-/* A phone on its side. */
+/* A phone on its side: no room for the status above the controls, so it goes in the corner. */
 @media (max-height: 30rem) {
+  .controller__status { right: auto; left: 1.5rem; text-align: left; }
+  .controller__big { min-width: 5rem; padding: 0.4rem 1rem; font-size: 3rem; text-align: center; }
   .controller__control { gap: 0.5rem; }
   .controller__cue { width: min(8rem, 100%); }
   .controller__total { font-size: 4rem; }

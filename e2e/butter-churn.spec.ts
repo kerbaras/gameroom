@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { buttonCount, chooseGame, expectSeats, gesture, openPhone, openTv } from './harness';
 
 /** Jolts the phone `times` times; `swing` is how far each reading is from the last, in m/s². */
@@ -17,6 +17,12 @@ const shake = (phone: Page, times: number, swing: number) =>
 
 const grams = (tv: Page, seat: number) =>
   tv.getByTestId('bc-seat').nth(seat).getAttribute('data-grams').then(Number);
+
+async function expectApart(one: Locator, other: Locator) {
+  const [a, b] = await Promise.all([one, other].map(async (part) => (await part.boundingBox())!));
+  const apart = a!.x + a!.width <= b!.x || b!.x + b!.width <= a!.x || a!.y + a!.height <= b!.y || b!.y + b!.height <= a!.y;
+  expect(apart, JSON.stringify({ a, b })).toBe(true);
+}
 
 test('Butter Churn: the hardest shaker makes the most butter, and a phone without motion churns by swiping', async ({
   browser,
@@ -38,6 +44,10 @@ test('Butter Churn: the hardest shaker makes the most butter, and a phone withou
   for (const [seat, look] of looks.entries()) {
     await expect(tv.getByTestId('bc-seat').nth(seat).locator('.avatar')).toHaveAttribute('data-avatar', look!);
   }
+
+  // On its side, a phone shows the countdown clear of the cue.
+  await cy.setViewportSize({ width: 740, height: 340 });
+  await expectApart(cy.getByTestId('controller-big'), cy.locator('.controller__cue'));
 
   await expect(ann.getByText('Shake!', { exact: true })).toBeVisible({ timeout: 8_000 });
   await expect(cy.getByText('Swipe fast!')).toBeVisible();
@@ -70,10 +80,12 @@ test('Butter Churn: the hardest shaker makes the most butter, and a phone withou
   await pad.dispatchEvent('pointerup', { ...touch, clientX: 122, clientY: 322 });
   await expect.poll(() => grams(tv, 2)).toBe(9);
 
-  // Turned on its side, the phone still fits everything it shows.
-  await cy.setViewportSize({ width: 740, height: 340 });
+  // It fits everything it shows, and at the end keeps the total clear of the message.
   await expect(cy.getByText('Swipe fast!')).toBeInViewport({ ratio: 1 });
   await expect(cy.getByTestId('controller-total')).toBeInViewport({ ratio: 1 });
+  await expect(cy.getByText('Finish!')).toBeVisible({ timeout: 25_000 });
+  await expect(cy.getByText('Swipe fast!')).toBeHidden();
+  await expectApart(cy.getByText('Finish!'), cy.getByTestId('controller-total'));
 
   await expect(tv.getByTestId('results')).toBeVisible({ timeout: 30_000 });
   await expect(tv.getByTestId('results')).toContainText('Ann');
