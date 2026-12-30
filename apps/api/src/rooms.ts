@@ -298,7 +298,8 @@ export class RoomStore {
     return { changed, closed, left };
   }
 
-  snapshot(room: Room): RoomState {
+  /** `inGame` tells who the running game holds; it is left out while none has begun, when every seat is dealt in. */
+  snapshot(room: Room, inGame?: (seatId: string) => boolean): RoomState {
     return {
       code: room.code,
       phase: room.phase,
@@ -306,6 +307,7 @@ export class RoomStore {
       hostId: room.hostId,
       tvConnected: room.tvConnected,
       gameId: room.gameId,
+      sittingOut: inGame ? room.seats.filter((s) => !inGame(s.id)).map((s) => s.id) : [],
       focus: room.focus,
       results: room.results,
       maxPlayers: MAX_PLAYERS,
