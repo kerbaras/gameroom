@@ -225,3 +225,38 @@ test('Bluff It: seven voters with the longest names on the longest lie still fit
   await tv.screenshot({ path: testInfo.outputPath('reveal-crowded-lie.png') });
   for (const over of await spill(cards)) expect(over).toBeLessThanOrEqual(0);
 });
+
+test('Bluff It: eight long names stand side by side on the stage, and no face touches the name beside it', async ({
+  browser,
+}, testInfo) => {
+  test.setTimeout(180_000);
+  const names = ['Maximilian12', 'Wwwwwwwwwwww', 'Christopher9', 'Fay', 'Bartholomew1', 'Evangeline22', 'Guinevere123', 'Zed'];
+  const { tv, cards } = await revealWithLie(browser, names, 'Fay', 'fib of fay', ['Zed']);
+  await tv.screenshot({ path: testInfo.outputPath('reveal-long-names.png') });
+
+  const plates = await tv.locator('.bi-seat__podium').evaluateAll((list) =>
+    list.map((plate) => {
+      const { left, right } = plate.getBoundingClientRect();
+      const name = plate.querySelector('.bi-seat__name')!;
+      return { left, right, cut: name.scrollWidth > name.clientWidth };
+    }),
+  );
+  for (const [i, plate] of plates.entries()) {
+    if (i) expect(plate.left).toBeGreaterThanOrEqual(plates[i - 1]!.right - 0.5);
+    expect(plate.cut).toBe(false);
+  }
+
+  // From the liar's face to the first letter of "Fay's lie", in pixels on a 1280 pixel wide TV.
+  const gaps = await cards.evaluateAll((list) =>
+    list.flatMap((card) => {
+      const faces = card.querySelector('.bi-option__liars');
+      const label = card.querySelector('.bi-option__who b');
+      if (!faces || !label) return [];
+      const text = document.createRange();
+      text.selectNodeContents(label);
+      return [text.getBoundingClientRect().left - faces.getBoundingClientRect().right];
+    }),
+  );
+  expect(gaps).toHaveLength(8);
+  expect(Math.min(...gaps)).toBeGreaterThanOrEqual(3);
+});
