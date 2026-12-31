@@ -14,7 +14,7 @@ import type { PhoneView } from '@tapup/engine';
 import { useZoomLock } from '../viewport';
 import { EnterCode } from './EnterCode';
 import { HoldButton } from './HoldButton';
-import { Remote, focusedGame, playersShort } from './Remote';
+import { Remote, focusedGame, whyNot } from './Remote';
 import { Wardrobe, storeAvatar, storedAvatar } from './Wardrobe';
 
 const NAME = 'gameroom.name';
@@ -243,7 +243,7 @@ export function Pad({ code }: { code: string }) {
 
   if (room!.phase === 'results') {
     const scores = room!.results ?? {};
-    const short = playersShort(room!, focusedGame(room!));
+    const locked = whyNot(room!, focusedGame(room!));
     const rank = placeOf(scores, me.id, room!.quit);
     const won = hasWinner(scores) && rank === 1;
     const place = `You came ${rank}${['th', 'st', 'nd', 'rd'][rank] ?? 'th'}`;
@@ -265,10 +265,10 @@ export function Pad({ code }: { code: string }) {
             <HoldButton
               className="action"
               data-testid="action"
-              disabled={offline || short > 0}
+              disabled={offline || locked !== null}
               onHeld={() => menu({ action: 'start', gameId: focusedGame(room!).id })}
             >
-              {short > 0 ? `Needs ${short} more player${short === 1 ? '' : 's'}` : 'Play again'}
+              {locked ?? 'Play again'}
             </HoldButton>
             <HoldButton className="action action--quiet" data-testid="action" onHeld={() => menu({ action: 'lobby' })}>
               Home

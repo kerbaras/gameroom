@@ -12,9 +12,12 @@ export const focusedGame = (room: RoomState) => GAMES.find((g) => g.id === room.
 export const pickedLevel = (room: RoomState, game: GameCard) =>
   game.levels?.find((level) => level.id === room.levels[game.id]) ?? game.levels?.[0];
 
-/** Players still missing before `game` can start; 0 when it can. */
-export const playersShort = (room: RoomState, game: { minPlayers: number }) =>
-  Math.max(0, game.minPlayers - room.players.filter((p) => p.connected).length);
+/** Why `game` cannot start with the players in the room; null when it can. */
+export function whyNot(room: RoomState, game: { minPlayers: number; maxPlayers: number }): string | null {
+  const short = game.minPlayers - room.players.filter((p) => p.connected).length;
+  if (short > 0) return `Needs ${short} more player${short === 1 ? '' : 's'}`;
+  return room.players.length > game.maxPlayers ? `Up to ${game.maxPlayers} players only` : null;
+}
 
 /** What the remote has selected: a game, and its level when it has them. */
 interface Choice {
@@ -68,7 +71,7 @@ export function Remote({
     GAMES.findIndex((g) => g.id === focus.gameId),
   );
   const game = GAMES[index]!;
-  const short = playersShort(room, game);
+  const locked = whyNot(room, game);
   const choose = (choice: Choice) => {
     setFocus(choice);
     chosen.current = choice;
@@ -98,7 +101,7 @@ export function Remote({
         else level(dir === 'up' ? 1 : -1);
       }}
       onTap={() => {
-        if (short === 0) onStart(game.id, focus.level);
+        if (!locked) onStart(game.id, focus.level);
       }}
     >
       <img className="remote__cover" src={thumbnailOf(game.id)} alt="" />
@@ -110,9 +113,7 @@ export function Remote({
       </span>
       <span className="remote__blurb">{game.blurb}</span>
       <span className="gesture__hint">
-        {short > 0
-          ? `Needs ${short} more player${short === 1 ? '' : 's'}. Swipe for another game.`
-          : 'Swipe to choose. Tap to start.'}
+        {locked ? `${locked}. Swipe for another game.` : 'Swipe to choose. Tap to start.'}
       </span>
     </GestureSurface>
   );
