@@ -27,6 +27,8 @@ const OUTRO_MS = 2_500;
 export const GRACE_MS = 1_500;
 /** The rest of the crew takes over the station of a player whose phone has been away this long. */
 export const AWAY_MS = 3_000;
+/** Nobody can have seen something on the TV and moved a thumb for it sooner than this. */
+const REACT_MS = 200;
 const TRAIL = Math.ceil(GRACE_MS / STEP_MS) + 1;
 
 export const SHIP_SPEED = 4.2; // per second, each axis
@@ -154,6 +156,8 @@ export interface Ship {
   hold: Record<Way, number>;
   /** Along each way, the last thing a thumb did that the ship is flying, and after it those still to be flown. Absent on a flight from before it was kept. */
   turns?: Partial<Record<Way, Turn[]>>;
+  /** When to fire the taps of a gunner whose aim is still to be flown. */
+  shots?: number[];
   /** Where the ship was at the end of each recent step, newest first: far enough back to cover the grace window. */
   trail: Pose[];
   score: number;
@@ -372,6 +376,10 @@ function step(world: Flight, rng: () => number): void {
   }
   for (const ship of s.ships) {
     fly(ship, s.t);
+    while (ship.shots?.length && ship.shots[0]! <= s.t) {
+      ship.shots.shift();
+      shoot(s, ship);
+    }
     moveShip(ship, ship.hold.x, ship.hold.y, ship.hold.a, STEP_MS);
     if (crewOf(world, ship).length === 1 && phase === 'play') {
       ship.a = 0;
@@ -436,12 +444,13 @@ const waveOf = (ctx: EngineCtx) => timeline(ctx.madeAt - 1);
 function letGo(ship: Ship): void {
   ship.hold = { x: 0, y: 0, a: 0 };
   ship.turns = {};
+  ship.shots = [];
 }
 
 /**
  * Moves a ship along or around `way`, from where the TV shows it: it never makes up for the internet with a jump.
- * What a thumb did before the server had even heard of its last move is flown after that one, for as long as it was
- * held, so a stall delays a hold and does not shorten it. Anything later was done watching the ship, and counts at once.
+ * What a thumb did before anyone could have seen its last move is flown after that one, for as long as it was held, so
+ * a stall delays a hold and does not shorten it. Anything later was done watching the ship, and counts at once.
  */
 function turn(world: Flight, pilot: Pilot, way: Way, v: number, ctx: EngineCtx): void {
   const ship = shipOf(world, pilot);
@@ -453,7 +462,7 @@ function turn(world: Flight, pilot: Pilot, way: Way, v: number, ctx: EngineCtx):
   const before = turns.at(-1);
   // A phone says again and again what its thumb is doing: that is not another move.
   if ((before?.v ?? ship.hold[way]) === v) return;
-  const blind = !!before && ctx.madeAt < before.got;
+  const blind = !!before && ctx.madeAt < before.got + REACT_MS;
   if (!blind) turns.length = 0;
   turns.push({ v, made: ctx.madeAt, got: ctx.t, at: blind ? Math.max(t, before.at + (before.v ? ctx.madeAt - before.made : 0)) : t });
   fly(ship, t);
@@ -543,7 +552,11 @@ export const starCrew = game({
     // Taps can overtake each other; each one still counts, as long as the cannon had cooled between the two thumbs.
     if (phase !== 'play' || world.map.t >= until || (ship.triggerAt >= 0 && Math.abs(ctx.madeAt - ship.triggerAt) < FIRE_GAP_MS)) return;
     ship.triggerAt = ctx.madeAt;
-    shoot(world.map, ship, lateBy(world.map, ctx));
+    // A gunner who turned the cannon in the same stall fires once it has turned as far as it had for them.
+    const aim = jobOf(world, pilot, world.map.wave) === 'gun' ? ship.turns?.a?.filter(({ made }) => made <= ctx.madeAt).at(-1) : undefined;
+    const due = aim && ctx.madeAt < aim.got + REACT_MS ? aim.at + ctx.madeAt - aim.made : 0;
+    if (due > world.map.t) (ship.shots ??= []).push(due);
+    else shoot(world.map, ship, lateBy(world.map, ctx));
   })
   .seats({
     lift: ['climb'],

@@ -302,6 +302,35 @@ describe('Star Crew', () => {
     expect(flown(0, 1_000)).toBeCloseTo(1.3 * SHIP_SPEED, 1);
   });
 
+  it('flies a stalled hold in full when the thumb lifts before anyone could have seen it begin', () => {
+    play(4, (g) => {
+      g.advance(READY + 500);
+      const [strafe, from, pressed] = [at(g, 'strafe'), g.tv().ships[0]!.x, g.now()];
+      g.advance(1_000);
+      g.input(strafe, input('x', 1, pressed));
+      g.advance(20);
+      g.input(strafe, input('x', 0, g.now()));
+      g.advance(1_500);
+      expect(g.tv().ships[0]!.x - from).toBeCloseTo(1.02 * SHIP_SPEED, 0);
+    });
+  });
+
+  it('fires taps that a stall delivered with the aim they were made during the way the cannon had turned by then', () => {
+    play(3, (g) => {
+      g.advance(READY + 500);
+      const [gun, pressed] = [at(g, 'gun'), g.now()];
+      g.advance(1_000);
+      for (const [way, v, after] of [['fire', 1, -50], ['rot', 1, 0], ['fire', 1, 200], ['rot', 0, 400], ['fire', 1, 500]] as const) g.input(gun, input(way, v, pressed + after));
+      const angles = new Map<number, number>();
+      for (let i = 0; i < 12; i++) {
+        g.advance(50);
+        for (const [id, , , vx, vy] of g.tv().bolts) angles.set(id!, Math.atan2(vy!, vx!));
+      }
+      // The first was made before the cannon turned, and has long left the sky.
+      expect([...angles.values()].map((a) => Math.round(a * 10) / 10)).toEqual([0.2, 0.4].map((s) => Math.round(s * TURN_SPEED * 10) / 10));
+    });
+  });
+
   it('flies two holds that a stall delivered at once one after the other, until a thumb moves again', () => {
     const flown = (then?: number) => {
       let far = 0;
