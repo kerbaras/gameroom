@@ -39,13 +39,24 @@ export function isClose(guess: string, word: string): boolean {
   return short.slice(i + skip) === long.slice(i + 1);
 }
 
+/** The word is in there, or all but one letter of it: "the skull", "a big skul". On the TV it would tell everyone. */
+export function givesAway(guess: string, word: string): boolean {
+  const said = guess.split(/[^\p{L}\p{M}]+/u).map(normalize);
+  return said.some((_, from) =>
+    said.slice(from).some((_, more) => {
+      const run = said.slice(from, from + more + 1).join('');
+      return run === word || isClose(run, word);
+    }),
+  );
+}
+
 /** Letters revealed while drawing: none for short words, so there is always something to guess. */
 export const hintsFor = (word: string): number => Math.min(2, Math.floor(normalize(word).length / 3) - 1);
 
 interface FeedItem {
   n: number;
   by: string;
-  /** What they typed; null when it was right or close, which would give the word away. */
+  /** What they typed; null when it gives the word away. */
   text: string | null;
   kind: 'wrong' | 'close' | 'solved';
 }
@@ -126,7 +137,9 @@ export const sketchAndGuess = game({
       };
     },
     score: (t, id) => t.scores[id]!,
-    leave(t, playerId) {
+    leave(t, playerId, phase) {
+      // Nobody drew in a turn whose drawer left before picking a word: the next one takes its number.
+      if (phase === 'choose' && playerId === t.drawer) t.turn--;
       t.order = t.order.filter((id) => id !== playerId);
       t.queue = t.queue.filter((id) => id !== playerId);
       for (const record of [t.scores, t.names, t.gained, t.last]) delete record[playerId];
@@ -178,11 +191,10 @@ export const sketchAndGuess = game({
   })
   .control('guess', write('Your guess', { max: GUESS_MAX }), (t, playerId, { text: typed, done }, { now, fx }) => {
     const text = typed.trim().replace(/\s+/g, ' ');
-    const letters = normalize(text);
-    if (playerId === t.drawer || !done || !letters) return;
+    if (playerId === t.drawer || !done || !text) return;
     const answer = normalize(t.word!);
-    if (letters !== answer) {
-      const close = isClose(letters, answer);
+    if (normalize(text) !== answer) {
+      const close = givesAway(text, answer);
       t.last[playerId] = { text, close };
       t.feed.push({ n: ++t.feedSeq, by: playerId, text: close ? null : text, kind: close ? 'close' : 'wrong' });
     } else {
