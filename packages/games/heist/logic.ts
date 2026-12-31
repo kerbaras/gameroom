@@ -356,7 +356,9 @@ function catchThief(world: Heist, thief: Body, guard: Guard) {
 
 /** Guards never look into the doorways, so nobody is caught the moment they arrive. */
 const safe = ({ start, exit }: Level, at: number) => at === start || at === exit;
-const seenBy = ({ plan, guards }: Level, at: number) => guards.find((g) => sightOf(plan, g.route[g.at]!, facing(g)).includes(at));
+const standingOn = ({ guards }: Level, at: number) => guards.find((g) => g.route[g.at] === at);
+/** The guard looking at a cell. Where patrols cross, the one standing on it comes first: that guard needs no second look. */
+const seenBy = (map: Level, at: number) => standingOn(map, at) ?? map.guards.find((g) => sightOf(map.plan, g.route[g.at]!, facing(g)).includes(at));
 
 function watch(world: Heist) {
   for (const thief of active(world)) {
@@ -402,7 +404,7 @@ function step(world: Heist, thief: Body, dir: Dir, t: number) {
     map.loot += GEM_POINTS;
   }
   // Walking into a guard is the one thing that needs no second look.
-  const guard = map.guards.find((g) => g.route[g.at] === thief.at);
+  const guard = standingOn(map, thief.at);
   // The portal opens with the last gem, whatever happens to the thief who took it.
   escape(world);
   if (guard && t >= map.jamUntil && !safe(map, thief.at)) catchThief(world, thief, guard);
