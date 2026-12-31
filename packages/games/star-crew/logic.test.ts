@@ -164,6 +164,19 @@ describe('Star Crew', () => {
     return pressed;
   }
 
+  it('tells the results which ship each player crewed, those who left included', () => {
+    const one = play(3, (g) => {
+      while (g.scores === null) g.advance(500);
+    });
+    expect(one.teams).toEqual({ p1: 0, p2: 0, p3: 0 });
+    const two = play(6, (g) => {
+      g.advance(5_000);
+      g.leave(5);
+      while (g.scores === null) g.advance(500);
+    });
+    expect(two.teams).toEqual({ p1: 0, p2: 0, p3: 0, p4: 1, p5: 1, p6: 1 });
+  });
+
   it.each([2, 3, 4])('a crew of %i that works together scores, and everyone aboard gets the ship\'s score', (players) => {
     const game = play(players, (g) => void crew(g));
     const scores = Object.values(game.scores!);
