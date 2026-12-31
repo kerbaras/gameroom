@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test';
-import { buttonCount, chooseGame, expectSeats, gesture, openPhone, openTv, test } from './harness';
+import { PHONE, buttonCount, chooseGame, expectSeats, gesture, openPhone, openTv, test } from './harness';
 
 /** Where the run leaves its pictures of the TV, when asked for them. */
 const SHOTS = process.env.LEVEL_SHOTS;
@@ -52,6 +52,47 @@ test('the host swipes up and down to pick a level, and the phone gains nothing t
   await ann.keyboard.press('ArrowDown');
   await expect(picked(tv)).toHaveText('Breeze');
 });
+
+/** Joins as the host on a phone whose every message, either way, takes `ms` to arrive. */
+async function laggingHost(browser: Parameters<typeof openTv>[0], joinUrl: string, ms: number) {
+  const host = await (await browser.newContext(PHONE)).newPage();
+  await host.routeWebSocket(/./, (socket) => {
+    const server = socket.connectToServer();
+    socket.onMessage((message) => setTimeout(() => server.send(message), ms));
+    server.onMessage((message) => setTimeout(() => socket.send(message), ms));
+  });
+  await host.goto(joinUrl);
+  await host.getByLabel('Your name').fill('Ann');
+  await host.getByRole('button', { name: 'Join' }).tap();
+  await expect(host.getByTestId('gesture')).toBeVisible();
+  return host;
+}
+
+for (const lag of [60, 150]) {
+  test(`on a link ${lag} ms slow each way, a level picked just before swiping away and back is the one that starts`, async ({ browser }) => {
+    const { tv, joinUrl } = await openTv(browser);
+    const ann = await laggingHost(browser, joinUrl, lag);
+    await openPhone(browser, joinUrl, 'Bob', undefined, true);
+    await expectSeats(tv, ['Ann', 'Bob']);
+    const remote = ann.getByTestId('gesture');
+    await chooseGame(ann, 'Updraft');
+    await expect(picked(tv)).toHaveText('Breeze');
+
+    // All three swipes leave the phone before the room has answered the first.
+    await gesture(remote, 'up');
+    await gesture(remote, 'left');
+    await gesture(remote, 'right');
+    await expect(picked(tv)).toHaveText('Narrows');
+    // Nor does the room's level come back once the phone stops waiting for its answers.
+    await tv.waitForTimeout(2_500);
+    await expect(picked(tv)).toHaveText('Narrows');
+    await shot(tv, `lag-${lag}-picked`);
+
+    await gesture(remote);
+    await expect(tv.getByTestId('launch-level')).toHaveText('Narrows');
+    await shot(tv, `lag-${lag}-launch`);
+  });
+}
 
 test('a game without levels shows none, and swiping up or down on it does nothing', async ({ browser }) => {
   const { tv, ann } = await room(browser);
