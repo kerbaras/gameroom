@@ -45,7 +45,13 @@ export const updraftUi: GameUi<never, TvView> = {
     const board = players.filter((p) => p.id in view.flyers).sort((a, b) => view.flyers[b.id]!.score - view.flyers[a.id]!.score);
     return (
       <div className="ud">
-        <canvas ref={canvas} className="ud__sky" data-testid="ud-sky" />
+        <canvas
+          ref={canvas}
+          className="ud__sky"
+          data-testid="ud-sky"
+          data-gates={view.course.filter((mark) => mark.half > 0).length}
+          data-sways={view.course.some((mark) => mark.sway)}
+        />
         <ol className={board.length > CHIP_ROW ? 'ud__board ud__board--full' : 'ud__board'}>
           {board.map((p) => (
             <li key={p.id} className="ud__flyer" data-testid="ud-flyer" style={{ '--player': p.color } as CSSProperties}>

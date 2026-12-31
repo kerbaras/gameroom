@@ -323,7 +323,11 @@ export const toyboxTussle = game({
       members.splice(seat, 1);
       delete s.hands[playerId];
       if (phase === 'done') return;
-      if (!members.length) return finish(s, other(team), 'left');
+      if (!members.length) {
+        // The other team wins the match, so nobody who left ranks above it.
+        s.stars[other(team)] = Math.max(s.stars[other(team)], STARS_TO_WIN);
+        return finish(s, other(team), 'left');
+      }
       if (seat < s.seat[team]) s.seat[team]--;
       s.seat[team] %= members.length;
       if (!wasTurn) return;

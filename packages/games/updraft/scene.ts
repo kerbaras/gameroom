@@ -4,7 +4,7 @@ import { CELL, X, Y, character, clips, duration, frameAt, type Action, type Avat
 import { effectClips, itemClip, type Effect } from '@tapup/engine/sprites';
 import type { Player } from '@tapup/shared/protocol';
 import { MIDDLE, tips } from './gate';
-import { STEP_MS, stepFlyer, type Flyer, type Mark } from './logic';
+import { STEP_MS, heightOf, stepFlyer, type Flyer, type Mark } from './logic';
 import { TILE, birds, fixtures, sheet, tile, type Bird, type Fixture, type Material, type Rect } from './sprites';
 
 export interface SceneView {
@@ -220,7 +220,7 @@ export function createScene(canvas: HTMLCanvasElement) {
         if (x < -120 || x > w + 160) continue;
         const { ground: material, plants, bird } = legAt(mark.at);
         if (mark.half > 0) {
-          const { upper: high, lower: low } = tips(mark, toY);
+          const { upper: high, lower: low } = tips({ ...mark, y: heightOf(mark, t) }, toY);
           // A narrow tip on a broad foot, so the rock is widest where nobody should be.
           const foot = low + TILE * 2;
           block(material, x, high - TILE * 2, -TILE, 2, false, i);

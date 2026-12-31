@@ -63,6 +63,24 @@ test('each player sits at the table as the avatar they built, through to the res
     // Only whoever has a card to flick up is shown the cue for it.
     await expect(tellerPhone.locator('[data-sprite="swipeUp"]')).toBeVisible();
     await expect(others[0]!.locator('[data-sprite="swipeUp"]')).toHaveCount(0);
+    if (round === 0) {
+      const picture = tellerPhone.getByTestId('controller-picture');
+      // Each subject keeps the size it was drawn at, and a screen reader hears what is on the card.
+      const resized = await picture.locator('[data-subject]').evaluateAll((all) => all.filter((one) => getComputedStyle(one).height !== 'auto').length);
+      expect(resized).toBe(0);
+      await expect(tellerPhone.getByTestId('gesture')).toHaveAccessibleDescription(/^Dream card with an? .+ and an? .+$/);
+      // On its side, also on a small phone under the browser's bars, the cards show and the field can be tapped.
+      const upright = tellerPhone.viewportSize()!;
+      for (const height of [320, 250]) {
+        await tellerPhone.setViewportSize({ width: 568, height });
+        expect((await picture.boundingBox())!.height).toBeGreaterThan(70);
+        await expect(tellerPhone.getByTestId('controller-option')).toBeInViewport({ ratio: 1 });
+        await tellerPhone.getByTestId('controller-field').tap();
+        await expect(tellerPhone.getByTestId('controller-field')).toBeFocused();
+        await tellerPhone.getByTestId('controller-field').blur();
+      }
+      await tellerPhone.setViewportSize(upright);
+    }
     await play(tellerPhone, /Give a clue/);
     // The headline is the storyteller and words, and the cards are kit sprites: nothing is left to a system emoji font.
     const title = tv.getByTestId('dd-title');
