@@ -320,6 +320,7 @@ function Surface({ control, stuck, made, fill, into, waiting, startsIn, disabled
       }}
       // The thumb left behind has been down a while; it steers from when the other lifted.
       onHandover={(thumb, at) => steering.hold(thumb, at)}
+      onSlide={kind === 'steer' ? steering.slide : undefined}
       onRelease={(at) => {
         press(false, at);
         steering.hold(null, at);
@@ -402,6 +403,7 @@ function useSteer(axis: SteerAxis | null, off: boolean, send: (steer: number, ma
     finger.current = steer;
     say(true, at);
   };
+  const sideOf = (thumb: Press) => (axis === 'y' ? (thumb.y < 0.5 ? 1 : -1) : thumb.x < 0.5 ? -1 : 1);
   const wayOf = (dir: SwipeDir) => {
     const keys: Partial<Record<SwipeDir, number>> = axis === 'y' ? { up: 1, down: -1 } : { left: -1, right: 1 };
     return keys[dir] ?? null;
@@ -414,11 +416,15 @@ function useSteer(axis: SteerAxis | null, off: boolean, send: (steer: number, ma
     way,
     hold(thumb: Press | null, at: number) {
       held.current = !!thumb;
-      point(thumb && (axis === 'y' ? (thumb.y < 0.5 ? 1 : -1) : thumb.x < 0.5 ? -1 : 1), at);
+      point(thumb && sideOf(thumb), at);
+    },
+    /** The thumb that holds moved: it steers to the half it is over now, which is news only as it crosses. */
+    slide(thumb: Press) {
+      if (sideOf(thumb) !== finger.current) point(sideOf(thumb));
     },
     /**
      * An arrow key walks for as long as it is down. A lean has no release to copy, so there it steers until one across
-     * the axis centres it. A thumb that slides while it holds is no key.
+     * the axis centres it. A thumb that slides while it holds is no key: it steers by the half it is over.
      */
     key(dir: SwipeDir) {
       if (!held.current) point(wayOf(dir));

@@ -210,6 +210,30 @@ export function Pad({ code }: { code: string }) {
   const menu = (d: { action: 'focus' | 'start'; gameId: string; level?: string } | { action: 'end' } | { action: 'lobby' }) =>
     link?.send({ t: 'menu', d });
 
+  const seat = (
+    <>
+      <p className="room-tag">Room {code}</p>
+      {notices}
+      <div className="me" data-testid={isHost ? undefined : 'in'}>
+        <AvatarSprite className="me__avatar" avatar={me.avatar} action="wave" play />
+        <h1 className="in__title">You're in, {me.name}!</h1>
+      </div>
+    </>
+  );
+
+  // Joined while a game runs: seated as in the lobby, where this phone waits next, and not in the game's colours.
+  if (room!.phase === 'playing' && room!.sittingOut.includes(me.id)) {
+    return (
+      <main className="pad pad--in" style={style}>
+        {seat}
+        <p className="in__sub">A game is running. You are in the next one.</p>
+        <p className="in__count">
+          {room!.players.length} of {room!.maxPlayers} players
+        </p>
+      </main>
+    );
+  }
+
   if (room!.phase === 'playing') {
     const ready = ui || !needsUi(room!.gameId);
     const controls = ready ? gameById(room!.gameId ?? '')?.controls : undefined;
@@ -226,14 +250,10 @@ export function Pad({ code }: { code: string }) {
             <Controller controls={controls} view={view as PhoneView} send={send} now={serverNow} Scene={ui?.Scene} Option={ui?.Option} ahead={ui?.ahead} />
           </div>
         ) : (
-          room!.sittingOut.includes(me.id) ? (
-            <p className="in__sub">A game is running. You are in the next one.</p>
-          ) : (
-            // The TV names the game being started: a phone gives its player nothing to read, so they look up.
-            <div className="pad__wait" data-testid="pad-starting">
-              <AvatarSprite className="badge" avatar={me.avatar} action="idle" play />
-            </div>
-          )
+          // The TV names the game being started: a phone gives its player nothing to read, so they look up.
+          <div className="pad__wait" data-testid="pad-starting">
+            <AvatarSprite className="badge" avatar={me.avatar} action="idle" play />
+          </div>
         )}
         {notices}
       </main>
@@ -281,12 +301,7 @@ export function Pad({ code }: { code: string }) {
 
   return (
     <main className={`pad pad--in${isHost ? ' pad--remote' : ''}`} style={style}>
-      <p className="room-tag">Room {code}</p>
-      {notices}
-      <div className="me" data-testid={isHost ? undefined : 'in'}>
-        <AvatarSprite className="me__avatar" avatar={me.avatar} action="wave" play />
-        <h1 className="in__title">You're in, {me.name}!</h1>
-      </div>
+      {seat}
       {isHost ? (
         <>
           <p className="in__sub">You are the host. Pick the game on the TV.</p>
