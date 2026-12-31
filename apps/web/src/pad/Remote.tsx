@@ -1,20 +1,33 @@
 import { useEffect, useRef, useState } from 'react';
 import { GAMES } from '../catalog';
 import type { RoomState } from '@tapup/shared/protocol';
+import type { GameCard } from '@tapup/engine/game-sdk';
 import { GestureSurface } from '@tapup/engine/client/gestures';
 import { thumbnailOf } from '../thumbnails';
 
 /** The game the home screen has selected: the room's choice, or the first game before anyone chose. */
 export const focusedGame = (room: RoomState) => GAMES.find((g) => g.id === room.focus) ?? GAMES[0]!;
 
+/** The level of `game` the room has picked, its first before anyone chose; undefined for a game without levels. */
+export const pickedLevel = (room: RoomState, game: GameCard) =>
+  game.levels?.find((level) => level.id === room.levels[game.id]) ?? game.levels?.[0];
+
 /** Players still missing before `game` can start; 0 when it can. */
 export const playersShort = (room: RoomState, game: { minPlayers: number }) =>
   Math.max(0, game.minPlayers - room.players.filter((p) => p.connected).length);
 
+/** What the remote has selected: a game, and its level when it has them. */
+interface Choice {
+  gameId: string;
+  level?: string;
+}
+const choiceOf = (room: RoomState, game = focusedGame(room)): Choice => ({ gameId: game.id, level: pickedLevel(room, game)?.id });
+const same = (a: Choice, b: Choice) => a.gameId === b.gameId && a.level === b.level;
+
 /** How long after a swipe the phone keeps its own choice before showing the room's. */
 const SETTLE_MS = 2000;
 
-/** The host's phone on the home screen: swipe moves the TV's selection, tap starts the game. */
+/** The host's phone on the home screen: a swipe sideways moves the TV's selection, one up or down picks the game's level, a tap starts it. */
 export function Remote({
   room,
   disabled,
@@ -23,47 +36,54 @@ export function Remote({
 }: {
   room: RoomState;
   disabled: boolean;
-  onFocus: (gameId: string) => void;
-  onStart: (gameId: string) => void;
+  onFocus: (gameId: string, level?: string) => void;
+  onStart: (gameId: string, level?: string) => void;
 }) {
   // The selection moves here first, so a slow link never makes a swipe feel lost.
-  const [focus, setFocus] = useState(() => focusedGame(room).id);
+  const [focus, setFocus] = useState(() => choiceOf(room));
   // For a moment after a swipe the room's answers are to earlier swipes and would pull the selection
   // back, so the room's choice is only taken once the swipes have had time to arrive.
   const swipedAt = useRef(-Infinity);
-  // The game the host swiped to, until the room agrees. Only the host moves the selection, so a room
+  // The game and level the host swiped to, until the room agrees. Only the host moves the selection, so a room
   // that still disagrees after that moment never heard the swipe: it is sent again, not given up.
-  const chosen = useRef<string | null>(null);
-  const confirmed = focusedGame(room).id;
+  const chosen = useRef<Choice | null>(null);
+  const confirmed = choiceOf(room);
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>;
     const settle = () => {
-      if (chosen.current === null || chosen.current === confirmed) {
+      if (chosen.current === null || same(chosen.current, confirmed)) {
         chosen.current = null;
-        setFocus(confirmed);
+        setFocus((was) => (same(was, confirmed) ? was : confirmed));
         return;
       }
-      onFocus(chosen.current);
+      onFocus(chosen.current.gameId, chosen.current.level);
       timer = setTimeout(settle, SETTLE_MS);
     };
     timer = setTimeout(settle, swipedAt.current + SETTLE_MS - performance.now());
     return () => clearTimeout(timer);
-  }, [confirmed, focus]);
+  }, [confirmed.gameId, confirmed.level, focus]);
 
   const index = Math.max(
     0,
-    GAMES.findIndex((g) => g.id === focus),
+    GAMES.findIndex((g) => g.id === focus.gameId),
   );
   const game = GAMES[index]!;
   const short = playersShort(room, game);
+  const choose = (choice: Choice) => {
+    setFocus(choice);
+    chosen.current = choice;
+    swipedAt.current = performance.now();
+    onFocus(choice.gameId, choice.level);
+    navigator.vibrate?.(8);
+  };
   const move = (by: number) => {
     const next = GAMES[index + by];
-    if (!next) return;
-    setFocus(next.id);
-    chosen.current = next.id;
-    swipedAt.current = performance.now();
-    onFocus(next.id);
-    navigator.vibrate?.(8);
+    if (next) choose(choiceOf(room, next));
+  };
+  const level = (by: number) => {
+    const levels = game.levels ?? [];
+    const next = levels[levels.findIndex((l) => l.id === focus.level) + by];
+    if (next) choose({ gameId: game.id, level: next.id });
   };
 
   return (
@@ -73,11 +93,12 @@ export function Remote({
       aria-label={`${game.name}. Swipe to choose, tap to start.`}
       disabled={disabled}
       onSwipe={(dir) => {
-        if (dir === 'left' || dir === 'up') move(1);
-        else move(-1);
+        if (dir === 'left') move(1);
+        else if (dir === 'right') move(-1);
+        else level(dir === 'up' ? 1 : -1);
       }}
       onTap={() => {
-        if (short === 0) onStart(game.id);
+        if (short === 0) onStart(game.id, focus.level);
       }}
     >
       <img className="remote__cover" src={thumbnailOf(game.id)} alt="" />

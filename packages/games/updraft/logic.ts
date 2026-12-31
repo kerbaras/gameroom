@@ -11,11 +11,27 @@ import { game, hold } from '@tapup/engine';
 
 export const STEP_MS = 20;
 const READY_MS = 4_000;
-export const GATES = 18;
 const FIRST_GATE_MS = 3_200;
-const GATE_EVERY_MS = 2_400;
-/** The finish line, this long after the last gate. */
-export const RUN_MS = FIRST_GATE_MS + (GATES - 1) * GATE_EVERY_MS + 2_000;
+/** How long a swaying gate takes to go up, down and back. */
+const SWAY_MS = 3_000;
+
+/** A course: how many gates, how close together, how wide the first and the last are, and how far they sway. */
+export interface Course {
+  gates: number;
+  everyMs: number;
+  wide: number;
+  narrow: number;
+  sway: number;
+}
+
+export const LEVELS = [
+  { id: 'breeze', name: 'Breeze', is: { gates: 18, everyMs: 2_400, wide: 0.17, narrow: 0.12, sway: 0 } },
+  { id: 'narrows', name: 'Narrows', is: { gates: 22, everyMs: 2_000, wide: 0.155, narrow: 0.105, sway: 0 } },
+  { id: 'quake', name: 'Quake', is: { gates: 26, everyMs: 2_000, wide: 0.155, narrow: 0.11, sway: 0.06 } },
+] satisfies Array<{ id: string; name: string; is: Course }>;
+
+/** The finish line, a little after the last gate. */
+export const runMs = ({ gates, everyMs }: Course) => FIRST_GATE_MS + (gates - 1) * everyMs + 2_000;
 /** Lets the last plane cross the line on the TV before the results. */
 const PHOTO_MS = 2_500;
 /** Planes fly in a staggered line so they can be told apart; the front one meets the course at most this much before the last. */
@@ -45,7 +61,12 @@ export interface Mark {
   y: number;
   /** Half the opening of a gate; 0 for a star. */
   half: number;
+  /** How far a gate's opening moves up and down from `y`; it stays put without it. */
+  sway?: number;
 }
+
+/** Where the middle of a mark is at take-off time `t`. */
+export const heightOf = ({ y, at, sway }: Mark, t: number) => (sway ? y + sway * Math.sin((2 * Math.PI * t) / SWAY_MS + at) : y);
 
 export interface Flyer {
   y: number;
@@ -66,17 +87,17 @@ export interface Flyer {
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
 /** Gates narrow as the run goes on; between every two sits a star, a little off the straight line. */
-export function buildCourse(rng: () => number): Mark[] {
+export function buildCourse(rng: () => number, { gates, everyMs, wide, narrow, sway }: Course): Mark[] {
   const course: Mark[] = [];
   let y = 0.5;
-  for (let i = 0; i < GATES; i++) {
+  for (let i = 0; i < gates; i++) {
     const before = y;
     y = clamp(y + (rng() * 2 - 1) * 0.38, 0.24, 0.76);
-    const at = FIRST_GATE_MS + i * GATE_EVERY_MS;
+    const at = FIRST_GATE_MS + i * everyMs;
     const starY = clamp((before + y) / 2 + (rng() * 2 - 1) * 0.14, 0.12, 0.88);
     // No star before the first gate: the front plane meets it too soon after take-off to reach it.
-    if (i > 0) course.push({ at: at - GATE_EVERY_MS / 2, y: starY, half: 0 });
-    course.push({ at, y, half: 0.17 - 0.05 * (i / (GATES - 1)) });
+    if (i > 0) course.push({ at: at - everyMs / 2, y: starY, half: 0 });
+    course.push({ at, y, half: wide - (wide - narrow) * (i / (gates - 1)), ...(sway && { sway }) });
   }
   return course;
 }
@@ -91,7 +112,7 @@ export function stepFlyer(f: Flyer, course: readonly Mark[], t: number): void {
     f.v = 0;
   }
   for (let mark = course[f.next]; mark && mark.at - f.lead <= t + STEP_MS; mark = course[++f.next]) {
-    const off = Math.abs(f.y - mark.y);
+    const off = Math.abs(f.y - heightOf(mark, t + STEP_MS));
     if (mark.half === 0) {
       if (off <= STAR_REACH) f.score += STAR_POINTS;
     } else if (off <= mark.half) {
@@ -111,8 +132,9 @@ export const updraft = game({
   blurb: 'Hold to climb, let go to sink. Thread the gates and catch the stars.',
   players: [2, 8],
 })
-  .world({
-    map: buildCourse,
+  .levels(LEVELS)
+  .world((course) => ({
+    map: (rng) => buildCourse(rng, course),
     spawn(i, count): Flyer {
       const gap = Math.min(MAX_LEAD_MS, LINE_MS / Math.max(1, count - 1));
       const lead = Math.round((count - 1 - i) * gap);
@@ -127,11 +149,11 @@ export const updraft = game({
         for (const flyer of Object.values(bodies)) stepFlyer(flyer, map, t);
       },
     },
-  })
-  .round({ readyMs: READY_MS, playMs: RUN_MS, outroMs: PHOTO_MS, score: (flyer) => flyer.score })
+  }))
+  .round((course) => ({ readyMs: READY_MS, playMs: runMs(course), outroMs: PHOTO_MS, score: (flyer) => flyer.score }))
   .control('climb', hold('Hold to climb', 'Let go to sink'), (flyer, held) => {
     flyer.hold = held;
   })
   .build({
-    tv: ({ map, bodies }, { startsAt, endsAt, t }) => ({ startsAt, endsAt, runMs: RUN_MS, t, course: map, flyers: bodies }),
+    tv: ({ map, bodies }, { startsAt, finishAt, endsAt, t }) => ({ startsAt, endsAt, runMs: finishAt - startsAt, t, course: map, flyers: bodies }),
   });

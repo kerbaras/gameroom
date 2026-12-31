@@ -21,7 +21,11 @@ export const RoomCode = z
   .regex(/^[A-HJ-NP-Z]{4}$/);
 
 export const ClientMsg = z.discriminatedUnion('t', [
-  z.object({ t: z.literal('tv.hello'), d: z.object({ tvToken: z.string().max(64).optional() }) }),
+  z.object({
+    t: z.literal('tv.hello'),
+    /** `levels` is set by a TV page that shows and draws levels; one loaded before games had them leaves it out. */
+    d: z.object({ tvToken: z.string().max(64).optional(), levels: z.boolean().optional() }),
+  }),
   z.object({
     t: z.literal('pad.hello'),
     d: z.object({
@@ -39,8 +43,9 @@ export const ClientMsg = z.discriminatedUnion('t', [
     t: z.literal('menu'),
     d: z.discriminatedUnion('action', [
       /** Moves the home screen's selection; the host's phone sends the game it landed on. */
-      z.object({ action: z.literal('focus'), gameId: z.string().max(32) }),
-      z.object({ action: z.literal('start'), gameId: z.string().max(32) }),
+      /** With `level`, it also picks that level of the game; without it the game keeps the level the room last picked for it. */
+      z.object({ action: z.literal('focus'), gameId: z.string().max(32), level: z.string().max(32).optional() }),
+      z.object({ action: z.literal('start'), gameId: z.string().max(32), level: z.string().max(32).optional() }),
       z.object({ action: z.literal('end') }),
       z.object({ action: z.literal('lobby') }),
     ]),
@@ -69,6 +74,8 @@ export const RoomState = z.object({
   sittingOut: z.array(z.string()),
   /** The game selected on the home screen; null means the first one. */
   focus: z.string().nullable(),
+  /** By game id: the level the host last picked for it. A game not in here is on its first, or has none. */
+  levels: z.record(z.string(), z.string()),
   /** Scores by player id of the game that just ended; set in the `results` phase. */
   results: z.record(z.string(), z.number()).nullable(),
   /** The players in `results` whose seat is gone, as they were when they left, so the results can still name them. */

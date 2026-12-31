@@ -203,7 +203,7 @@ export function Pad({ code }: { code: string }) {
     </>
   );
   const style = { '--player': me.color } as React.CSSProperties;
-  const menu = (d: { action: 'focus' | 'start'; gameId: string } | { action: 'end' } | { action: 'lobby' }) =>
+  const menu = (d: { action: 'focus' | 'start'; gameId: string; level?: string } | { action: 'end' } | { action: 'lobby' }) =>
     link?.send({ t: 'menu', d });
 
   if (room!.phase === 'playing') {
@@ -295,8 +295,8 @@ export function Pad({ code }: { code: string }) {
           <Remote
             room={room!}
             disabled={offline}
-            onFocus={(gameId) => menu({ action: 'focus', gameId })}
-            onStart={(gameId) => menu({ action: 'start', gameId })}
+            onFocus={(gameId, level) => menu({ action: 'focus', gameId, level })}
+            onStart={(gameId, level) => menu({ action: 'start', gameId, level })}
           />
         </>
       ) : (
