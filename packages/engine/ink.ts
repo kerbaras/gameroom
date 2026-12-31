@@ -28,6 +28,9 @@ export type InkOp =
 const hex = (n: number) => Math.max(0, Math.min(GRID, Math.round(n))).toString(16).padStart(2, '0');
 export const encodePoint = (x: number, y: number): string => hex(x) + hex(y);
 
+/** A spot on the grid before rounding. Off the paper it is below 0 or above `GRID`. */
+export type Spot = readonly [number, number];
+
 export const pointCount = (strokes: readonly Stroke[]): number =>
   strokes.reduce((n, s) => n + s.p.length / POINT, 0);
 
@@ -35,6 +38,48 @@ export const pointCount = (strokes: readonly Stroke[]): number =>
 export function pointAt(p: string, i: number): [number, number] | null {
   if (i < 0 || (i + 1) * POINT > p.length) return null;
   return [parseInt(p.slice(i * POINT, i * POINT + 2), 16), parseInt(p.slice(i * POINT + 2, (i + 1) * POINT), 16)];
+}
+
+const offPaper = ([x, y]: Spot) => x < 0 || x > GRID || y < 0 || y > GRID;
+
+/** The part of the straight line from `from` to `to` that is on the paper, or null when none of it is. */
+export function onPaper(from: Spot, to: Spot): [Spot, Spot] | null {
+  // How far along the line, from 0 to 1, it comes onto the paper and goes off it.
+  let enter = 0;
+  let leave = 1;
+  for (const axis of [0, 1] as const) {
+    const by = to[axis] - from[axis];
+    if (by === 0) {
+      if (from[axis] < 0 || from[axis] > GRID) return null;
+      continue;
+    }
+    const edges = [-from[axis] / by, (GRID - from[axis]) / by];
+    enter = Math.max(enter, Math.min(...edges));
+    leave = Math.min(leave, Math.max(...edges));
+  }
+  if (enter > leave) return null;
+  const at = (t: number): Spot => [from[0] + (to[0] - from[0]) * t, from[1] + (to[1] - from[1]) * t];
+  // An end that is on the paper is given back as it came, not worked out again and a hair off.
+  return [enter === 0 ? from : at(enter), leave === 1 ? to : at(leave)];
+}
+
+/**
+ * The drawing after the finger moves from `from` to `to`. The pen is down only on the paper: a finger that
+ * leaves ends its stroke at the edge it crossed, and one that comes back starts a stroke there, in `color`.
+ */
+export function drag(strokes: readonly Stroke[], color: number, from: Spot, to: Spot): readonly Stroke[] {
+  const inked = onPaper(from, to);
+  const room = MAX_POINTS - pointCount(strokes);
+  if (!inked || room <= 0) return strokes;
+  const [start, end] = inked.map(([x, y]) => encodePoint(x, y)) as [string, string];
+  if (offPaper(from)) {
+    if (strokes.length >= MAX_STROKES) return strokes;
+    return [...strokes, { c: color, p: start === end || room === 1 ? start : start + end }];
+  }
+  // Only a stroke that ends where the finger was is the one it is drawing: a stroke there was no room to start is not.
+  const line = strokes.at(-1);
+  if (!line?.p.endsWith(encodePoint(...from)) || line.p.endsWith(end)) return strokes;
+  return [...strokes.slice(0, -1), { c: line.c, p: line.p + end }];
 }
 
 /** The stroke as an SVG `points` list. */

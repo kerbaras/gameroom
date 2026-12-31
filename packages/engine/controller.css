@@ -87,10 +87,12 @@
 /* A square sheet as large as fits, with the word to draw above it and the pens below. */
 .controller--draw { flex-direction: column; gap: 0.75rem; }
 .controller--draw .controller__status { position: static; }
-.controller--draw .controller__controls { flex: none; }
-.controller__draw { display: grid; gap: 0.75rem; justify-items: center; }
+.controller--draw .controller__controls { min-height: 0; }
+.controller__draw { display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: 0.75rem; }
+/* The room left for the paper, measured rather than worked out from the heights of everything around it. */
+.controller__sheet { container-type: size; min-width: 0; min-height: 0; display: grid; place-items: end center; }
 .controller__paper {
-  width: min(100%, 100vh - 27rem); aspect-ratio: 1; box-sizing: border-box; overflow: hidden;
+  width: min(100cqw, 100cqh); aspect-ratio: 1; box-sizing: border-box; overflow: hidden;
   background: #fff; border: var(--block); border-radius: var(--radius); box-shadow: var(--drop); touch-action: none; cursor: crosshair;
 }
 .controller__tools { width: 100%; display: grid; gap: 0.75rem; }
@@ -109,7 +111,6 @@
 .controller__undo:disabled { opacity: 0.6; }
 @media (max-height: 46rem) {
   .controller--draw .controller__big { --size: 2.2rem; }
-  .controller__paper { width: min(100%, 100vh - 21.5rem); }
   .controller__tools { grid-template-columns: minmax(0, 1fr) 6rem; }
   .controller__tray i { width: 1.1rem; height: 1.1rem; }
   .controller__undo { font-size: 1rem; }
@@ -207,13 +208,20 @@
   .controller--write .controller__pick .controller__control::before { left: 0; }
   .controller--write .controller__picture > svg { height: min(100vh - 9.5rem, (50cqw - 10rem) * 4 / 3); }
 }
+/* Paper beside the pens is for a phone on its side. A short phone held upright keeps the sheet above them,
+   with the word across the top as on a taller one. */
+@media (max-height: 30rem) and (orientation: portrait) {
+  .controller--draw .controller__status { max-width: none; text-align: center; }
+  .controller--draw .controller__big { --room: calc(100cqw - 5rem); }
+}
 @media (max-height: 30rem) {
+  .controller--draw .controller__status .controller__bar { width: 100%; }
+}
+@media (max-height: 30rem) and (orientation: landscape) {
   .controller--draw { flex-direction: row; }
   .controller--draw .controller__status { flex: 0 0 25%; max-width: none; align-self: center; text-align: center; }
   .controller--draw .controller__big { --size: 1.8rem; --room: calc(25cqw - 2rem); min-width: 0; }
-  .controller--draw .controller__status .controller__bar { width: 100%; }
-  .controller--draw .controller__controls { flex: 1; }
-  .controller__draw { grid-template-columns: auto minmax(0, 1fr); align-items: center; }
-  .controller__paper { width: min(100vh - 6rem, 75cqw - 11.5rem); }
+  .controller__draw { grid-template: minmax(0, 1fr) / minmax(0, 1fr) 10.75rem; align-items: center; }
+  .controller__sheet { align-self: stretch; place-items: center; }
   .controller__tools { grid-template-columns: minmax(0, 1fr); }
 }
