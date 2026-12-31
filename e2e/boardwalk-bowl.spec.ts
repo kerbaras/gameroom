@@ -1,5 +1,5 @@
 import { expect, type Browser, type Page } from '@playwright/test';
-import { PHONE, buttonCount, chooseGame, expectSeats, gesture, openPhone, openTv, test } from './harness';
+import { PHONE, buttonCount, chooseGame, endGame, expectSeats, gesture, openPhone, openTv, test } from './harness';
 
 /**
  * Bowls by motion: a thumb goes down, the gyroscope reports a swing of `dps` degrees a second that
@@ -224,3 +224,26 @@ for (const [ups, level] of ['Ten Pins', 'Trick Racks', 'Bumper Lane'].entries())
     await expect(tv.getByTestId('results')).toBeVisible({ timeout: 15_000 });
   });
 }
+
+test('Boardwalk Bowl: the longest name fits its lane’s name plate in full, in a room of two and of eight', async ({ browser }) => {
+  test.setTimeout(60_000);
+  const { tv, joinUrl } = await openTv(browser);
+  const names = ['Maximiliano!', 'Christopher1', 'Cyd', 'Dee', 'Eve', 'Fay', 'Gus', 'Hal'];
+  const plates = tv.getByTestId('bwl-lane').locator('.bwl__name');
+  const cut = () => plates.evaluateAll((all) => all.filter((el) => el.scrollWidth > el.clientWidth).map((el) => el.textContent));
+
+  const host = await openPhone(browser, joinUrl, names[0]!, undefined, true);
+  await openPhone(browser, joinUrl, names[1]!, undefined, true);
+  await chooseGame(host, 'Boardwalk Bowl');
+  await gesture(host.getByTestId('gesture'));
+  await expect(plates).toHaveText(names.slice(0, 2));
+  expect(await cut()).toEqual([]);
+
+  await endGame(host);
+  for (const name of names.slice(2)) await openPhone(browser, joinUrl, name, undefined, true);
+  await expectSeats(tv, names);
+  await chooseGame(host, 'Boardwalk Bowl');
+  await gesture(host.getByTestId('gesture'));
+  await expect(plates).toHaveText(names);
+  expect(await cut()).toEqual([]);
+});
