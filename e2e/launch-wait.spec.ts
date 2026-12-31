@@ -66,7 +66,12 @@ test('a phone that joins once the game has begun is told it plays the next one',
   const cat = await openPhone(browser, joinUrl, 'Cat');
 
   await expect(cat.getByText('A game is running. You are in the next one.')).toBeVisible();
+  // The seat it took looks like one: its room, its character and its name, as in the lobby it will wait in next.
+  await expect(cat.getByText(/^Room [A-Z]{4}$/)).toBeVisible();
+  await expect(cat.getByTestId('in')).toContainText("You're in, Cat!");
+  await expect(cat.getByTestId('in').locator('svg, canvas, img').first()).toBeVisible();
   await cat.reload();
   await expect(cat.getByText('A game is running. You are in the next one.')).toBeVisible();
+  await expect(cat.getByTestId('in')).toContainText("You're in, Cat!");
   await expect(cat.getByTestId('pad-starting')).toHaveCount(0);
 });

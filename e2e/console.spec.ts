@@ -545,3 +545,57 @@ test('a thumb that slid across the surface holds the side it is on now, not the 
   await pad.dispatchEvent('pointerup', thumb(2, 0.25));
   await expect(pad).toHaveAttribute('data-state', 'right');
 });
+
+test('a thumb that slides to the other half of the surface turns that way without lifting', async ({ browser }) => {
+  const { ann, bob } = await room(browser);
+  /** What Bob's phone tells the server it steers, each change once. */
+  const steers: number[] = [];
+  bob.on('websocket', (ws) => ws.on('framesent', ({ payload }) => {
+    const msg = JSON.parse(String(payload));
+    if (msg.t === 'input' && msg.d.value !== steers.at(-1)) steers.push(msg.d.value);
+  }));
+  // A socket is only heard from its opening on.
+  await bob.reload();
+  await expect(bob.getByRole('heading', { name: "You're in, Bob!" })).toBeVisible();
+  await chooseGame(ann, 'Jetski Dash');
+  await gesture(ann.getByTestId('gesture'));
+  const pad = bob.getByTestId('gesture');
+  await expect(pad).toHaveAttribute('data-state', 'centre');
+  const box = (await pad.boundingBox())!;
+  const thumb = (across: number) => ({ pointerId: 1, pointerType: 'touch', bubbles: true, clientX: box.x + box.width * across, clientY: box.y + box.height / 2 });
+
+  await pad.dispatchEvent('pointerdown', thumb(0.8));
+  await expect(pad).toHaveAttribute('data-state', 'right');
+  for (const across of [0.7, 0.6, 0.45, 0.3, 0.2]) await pad.dispatchEvent('pointermove', thumb(across));
+  await expect(pad).toHaveAttribute('data-state', 'left');
+  await pad.dispatchEvent('pointerup', thumb(0.2));
+  await expect(pad).toHaveAttribute('data-state', 'centre');
+  // Each side is said once: a thumb moving within its half is no news.
+  await expect.poll(() => steers).toEqual([0, 1, -1, 0]);
+});
+
+test('a phone whose clock jumps ahead mid game goes on steering', async ({ browser }) => {
+  const { ann, bob } = await room(browser);
+  await chooseGame(ann, 'Jetski Dash');
+  await gesture(ann.getByTestId('gesture'));
+  const pad = bob.getByTestId('gesture');
+  await expect(pad).toHaveAttribute('data-state', 'centre');
+  const box = (await pad.boundingBox())!;
+  const thumb = { pointerId: 1, pointerType: 'touch', bubbles: true, clientX: box.x + box.width / 4, clientY: box.y + box.height / 2 };
+  const hold = async (ms: number) => {
+    await pad.dispatchEvent('pointerdown', thumb);
+    await bob.waitForTimeout(ms);
+    const state = await pad.getAttribute('data-state');
+    await pad.dispatchEvent('pointerup', thumb);
+    return state;
+  };
+  expect(await hold(300)).toBe('left');
+  await bob.evaluate(() => {
+    const real = Date.now.bind(Date);
+    Date.now = () => real() + 120_000;
+  });
+  // A phone asks the time again as it wakes, which is when its clock gets set: the round it is in has not ended.
+  await bob.evaluate(() => void document.dispatchEvent(new Event('visibilitychange')));
+  await bob.waitForTimeout(300);
+  expect(await hold(300)).toBe('left');
+});
