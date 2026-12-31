@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test';
 import { WORDS } from '@tapup/games/word-bomb/words';
-import { PHONE, chooseGame, gesture, openTv, test } from './harness';
+import { PHONE, chooseGame, expectApart, gesture, openPhone, openTv, test } from './harness';
 
 const CAST = [
   { name: 'Ann', avatar: { animal: 0, color: 0, outfit: 1, accessory: 1 } },
@@ -78,4 +78,83 @@ test('each player stands under the bomb as the avatar they built, through to the
   await expect(champ).toHaveAttribute('data-avatar', look(CAST[0]!.avatar));
   await expect(champ).toHaveAccessibleName('Ann');
   await expect(tv.getByTestId('results')).toBeVisible({ timeout: 10_000 });
+});
+
+/** The widest names a phone can send, and short ones beside them. */
+const CROWD = ['WWWWWWWWWWWW', 'Maximiliano1', 'Christopher2', 'Bartholomew3', 'Al', 'Bea', 'Cy', 'Dee'];
+/** A 16:9 TV and a 4:3 one. */
+const SCREENS = [
+  { width: 1280, height: 720 },
+  { width: 1024, height: 768 },
+];
+
+test('a full room with long names and a long word fits the TV, and the blast never shows the page behind it', async ({ browser }) => {
+  test.setTimeout(120_000);
+  const { tv, joinUrl } = await openTv(browser);
+  const phones: Page[] = [];
+  for (const name of CROWD) phones.push(await openPhone(browser, joinUrl, name));
+  await expect(phones.at(-1)!.locator('.me')).toBeVisible();
+  await chooseGame(phones[0]!, 'Word Bomb');
+  await gesture(phones[0]!.getByTestId('gesture'));
+  await expect(tv.getByTestId('wb-player')).toHaveCount(CROWD.length, { timeout: 10_000 });
+
+  const call = tv.getByTestId('wb-call');
+  const holder = CROWD.indexOf(await tv.locator('[data-pose="turn"] .wb__name').innerText());
+  expect(CROWD[holder]).toBe(await call.locator('b').innerText());
+  // How far the letters of a line run past the box that holds them.
+  const spill = (line: ReturnType<Page['locator']>) =>
+    line.evaluate((el) => {
+      const letters = document.createRange();
+      letters.selectNodeContents(el);
+      const [box, text] = [el.getBoundingClientRect(), letters.getBoundingClientRect()];
+      return Math.round(Math.max(box.left - text.left, text.right - box.right, 0));
+    });
+
+  const field = phones[holder]!.getByTestId('controller-field');
+  // The asked letters light up inside the word, on the same row as the rest of it.
+  const prompt = (await tv.getByTestId('wb-prompt').innerText()).toLowerCase();
+  await field.fill(`was${prompt}was`);
+  await expect(tv.getByTestId('wb-typing')).toHaveText(`was${prompt}was`);
+  const rows = await tv.getByTestId('wb-typing').evaluate((el) => {
+    const letters = document.createRange();
+    letters.selectNodeContents(el);
+    return Math.round(letters.getBoundingClientRect().height / el.querySelector('mark')!.getBoundingClientRect().height);
+  });
+  expect(rows).toBe(1);
+  await field.fill('w'.repeat(30));
+  await expect(tv.getByTestId('wb-typing')).toHaveText('w'.repeat(30));
+  for (const screen of SCREENS) {
+    await tv.setViewportSize(screen);
+    const at = `${screen.width}x${screen.height}`;
+    await expectApart(call, tv.locator('.wb__title'));
+    // The fuse burns beside the call, not across it, and stays on the screen.
+    await expectApart(call, tv.getByTestId('wb-fuse'));
+    expect((await tv.getByTestId('wb-fuse').boundingBox())!.y, at).toBeGreaterThanOrEqual(0);
+    // Every name is whole: under each player and in the call.
+    await expect.poll(() => spill(call.locator('.wb__who')), at).toBe(0);
+    for (const name of await tv.locator('.wb__name').all()) await expect.poll(() => spill(name), `${at} ${await name.innerText()}`).toBe(0);
+    await expect.poll(() => spill(tv.getByTestId('wb-typing')), at).toBe(0);
+    // Whoever holds the bomb stands taller, without touching the players beside them.
+    const chars = await tv.locator('.wb__char').all();
+    for (let i = 1; i < chars.length; i++) await expectApart(chars[i - 1]!, chars[i]!);
+  }
+
+  // The word is not one: it stays on the TV crossed out beside what was wrong, whole on the narrow screen too.
+  await field.press('Enter');
+  await expect(tv.locator('.wb__reject')).toBeVisible();
+  await expect.poll(() => spill(tv.getByTestId('wb-typing'))).toBe(0);
+
+  // Nobody sends a word: the bomb goes off, and the shaking scene still covers the whole screen.
+  const bare = await tv.evaluate(async () => {
+    const scene = document.querySelector<HTMLElement>('.wb')!;
+    while (scene.dataset.phase !== 'boom') await new Promise(requestAnimationFrame);
+    let worst = 0;
+    for (const until = performance.now() + 600; performance.now() < until; ) {
+      const box = scene.getBoundingClientRect();
+      worst = Math.max(worst, box.left, box.top, innerWidth - box.right, innerHeight - box.bottom);
+      await new Promise(requestAnimationFrame);
+    }
+    return worst;
+  });
+  expect(bare).toBeLessThanOrEqual(0);
 });
