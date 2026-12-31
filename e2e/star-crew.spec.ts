@@ -245,6 +245,8 @@ for (const [swipesUp, sector, name] of [[0, 'patrol', 'Patrol'], [1, 'raiders', 
 
     // The same crew in every sector: the gunner shoots straight ahead while the pilot sweeps up and down.
     let last = '';
+    /** What the boss had left each time the TV was looked at. */
+    const boss: number[] = [];
     const crew = async () => {
       const [pilot, gunner] = (await job(bob).allInnerTexts())[0] === 'Pilot' ? [bob, ann] : [ann, bob];
       const up = Math.floor(Date.now() / 1300) % 2 === 0;
@@ -254,17 +256,20 @@ for (const [swipesUp, sector, name] of [[0, 'patrol', 'Patrol'], [1, 'raiders', 
         await touchNow(pilot, CLIMB, 'pointerdown', up ? 0.05 : 0.95);
         last = now;
       }
+      // The cannon rests from the start of the last wave until the boss has been seen, so the boss is first seen untouched
+      // however late this loop looks: it comes three seconds into the wave, and a bolt is gone in about one.
+      if (sector === 'mothership' && !boss.length && (await tv.getByTestId('sc-wave').allInnerTexts())[0]?.startsWith('Wave 3/3')) return;
       await touchNow(gunner, SHOOT, 'pointerdown');
       await touchNow(gunner, SHOOT, 'pointerup');
     };
     /** Seconds after "Go!" at which the TV is pictured: the middle of each wave, then the boss's time in the last. */
     const moments = [[13, 'wave-1'], [41, 'wave-2'], [60, 'wave-3-in'], [66, 'wave-3'], [76, 'wave-3-late']] as const;
     let next = 0;
-    const boss: number[] = [];
     let announced = false;
     while (!(await tv.getByTestId('results').count())) {
       await crew();
-      const left = await tv.locator('.sc').getAttribute('data-boss').catch(() => null);
+      // Read without waiting for the sky: it is gone the moment the results come up.
+      const [left] = await tv.locator('.sc').evaluateAll((skies) => skies.map((sky) => sky.getAttribute('data-boss')));
       if (left) boss.push(Number(left));
       announced ||= (await tv.getByTestId('sc-banner').allInnerTexts())[0] === 'Boss!';
       if (next < moments.length && Date.now() - began >= moments[next]![0] * 1_000) {
@@ -274,7 +279,7 @@ for (const [swipesUp, sector, name] of [[0, 'patrol', 'Patrol'], [1, 'raiders', 
       await tv.waitForTimeout(100);
     }
     if (sector === 'mothership') {
-      // It was announced, came with thirty bolts to take, and the gunner's bolts took some.
+      // It was announced, came with thirty bolts to take, and once the cannon fired again its bolts took some.
       expect(announced).toBe(true);
       expect(boss[0]).toBe(30);
       expect(Math.min(...boss)).toBeLessThan(30);
