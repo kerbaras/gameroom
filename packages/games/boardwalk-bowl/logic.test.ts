@@ -331,4 +331,18 @@ describe('Boardwalk Bowl with a phone that is gone', () => {
       expect(g.tv()).toMatchObject({ frame: 1, phase: 'bowling' });
     });
   });
+
+  it('lets a player leave a game saved before lanes were told whose phone is gone', () => {
+    let saved: ReturnType<Game['save']> = null;
+    playGame(boardwalkBowl, 3, (g: Game) => {
+      g.advance(READY);
+      bowl(g, 0, STRIKE);
+      saved = structuredClone(g.save());
+    });
+    const { gone: _, world: { away: __, ...world }, ...state } = saved!.state as { gone: string[]; world: { away: string[] } };
+    playGame(boardwalkBowl, { ...saved!, state: { ...state, world } }, (g: Game) => {
+      g.leave(2);
+      expect(g.tv()).toMatchObject({ frame: 0, phase: 'bowling' });
+    });
+  });
 });

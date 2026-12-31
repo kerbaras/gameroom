@@ -35,7 +35,7 @@ export function playGame<S, In, TvV, PadV>(
   def: GameDef<S, In, TvV, PadV>,
   players: number | string[] | SavedGame,
   script: (game: Played<In, TvV, PadV>) => void,
-  opts: { seed?: number; startAt?: number; level?: string } = {},
+  opts: { seed?: number; startAt?: number; level?: string; offline?: number[] } = {},
 ): Played<In, TvV, PadV> {
   const saved = typeof players === 'object' && !Array.isArray(players) ? players : undefined;
   const count = saved ? saved.players.length + Object.keys(saved.left).length : players;
@@ -46,7 +46,7 @@ export function playGame<S, In, TvV, PadV>(
     avatar: avatarFor(i),
     color: avatarColor(avatarFor(i)),
     glyph: '●',
-    connected: true,
+    connected: !opts.offline?.includes(i),
   }));
 
   let now = opts.startAt ?? 1_000_000;

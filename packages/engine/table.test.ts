@@ -366,6 +366,19 @@ describe('a table with a phone that is gone', () => {
     });
   });
 
+  it('gives a phone that is gone as the game starts as long to be back', () => {
+    playGame(patient(), 2, (g) => {
+      g.advance(AWAY_MS - 1);
+      g.connection(0, true);
+      g.advance(AWAY_MS);
+      expect(g.tv()).toMatchObject({ turn: 'p1', said: [] });
+    }, { offline: [0] });
+    playGame(patient(), 2, (g) => {
+      g.advance(AWAY_MS);
+      expect(g.tv()).toMatchObject({ turn: 'p2', said: ['away:p1'] });
+    }, { offline: [0] });
+  });
+
   it('waits for everyone when every phone is gone, and for nobody who is gone once one is back', () => {
     playGame(patient(), 2, (g) => {
       g.connection(0, false);

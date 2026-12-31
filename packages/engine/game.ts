@@ -314,7 +314,8 @@ class Builder<Level, Body, Is> {
     const more = (s: State<Level, Body>) =>
       s.round < rounds && Object.keys(s.holds).length >= minPlayers && !round.decided?.(s.world, scoresOf(s));
 
-    const startRound = (ctx: Ctx, cast: Record<string, Player>, players: string[], number: number, last?: State<Level, Body>, gone = last?.gone ?? []): State<Level, Body> => {
+    const startRound = (ctx: Ctx, cast: Record<string, Player>, players: string[], number: number, last?: State<Level, Body>): State<Level, Body> => {
+      const gone = last?.gone ?? [];
       const readyMs = typeof round.readyMs === 'number' ? round.readyMs : round.readyMs(number);
       const startsAt = ctx.now() + readyMs;
       if (physics) ctx.setTimer('view', readyMs + viewMs);
@@ -362,9 +363,10 @@ class Builder<Level, Body, Is> {
     const finishIfOver = (s: State<Level, Body>, ctx: Ctx) => {
       if (ctx.now() < s.finishAt && round.over?.(s.world)) engineCtx(s, ctx).finishIn(0);
     };
+    /** A game saved before worlds were told who is away learns it as it goes on. */
+    const tell = (s: State<Level, Body>, ctx: Ctx) => void (s.world.away ??= awayOf(goneIn(s, ctx), Object.keys(s.holds)));
     const advance = (s: State<Level, Body>, ctx: Ctx) => {
-      // A game saved before worlds were told who is away learns it as it goes on.
-      s.world.away ??= awayOf(goneIn(s, ctx), Object.keys(s.holds));
+      tell(s, ctx);
       if (!physics) return;
       const { stepMs, step } = physics;
       const until = Math.min(ctx.now(), s.endsAt) - s.startsAt;
@@ -419,8 +421,11 @@ class Builder<Level, Body, Is> {
       maxPlayers,
       input: controlInput(controls),
 
-      init: (ctx, players) =>
-        startRound(ctx, Object.fromEntries(players.map((p) => [p.id, p])), players.map((p) => p.id), 1, undefined, players.flatMap((p) => (p.connected ? [] : [p.id]))),
+      init(ctx, players) {
+        // A phone that is gone as the game starts gets as long to be back as one that goes later.
+        for (const p of players) if (!p.connected) ctx.setTimer(awayTimer(p.id), AWAY_MS);
+        return startRound(ctx, Object.fromEntries(players.map((p) => [p.id, p])), players.map((p) => p.id), 1);
+      },
 
       onInput(s, ctx, playerId, { control, value, at }) {
         const holds = s.holds[playerId];
@@ -478,6 +483,7 @@ class Builder<Level, Body, Is> {
       },
 
       onLeave(s, ctx, playerId) {
+        tell(s, ctx);
         if (worldDef.leave) worldDef.leave(s.world, playerId, engineCtx(s, ctx));
         else delete s.world.bodies[playerId];
         delete s.holds[playerId];

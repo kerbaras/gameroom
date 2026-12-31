@@ -225,8 +225,9 @@ export class TableBuilder<Table, Phase extends string, Is = undefined> {
 
       init(ctx, players) {
         const phase = Object.keys(phases)[0] as Phase;
-        const gone = players.flatMap((p) => (p.connected ? [] : [p.id]));
-        const s: S = { table: tableDef.deal(players, ctx.rng), players: players.map((p) => p.id), phase, turn: 0, since: 0, deadline: 0, wrote: {}, heard: {}, gone };
+        const s: S = { table: tableDef.deal(players, ctx.rng), players: players.map((p) => p.id), phase, turn: 0, since: 0, deadline: 0, wrote: {}, heard: {}, gone: [] };
+        // A phone that is gone as the game starts gets as long to be back as one that goes later.
+        for (const p of players) if (!p.connected) ctx.setTimer(awayTimer(p.id), AWAY_MS);
         enter(s, ctx, phase);
         return s;
       },
