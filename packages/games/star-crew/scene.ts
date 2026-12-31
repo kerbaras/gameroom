@@ -3,7 +3,7 @@ import { effectCanvas, itemCanvas } from '@tapup/engine/client/sprites';
 import { CELL, clips, frameAt } from '@tapup/engine/avatar';
 import { effectClips, itemClip, type Effect } from '@tapup/engine/sprites';
 import type { Player } from '@tapup/shared/protocol';
-import { FIRE_GAP_MS, PIVOT, SHIELD_MS, SKY_H, SKY_W, moveFoe, moveShip, type Flash } from './logic';
+import { FIRE_GAP_MS, PIVOT, RADIUS, SHIELD_MS, SKY_H, SKY_W, moveFoe, moveShip, type Flash } from './logic';
 import { TILE, blaster, dropship, life, moonTile, painted, sheet, shot, type Rect } from './sprites';
 
 export interface SceneShip {
@@ -52,8 +52,12 @@ const FOES = [
   { sheet: 'rocket', px: 3 * PX, mid: shot.pivot },
   { sheet: 'boulder', px: 5 * PX, mid: [37, 47] },
   { sheet: 'sunStar', px: 5 * PX, mid: [35, 35] },
+  // The boss is the drone at twice the size, behind a force field as wide as it is hit.
+  { sheet: 'drone', px: 8 * PX, mid: [38, 40] },
 ] as const;
-const TANK = 1, DART = 2, ROCK = 3, STAR = 4;
+const TANK = 1, DART = 2, ROCK = 3, STAR = 4, BOSS = 5;
+/** The boss's strength, shown over it: how wide and tall the bar is, in sky units, and its colours. */
+const BAR = { w: 2.4, h: 0.16, edge: 0.05, full: '#ff5d73', spent: '#3a2a66' };
 /** The frame of the kit's shield in which its ring is whole. */
 const FIELD_FRAME = 3;
 /** The middle of the dropship's hull and crew in its cell: where the game says the ship is. */
@@ -72,8 +76,8 @@ export function createScene(canvas: HTMLCanvasElement) {
   const g = canvas.getContext('2d')!;
   /** Where each ship is drawn: it eases to where the server says, so a late correction slides instead of jumping. */
   const shown: Array<{ x: number; y: number; a: number }> = [];
-  /** Each tank's strength when it was last drawn, and when it last lost some: it flinches. */
-  const tanks = new Map<number, { hp: number; hurtAt: number }>();
+  /** Each tank's strength when it was first and last drawn, and when it last lost some: it flinches. */
+  const tanks = new Map<number, { full: number; hp: number; hurtAt: number }>();
   let last = 0;
   /** Canvas px per sky unit, and the sky's top-left corner. */
   let u = 1, ox = 0, oy = 0;
@@ -126,17 +130,26 @@ export function createScene(canvas: HTMLCanvasElement) {
       return stamp(sheet(name), shot.cell(at), mid, px);
     }
     if (kind === ROCK) return stamp(sheet(id % 3 ? name : 'crystal'), life.cell('idle', at), mid, px);
-    const tank = tanks.get(id) ?? { hp, hurtAt: -Infinity };
+    const tank = tanks.get(id) ?? { full: hp, hp, hurtAt: -Infinity };
     if (hp < tank.hp) [tank.hp, tank.hurtAt] = [hp, ms];
     tanks.set(id, tank);
     const flinch = ms - tank.hurtAt;
     // The drone is wide and flat but is hit as a ball: its force field shows how far it reaches.
-    if (kind === TANK) {
+    if (kind === TANK || kind === BOSS) {
       g.globalAlpha = 0.75;
       stamp(effectCanvas('shield', FIELD_FRAME), whole, [CELL / 2, CELL / 2], px);
       g.globalAlpha = 1;
     }
     stamp(sheet(name), flinch < life.clips.hit.duration ? life.cell('hit', flinch) : life.cell('flap', at), mid, px);
+    if (kind !== BOSS) return;
+    // What is left of the boss, over its head: the whole crew can see how much more it takes.
+    const top = -RADIUS[BOSS]! - 0.45;
+    g.fillStyle = INK;
+    g.fillRect(-BAR.w / 2 - BAR.edge, top - BAR.edge, BAR.w + 2 * BAR.edge, BAR.h + 2 * BAR.edge);
+    g.fillStyle = BAR.spent;
+    g.fillRect(-BAR.w / 2, top, BAR.w, BAR.h);
+    g.fillStyle = BAR.full;
+    g.fillRect(-BAR.w / 2, top, (BAR.w * hp) / tank.full, BAR.h);
   }
 
   /** A ship around the origin: the kit's dropship in the ship's own paint, its crew sat in it, and the blaster on its nose. */
@@ -219,7 +232,7 @@ export function createScene(canvas: HTMLCanvasElement) {
       g.setTransform(u, 0, 0, u, ox, oy);
 
       for (const [id, kind, x, y, vx, vy, hp] of view.foes as Array<[number, number, number, number, number, number, number]>) {
-        const at = { x, y, vx, vy };
+        const at = { x, y, vx, vy, k: kind };
         moveFoe(at, ahead);
         g.save();
         g.translate(at.x, at.y);

@@ -16,7 +16,26 @@
   --tug-drag: 10vw;
   position: fixed; inset: 0; overflow: hidden;
   font-family: 'tug-lilita', system-ui, sans-serif; color: #fff;
+  --tug-ground: url('./art/ground.png');
+  --tug-tall: url('./art/oak.png');
+  --tug-low: url('./art/bush.png');
+  --tug-small: url('./art/flower.png');
   background: url('./art/dusk.webp') center bottom 6vw / cover no-repeat, #5b2a8c;
+}
+/* The winter lake and the volcano: other pictures in the same places. Their skies are 640 pixels across, as the ground is. */
+.tug--frost {
+  --tug-ground: url('./art/ground-frost.png');
+  --tug-tall: url('./art/snow-pine.png');
+  --tug-low: url('./art/ice-block.png');
+  --tug-small: url('./art/crystal.png');
+  background: url('./art/frost.png') center bottom / 100% auto no-repeat, #5b5fd6; image-rendering: pixelated;
+}
+.tug--volcano {
+  --tug-ground: url('./art/ground-volcano.png');
+  --tug-tall: url('./art/ore.png');
+  --tug-low: url('./art/boulder.png');
+  --tug-small: url('./art/crystal.png');
+  background: url('./art/volcano.png') center bottom / 100% auto no-repeat, #1f1450; image-rendering: pixelated;
 }
 .tug i { display: block; image-rendering: pixelated; }
 
@@ -31,7 +50,9 @@
 .tug__pip {
   width: 2.6vw; height: 2.6vw; border: 0.5vw solid var(--tug-ink); background: #fff3; box-shadow: 0 0.4vw 0 var(--tug-ink);
 }
-.tug__pip[data-on='true'] { background: currentColor; }
+/* An empty pip is a hole, also over a white cloud. */
+.tug--frost .tug__pip { background: rgb(43 20 64 / 0.35); }
+.tug .tug__pip[data-on='true'] { background: currentColor; }
 
 .tug__beat { position: absolute; left: 50%; top: 0; width: 11vw; height: 11vw; margin-left: -5.5vw; }
 .tug__ring {
@@ -63,18 +84,28 @@
 .tug__scene { position: absolute; inset: 0; }
 .tug__ground {
   position: absolute; inset: auto 0 0; height: 10vw; image-rendering: pixelated;
-  background: url('./art/ground.png') 0 0 / 100% 100%;
+  background: var(--tug-ground) 0 0 / 100% 100%;
 }
 .tug__prop { position: absolute; bottom: 7.5vw; width: calc(80 * var(--tug-px)); height: calc(96 * var(--tug-px)); background-size: auto 100%; }
-.tug__prop--oak { left: 2vw; bottom: 8vw; background-image: url('./art/oak.png'); }
-.tug__prop--bush { right: 3vw; background-image: url('./art/bush.png'); }
-.tug__prop--flower { right: 22vw; background-image: url('./art/flower.png'); }
+.tug__prop--oak { left: 2vw; bottom: 8vw; background-image: var(--tug-tall); }
+.tug__prop--bush { right: 3vw; background-image: var(--tug-low); }
+.tug__prop--flower { right: 22vw; background-image: var(--tug-small); }
 .tug__prop--lamp { background-image: url('./art/lamp.png'); animation: tug-lamp 0.3s ease-out; }
 .tug__prop--lampl { left: 20vw; }
 .tug__prop--lampr { right: 12vw; }
 .tug__prop--pennant { background-image: url('./art/pennant.png'); animation: tug-strip8 1.04s steps(8) infinite; }
 .tug__prop--pennantl { left: 34.5vw; z-index: 1; }
 .tug__prop--pennantr { left: 53vw; z-index: 1; }
+/* The mountain answers every new beat: a glow from the crater, and the call set in lava. */
+.tug__glow {
+  position: absolute; inset: 0; background: radial-gradient(circle at 50% 33%, #ffe14dcc, #ff772a88 18%, #ff472800 52%);
+  animation: tug-glow 0.9s ease-out both;
+}
+.tug[data-turn] .tug__headline { color: #ffe14d; }
+.tug[data-turn$='-now'] .tug__headline { font-size: 6vw; animation: tug-turn 0.25s ease-out; }
+.tug--volcano .tug__fx--splash { filter: hue-rotate(185deg) saturate(1.8); }
+@keyframes tug-glow { from { opacity: 1; } to { opacity: 0; } }
+@keyframes tug-turn { from { transform: scale(0.6); } }
 @keyframes tug-lamp { from { filter: brightness(1.9) drop-shadow(0 0 1.2vw #ffe9a8); } }
 @keyframes tug-strip8 { to { background-position-x: calc(-640 * var(--tug-px)); } }
 
@@ -158,5 +189,5 @@
 
 @media (prefers-reduced-motion: reduce) {
   .tug__line { transition: none; }
-  .tug__body, .tug__word, .tug__trophy, .tug__prop--lamp { animation: none !important; }
+  .tug__body, .tug__word, .tug__trophy, .tug__prop--lamp, .tug__headline { animation: none !important; }
 }

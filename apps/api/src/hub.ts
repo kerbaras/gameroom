@@ -154,6 +154,15 @@ export class Hub {
     if (level && level !== def.levels?.[0]?.id) this.toLobby(room);
   }
 
+  /**
+   * For a room at rest whose TV is a page from before this server's build: a level added since is one it has nothing to draw
+   * with, so the room's games are played as their first until a TV page says hello again.
+   */
+  firstLevels(code: string): void {
+    const room = this.store.get(code);
+    if (room && room.phase !== 'playing') this.tvKnowsLevels(room, false);
+  }
+
   private start(room: Room, gameId: string, level?: string): boolean {
     const def = gameById(gameId);
     if (!def || room.phase === 'playing' || !this.dealtIn(room, def)) return false;

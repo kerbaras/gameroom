@@ -3,7 +3,7 @@ import type { GameUi, Player } from '@tapup/engine/game-sdk';
 import { AvatarSprite, socketPosition } from '@tapup/engine/client/avatar';
 import { CueSprite, EffectSprite, PropSprite, useEffects } from '@tapup/engine/client/sprites';
 import { useTicker } from '@tapup/engine/client/clock';
-import { REVEAL_MS, WINDOW_MS, type reactionDuel, type Result } from './logic';
+import { REVEAL_MS, type Colour, type Decoy, type reactionDuel, type Result } from './logic';
 import './reaction-duel.css';
 
 type TvView = ReturnType<typeof reactionDuel.tvView>;
@@ -24,6 +24,15 @@ function usePast(at: number, now: () => number): boolean {
   }, [at, now]);
   return now() >= at;
 }
+
+/** The decoy that is lit by the server's clock, drawn again whenever one lights up or goes out. */
+function useDecoy(decoys: Decoy[], now: () => number): Decoy | undefined {
+  const t = now();
+  usePast(decoys.flatMap(({ at, until }) => [at, until]).find((edge) => edge > t) ?? 0, now);
+  return decoys.find(({ at, until }) => t >= at && t < until);
+}
+
+const CALLS: Record<Colour, string> = { blue: 'Blue!', purple: 'Purple!', pink: 'Pink!', yellow: 'Yellow!' };
 
 /** Text that is never cut: a line too wide for its box is set smaller until it fits. */
 function Fit({ as: Tag, className, children }: { as: 'p' | 'span'; className: string; children: string }) {
@@ -93,7 +102,7 @@ function Runner({ player, action, alert }: { player: Player; action: Run; alert:
 }
 
 const status = (r: Result | undefined | null, over: boolean): string =>
-  !r ? (over ? 'Too slow' : '…') : 'ms' in r ? `${r.ms} ms` : 'Too soon!';
+  !r ? (over ? 'Too slow' : '…') : 'ms' in r ? `${r.ms} ms` : 'late' in r ? 'Too slow' : r.fooled ? 'Fooled!' : 'Too soon!';
 
 export const reactionDuelUi: GameUi<TvView> = {
   Tv({ view, players, now }) {
@@ -101,7 +110,8 @@ export const reactionDuelUi: GameUi<TvView> = {
     const reveal = view.phase === 'reveal';
     const green = usePast(view.goAt, now);
     // The phones stop taking taps here; the round stays open a little longer for taps still on their way.
-    const closed = usePast(view.goAt + WINDOW_MS, now);
+    const closed = usePast(view.goAt + view.windowMs, now);
+    const decoy = useDecoy(view.decoys, now);
     // The reveal run is over: the runners stop running and take their bows.
     const arrived = usePast(view.nextAt - REVEAL_MS + RUN_MS, now) && reveal;
     const time = (id: string) => {
@@ -114,11 +124,15 @@ export const reactionDuelUi: GameUi<TvView> = {
     const last = view.round >= view.rounds;
     // A tie between everyone who ran pays nobody, so nobody celebrates it.
     const won = (id: string) => time(id) === fastest && view.points[id]! > 0;
-    const light = reveal ? 'reveal' : closed ? 'closed' : green ? 'go' : 'wait';
+    const light = reveal ? 'reveal' : closed ? 'closed' : green ? 'go' : decoy ? 'decoy' : 'wait';
+    /** A decoy of Quick Draw calls for a tap just as green does: only its colour and its place on the lamp give it away. */
+    const lies = light === 'decoy' && view.trick === 'lies';
     const call =
       light === 'wait'
         ? 'Wait for green…'
-        : light === 'go'
+        : light === 'decoy' && !lies
+          ? CALLS[decoy!.colour]
+        : light === 'go' || lies
           ? 'TAP!'
           : light === 'closed'
             ? 'Time’s up!'
@@ -127,7 +141,7 @@ export const reactionDuelUi: GameUi<TvView> = {
               : winners.length === 1
                 ? `${winners[0]} wins!`
                 : `${winners.length}-way tie!`;
-    // The kit's stoplight is red on its first frames and green on its last; the winner's cup takes its place.
+    // The kit's stoplight is red at the top on its first frames, where a decoy is lit too, and green at the bottom on its last; the winner's cup takes its place.
     const lamp = reveal ? (
       <PropSprite name={rows.some((p) => won(p.id)) ? 'trophy' : 'bell'} play className="rd__lamp" />
     ) : (
@@ -137,6 +151,8 @@ export const reactionDuelUi: GameUi<TvView> = {
       <div
         className="rd"
         data-state={light}
+        data-colour={light === 'decoy' ? decoy!.colour : undefined}
+        data-trick={view.trick}
         data-crowded={rows.length > 5 || undefined}
         style={{ '--rd-lanes': rows.length } as React.CSSProperties}
       >
@@ -162,7 +178,7 @@ export const reactionDuelUi: GameUi<TvView> = {
             // On the reveal each player runs as far as they were fast: the quickest reaches the finish line.
             const drive = reveal && ran !== null ? fastest / Math.max(ran, 1) : 0;
             const action: Run =
-              r && ran === null
+              r && 'early' in r
                 ? 'stun'
                 : !reveal
                   ? 'ready'
@@ -181,7 +197,7 @@ export const reactionDuelUi: GameUi<TvView> = {
                 <span className="rd__lane">
                   {i === 0 && <i className="rd__flag" />}
                   <span className="rd__runner" data-testid="rd-runner" data-action={action}>
-                    <Runner player={p} action={action} alert={light === 'go' && !r} />
+                    <Runner player={p} action={action} alert={(light === 'go' || lies) && !r} />
                   </span>
                 </span>
                 <span className="rd__time">{status(r, reveal)}</span>

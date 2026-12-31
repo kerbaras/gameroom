@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import type { GameUi, Player } from '@tapup/engine/game-sdk';
 import { AvatarSprite } from '@tapup/engine/client/avatar';
 import { EffectSprite, PropSprite } from '@tapup/engine/client/sprites';
-import { FALL_MS, FALL_PX, FIELD, GROUND_PX, POINTS, VIEW_MS, drawnX, dropX, dropY, type Drop, type Kind } from './logic';
+import { FALL_PX, FIELD, GROUND_PX, POINTS, VIEW_MS, drawnX, dropX, dropY, nightOf, type Drop, type Kind, type NightId } from './logic';
 import { playCatch } from './sound';
 import { SKY, creature, fixture, shipFrame, useGround, useShip, type Fixture } from './sprites';
 import './star-scoop.css';
@@ -19,6 +19,7 @@ interface TvView {
   playUntil: number;
   /** Round ms the ships are shown at. */
   t: number;
+  night?: NightId;
   drops: Drop[];
   /** Round ms at which each drop a ship touched was touched, by its index. */
   caught: Record<number, number>;
@@ -141,11 +142,12 @@ export const starScoopUi: GameUi<TvView> = {
     // as the drop is already under way. A drop is gone the moment a ship touched it, and only then: the server says
     // which were touched and when, and the TV plays the effect and the sound when the moment it is showing gets there.
     const sounded = useRef(new Set<number>()).current;
+    const { fallMs } = nightOf(view.night);
     const falling = view.drops.flatMap((drop, i) => {
       const lands = drop[2];
-      if (shown < lands - ABOVE * FALL_MS) return [];
+      if (shown < lands - ABOVE * fallMs) return [];
       const caughtAt = view.caught[i] !== undefined && view.caught[i] <= shown ? view.caught[i] : undefined;
-      if (caughtAt === undefined ? dropY(drop, shown) > GROUND_PX : shown - caughtAt >= FLASH_MS) return [];
+      if (caughtAt === undefined ? dropY(drop, shown, fallMs) > GROUND_PX : shown - caughtAt >= FLASH_MS) return [];
       const kind = KINDS[drop[1]]!;
       if (caughtAt !== undefined && !sounded.has(i)) {
         sounded.add(i);
@@ -155,7 +157,7 @@ export const starScoopUi: GameUi<TvView> = {
     });
 
     return (
-      <div className="ss" style={vars({ '--field': FIELD, '--fall': FALL_PX, '--above': ABOVE, '--ground': GROUND_PX, '--sky': `url("${SKY}")` })}>
+      <div className="ss" data-testid="ss-night" data-night={view.night ?? 'clear'} style={vars({ '--field': FIELD, '--fall': FALL_PX, '--above': ABOVE, '--ground': GROUND_PX, '--sky': `url("${SKY}")` })}>
 
         <header className="ss__hud">
           <ul className="ss__scores">
@@ -176,12 +178,12 @@ export const starScoopUi: GameUi<TvView> = {
               <span
                 key={d.i}
                 className={`ss__drop ss__drop--${d.kind}`}
-                style={vars({ '--x': dropX(d.drop), '--ms': `${FALL_MS}ms` })}
+                style={vars({ '--x': dropX(d.drop), '--ms': `${fallMs}ms` })}
                 // The delay is fixed when the drop appears; later renders must not restart the fall.
                 ref={(el) => {
                   if (el && !el.dataset.delay) {
                     el.dataset.delay = '1';
-                    el.style.animationDelay = `${Math.round(view.startsAt + d.lands - ABOVE * FALL_MS + BEHIND_MS - now())}ms`;
+                    el.style.animationDelay = `${Math.round(view.startsAt + d.lands - ABOVE * fallMs + BEHIND_MS - now())}ms`;
                   }
                 }}
               >
@@ -189,7 +191,7 @@ export const starScoopUi: GameUi<TvView> = {
               </span>
             ) : (
               // The drop itself is gone: its effect plays where the ship touched it.
-              <span key={`fx${d.i}`} className={`ss__pop ss__pop--${d.kind}`} style={vars({ '--x': dropX(d.drop), '--y': dropY(d.drop, d.caughtAt) })}>
+              <span key={`fx${d.i}`} className={`ss__pop ss__pop--${d.kind}`} style={vars({ '--x': dropX(d.drop), '--y': dropY(d.drop, d.caughtAt, fallMs) })}>
                 <EffectSprite className="ss__fx" name={EFFECT[d.kind]} />
               </span>
             ),

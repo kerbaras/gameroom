@@ -5,9 +5,12 @@ art is used.
 
 assets/trackside.png, verge.png, clay.png and finish.png are the still parts of
 the kit's "Sunset rally" scene: the sunset scenery, apple trees, hedge and rail,
-the straight clay road tile and the finish fixture's checkerboard. They are
-drawn by the kit's code; `npx tsx packages/games/tap-derby/assets/build.ts`
-writes them again.
+the straight clay road tile and the finish fixture's checkerboard. The Sprint's
+and the Steeplechase's (*-beach.png, *-night.png, sand.png, turf.png) are the
+same made of the kit's morning and night scenery, its fixtures, and its dunes
+and moss tiles. fence.png is drawn for this game in the kit's palette. All are
+drawn by code; `npx tsx packages/games/tap-derby/assets/build.ts` writes them
+again.
 
 The stoplight, flags, trophy, dust, speed lines, confetti and the phone's tap
 and shake cues are the kit's props, effects and cues from

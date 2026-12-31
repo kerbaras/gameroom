@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { ControlInput, PhoneView } from '@tapup/engine';
 import { playGame, type Played } from '@tapup/engine/testing';
-import { ENCORE_MS, GOOD_MS, GRACE_MS, MAX_SCORE, OK_MS, PERFECT_MS, conductor, cueFor, gradeOf, scoreOf, type Part, type TvView } from './logic';
-import { INSTRUMENTS, buildChart, sectionAt, soloBars, type Chart } from './song';
+import { ENCORE_MS, GOOD_MS, GRACE_MS, LEVELS, MAX_SCORE, OK_MS, PERFECT_MS, conductor, cueFor, gradeOf, scoreOf, type Part, type TvView } from './logic';
+import { AS_WRITTEN, INSTRUMENTS, SONGS, buildChart, sectionAt, soloBars, type Chart } from './song';
 
 type Game = Played<ControlInput, TvView, PhoneView>;
 
-const chartOf = (g: Game): Chart => buildChart(g.tv().song, g.tv().lineup.map((seat) => seat.instrument));
+const chartOf = (g: Game): Chart => buildChart(g.tv().song, g.tv().lineup.map((seat) => seat.instrument), g.tv().arrangement);
 /** Moves the clock to `t` ms into the song. */
 const toSong = (g: Game, t: number) => g.advance(g.tv().startsAt + t - g.now());
 /** A thumb down `late` ms before the server hears of it. */
@@ -251,5 +251,62 @@ describe('Conductor', () => {
       g.advance(ENCORE_MS);
       expect(g.scores).toEqual({});
     });
+  });
+});
+
+describe('Conductor levels', () => {
+  const headliner = LEVELS[1]!.is.arrangement;
+  const slots = INSTRUMENTS.map((_, i) => i);
+
+  it('starts with the game as it always was', () => {
+    expect(conductor.levels?.map(({ id, name }) => [id, name])).toEqual([['open-mic', 'Open Mic'], ['headliner', 'Headliner'], ['lights-out', 'Lights Out']]);
+    playGame(conductor, 3, (g) => {
+      expect(g.tv()).toMatchObject({ stage: 'dusk', arrangement: AS_WRITTEN });
+      expect(chartOf(g)).toEqual(buildChart(g.tv().song, g.tv().lineup.map((seat) => seat.instrument)));
+    });
+  });
+
+  it('goes on as Open Mic with a gig saved before there were levels', () => {
+    playGame(conductor, 2, (g) => {
+      g.advance(100);
+      const saved = JSON.parse(JSON.stringify(g.save()), (key, value) => (key === 'stage' || key === 'arrangement' ? undefined : value));
+      playGame(conductor, saved, (old) => {
+        // The screens hear nothing new until the song is under way.
+        old.advance(g.tv().startsAt + 500 - old.now());
+        expect(old.tv()).toMatchObject({ stage: 'dusk', arrangement: AS_WRITTEN });
+        expect(chartOf(old)).toEqual(chartOf(g));
+        finish(old);
+        expect(old.scores).toEqual({ [g.players[0]!.id]: 0, [g.players[1]!.id]: 0 });
+      }, { startAt: g.now() });
+    });
+  });
+
+  it('plays every song faster and no part quieter as the headliner', () => {
+    SONGS.forEach((song, i) => {
+      const written = buildChart(i, slots);
+      const busy = buildChart(i, slots, headliner);
+      expect(busy.song.name).toBe(song.name);
+      expect(busy.lengthMs).toBeLessThan(written.lengthMs);
+      busy.parts.forEach((cues, slot) => {
+        expect(cues.length).toBeGreaterThan(written.parts[slot]!.length);
+        // An eighth note apart at the least, and still one last note together.
+        for (let k = 1; k < cues.length; k++) expect(cues[k]!.t - cues[k - 1]!.t).toBeGreaterThanOrEqual(Math.floor(busy.barMs / 8) - 1);
+        expect(cues.filter(({ t }) => t >= busy.lengthMs - busy.barMs - 1)).toHaveLength(1);
+      });
+    });
+  });
+
+  it.each(LEVELS)('$name: a band that hits every cue gets a full score, and the phone has the chart the TV has', ({ id }) => {
+    playGame(conductor, 2, (g) => {
+      const part = g.pad(0)!.scene as Part;
+      expect(buildChart(part.song, part.instruments, part.arrangement)).toEqual(chartOf(g));
+      playPart(g, [0, 1]);
+      finish(g);
+      expect(g.scores).toEqual({ [g.players[0]!.id]: MAX_SCORE, [g.players[1]!.id]: MAX_SCORE });
+    }, { level: id });
+  });
+
+  it('only turns the lights out on the last one: the song is the one written', () => {
+    playGame(conductor, 2, (g) => expect(g.tv()).toMatchObject({ stage: 'dark', arrangement: AS_WRITTEN }), { level: 'lights-out' });
   });
 });

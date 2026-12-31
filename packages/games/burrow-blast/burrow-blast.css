@@ -25,6 +25,7 @@
 .bb__pointer { stroke: var(--ink); stroke-width: 1; stroke-linejoin: round; animation: bb-bob 0.45s ease-in-out infinite alternate; }
 .bb__aim { stroke: var(--ink); stroke-width: 0.7; }
 .bb__trail { fill: #fff3c4; opacity: 0.7; }
+.bb__gust { fill: #fff8ee; opacity: 0.55; animation: bb-gust 2s linear infinite; }
 .bb__world--shake { animation: bb-shake 0.45s linear both; }
 
 /* The heads-up display sits on the sky and scales with the stage (cqw), not the window. */
@@ -32,6 +33,7 @@
 .bb__status, .bb__wind { border: 0.4cqw solid var(--ink); border-radius: 1cqw; box-shadow: 0.5cqw 0.5cqw 0 var(--ink); text-transform: uppercase; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .bb__status { justify-self: start; max-width: 100%; overflow: hidden; text-overflow: ellipsis; padding: 0.5cqw 1.8cqw; font-size: 3cqw; background: var(--player, #ffe27a); transform: rotate(-1.2deg); }
 .bb__wind { padding: 0.5cqw 1.4cqw; font-size: 2cqw; background: #fff3c4; transform: rotate(1.2deg); }
+.bb__wind--strong { background: #ff9d4d; }
 .bb__wind--flood { background: #17c3e8; }
 .bb__moles { grid-column: 1 / -1; list-style: none; display: flex; flex-wrap: wrap; gap: 0.8cqw; }
 .bb__chip { display: flex; align-items: center; gap: 0.5cqw; padding: 0.25cqw 1.1cqw 0.25cqw 0.5cqw; border-radius: 99cqw; border: 0.3cqw solid var(--ink); background: var(--ink); color: var(--player); font-size: 1.6cqw; white-space: nowrap; }
@@ -44,5 +46,6 @@
 @keyframes bb-shake { 0%, 100% { transform: translate(0, 0); } 15% { transform: translate(-2.4px, 1.6px); } 35% { transform: translate(2px, -1.8px); } 55% { transform: translate(-1.4px, -1px); } 75% { transform: translate(1px, 0.8px); } }
 @keyframes bb-rise { from { transform: translateY(0) scale(0.6); opacity: 1; } 15% { transform: translateY(-3px) scale(1.2); } to { transform: translateY(-16px) scale(1); opacity: 0; } }
 @keyframes bb-bob { from { transform: translateY(0); } to { transform: translateY(-3px); } }
+@keyframes bb-gust { to { transform: translateX(440px); } }
 @keyframes bb-drift { from { transform: translateX(-10px); } to { transform: translateX(40px); } }
 @keyframes bb-waves { from { transform: translateX(0); } to { transform: translateX(-16px); } }

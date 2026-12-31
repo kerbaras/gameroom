@@ -2,7 +2,7 @@ import { useEffect, useRef, type CSSProperties } from 'react';
 import { AvatarSprite } from '@tapup/engine/client/avatar';
 import { useTicker } from '@tapup/engine/client/clock';
 import type { GameUi, Player } from '@tapup/engine/game-sdk';
-import { ROWS, TURN, type Lit, type sardines, type Spot, type Walker } from './logic';
+import { houseOf, TURN, type Lit, type sardines, type Spot, type Walker } from './logic';
 import { createScene, type Actor, type Frame } from './scene';
 import './sardines.css';
 
@@ -49,6 +49,7 @@ export const sardinesUi: GameUi<TvView> = {
     const inside = [view.hider, ...view.found];
 
     const frame: Frame = {
+      light: houseOf(view.house).light,
       grid: view.grid,
       home: view.home,
       dark: view.phase !== 'reveal',
@@ -65,6 +66,9 @@ export const sardinesUi: GameUi<TvView> = {
       ],
     };
 
+    // The banner covers the top fifth of the vault, where only a house taller than the Cottage has a lamp.
+    const rows = view.grid.length;
+    const low = view.pile ? view.pile.y < rows / 2 : view.phase === 'hide' && (view.home.y + 1) / rows < 0.2;
     const banner =
       view.phase === 'hide'
         ? `${hider?.name ?? 'Someone'} is hiding…`
@@ -74,7 +78,7 @@ export const sardinesUi: GameUi<TvView> = {
             : 'Packed like sardines!'
           : '';
     return (
-      <div className="sd" data-phase={view.phase}>
+      <div className="sd" data-phase={view.phase} data-house={view.house ?? 'cottage'}>
         <Vault frame={frame} now={now} className="sd__vault" />
         <ol className={`sd__board${cast.length > 6 ? ' sd__board--full' : ''}`}>
           {cast.map((p) => {
@@ -106,7 +110,7 @@ export const sardinesUi: GameUi<TvView> = {
           </p>
         )}
         {banner && (
-          <p key={banner} className={`sd__banner${view.pile && view.pile.y < ROWS / 2 ? ' sd__banner--low' : ''}`} data-testid="sd-banner">
+          <p key={banner} className={`sd__banner${low ? ' sd__banner--low' : ''}`} data-testid="sd-banner">
             {banner}
           </p>
         )}
@@ -122,6 +126,7 @@ export const sardinesUi: GameUi<TvView> = {
   Scene({ scene, now }: { scene: Lit; now: () => number }) {
     const action = { hide: undefined, seek: 'crouch', reveal: 'cheer' } as const;
     const frame: Frame = {
+      light: houseOf(scene.house).light,
       grid: turnGrid(scene.grid),
       home: turnSpot(scene.home),
       dark: false,

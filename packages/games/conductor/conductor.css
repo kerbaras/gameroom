@@ -150,3 +150,38 @@
 @keyframes cnd-flash { from { opacity: 0.6; } to { opacity: 0; } }
 /* The kit's bell sits small in its cell: bring it up to the size of the other instruments. */
 .cnd-seat__instrument[data-sprite='bell'] path, .cnd-pad__instrument[data-sprite='bell'] path { transform: scale(1.7); transform-origin: 50% 60%; }
+
+/* ---- Headliner: a hot sky and four coloured beams that swing across it in time ---- */
+@property --cnd-swing { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+.cnd[data-stage='headline'] {
+  isolation: isolate;
+  background: linear-gradient(#ff4f86, #ffa04a 62%, #c8509a) center / cover, #3b2787 url('./art/sunset.webp') center / cover no-repeat; background-blend-mode: multiply, normal;
+}
+.cnd[data-stage='headline']::before { background: linear-gradient(rgb(45 6 48 / 0), rgb(45 6 48 / 0.55) 80%); }
+.cnd[data-stage='headline']::after {
+  content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; mix-blend-mode: screen;
+  background:
+    conic-gradient(from calc(150deg + var(--cnd-swing)) at 10% -8%, #ffb52e 13deg, transparent 0),
+    conic-gradient(from calc(174deg - var(--cnd-swing)) at 37% -8%, #ff3fa4 10deg, transparent 0),
+    conic-gradient(from calc(176deg + var(--cnd-swing)) at 63% -8%, #2fc8ff 10deg, transparent 0),
+    conic-gradient(from calc(197deg - var(--cnd-swing)) at 90% -8%, #ffb52e 13deg, transparent 0);
+  mask-image: linear-gradient(#000, rgb(0 0 0 / 0.25) 85%);
+  animation: cnd-swing calc(4 * var(--cnd-beat)) steps(24) infinite alternate;
+}
+@keyframes cnd-swing { from { --cnd-swing: -16deg; } to { --cnd-swing: 16deg; } }
+
+/* ---- Lights Out: a lamp at the top of each lane is all the light there is. Cues go out as they leave it ---- */
+.cnd[data-stage='dark']::before { background: linear-gradient(rgb(9 5 32 / 0.78), rgb(9 5 32 / 0.95) 60%); }
+.cnd[data-stage='dark'] .cnd-lane {
+  background: linear-gradient(rgb(255 240 180 / 0.55), rgb(255 240 180 / 0) 50%); border-color: rgb(255 255 255 / 0.12);
+}
+.cnd[data-stage='dark'] .cnd-seat[data-solo] .cnd-lane { background: linear-gradient(rgb(255 214 60 / 0.85), rgb(255 214 60 / 0) 50%); border-color: rgb(255 223 77 / 0.6); }
+/* The ring beats time, for a room that cannot hear the TV. */
+.cnd[data-stage='dark'][data-beat='0'] .cnd-lane__line { animation: cnd-ring-a 0.35s ease-out; }
+.cnd[data-stage='dark'][data-beat='1'] .cnd-lane__line { animation: cnd-ring-b 0.35s ease-out; }
+/* A player stands in the dark until they are on the beat. */
+.cnd[data-stage='dark'] .cnd-seat__avatar, .cnd[data-stage='dark'] .cnd-seat__instrument { transition: filter 0.15s; }
+.cnd[data-stage='dark'] .cnd-seat:not([data-lit]) :is(.cnd-seat__avatar, .cnd-seat__instrument) { filter: brightness(0.3) saturate(0.6); }
+@keyframes cnd-ring-a { from { background: #fff; } }
+@keyframes cnd-ring-b { from { background: #fff; } }
+@media (prefers-reduced-motion: reduce) { .cnd[data-stage='headline']::after { animation: none; } }

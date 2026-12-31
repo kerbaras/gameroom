@@ -14,6 +14,9 @@ import './conductor.css';
 const LOOK_MS = 1_600;
 /** A cue stays drawn this long past the line, so a late one is seen to slip by. */
 const PAST_MS = 320;
+/** On the dark stage a cue starts to fade this long before its beat, and is gone at half the lane. */
+const FADE_FROM_MS = LOOK_MS * 0.65;
+const FADE_TO_MS = LOOK_MS * 0.5;
 /** How far ahead of the clock the TV hands notes to the audio clock. */
 const SCHEDULE_MS = 250;
 /** A player the TV has not heard from for this long after a cue is taken to have missed it. */
@@ -45,7 +48,7 @@ const lastJudged = (grades: string): number => {
 };
 
 /** One instrument's cues falling to the line. `grades` has a letter per cue; open ones are `.`. */
-function Lane({ cues, grades, t }: { cues: Cue[]; grades: string; t: number }) {
+function Lane({ cues, grades, t, dark }: { cues: Cue[]; grades: string; t: number; dark: boolean }) {
   const notes = [];
   for (let i = 0; i < cues.length; i++) {
     const ahead = cues[i]!.t - t;
@@ -53,9 +56,9 @@ function Lane({ cues, grades, t }: { cues: Cue[]; grades: string; t: number }) {
     const grade = grades[i] ?? '.';
     // A cue that was hit is gone; a miss drifts on past the line.
     if (ahead < -PAST_MS || (grade !== '.' && grade !== 'm')) continue;
-    notes.push(
-      <i key={i} className="cnd-note" data-late={ahead < -OK_MS || grade === 'm' || undefined} style={{ top: `${(1 - ahead / LOOK_MS) * 100}%` }} />,
-    );
+    const late = ahead < -OK_MS || grade === 'm';
+    const opacity = dark && !late ? Math.min(1, Math.max(0, (ahead - FADE_TO_MS) / (FADE_FROM_MS - FADE_TO_MS))) : undefined;
+    notes.push(<i key={i} className="cnd-note" data-late={late || undefined} style={{ top: `${(1 - ahead / LOOK_MS) * 100}%`, opacity }} />);
   }
   return (
     <div className="cnd-lane">
@@ -156,7 +159,11 @@ function useBandSound(view: TvView, chart: Chart, now: () => number): boolean {
 }
 
 function Tv({ view, players, now }: { view: TvView; players: Player[]; now: () => number }) {
-  const chart = useMemo(() => buildChart(view.song, view.lineup.map((seat) => seat.instrument)), [view.song, view.lineup.length]);
+  const { tempo, busier } = view.arrangement;
+  const chart = useMemo(
+    () => buildChart(view.song, view.lineup.map((seat) => seat.instrument), { tempo, busier }),
+    [view.song, view.lineup.length, tempo, busier],
+  );
   const t = useSongTime(view.startsAt, now);
   const muted = useBandSound(view, chart, now);
   const encore = view.startsAt + t >= view.finishAt;
@@ -175,7 +182,15 @@ function Tv({ view, players, now }: { view: TvView; players: Player[]; now: () =
 
   const title = encore ? verdict : t < 0 && !count ? 'Get ready!' : headline(section, count, who);
   return (
-    <div className="cnd" data-phase={encore ? 'encore' : t < 0 ? 'ready' : 'play'} data-section={section.kind} data-crowded={view.lineup.length > 5 || undefined}>
+    <div
+      className="cnd"
+      data-stage={view.stage}
+      data-phase={encore ? 'encore' : t < 0 ? 'ready' : 'play'}
+      data-section={section.kind}
+      data-beat={beat >= 0 ? beat % 2 : undefined}
+      data-crowded={view.lineup.length > 5 || undefined}
+      style={{ '--cnd-beat': `${chart.beatMs}ms` } as CSSProperties}
+    >
       <header className="cnd__top">
         <p className="cnd__song">
           <small data-muted={muted || undefined}>{muted ? 'Press a key for sound' : 'Now playing'}</small>
@@ -213,10 +228,11 @@ function Tv({ view, players, now }: { view: TvView; players: Player[]; now: () =
               data-solo={solo || undefined}
               data-backing={backing || undefined}
               data-away={away || undefined}
+              data-lit={encore || streak > 0 || undefined}
               data-testid={`seat-${slot}`}
               style={{ color: player?.color }}
             >
-              <Lane cues={encore ? [] : chart.parts[slot]!} grades={grades} t={t} />
+              <Lane cues={encore ? [] : chart.parts[slot]!} grades={grades} t={t} dark={view.stage === 'dark'} />
               <div className="cnd-seat__calls">
                 {grade && !encore && !away && (
                   <b key={last} className="cnd-seat__call" data-grade={grade}>
@@ -258,9 +274,9 @@ function Tv({ view, players, now }: { view: TvView; players: Player[]; now: () =
 /** The instrument, which answers a thumb at once: a phone cannot wait for the server to play its note. */
 function Scene({ scene, now, press }: SceneProps<Part>) {
   const { cues, instrument, lengthMs } = useMemo(() => {
-    const chart = buildChart(scene.song, scene.instruments);
+    const chart = buildChart(scene.song, scene.instruments, scene.arrangement);
     return { cues: chart.parts[scene.slot]!, instrument: INSTRUMENTS[scene.instruments[scene.slot]!]!, lengthMs: chart.lengthMs };
-  }, [scene.song, scene.slot, scene.instruments.length]);
+  }, [scene.song, scene.slot, scene.instruments.length, scene.arrangement?.tempo, scene.arrangement?.busier]);
   // Taps this phone has judged that the server may not have shown back yet.
   const mine = useRef<Record<number, Grade>>({});
   const [call, setCall] = useState<{ at: number; grade: Grade | 'stray' } | null>(null);

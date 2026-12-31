@@ -8,6 +8,10 @@ art/oak.png, bush.png, flower.png, lamp.png, pennant.png
 art/bell.png, trophy.png
                     Owner supplied: the kit's Props/Clips (bell, and the first frame of trophy).
 art/fx-*.png        Owner supplied: the kit's Effects/Clips (dust, spark, stun, splash, confetti).
+art/frost.png, volcano.png, ground-frost.png, ground-volcano.png, snow-pine.png, ice-block.png, crystal.png, ore.png, boulder.png
+                    The winter lake and the volcano, drawn by art/build.ts from the kit's own code (assets/kit): its winter and
+                    night skies, frost, copper, lagoon and magma tiles, fixtures and obstacles. The cone and its lava are drawn
+                    for this game.
 lilita-one.woff2    Lilita One by Juan Montoreano, SIL Open Font License 1.1.
 
 The rope, its knot and the score pips are drawn in tug-of-war.css. No third-party pack art is used.

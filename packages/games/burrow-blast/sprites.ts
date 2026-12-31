@@ -67,10 +67,54 @@ export const FIXTURES = {
   sign: fixture('sign'),
   buoy: fixture('buoy'),
   cloud: fixture('cloud'),
+  palm: fixture('palm'),
+  coral: fixture('coral'),
+  reed: fixture('reed'),
+  cactus: fixture('cactus'),
+  ore: fixture('oreVein'),
 };
 export const FIXTURE_FRAME_MS = 130;
 
-/** Seamless 32 px tiles, and the grass that caps the ground. */
-export const TILES = { background: file('background'), ground: file('ground'), turf: file('turf'), water: file('water'), surf: file('surf') };
+type Growth = readonly (readonly [keyof typeof FIXTURES, number])[];
+interface Scenery {
+  background: string;
+  /** A seamless 32 px tile, and what caps it. */
+  ground: string;
+  turf: string;
+  /** What the depths of the ground fade to. */
+  deep: string;
+  /** Where things stand, in world units from the left. They ride the ground down as craters open under them. */
+  growth: Growth;
+  /** Said of a shot that never came down. */
+  lost: string;
+}
+
+/** How each level looks. */
+export const SCENERY: Record<'hills' | 'islands' | 'canyon', Scenery> = {
+  hills: {
+    background: file('background'), ground: file('ground'), turf: file('turf'), deep: '#2a1245', lost: 'Lost in the night sky.',
+    growth: [
+      ['oak', 22], ['flower', 50], ['bush', 78], ['mushroom', 104], ['spruce', 132], ['rock', 160],
+      ['flower', 186], ['sign', 210], ['bush', 238], ['oak', 268], ['mushroom', 296],
+    ],
+  },
+  islands: {
+    background: file('background-islands'), ground: file('ground-islands'), turf: file('turf-islands'), deep: '#7a2f3e', lost: 'Lost out at sea.',
+    growth: [
+      ['palm', 20], ['reed', 32], ['coral', 48], ['palm', 60], ['palm', 100], ['reed', 110], ['coral', 128], ['palm', 140], ['rock', 160],
+      ['palm', 180], ['coral', 192], ['reed', 210], ['palm', 220], ['palm', 260], ['coral', 272], ['reed', 288], ['palm', 300],
+    ],
+  },
+  canyon: {
+    background: file('background-canyon'), ground: file('ground-canyon'), turf: file('turf-canyon'), deep: '#2a1030', lost: 'Lost to the canyon wind.',
+    growth: [
+      ['cactus', 10], ['rock', 40], ['cactus', 52], ['ore', 70], ['sign', 82], ['cactus', 102], ['rock', 126], ['cactus', 148],
+      ['rock', 172], ['ore', 194], ['cactus', 218], ['rock', 238], ['cactus', 251], ['ore', 272], ['cactus', 310],
+    ],
+  },
+};
+
+/** The sea, everywhere the same. */
+export const TILES = { water: file('water'), surf: file('surf') };
 export const TILE = 32 * PIXEL;
 export const TURF = { width: 32, height: 16 };

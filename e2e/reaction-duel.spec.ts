@@ -172,3 +172,67 @@ test('the sign and the runners keep step with the round, whatever the names', as
   await expect(call).toHaveText('Time’s up!');
   await expect(light).toHaveAttribute('data-state', 'reveal', { timeout: 10_000 });
 });
+
+for (const [swipesUp, level, trick] of [[0, 'green-light', 'none'], [1, 'decoys', 'colours'], [2, 'quick-draw', 'lies']] as const) {
+  test(`${level} is played from the level the host picked, with the same tap`, async ({ browser }) => {
+    test.setTimeout(150_000);
+    const shot = async (name: string) => {
+      if (process.env.LEVEL_SHOTS) await tv.screenshot({ path: `${process.env.LEVEL_SHOTS}/reaction-duel-${level}-${name}.png` });
+    };
+    const { tv, joinUrl } = await openTv(browser);
+    const phones: Page[] = [];
+    for (const { name, avatar } of [...CAST, { name: 'Dee', avatar: { animal: 4, color: 5, outfit: 3, accessory: 4 } }]) {
+      phones.push(await openPhone(browser, joinUrl, name, undefined, false, async (phone) => {
+        await phone.addInitScript((look) => localStorage.setItem('gameroom.avatar', JSON.stringify(look)), avatar);
+      }));
+    }
+    const [ann, bob] = phones as [Page, Page];
+    const pad = (phone: Page) => phone.getByTestId('gesture');
+    await chooseGame(ann, 'Reaction Duel');
+    for (let i = 0; i < swipesUp; i++) await gesture(pad(ann), 'up');
+    await gesture(pad(ann));
+
+    const light = tv.getByTestId('rd-light');
+    /** Looks at every frame: a colour, or the green of Quick Draw, is over between two looks of an expect. */
+    const lit = async (...states: string[]) =>
+      (await tv.waitForFunction((states) => states.find((s) => s === document.querySelector('[data-testid="rd-light"]')?.getAttribute('data-state')), states, { timeout: 20_000 })).jsonValue();
+    await expect(tv.locator('.rd')).toHaveAttribute('data-trick', trick);
+    let fooled = false;
+    for (let round = 1; round <= 5; round++) {
+      await lit('wait', 'decoy');
+      await expect(pad(ann)).toHaveAccessibleName('Tap on green');
+      await expect(ann.locator('.controller__note')).toHaveText(trick === 'none' ? 'Wait for green…' : 'Watch the TV');
+      if (round === 1) {
+        // The launch card is on its way out.
+        await tv.waitForTimeout(400);
+        await shot('wait');
+      }
+      const falls = (await lit('decoy', 'go')) === 'decoy' && !fooled;
+      if (falls) {
+        // Bob falls for the first colour, which is no news to the phones of the others.
+        const call = await tv.locator('.rd__call').innerText();
+        expect(call).toMatch(trick === 'lies' ? /^TAP!$/ : /^(Blue|Purple|Pink|Yellow)!$/);
+        await tv.waitForTimeout(200);
+        await Promise.all([shot('decoy'), gesture(pad(bob))]);
+        await expect(bob.locator('.controller')).toContainText('Fooled!');
+        await expect(ann.locator('.controller__note')).toHaveText('Watch the TV');
+        fooled = true;
+      }
+      await lit('go');
+      // Quicker than a person can react counts as a false start.
+      await tv.waitForTimeout(200);
+      if (round === 1) await shot('go');
+      // Whoever fell for a colour has nothing left to tap.
+      await Promise.all(phones.filter((phone) => !falls || phone !== bob).map((phone) => gesture(pad(phone))));
+      await expect(light).toHaveAttribute('data-state', 'reveal', { timeout: 10_000 });
+      await expect(ann.locator('.controller')).toContainText(/ ms/);
+      if (round === 1) {
+        await tv.waitForTimeout(1_200);
+        await shot('reveal');
+      }
+    }
+    expect(fooled).toBe(trick !== 'none');
+    await expect(tv.getByTestId('results')).toBeVisible({ timeout: 15_000 });
+    await expect(tv.getByTestId('result')).toHaveCount(4);
+  });
+}

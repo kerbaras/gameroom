@@ -117,14 +117,16 @@ const front = `http://localhost:${FRONT_PORT}`;
 const OLD = 'x-build-before';
 const TYPES: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml' };
 let proxy: Server | undefined;
+/** Where the files of the build before are. */
+let before = BUILT;
 
 async function serveFront() {
   proxy = createServer((req, res) => {
     const { pathname } = new URL(req.url!, front);
     const file = pathname.startsWith('/assets/') ? pathname : pathname === '/' || pathname.startsWith('/j/') ? '/index.html' : undefined;
-    if (req.headers[OLD] && file && existsSync(`${BUILT}${file}`)) {
+    if (req.headers[OLD] && file && existsSync(`${before}${file}`)) {
       res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'cache-control': 'no-store' });
-      res.end(readFileSync(`${BUILT}${file}`));
+      res.end(readFileSync(`${before}${file}`));
       return;
     }
     const to = request({ port: PORT, path: req.url, method: req.method, headers: req.headers }, (from) => {
@@ -150,7 +152,24 @@ test.afterEach(async () => {
   proxy?.closeAllConnections();
   await new Promise((resolve) => (proxy ? proxy.close(resolve) : resolve(undefined)));
   proxy = undefined;
+  before = BUILT;
 });
+
+/** The build before as it was when Updraft had no Quake, so that Quake is a level the deploy adds. Returns where its files are. */
+function buildWithoutQuake(): string {
+  const dir = `${STATE}-build-before`;
+  rmSync(dir, { recursive: true, force: true });
+  cpSync(BUILT, dir, { recursive: true });
+  let cut = 0;
+  for (const name of readdirSync(`${dir}/assets`).filter((file) => file.endsWith('.js'))) {
+    const text = readFileSync(`${dir}/assets/${name}`, 'utf8');
+    const without = text.replace(/,\{id:[`"]quake[`"],name:[`"]Quake[`"](,is:\{[^}]*\})?\}/g, () => (cut++, ''));
+    if (without !== text) writeFileSync(`${dir}/assets/${name}`, without);
+  }
+  // The list the home screen shows, and the one the game is flown by.
+  expect(cut).toBe(2);
+  return dir;
+}
 const pinned = (page: Page) => page.setExtraHTTPHeaders({ [OLD]: '1' });
 const deployed = (...pages: Page[]) => Promise.all(pages.map((page) => page.setExtraHTTPHeaders({})));
 
@@ -395,6 +414,43 @@ test('deploy: a screen that cannot move to the new build does not hold the game 
   expect(await buildOf(bob)).not.toContain(next);
   await gesture(bob.getByTestId('gesture'));
   await expect(tv.getByTestId('cu-racer').nth(1).locator('.cu__count')).toHaveText('1');
+});
+
+test('deploy: a game started on a TV that could not move to the new build is played on its first level', async ({ browser }) => {
+  test.skip(process.env.E2E_SERVER !== 'worker', 'the Node server keeps its rooms in memory only');
+  test.setTimeout(90_000);
+  const { tv, ann, bob, next } = await openOldRoom(browser);
+  await chooseGame(ann, 'Updraft');
+  await gesture(ann.getByTestId('gesture'), 'up');
+  await expect(tv.locator('.home__tile--focus [data-testid="home-level"][aria-current="true"]')).toHaveText('Narrows');
+
+  // The TV keeps getting the old page: a level the new build added is one it has nothing to draw with.
+  await deployed(ann, bob);
+  await gesture(ann.getByTestId('gesture'));
+
+  await expect(tv.getByTestId('stage')).toHaveAttribute('data-game', 'updraft', { timeout: 30_000 });
+  expect(await buildOf(tv)).not.toContain(next);
+  await expect(tv.getByTestId('ud-sky')).toHaveAttribute('data-gates', '18', { timeout: 15_000 });
+});
+
+test('deploy: a level the new build adds is not played on a TV that could not move to it: the game is on its first level', async ({ browser }) => {
+  test.skip(process.env.E2E_SERVER !== 'worker', 'the Node server keeps its rooms in memory only');
+  test.setTimeout(120_000);
+  before = buildWithoutQuake();
+  const { tv, ann, bob, next } = await openOldRoom(browser);
+
+  // The TV keeps getting the old page, which says it draws levels and has never heard of Quake; the phones move.
+  await deployed(ann, bob);
+  for (const phone of [ann, bob]) await expect.poll(() => buildOf(phone), { timeout: 20_000 }).toContain(next);
+  await chooseGame(ann, 'Updraft');
+  await expect(tv.locator('.home__tile--focus [data-testid="home-level"]')).toHaveText(['Breeze', 'Narrows']);
+  // The host's page has Quake, two levels up.
+  for (let i = 0; i < 2; i++) await gesture(ann.getByTestId('gesture'), 'up');
+  await gesture(ann.getByTestId('gesture'));
+
+  await expect(tv.getByTestId('stage')).toHaveAttribute('data-game', 'updraft', { timeout: 30_000 });
+  expect(await buildOf(tv)).not.toContain(next);
+  await expect(tv.getByTestId('ud-sky')).toHaveAttribute('data-gates', '18', { timeout: 15_000 });
 });
 
 test('deploy: a start waits for a screen that came back on the page before, until it has moved', async ({ browser }) => {

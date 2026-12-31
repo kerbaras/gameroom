@@ -1,14 +1,23 @@
-import type { CSSProperties } from 'react';
+import { Fragment, type CSSProperties } from 'react';
 import type { GameUi, Player } from '@tapup/engine/game-sdk';
 import type { Action } from '@tapup/engine/avatar';
 import { AvatarSprite } from '@tapup/engine/client/avatar';
 import { useTicker } from '@tapup/engine/client/clock';
 import { EffectSprite, PropSprite } from '@tapup/engine/client/sprites';
 import { Badge, Bomb, Meadow, Repeat } from './art';
-import { WRAP_MS, type passThePanic } from './logic';
+import { BOOM_MS, FLIGHT_MS, type passThePanic } from './logic';
 import './pass-the-panic.css';
 
 type TvView = ReturnType<typeof passThePanic.tvView>;
+type BombView = NonNullable<TvView['second']>;
+/** The round's bombs: one, or two on Double Trouble. */
+const bombsOf = (view: TvView): BombView[] => (view.second ? [view, view.second] : [view]);
+/** A bomb that has just gone off, while the TV still shows it: with a second one around, play goes on meanwhile. */
+const blasting = (view: TvView, bomb: BombView, t: number) => !!bomb.boom && (view.phase === 'boom' || (view.phase === 'play' && t < bomb.boomAt + BOOM_MS));
+/** How long the screen shakes when a bomb goes off. */
+const QUAKE_MS = 500;
+/** How long a blast has the headline while the other bomb still goes round. */
+const CALL_MS = 1_400;
 
 type Pose = 'idle' | 'hold' | 'panic' | 'throw' | 'brace' | 'shield' | 'boom' | 'out' | 'win';
 /** What a player's avatar does on the TV. */
@@ -34,12 +43,16 @@ const secondsLeft = (until: number, now: number) => Math.max(1, Math.ceil((until
 
 function poseOf(view: TvView, id: string, t: number): Pose {
   if (view.winner === id) return 'win';
-  if (view.phase === 'boom' && view.boom === id) return 'boom';
+  const bombs = bombsOf(view);
+  if (bombs.some((bomb) => bomb.boom === id && blasting(view, bomb, t))) return 'boom';
   if (view.out.includes(id)) return 'out';
-  if (view.phase === 'ready' && view.holder === id && view.startsAt - t > CAUGHT) return 'brace';
-  if (view.holder === id) return view.heat === 2 || view.swell ? 'panic' : 'hold';
-  if (view.flight?.to === id) return view.guard ? 'shield' : 'brace';
-  if (view.flight?.from === id) return view.flight.bounced ? 'shield' : 'throw';
+  const held = bombs.find((bomb) => bomb.holder === id);
+  if (held && view.phase === 'ready' && view.startsAt - t > CAUGHT) return 'brace';
+  if (held) return held.heat === 2 || held.swell ? 'panic' : 'hold';
+  const coming = bombs.find((bomb) => bomb.flight?.to === id);
+  if (coming) return coming.guard ? 'shield' : 'brace';
+  const thrown = bombs.find((bomb) => bomb.flight?.from === id);
+  if (thrown) return thrown.flight!.bounced ? 'shield' : 'throw';
   return 'idle';
 }
 
@@ -50,31 +63,56 @@ const slot = (view: TvView, id: string) => (view.seats.indexOf(id) + 0.5) / view
 
 /** Whether a player looks left: at the player they are throwing to or catching from. */
 function looksLeft(view: TvView, id: string): boolean {
-  const { flight } = view;
-  const other = flight?.from === id ? flight.to : flight?.to === id ? flight.from : null;
+  const flights = bombsOf(view).flatMap(({ flight }) => flight ?? []);
+  const flight = flights.find(({ to }) => to === id) ?? flights.find(({ from }) => from === id);
+  const other = !flight ? null : flight.to === id ? flight.from : flight.to;
   return other !== null && view.seats.includes(other) && view.seats.indexOf(other) < view.seats.indexOf(id);
 }
 
 /** Where the bomb is along the row (0 to 1) and how high (0 in a player's hands, 1 at the top of its path), or null when there is none. */
-function bombAt(view: TvView, t: number): { x: number; lift: number; path: 'near' | 'far' | 'drop' } | null {
-  if (view.flight) {
-    const { from, to, startAt, landAt } = view.flight;
+function bombAt(view: TvView, bomb: BombView, t: number): { x: number; lift: number; path: 'near' | 'far' | 'drop' } | null {
+  if (bomb.flight) {
+    const { from, to, startAt, landAt } = bomb.flight;
     const p = part(startAt, landAt, t);
     const start = slot(view, view.seats.includes(from) ? from : to);
-    return { x: start + (slot(view, to) - start) * p, lift: 4 * p * (1 - p), path: landAt - startAt >= WRAP_MS ? 'far' : 'near' };
+    return { x: start + (slot(view, to) - start) * p, lift: 4 * p * (1 - p), path: landAt - startAt > FLIGHT_MS ? 'far' : 'near' };
   }
-  if (!view.holder) return null;
+  if (!bomb.holder) return null;
   const left = view.phase === 'ready' ? view.startsAt - t : 0;
-  return { x: slot(view, view.holder), lift: 1 - part(BAT_DROP, CAUGHT, left) ** 2, path: 'drop' };
+  return { x: slot(view, bomb.holder), lift: 1 - part(BAT_DROP, CAUGHT, left) ** 2, path: 'drop' };
+}
+
+function callOne(view: TvView, bomb: BombView, name: (id: string | null) => string, t: number): string {
+  if (view.phase === 'ready') return `${name(bomb.holder)} gets the bomb in ${secondsLeft(view.startsAt, t)}`;
+  if (bomb.flight && bomb.guard) return `${name(bomb.flight.to)} raises a shield!`;
+  if (bomb.flight) return bomb.flight.bounced ? `Deflected! Back to ${name(bomb.flight.to)}` : `Heads up, ${name(bomb.flight.to)}!`;
+  return `${name(bomb.holder)} has the bomb!`;
+}
+
+/** What to say with two bombs around: whatever happened last, and who has them otherwise. */
+function callTwo(view: TvView, bombs: BombView[], name: (id: string | null) => string, t: number): string {
+  if (view.phase === 'ready') return `Two bombs drop in ${secondsLeft(view.startsAt, t)}`;
+  const flights = bombs.flatMap(({ flight, guard }) => (flight ? [{ ...flight, guard }] : [])).sort((a, b) => b.startAt - a.startAt);
+  const [last] = flights;
+  if (last?.guard) return `${name(last.to)} raises a shield!`;
+  if (last?.bounced) return `Deflected! Off to ${name(last.to)}`;
+  if (last) return `Heads up, ${flights.map(({ to }) => name(to)).join(' and ')}!`;
+  return `${view.seats.filter((id) => bombs.some(({ holder }) => holder === id)).map(name).join(' and ')}, pass!`;
+}
+
+/** Who is called out. With two bombs the round goes on after the first blast, which then has the headline only for a moment. */
+function lastOut(view: TvView, t: number): string | null {
+  const [blown] = bombsOf(view).filter(({ boom }) => boom).sort((a, b) => b.boomAt - a.boomAt);
+  return blown && (view.phase === 'boom' || (view.phase === 'play' && t < blown.boomAt + CALL_MS)) ? blown.boom : null;
 }
 
 function call(view: TvView, name: (id: string | null) => string, t: number): string {
   if (view.phase === 'done') return view.winner ? `${name(view.winner)} survives!` : 'Game over';
-  if (view.phase === 'boom') return `${name(view.boom)} is out!`;
-  if (view.phase === 'ready') return `${name(view.holder)} gets the bomb in ${secondsLeft(view.startsAt, t)}`;
-  if (view.flight && view.guard) return `${name(view.flight.to)} raises a shield!`;
-  if (view.flight) return view.flight.bounced ? `Deflected! Back to ${name(view.flight.to)}` : `Heads up, ${name(view.flight.to)}!`;
-  return `${name(view.holder)} has the bomb!`;
+  const blown = lastOut(view, t);
+  if (blown) return `${name(blown)} is out!`;
+  const live = bombsOf(view).filter(({ holder, flight }) => holder || flight);
+  if (live.length > 1) return callTwo(view, live, name, t);
+  return callOne(view, live[0] ?? view, name, t);
 }
 
 export const passThePanicUi: GameUi<TvView> = {
@@ -84,14 +122,18 @@ export const passThePanicUi: GameUi<TvView> = {
     const byId = new Map(players.map((p) => [p.id, p]));
     const seated = view.seats.map((id) => byId.get(id)).filter((p): p is Player => !!p);
     const name = (id: string | null) => byId.get(id ?? '')?.name ?? 'Someone';
-    const bomb = view.phase === 'ready' || view.phase === 'play' ? bombAt(view, t) : null;
+    const bombs = bombsOf(view);
+    const live = bombs.filter(({ boom }) => !boom);
+    const heat = Math.max(...(live.length ? live : bombs).map((bomb) => bomb.heat));
+    const swell = live.some((bomb) => bomb.swell);
+    const said = call(view, name, t);
     const left = view.startsAt - t;
     /** How far the bat is above its place over the holder, 0 to 1, with the bomb still in its claws on the way in. */
     const away = Math.max(1 - part(BAT_IN, BAT_THERE, left), part(BAT_DROP, 0, left));
-    const blastAt = view.phase === 'boom' && view.boom && view.seats.includes(view.boom) ? slot(view, view.boom) : null;
+    const quake = view.phase === 'play' && bombs.some(({ boom, boomAt }) => boom && t < boomAt + QUAKE_MS);
 
     return (
-      <div className="ptp" data-phase={view.phase} data-heat={view.heat} data-swell={view.swell} style={{ '--ptp-n': Math.max(3, view.seats.length) } as CSSProperties}>
+      <div className="ptp" data-phase={view.phase} data-heat={heat} data-swell={swell} data-quake={quake || undefined} data-sky={view.sky} style={{ '--ptp-n': Math.max(3, view.seats.length) } as CSSProperties}>
         <div className="ptp__sky" aria-hidden />
         <div className="ptp__glow" aria-hidden />
         <Meadow seats={view.seats.length} />
@@ -99,8 +141,8 @@ export const passThePanicUi: GameUi<TvView> = {
           Pass the Panic
         </p>
         <p className="ptp__round">Round {view.round}</p>
-        <p className="ptp__call" data-testid="ptp-call">
-          {call(view, name, t)}
+        <p className="ptp__call" data-testid="ptp-call" data-out={!!lastOut(view, t) || undefined} data-long={(!!view.second && said.length > 24) || undefined}>
+          {said}
         </p>
 
         <div className="ptp__row">
@@ -111,7 +153,7 @@ export const passThePanicUi: GameUi<TvView> = {
               <div key={p.id} className="ptp__seat" data-testid="ptp-seat" data-pose={pose} style={{ '--player': p.color } as CSSProperties}>
                 <span className="ptp__fig" data-left={looksLeft(view, p.id)}>
                   <AvatarSprite avatar={p.avatar} action={CLIP[pose]} play label={p.name} />
-                  {pose === 'shield' && <EffectSprite name={view.flight?.from === p.id ? 'parry' : 'shield'} className="ptp__over" />}
+                  {pose === 'shield' && <EffectSprite name={bombs.some(({ flight }) => flight?.from === p.id) ? 'parry' : 'shield'} className="ptp__over" />}
                   {pose === 'panic' && <Repeat name="alert" t={t} every={900} className="ptp__over ptp__over--head" />}
                   {pose === 'boom' && <EffectSprite name="stun" className="ptp__over ptp__over--head" />}
                   {pose === 'win' && <PropSprite name="trophy" play className="ptp__over ptp__over--head" />}
@@ -124,22 +166,30 @@ export const passThePanicUi: GameUi<TvView> = {
               </div>
             );
           })}
-          {bomb && (
-            <div className="ptp__bomb" data-testid="ptp-bomb" data-path={bomb.path} style={{ '--ptp-x': bomb.x, '--ptp-lift': bomb.lift, '--ptp-away': view.phase === 'ready' && left > BAT_DROP ? away : 0 } as CSSProperties}>
-              <Bomb heat={view.swell ? 2 : view.heat} t={t} />
-            </div>
-          )}
-          {view.phase === 'ready' && view.holder && (
-            <span className="ptp-strip ptp__bat" style={{ '--ptp-x': slot(view, view.holder), '--ptp-away': away } as CSSProperties} aria-hidden />
-          )}
-          {blastAt !== null && (
-            <div className="ptp__blast" style={{ '--ptp-x': blastAt } as CSSProperties}>
-              <EffectSprite name="smoke" />
-              <EffectSprite name="impact" />
-              <EffectSprite name="burst" />
-              <span>Boom!</span>
-            </div>
-          )}
+          {bombs.map((bomb, i) => {
+            const at = view.phase === 'ready' || view.phase === 'play' ? bombAt(view, bomb, t) : null;
+            const blastAt = blasting(view, bomb, t) && view.seats.includes(bomb.boom!) ? slot(view, bomb.boom!) : null;
+            return (
+              <Fragment key={i}>
+                {at && (
+                  <div className="ptp__bomb" data-testid="ptp-bomb" data-path={at.path} data-heat={bomb.heat} data-swell={bomb.swell} data-second={i === 1 || undefined} style={{ '--ptp-x': at.x, '--ptp-lift': at.lift, '--ptp-away': view.phase === 'ready' && left > BAT_DROP ? away : 0 } as CSSProperties}>
+                    <Bomb heat={bomb.swell ? 2 : bomb.heat} t={t} />
+                  </div>
+                )}
+                {view.phase === 'ready' && bomb.holder && (
+                  <span className="ptp-strip ptp__bat" style={{ '--ptp-x': slot(view, bomb.holder), '--ptp-away': away } as CSSProperties} aria-hidden />
+                )}
+                {blastAt !== null && (
+                  <div className="ptp__blast" style={{ '--ptp-x': blastAt } as CSSProperties}>
+                    <EffectSprite name="smoke" />
+                    <EffectSprite name="impact" />
+                    <EffectSprite name="burst" />
+                    <span>Boom!</span>
+                  </div>
+                )}
+              </Fragment>
+            );
+          })}
         </div>
       </div>
     );

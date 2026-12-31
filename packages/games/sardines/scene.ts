@@ -1,6 +1,6 @@
 import { avatarCanvas } from '@tapup/engine/client/avatar';
 import { clips, frameAt, type Action, type Avatar } from '@tapup/engine/avatar';
-import { isFloor, LIGHT, STEP_MS, type Dir, type Spot, type Walker } from './logic';
+import { isFloor, STEP_MS, type Dir, type Spot, type Walker } from './logic';
 
 /** The vault as a canvas: sprite kit dungeon tiles at twice their size, the players' avatars at their own. */
 const TILE = 64;
@@ -42,6 +42,8 @@ export interface Frame {
   dark: boolean;
   glow: Spot[];
   actors: Actor[];
+  /** How far a flashlight reaches, in tiles. */
+  light: number;
 }
 
 const WALKS: Record<Dir, Action> = { up: 'walkBack', down: 'walkFront', left: 'walkLeft', right: 'walkRight' };
@@ -94,7 +96,7 @@ export function createScene(canvas: HTMLCanvasElement) {
   };
 
   return {
-    draw({ grid, home, dark, glow, actors }: Frame, t: number) {
+    draw({ grid, home, dark, glow, actors, light: reach }: Frame, t: number) {
       if (!grid.length || !ready()) return;
       if (key !== grid.join()) {
         key = grid.join();
@@ -140,7 +142,7 @@ export function createScene(canvas: HTMLCanvasElement) {
           g.globalAlpha = 0.28;
           g.fillStyle = color;
           g.beginPath();
-          g.arc(px, py - 14, LIGHT * TILE, 0, Math.PI * 2);
+          g.arc(px, py - 14, reach * TILE, 0, Math.PI * 2);
           g.fill();
           g.globalAlpha = 1;
         }
@@ -169,7 +171,7 @@ export function createScene(canvas: HTMLCanvasElement) {
       sg.fillStyle = DARK;
       sg.fillRect(0, 0, shade.width, shade.height);
       sg.globalCompositeOperation = 'destination-out';
-      for (const { light, px, py } of placed) if (light) hole(px, py - 14, LIGHT * TILE * 1.2);
+      for (const { light, px, py } of placed) if (light) hole(px, py - 14, reach * TILE * 1.2);
       for (const { x, y } of glow) hole((x + 0.5) * TILE, (y + 0.4) * TILE, TILE * 2.4);
       g.drawImage(shade, 0, 0);
     },

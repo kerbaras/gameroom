@@ -1,10 +1,8 @@
 import { aim, game, type Aim } from '@tapup/engine';
+import { HILLS, LEVELS, makeTerrain, type Land } from './lands';
+import { COLUMNS, HEIGHT, STEP, WIDTH } from './map';
 
-/** The world is 320 x 180 units, y up, with the ground stored as one height per column. */
-export const WIDTH = 320;
-export const HEIGHT = 180;
-export const STEP = 2;
-export const COLUMNS = WIDTH / STEP + 1;
+export { COLUMNS, HEIGHT, STEP, WIDTH, LEVELS, makeTerrain };
 
 /** A turn passes if its player does not fire in time, so a pocketed phone never stalls the room. */
 export const TURN_MS = 30_000;
@@ -35,7 +33,6 @@ const MAX_FLIGHT_S = 8;
 /** The shooter cannot hit itself in the first moments of the flight. */
 const SAFE_S = 0.3;
 
-const START_WATER = 10;
 /** After this many turns each, the water rises before every turn so the match always ends. */
 export const FLOOD_AFTER_ROUNDS = 4;
 export const FLOOD_RISE = 5;
@@ -73,7 +70,7 @@ interface Blast {
 interface Hills {
   terrain: number[];
   water: number;
-  /** -1 (hard left) to 1 (hard right). */
+  /** -1 (hard left) to 1 (hard right) over the hills; up to twice that elsewhere. */
   wind: number;
   moles: Mole[];
   /** Index into `moles` of whoever is aiming, or whose turnip is in the air. */
@@ -82,6 +79,9 @@ interface Hills {
   players: number;
   shot: (Shot & { t0: number }) | null;
   blast: Blast | null;
+  /** The level's scenery and how much harder it blows; the hills' without them. */
+  look?: Land['look'];
+  gust?: number;
 }
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
@@ -93,18 +93,6 @@ export function heightAt(terrain: readonly number[], x: number): number {
   const i = Math.min(Math.floor(x / STEP), COLUMNS - 2);
   const f = x / STEP - i;
   return terrain[i]! * (1 - f) + terrain[i + 1]! * f;
-}
-
-/** Rolling hills from three sine waves. */
-export function makeTerrain(rng: () => number): number[] {
-  const waves = [
-    { amp: 22, turns: 1 + rng() },
-    { amp: 12, turns: 2.5 + rng() * 1.5 },
-    { amp: 5, turns: 6 + rng() * 3 },
-  ].map((w) => ({ ...w, phase: rng() * Math.PI * 2 }));
-  return Array.from({ length: COLUMNS }, (_, i) =>
-    round1(62 + waves.reduce((h, w) => h + w.amp * Math.sin((i / COLUMNS) * w.turns * Math.PI * 2 + w.phase), 0)),
-  );
 }
 
 /** Removes a circle of ground. Anything above the hole drops into it, since the ground has no overhangs. */
@@ -215,7 +203,7 @@ function nextTurn(s: Hills, rng: () => number): void {
   if (active(s).length < 2) return;
   do s.turn = (s.turn + 1) % s.moles.length;
   while (s.moles[s.turn]!.out !== null);
-  s.wind = Math.round((rng() * 2 - 1) * 10) / 10;
+  s.wind = Math.round((rng() * 2 - 1) * 10 * (s.gust ?? 1)) / 10;
 }
 
 const flooding = (s: Hills) => s.turnsTaken >= FLOOD_AFTER_ROUNDS * s.players;
@@ -231,22 +219,22 @@ export const burrowBlast = game({
   blurb: 'Take turns lobbing turnips across the hills. Blow the ground away. Last mole standing wins.',
   players: [2, 8],
 })
-  .table<Hills>({
+  .levels(LEVELS)
+  .table<Hills>((land) => ({
     deal(players, rng) {
-      const terrain = makeTerrain(rng);
+      const terrain = land.terrain(rng, players.length);
       const seats = [...players];
       for (let i = seats.length - 1; i > 0; i--) {
         const j = Math.floor(rng() * (i + 1));
         [seats[i], seats[j]] = [seats[j]!, seats[i]!];
       }
-      const margin = 8;
-      const slot = (COLUMNS - 1 - margin * 2) / seats.length;
-      const cols = new Map(seats.map((p, i) => [p.id, Math.round(margin + slot * (i + 0.5) + (rng() - 0.5) * slot * 0.5)]));
+      const cols = new Map(seats.map((p, i) => [p.id, land.spot(rng, i, seats.length)]));
       // A small ledge under each mole, so nobody starts on a cliff face.
       for (const col of cols.values()) for (let i = col - 3; i <= col + 3; i++) terrain[i] = terrain[col]!;
       return {
+        ...(land === HILLS ? {} : { look: land.look, gust: land.gust }),
         terrain,
-        water: START_WATER,
+        water: land.water,
         wind: 0,
         moles: players.map(({ id, name }) => {
           const col = cols.get(id)!;
@@ -266,7 +254,7 @@ export const burrowBlast = game({
     leave(s, playerId) {
       s.moles.find((m) => m.id === playerId)!.out = 'left';
     },
-  })
+  }))
   .phases({
     aim: {
       ms: TURN_MS,
@@ -298,6 +286,7 @@ export const burrowBlast = game({
     tv(s, { phase, deadline }) {
       const { id, angle, power } = s.moles[s.turn]!;
       return {
+        look: s.look ?? 'hills',
         terrain: s.terrain,
         water: s.water,
         wind: s.wind,

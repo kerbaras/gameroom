@@ -141,3 +141,56 @@ test('Burrow Blast: a whole match is played with drags alone', async ({ browser 
   }
   await expect(tv.getByTestId('result')).toHaveCount(2);
 });
+
+/** Where the run leaves its pictures of the TV, when asked for them. */
+const SHOTS = process.env.LEVEL_SHOTS;
+const shot = async (tv: Page, name: string) => {
+  if (SHOTS) await tv.screenshot({ path: `${SHOTS}/${name}.png` });
+};
+
+for (const [ups, level] of ['Hills', 'Islands', 'Canyon'].entries()) {
+  test(`Burrow Blast: ${level} is fought from the TV's menu to the results`, async ({ browser }) => {
+    test.setTimeout(150_000);
+    const { tv, joinUrl } = await openTv(browser);
+    const names = ['Ann', 'Bob', 'Cy', 'Dee'];
+    const phones: Page[] = [];
+    for (const name of names) phones.push(await openPhone(browser, joinUrl, name));
+    await expectSeats(tv, names);
+    await chooseGame(phones[0]!, 'Burrow Blast');
+    for (let i = 0; i < ups; i++) await gesture(phones[0]!.getByTestId('gesture'), 'up');
+    await expect(tv.locator('.home__tile--focus [data-testid="home-level"][aria-current="true"]')).toHaveText(level);
+    const look = level.toLowerCase();
+    await shot(tv, `${look}-picked`);
+    await gesture(phones[0]!.getByTestId('gesture'));
+    await expect(tv.getByTestId('launch-level')).toHaveText(level);
+    await expect(tv.getByTestId('bb-scene')).toHaveAttribute('data-look', look);
+    await expect(tv.getByTestId('bb-mole')).toHaveCount(4);
+
+    let turns = 0;
+    for (let turn = await aimer(tv, phones); turn; turn = await aimer(tv, phones)) {
+      const finger = await touch(turn);
+      // The first two lob one across the map; from then on everyone drops theirs on their own head, to be done sooner.
+      const right = (await tv.locator('.bb__aim').last().evaluate((dot) => (dot as SVGRectElement).getBBox().x)) > 0;
+      if (turns < 2) await finger.to(right ? 55 : -55, 125);
+      else await finger.to(0, 30);
+      await tv.waitForTimeout(250);
+      if (turns < 2) await shot(tv, `${look}-aim-${turns}`);
+      await finger.lift();
+      if (turns < 2) {
+        await expect(tv.getByTestId('bb-status')).toHaveText(/fires!$/);
+        await tv.waitForTimeout(900);
+        await shot(tv, `${look}-flight-${turns}`);
+      }
+      await expect(turn.getByTestId('gesture')).toHaveCount(0);
+      await expect(tv.getByTestId('bb-status')).toHaveText(/[!.]$/, { timeout: 15_000 });
+      if (turns < 6) {
+        await expect.poll(async () => (await tv.getByTestId('bb-shot').count()) === 0, { timeout: 12_000 }).toBe(true);
+        await tv.waitForTimeout(350);
+        await shot(tv, `${look}-blast-${turns}`);
+      }
+      turns++;
+    }
+    await shot(tv, `${look}-results`);
+    await expect(tv.getByTestId('result')).toHaveCount(4);
+  });
+}

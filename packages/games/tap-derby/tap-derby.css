@@ -2,12 +2,28 @@
 .td {
   --td-ink: #342050;
   --td-cream: #fff8ee;
+  --td-side: url('./assets/trackside.png');
+  --td-verge: url('./assets/verge.png');
+  --td-lane: url('./assets/clay.png');
+  --td-ground: #5abd5a;
   flex: 1; display: flex; flex-direction: column; overflow: hidden;
-  border-radius: 2vw; border: 0.5vw solid var(--td-ink); background: #5abd5a;
+  border-radius: 2vw; border: 0.5vw solid var(--td-ink); background: var(--td-ground);
+}
+.td--beach {
+  --td-side: url('./assets/trackside-beach.png');
+  --td-verge: url('./assets/verge-beach.png');
+  --td-lane: url('./assets/sand.png');
+  --td-ground: #ffcf68;
+}
+.td--night {
+  --td-side: url('./assets/trackside-night.png');
+  --td-verge: url('./assets/verge-night.png');
+  --td-lane: url('./assets/turf.png');
+  --td-ground: #277076;
 }
 .td__sky {
   flex: 1; min-height: 14vh; position: relative; display: grid; place-items: center;
-  background: url('./assets/trackside.png') center bottom / cover no-repeat, #47239e; image-rendering: pixelated;
+  background: var(--td-side) center bottom / cover no-repeat, #47239e; image-rendering: pixelated;
 }
 .td__headline {
   position: relative; display: flex; align-items: center; gap: 1vw; font-size: 4.2vw; font-weight: 900; color: #ffd83d;
@@ -20,7 +36,7 @@
   --gap: 0.6vh;
   --lane: min(16vh, (64vh - (var(--lanes) - 1) * var(--gap)) / var(--lanes));
   list-style: none; display: flex; flex-direction: column; gap: var(--gap); padding: 1.2vh 1.5vw 4.4vh;
-  background: url('./assets/verge.png') left bottom / auto 4.4vh repeat-x; image-rendering: pixelated;
+  background: var(--td-verge) left bottom / auto 4.4vh repeat-x; image-rendering: pixelated;
 }
 .td__lane { display: grid; grid-template: 100% / 19vw 1fr 6.5vw; align-items: center; gap: 1.2vw; height: var(--lane); font-size: min(2.4vw, var(--lane) * 0.56); font-weight: 800; }
 .td__name {
@@ -32,7 +48,7 @@
 .td__track {
   /* A rider stays in their own lane: the tallest ears reach 8/44 of the box above it at a run and 15/44 in the
      winner's hop, which ends in the gap between two lanes. */
-  --horse: calc(var(--lane) * 0.82);
+  --horse: calc(var(--lane) * var(--horse-lane, 0.82));
   --gate: calc(var(--horse) * 0.12);
   /* The clay tile is 64 by 26 and the checkerboard 16 square, both scaled to the lane's height. */
   --px: calc(var(--lane) / 26);
@@ -40,15 +56,39 @@
   background:
     url('./assets/finish.png') right top / calc(var(--px) * 8) calc(var(--px) * 8) repeat-y,
     linear-gradient(var(--td-cream), var(--td-cream)) calc(var(--gate) + var(--horse) * 1.3) 0 / var(--px) 100% no-repeat,
-    url('./assets/clay.png') left top / auto 100% repeat-x;
+    var(--td-lane) left top / auto 100% repeat-x;
   box-shadow: 0 0.5vh 0 rgb(52 32 80 / 0.35);
 }
 .td__horse {
-  position: absolute; z-index: 0; bottom: 6%; width: var(--horse); height: var(--horse);
+  position: absolute; z-index: 2; bottom: 6%; width: var(--horse); height: var(--horse);
   /* The horse's head reaches past the rider's box, so its nose is what touches the start and finish lines. */
   left: calc(var(--gate) + var(--run) * (100% - var(--horse) * 1.3 - var(--gate)));
   transition: left 0.2s linear;
 }
+/* A leap is one long glide to the landing, with the arc of the jump over the fence in the middle of it. */
+.td--night { --horse-lane: 0.7; }
+.td__horse--leaping { transition: left 1.35s linear; }
+.td__horse--leaping .td__mount { animation: td-leap 1s 0.25s both; }
+@keyframes td-leap {
+  0% { transform: none; animation-timing-function: cubic-bezier(0.2, 0.7, 0.5, 1); }
+  50% { transform: translateY(-42%) rotate(-6deg); animation-timing-function: cubic-bezier(0.5, 0, 0.8, 0.3); }
+  100% { transform: none; }
+}
+.td__horse--down .td__mount { transform: rotate(12deg) translateY(6%); }
+/* The fence's picture is 20 by 30 with the lane in its lower 26 rows, up and then knocked down. */
+.td__fence {
+  position: absolute; bottom: 0; width: calc(var(--px) * 20); height: calc(var(--px) * 30);
+  left: calc(var(--gate) + var(--run) * (100% - var(--horse) * 1.3 - var(--gate)) + var(--horse) * 0.65);
+  transform: translateX(-50%); background: url('./assets/fence.png') 0 0 / 200% 100% no-repeat;
+}
+/* What a fence says is read over the fences after it. */
+.td__fence:has(.td__call) { z-index: 1; }
+.td__fence--down { background-position-x: 100%; }
+.td__call {
+  position: absolute; left: 115%; bottom: 50%; transform: translateY(50%); padding: 0.1em 0.5em; white-space: nowrap;
+  font-size: calc(var(--lane) * 0.36); line-height: 1.2; color: #14162a; background: var(--td-cream); border: 0.25vw solid var(--td-ink); border-radius: 99vw;
+}
+.td__call--now { background: #ffd83d; animation: td-pop 0.15s ease-out; }
 /* An effect's cell is as big as the rider's and centred on the spot it plays at. */
 .td__fx { position: absolute; width: 100%; height: 100%; transform: translate(-50%, -50%); }
 .td__fx > * , .td__boost > * { display: block; width: 100%; height: 100%; }
@@ -64,6 +104,8 @@
 /* A rider whose phone is gone waits in grey until it is back. */
 .td__lane--away .td__mount { filter: grayscale(1) opacity(0.55); }
 .td__flag { justify-self: center; height: min(100%, 6.5vw); filter: drop-shadow(0 0.4vh 0 rgb(52 32 80 / 0.35)); }
+.td__points { text-align: center; font-variant-numeric: tabular-nums; color: var(--td-ink); }
+.td__points > small { margin-left: 0.2em; font-size: 0.6em; }
 .td__place {
   text-align: center; font-variant-numeric: tabular-nums; background: #ffd83d; color: #14162a;
   border: 0.3vw solid var(--td-ink); border-radius: 1vw; animation: td-pop 0.3s ease-out;
@@ -72,5 +114,7 @@
 @keyframes td-pop { from { transform: scale(0.3); } to { transform: scale(1); } }
 /* The avatar holds still for someone who asked for less motion, so the horse under it does too. */
 @media (prefers-reduced-motion: reduce) {
-  .td__horse--running .td__steed, .td__place { animation: none; }
+  .td__horse--running .td__steed, .td__points { text-align: center; font-variant-numeric: tabular-nums; color: var(--td-ink); }
+.td__points > small { margin-left: 0.2em; font-size: 0.6em; }
+.td__place { animation: none; }
 }
