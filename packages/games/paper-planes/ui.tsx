@@ -29,7 +29,7 @@ export const paperPlanesUi: GameUi<never, SceneView> = {
     const banner = view.over ? 'Splashdown!' : t < view.startsAt ? `${secondsLeft(view.startsAt, t)}` : t < view.startsAt + 900 ? 'Throw!' : '';
     return (
       <div className="pln">
-        <canvas ref={canvas} className="pln__sky" data-testid="pln-sky" />
+        <canvas ref={canvas} className="pln__sky" data-testid="pln-sky" data-sky={view.sky ?? 'lakeside'} />
         <ol className="pln__board">
           {board.map((p) => {
             const plane = view.planes[p.id]!;
