@@ -65,7 +65,7 @@ export function standings({ scores, quit = [], teams, left = [], draws = false }
     .sort((a, b) => a.place - b.place)
     .map(({ players, score, place }): Standing => {
       if (alone) return { players, score, rank: '', won: score > 0, title: 'Team score' };
-      if (!anyWinner) return { players, score, rank: '–', won: false, title: 'No winner' };
+      if (!anyWinner) return { players, score, rank: '–', won: false, title: draws && sides.length > 1 ? 'A draw!' : 'No winner' };
       const drawn = draws && place === 1 && placed.filter((other) => other.place === 1).length > 1;
       const title = drawn ? 'A draw!' : place === 1 ? `${who} won!` : `${who} came ${ordinal(place)}`;
       return { players, score, rank: String(place), won: place === 1 && !drawn, title };

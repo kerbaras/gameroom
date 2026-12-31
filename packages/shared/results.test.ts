@@ -45,6 +45,8 @@ test('in a game that can be drawn, sharing first place is a draw and nobody won'
   expect(titles(rows)).toEqual({ a: 'A draw!', b: 'A draw!', c: 'You came 3rd' });
   // One player ahead of the rest still wins it.
   expect(titles(standings({ scores: { a: 2, b: 1 }, draws: true }))).toEqual({ a: 'You won!', b: 'You came 2nd' });
+  // Nobody scored: still a draw, as the game's own board says, and still no place.
+  expect(standings({ scores: { a: 0, b: 0 }, draws: true }).map(({ rank, won, title }) => [rank, won, title])).toEqual([['–', false, 'A draw!'], ['–', false, 'A draw!']]);
 });
 
 test('a game played as one team has one row with no place and no winner, whatever it scored', () => {
