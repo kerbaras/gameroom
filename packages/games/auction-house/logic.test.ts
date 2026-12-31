@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { AWAY_MS } from '@tapup/engine';
 import type { ControlInput, PhoneView, SwipeDir } from '@tapup/engine';
 import { playGame, type Played } from '@tapup/engine/testing';
 import { BID_MS, REVEAL_MS, ROUNDS, STEP, TIP_SPREAD, WALLET, WORTH_MS, auctionHouse } from './logic';
@@ -195,5 +196,32 @@ describe('auction house', () => {
       expect(lot.hi).toBeGreaterThan(lot.lo);
       expect(lot.hi).toBeLessThanOrEqual(WALLET);
     }
+  });
+});
+
+describe('a phone that is gone', () => {
+  it('closes the bidding without the bidder whose phone is gone, and counts the bid they left', () => {
+    playGame(auctionHouse, 3, (g: Game) => {
+      bid(g, 2, 40, false);
+      g.connection(2, false);
+      bid(g, 0, 20);
+      bid(g, 1, 30);
+      expect(g.tv().phase).toBe('bid');
+      g.advance(AWAY_MS);
+      expect(g.tv()).toMatchObject({ phase: 'reveal', sale: { winner: 'p3', paid: 40 } });
+    });
+  });
+
+  it('waits again for a bidder who is back', () => {
+    playGame(auctionHouse, 3, (g: Game) => {
+      g.connection(2, false);
+      g.advance(AWAY_MS);
+      bid(g, 0, 20);
+      g.connection(2, true);
+      bid(g, 1, 30);
+      expect(g.tv().phase).toBe('bid');
+      bid(g, 2, 50);
+      expect(g.tv()).toMatchObject({ phase: 'reveal', sale: { winner: 'p3', paid: 50 } });
+    });
   });
 });
