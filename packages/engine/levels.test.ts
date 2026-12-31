@@ -119,7 +119,7 @@ describe('a game with levels', () => {
       g.input(0, { control: 'run', value: true, at: 1 });
       g.advance(60_000);
     });
-    expect(resumed.scores.p1).toBeGreaterThan(0);
+    expect(resumed.scores!.p1).toBeGreaterThan(0);
   });
 
   it('needs a level, and no two with one id', () => {
