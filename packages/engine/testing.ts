@@ -24,6 +24,8 @@ export interface Played<In, TvV, PadV> {
   scores: Record<string, number> | null;
   /** Once the game has ended: the score each player who left had when they did. */
   left: Record<string, number> | null;
+  /** Once a game played in teams has ended: the team of every player, those who left included. */
+  teams?: Record<string, number>;
 }
 
 /**
@@ -93,7 +95,7 @@ export function playGame<S, In, TvV, PadV>(
       sendTv: (view) => void views.set('tv', view),
       sendPad: (id, view) => void views.set(id, view),
       fx: (to, name, d) => void game.fx.push({ to, name, d }),
-      ended: (scores, left) => void Object.assign(game, { scores, left }),
+      ended: (scores, left, teams) => void Object.assign(game, { scores, left, teams }),
     },
     BigInt(opts.seed ?? 1),
     opts.level,

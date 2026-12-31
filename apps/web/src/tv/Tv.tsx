@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { useLiveBuild } from '../build';
 import { gameById } from '../catalog';
 import type { RoomState } from '@tapup/shared/protocol';
-import { hasWinner, placeOf } from '@tapup/shared/results';
+import { standings } from '@tapup/shared/results';
 import { AvatarSprite, showAway } from '@tapup/engine/client/avatar';
 import { serverNow } from '@tapup/engine/client/clock';
 import { useGameUi, useLoadedReport, usePreloadedGameUi } from '../games';
@@ -17,32 +17,34 @@ const TV_TOKEN = 'gameroom.tv';
 const TV_ROOM = 'gameroom.tv.room';
 
 function Results({ room }: { room: RoomState }) {
-  const scores = room.results ?? {};
-  const place = (playerId: string) => placeOf(scores, playerId, room.quit);
-  const ranked = [...room.players, ...room.leavers].filter((p) => p.id in scores).sort((a, b) => place(a.id) - place(b.id));
+  const game = gameById(room.gameId ?? '');
+  const people = new Map([...room.players, ...room.leavers].map((p) => [p.id, p]));
+  const rows = standings({ scores: room.results ?? {}, quit: room.quit, teams: room.teams, left: room.leavers.map((p) => p.id), draws: game?.draws });
   const host = room.players.find((p) => p.id === room.hostId)?.name ?? 'Host';
-  const won = (playerId: string) => hasWinner(scores) && place(playerId) === 1;
   return (
     <section className="results" data-testid="results">
-      <h2 className="results__title">{gameById(room.gameId ?? '')?.name ?? 'Game'} results</h2>
+      <h2 className="results__title">{game?.name ?? 'Game'} results</h2>
       <ol className="results__list">
-        {ranked.map((p) => (
-          <li
-            key={p.id}
-            className={won(p.id) ? 'results__row--first' : undefined}
-            style={{ '--player': p.color } as React.CSSProperties} data-testid="result">
-            <span className="results__rank">{hasWinner(scores) ? place(p.id) : '–'}</span>
-            <AvatarSprite
-              className="results__avatar"
-              avatar={p.avatar}
-              action={won(p.id) ? 'win' : 'idle'}
-              play
-              label=""
-            />
-            <span className="results__name">{p.name}</span>
-            <span className="results__score">{scores[p.id]}</span>
-          </li>
-        ))}
+        {rows.map(({ players, score, rank, won }) => {
+          const team = players.flatMap((id) => people.get(id) ?? []);
+          return team.length === 0 ? null : (
+            <li
+              key={team[0]!.id}
+              className={won ? 'results__row--first' : undefined}
+              style={{ '--player': team[0]!.color } as React.CSSProperties}
+              data-testid="result"
+            >
+              <span className="results__rank">{rank}</span>
+              <span className="results__team">
+                {team.map((p) => (
+                  <AvatarSprite key={p.id} className="results__avatar" avatar={p.avatar} action={won ? 'win' : 'idle'} play label="" />
+                ))}
+              </span>
+              <span className="results__name">{team.map((p) => p.name).join(', ')}</span>
+              <span className="results__score">{score}</span>
+            </li>
+          );
+        })}
       </ol>
       <p className="tv__hint">{host}, pick what is next on your phone.</p>
     </section>

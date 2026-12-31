@@ -134,4 +134,10 @@ describe('ServerMsg', () => {
     const parsed = ServerMsg.parse({ t: 'fx', d: { name: 'match', d: { playerId: 'p1' } } });
     expect(parsed).toEqual({ t: 'fx', d: { name: 'match', d: { playerId: 'p1' } } });
   });
+
+  it('accepts a room from a server that does not send teams yet, so a screen on a newer build keeps hearing its room', () => {
+    const room = { code: 'ABCD', phase: 'results', players: [], hostId: null, tvConnected: true, gameId: 'count-up', sittingOut: [], focus: null, levels: {}, results: {}, leavers: [], quit: [], maxPlayers: 8 };
+    expect(ServerMsg.safeParse({ t: 'room', d: room })).toMatchObject({ success: true });
+    expect(ServerMsg.safeParse({ t: 'room', d: { ...room, teams: { p1: 0 } } })).toMatchObject({ success: true, data: { d: { teams: { p1: 0 } } } });
+  });
 });

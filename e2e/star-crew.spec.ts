@@ -246,6 +246,16 @@ test('Star Crew: a crew of two flies, shoots, swaps seats every wave and lands o
 
   await expect.poll(async () => (await crew(), tv.getByTestId('results').count()), { timeout: 90_000, intervals: [150] }).toBe(1);
   if (SHOTS) await tv.screenshot({ path: `${SHOTS}/tv-results.png` });
+  // One ship, so the results have one row for the crew and nobody is told they won or came anywhere.
+  await expect(tv.getByTestId('result')).toHaveCount(1);
+  await expect(tv.locator('.results__name')).toHaveText('Ann, Bob');
+  await expect(tv.locator('.results__rank')).toHaveText('');
+  await expect(tv.locator('.results__avatar')).toHaveCount(2);
+  const crewScore = await tv.locator('.results__score').innerText();
+  for (const phone of phones) {
+    await expect(phone.locator('.in__title')).toHaveText('Team score');
+    await expect(phone.locator('.in__score')).toHaveText(crewScore);
+  }
 });
 
 for (const [swipesUp, sector, name] of [[0, 'patrol', 'Patrol'], [1, 'raiders', 'Raider Belt'], [2, 'mothership', 'Mothership']] as const) {

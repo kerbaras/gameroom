@@ -156,6 +156,10 @@ describe('Toybox Tussle', () => {
     });
   });
 
+  it('tells the results that sharing first place is a draw', () => {
+    expect(toyboxTussle.draws).toBe(true);
+  });
+
   it('draws two toys, up to a full hand, and passes the turn', () => {
     play(2, (g) => {
       draw(g);
