@@ -13,16 +13,12 @@ const look = (name: string) => Object.values(CAST.find((p) => p.name === name)!.
 /** How long a phone or the TV may take to show what the server sent: seconds, over a slow link. */
 const SLOW_LINK_MS = 15_000;
 
-const status = (phone: Page) => phone.getByTestId('dd-pad-status');
+const status = (phone: Page) => phone.locator('.controller__note');
 
-/**
- * Flicks up the card in front once the phone asks for one, then waits for the phone to hear back.
- * The deck opens on a card that may be played, and it leaves the screen as soon as the server answers,
- * so one flick is all a phase takes: a second one would wait for the next deck and land in a later phase.
- */
+/** Swipes up the card on show once the phone asks for one, then waits for the phone to hear back. */
 async function play(phone: Page, asking: RegExp) {
   await expect(status(phone)).toHaveText(asking, { timeout: SLOW_LINK_MS });
-  await phone.getByTestId('dd-deck').press('ArrowUp');
+  await gesture(phone.getByTestId('gesture'), 'up');
   await expect(status(phone)).not.toHaveText(asking, { timeout: SLOW_LINK_MS });
 }
 
@@ -63,19 +59,36 @@ test('each player sits at the table as the avatar they built, through to the res
     const tellerPhone = phones[round]!;
     const others = phones.filter((phone) => phone !== tellerPhone);
     // The first storyteller says the clue out loud and types nothing; the rest type theirs.
-    if (round > 0) await tellerPhone.getByLabel('Your clue').fill(`Clue ${round + 1}`);
+    if (round > 0) await tellerPhone.getByLabel('Type a clue or say it').fill(`Clue ${round + 1}`);
     // Only whoever has a card to flick up is shown the cue for it.
     await expect(tellerPhone.locator('[data-sprite="swipeUp"]')).toBeVisible();
     await expect(others[0]!.locator('[data-sprite="swipeUp"]')).toHaveCount(0);
-    await play(tellerPhone, /storyteller/);
+    if (round === 0) {
+      const picture = tellerPhone.getByTestId('controller-picture');
+      // Each subject keeps the size it was drawn at, and a screen reader hears what is on the card.
+      const resized = await picture.locator('[data-subject]').evaluateAll((all) => all.filter((one) => getComputedStyle(one).height !== 'auto').length);
+      expect(resized).toBe(0);
+      await expect(tellerPhone.getByTestId('gesture')).toHaveAccessibleDescription(/^Dream card with an? .+ and an? .+$/);
+      // On its side, under the browser's bars and on half a screen, the cards show and the field can be tapped.
+      const upright = tellerPhone.viewportSize()!;
+      for (const [width, height] of [[568, 320], [568, 250], [360, 400]] as const) {
+        await tellerPhone.setViewportSize({ width, height });
+        expect((await picture.boundingBox())!.height).toBeGreaterThan(70);
+        await expect(tellerPhone.getByTestId('controller-option')).toBeInViewport({ ratio: 1 });
+        await tellerPhone.getByTestId('controller-field').tap();
+        await expect(tellerPhone.getByTestId('controller-field')).toBeFocused();
+        await tellerPhone.getByTestId('controller-field').blur();
+      }
+      await tellerPhone.setViewportSize(upright);
+    }
+    await play(tellerPhone, /Give a clue/);
     // The headline is the storyteller and words, and the cards are kit sprites: nothing is left to a system emoji font.
     const title = tv.getByTestId('dd-title');
     await expect(title).toHaveText(round > 0 ? `“Clue ${round + 1}”` : `Listen to ${teller}`, { timeout: SLOW_LINK_MS });
     await expect(title.locator('.avatar')).toHaveCount(round > 0 ? 0 : 1);
     if (round === 0) await expect(title.locator('.avatar')).toHaveAttribute('data-avatar', look(teller));
-    const hand = others[0]!.locator('.dd-art');
-    await expect(hand).not.toHaveCount(0);
-    await expect(hand.locator('[data-subject="hero"]')).toHaveCount(await hand.count());
+    const hand = others[0]!.getByTestId('controller-picture').locator('.dd-art');
+    await expect(hand.locator('[data-subject="hero"]')).toHaveCount(1);
     await expect(others[0]!.locator('.dd-art text')).toHaveCount(0);
     for (const phone of others) await play(phone, /Bluff/);
     await expect(sub).toContainText('Vote on your phone', { timeout: SLOW_LINK_MS });

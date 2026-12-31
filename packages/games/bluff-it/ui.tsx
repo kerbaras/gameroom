@@ -1,20 +1,17 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import type { ControlInput, PhoneView } from '@tapup/engine';
 import type { GameUi, Player } from '@tapup/engine/game-sdk';
 import { AvatarSprite } from '@tapup/engine/client/avatar';
 import { useTicker } from '@tapup/engine/client/clock';
-import { CueSprite, EffectSprite, PropSprite } from '@tapup/engine/client/sprites';
+import { EffectSprite, PropSprite } from '@tapup/engine/client/sprites';
 import type { Effect } from '@tapup/engine/sprites';
-import { FOOL_POINTS, LIE_MAX, REVEAL_STEP_MS, TRUTH_POINTS, type bluffIt } from './logic';
+import { REVEAL_STEP_MS, type bluffIt } from './logic';
 import './bluff-it.css';
 
 type TvView = ReturnType<typeof bluffIt.tvView>;
-type PadView = ReturnType<typeof bluffIt.padView>;
-type Input = { lie: string } | { vote: number };
 
-const secondsLeft = (until: number, now: number) => Math.max(0, Math.ceil((until - now) / 1000));
-/** How far a finger must travel sideways to count as a swipe. */
-const SWIPE_PX = 40;
 const list = (names: string[]) => names.join(', ').replace(/, ([^,]*)$/, ' and $1');
+const secondsLeft = (until: number, now: number) => Math.max(0, Math.ceil((until - now) / 1000));
 /** The last seconds of a timer, when the clock turns red and its bell rings. */
 const LOW_SECONDS = 10;
 /** The boardwalk's fixtures (rows of `art/fixtures.png`) and how far across the screen each stands, in percent. */
@@ -92,55 +89,7 @@ function OptionCard({ className, crowd, children }: { className: string; crowd: 
   );
 }
 
-/** One answer card at a time: swipe left or right (or use the arrow keys) to move through them. */
-function Deck(props: { count: number; index: number; locked: boolean; onIndex: (i: number) => void; children: string }) {
-  const { count, index, locked, onIndex } = props;
-  const [drag, setDrag] = useState<{ from: number; dx: number } | null>(null);
-  const move = (by: number) => {
-    const next = Math.min(count - 1, Math.max(0, index + by));
-    if (!locked && next !== index) onIndex(next);
-  };
-  const drop = () => {
-    if (drag && Math.abs(drag.dx) >= SWIPE_PX) move(drag.dx < 0 ? 1 : -1);
-    setDrag(null);
-  };
-  return (
-    <div
-      className={locked ? 'bi-deck bi-deck--locked' : 'bi-deck'}
-      data-testid="bi-deck"
-      tabIndex={0}
-      aria-roledescription="carousel"
-      aria-label={`Answer ${index + 1} of ${count}: ${props.children}`}
-      onKeyDown={(e) => {
-        if (e.key === 'ArrowRight') move(1);
-        else if (e.key === 'ArrowLeft') move(-1);
-      }}
-      onPointerDown={(e) => {
-        if (locked) return;
-        e.currentTarget.setPointerCapture(e.pointerId);
-        setDrag({ from: e.clientX, dx: 0 });
-      }}
-      onPointerMove={(e) => drag && setDrag({ from: drag.from, dx: e.clientX - drag.from })}
-      onPointerUp={drop}
-      onPointerCancel={() => setDrag(null)}
-    >
-      <p
-        key={index}
-        className={drag ? 'bi-deck__card bi-deck__card--held' : 'bi-deck__card'}
-        style={{ '--dx': `${drag?.dx ?? 0}px` } as CSSProperties}
-      >
-        {props.children}
-      </p>
-      <p className="bi-deck__dots" aria-hidden>
-        {Array.from({ length: count }, (_, i) => (
-          <span key={i} className={i === index ? 'bi-deck__dot bi-deck__dot--on' : 'bi-deck__dot'} />
-        ))}
-      </p>
-    </div>
-  );
-}
-
-export const bluffItUi: GameUi<Input, TvView, PadView> = {
+export const bluffItUi: GameUi<ControlInput, TvView, PhoneView> = {
   Tv({ view, players, now }) {
     useTicker(250);
     const byId = new Map(players.map((p) => [p.id, p]));
@@ -249,150 +198,6 @@ export const bluffItUi: GameUi<Input, TvView, PadView> = {
             );
           })}
         </ul>
-      </div>
-    );
-  },
-
-  Pad({ view, send, now }) {
-    useTicker(250);
-    const [draft, setDraft] = useState('');
-    const [card, setCard] = useState(0);
-    // True from the vote tap until the server's view confirms it.
-    const [sent, setSent] = useState(false);
-    useEffect(() => {
-      setDraft('');
-      setCard(0);
-      setSent(false);
-    }, [view.round]);
-
-    const header = (
-      <>
-        <p className="bi-pad__meta">
-          Round {view.round} of {view.rounds}
-          {view.phase !== 'reveal' && <Clock deadline={view.deadline} now={now} />}
-        </p>
-        <p className="bi-pad__question">{view.question}</p>
-      </>
-    );
-    const waiting = view.waiting > 0 ? `Waiting for ${view.waiting} more…` : 'Everyone is in!';
-
-    if (view.phase === 'write') {
-      if (view.lie !== null) {
-        return (
-          <div className="bi-pad">
-            {header}
-            <p className="bi-pad__sent" data-testid="bi-pad-sent">
-              Your lie is in
-              <b>{view.lie}</b>
-            </p>
-            <p className="bi-pad__note">{waiting}</p>
-          </div>
-        );
-      }
-      const lie = draft.trim();
-      return (
-        <form
-          className="bi-pad"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (!lie) return;
-            send({ lie });
-            setDraft('');
-          }}
-        >
-          {header}
-          <label className="bi-pad__label" htmlFor="bi-lie">
-            Fill the blank with a lie
-          </label>
-          <input
-            id="bi-lie"
-            className="field"
-            value={draft}
-            onChange={(e) => setDraft(e.target.value.slice(0, LIE_MAX))}
-            maxLength={LIE_MAX}
-            autoComplete="off"
-            autoCapitalize="characters"
-            enterKeyHint="send"
-            placeholder="Something believable"
-          />
-          {view.tooTrue && !lie && (
-            <p className="alert" role="alert">
-              That is the real answer! Write a lie instead.
-            </p>
-          )}
-          <button className="big" disabled={!lie}>
-            Send my lie
-          </button>
-        </form>
-      );
-    }
-
-    if (view.phase === 'vote') {
-      const voted = view.options.findIndex((o) => o.id === view.vote);
-      const shown = voted >= 0 ? voted : Math.min(card, view.options.length - 1);
-      const locked = voted >= 0 || sent;
-      const option = view.options[shown]!;
-      return (
-        <div className="bi-pad">
-          {header}
-          <p className="bi-pad__label">
-            {!locked && <CueSprite name={shown < view.options.length - 1 ? 'swipeLeft' : 'swipeRight'} className="bi-pad__cue" />}
-            {locked ? `Locked in. ${waiting}` : 'Swipe through the answers. Which one is true?'}
-          </p>
-          <Deck count={view.options.length} index={shown} locked={locked} onIndex={setCard}>
-            {option.text}
-          </Deck>
-          <button
-            className="big"
-            disabled={locked}
-            onClick={() => {
-              setSent(true);
-              send({ vote: option.id });
-              navigator.vibrate?.(8);
-            }}
-          >
-            {locked ? 'Locked in' : 'This one is true'}
-          </button>
-        </div>
-      );
-    }
-
-    const result = view.result!;
-    if (now() < result.showAt) {
-      return (
-        <div className="bi-pad">
-          {header}
-          <p className="bi-pad__watch">Watch the TV…</p>
-        </div>
-      );
-    }
-    return (
-      <div className="bi-pad" data-testid="bi-pad-result">
-        {header}
-        <p className="bi-pad__sent">
-          The truth
-          <b>{result.truth}</b>
-        </p>
-        {(result.foundTruth || result.fooled.length > 0) && (
-          <PropSprite name={result.foundTruth ? 'trophy' : 'heart'} play className="bi-pad__prize" />
-        )}
-        <ul className="bi-pad__lines">
-          {result.foundTruth && <li className="bi-pad__line--good">You found it! +{TRUTH_POINTS}</li>}
-          {result.fellFor && (
-            <li className="bi-pad__line--bad">
-              You fell for {result.fellFor.length ? `${list(result.fellFor)}'s lie` : 'our lie'}.
-            </li>
-          )}
-          {view.vote === null && <li>You did not vote.</li>}
-          {result.fooled.length > 0 && (
-            <li className="bi-pad__line--good">
-              You fooled {list(result.fooled)}! +{result.fooled.length * FOOL_POINTS}
-            </li>
-          )}
-        </ul>
-        <p className="bi-pad__score">
-          Score <b>{view.score}</b>
-        </p>
       </div>
     );
   },

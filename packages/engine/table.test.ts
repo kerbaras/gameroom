@@ -265,6 +265,36 @@ describe('a game with a table', () => {
     });
   });
 
+  it('gives each phone its own scene to draw', () => {
+    const hands = game({ id: 'hands', name: 'Hands', blurb: '', players: [2, 2] })
+      .table({ deal: () => ({ p1: 3, p2: 5 }) as Record<string, number>, score: () => 0 })
+      .phases({ play: { ms: 1_000, controls: ['go'], acts: () => ['p1'], next: () => 'results' } })
+      .control('go', tap('Go'), () => {})
+      .build({ tv: () => null, phone: () => ({}), scene: (table, playerId) => ({ toy: table[playerId] }) });
+    expect(hands.scene).toBe(true);
+    playGame(hands, 2, (g) => expect([g.pad(0).scene, g.pad(1).scene]).toEqual([{ toy: 3 }, { toy: 5 }]));
+  });
+
+  it('lets a player with nothing to do look through options, and choose none', () => {
+    const cards = game({ id: 'cards', name: 'Cards', blurb: '', players: [2, 2] })
+      .table({ deal: () => ({ played: '' }), score: () => 0 })
+      .phases({ play: { ms: 1_000, controls: ['card'], acts: () => ['p1'], next: () => 'results' } })
+      .control('card', pick('Play it', { pictures: true }), (table, _, card) => void (table.played = card))
+      .build({
+        tv: ({ played }) => played,
+        phone: () => ({ options: [{ id: 'a', label: 'A' }, { id: 'b', label: 'B' }] }),
+      });
+    // The phone waits for the game's own drawings.
+    expect(cards.scene).toBe(true);
+    playGame(cards, 2, (g) => {
+      expect(g.pad(1)).toMatchObject({ use: ['card'], done: true });
+      g.input(1, { control: 'card', value: 'b', at: g.now(), turn: 1 });
+      expect(g.tv()).toBe('');
+      g.input(0, { control: 'card', value: 'b', at: g.now(), turn: 1 });
+      expect(g.tv()).toBe('b');
+    });
+  });
+
   it('lets a phone show what it has sent until the game has dealt with it or the phase is over', () => {
     const dial = game({ id: 'dial', name: 'Dial', blurb: '', players: [2, 4] })
       .table({ deal: () => ({ value: 0 }), score: () => 0 })

@@ -40,7 +40,7 @@ export interface GameDef<S = unknown, In = unknown, TvV = unknown, PadV = unknow
   input: z.ZodType<In>;
   /** Declared by games made with the engine: the phone draws itself from these. */
   controls?: Controls;
-  /** Its phone also shows a picture that the game's own `Scene` draws. */
+  /** Its phone also shows a picture that the game's own `Scene` or `Option` draws. */
   scene?: boolean;
   /** Its phone also works out its own next screen, with `ahead` in the game's `GameUi`. */
   ahead?: boolean;
@@ -93,6 +93,8 @@ export interface GameUi<In = unknown, TvV = unknown, PadV = unknown> {
    * touches, but `press` is the last tap made on this phone, for a picture that answers it before the server can.
    */
   Scene?: FC<SceneProps>;
+  /** Draws one option of a `pick` with `pictures`. */
+  Option?: FC<{ id: string }>;
   /**
    * The phone's view after an input the server has yet to answer, for a dial its player reads on the phone: it turns
    * at once, however slow the link. It works from the view's own `ahead`.
