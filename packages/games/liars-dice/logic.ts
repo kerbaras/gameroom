@@ -100,9 +100,16 @@ interface Table {
 }
 
 const inTurn = ({ order, turn }: Table): string => order[turn]!;
-/** Whether the turn passes over the player to act: their phone is `away`, and two others are here to bid against each other. */
-const passedOver = (table: Table, away: string[]): boolean =>
-  away.includes(inTurn(table)) && table.order.filter((id) => !away.includes(id)).length > 1;
+/**
+ * Whether the turn passes over the player to act: their phone is `away`, and the next player who is here
+ * did not make the bid that stands. Nobody raises or calls their own bid: for that the gone player's clock runs out.
+ */
+function passedOver(table: Table, away: string[]): boolean {
+  const { order, turn, bid } = table;
+  if (!away.includes(order[turn]!)) return false;
+  const next = order.map((_, i) => order[(turn + 1 + i) % order.length]!).find((id) => !away.includes(id));
+  return next !== undefined && next !== bid?.by;
+}
 const totalDice = ({ order, counts }: Table): number => order.reduce((n, id) => n + counts[id]!, 0);
 
 function deal(table: Table, ctx: TableCtx): void {

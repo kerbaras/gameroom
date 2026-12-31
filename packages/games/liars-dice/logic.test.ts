@@ -318,6 +318,26 @@ describe('a phone that is gone', () => {
     });
   });
 
+  it('does not hand the turn back to whoever made the bid that stands', () => {
+    playGame(liarsDice, 3, (g: Game) => {
+      const first = turn(g);
+      const second = (first + 1) % 3;
+      const last = (first + 2) % 3;
+      g.connection(second, false);
+      g.advance(AWAY_MS);
+      bid(g, first, 1, 2);
+      expect(turn(g)).toBe(last);
+      // The player passed over is back, and the one in turn goes: the bidder is next in line.
+      g.connection(second, true);
+      g.connection(last, false);
+      g.advance(AWAY_MS);
+      expect(turn(g)).toBe(last);
+      g.advance(TURN_MS);
+      expect(turn(g)).toBe(first);
+      expect(g.tv().bid).toMatchObject({ by: g.players[last]!.id });
+    });
+  });
+
   it('waits for a phone that is gone when only one player is here to bid', () => {
     playGame(liarsDice, 2, (g: Game) => {
       const first = turn(g);
