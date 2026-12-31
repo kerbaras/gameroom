@@ -170,7 +170,7 @@ export function Controller({ controls, view: told, send, now, Scene, ahead }: Pr
         ) : control.kind === 'aim' ? (
           <AimSurface key={name} label={control.label} from={view.aim} disabled={over} send={sendAs(name)} />
         ) : control.kind === 'fling' ? (
-          <FlingSurface key={name} label={control.label} flick={control.flick} disabled={over || waiting} send={sendAs(name)} />
+          <FlingSurface key={name} label={control.label} flick={control.flick} heard={view.made[name] ?? 0} disabled={over || waiting} send={sendAs(name)} />
         ) : control.kind === 'write' ? (
           <WriteSurface key={name} label={control.label} max={control.max} share={control.share} back={view.back} turn={view.turn} disabled={over} send={sendAs(name)} />
         ) : (

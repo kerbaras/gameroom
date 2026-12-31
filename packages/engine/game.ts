@@ -105,7 +105,7 @@ export interface PhoneView extends PhoneText {
   finishAt: number;
   /** Holds the server believes are down, and steers it believes are off centre. */
   held: string[];
-  /** How much of each mash, shake and blow the server has counted. */
+  /** How much of each mash, shake and blow the server has counted, and how many flings have reached it. */
   made: Record<string, number>;
   /** Another round follows this one. */
   more: boolean;
@@ -366,12 +366,14 @@ class Builder<Level, Body> {
         if (!holds) return;
         advance(s, ctx);
         reseat(s, ctx);
+        const { kind } = controls[control]!;
+        // A fling is counted as it arrives, thrown or not: its phone offers no other until it has an answer.
+        if (kind === 'fling') s.made[playerId]![control] = (s.made[playerId]![control] ?? 0) + 1;
         const { seat, before, since } = s.seats[playerId] ?? {};
         // What counts is the seat the player was in when they made it, not when it got here.
         if (seats && !controlsOf(since !== undefined && at - s.startsAt < since ? before : seat).includes(control)) return;
         /** Made before they moved to a seat without this control: it counts up to the move, and no longer. */
         const left = !!seats && !controlsOf(seat).includes(control);
-        const { kind } = controls[control]!;
         // A phone's idea of the server's clock is only nearly right; ahead of it would be the future.
         const when = Math.min(at, ctx.now());
         if (kind === 'hold' || kind === 'steer') {
