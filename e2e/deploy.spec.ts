@@ -664,3 +664,45 @@ for (const game of ['Daydream', 'Toybox Tussle', 'Bluff It']) {
     await start();
   });
 }
+
+test('deploy: a game cut short while the TV was still naming it ends in the lobby, where every screen moves and the host starts again', async ({ browser }) => {
+  test.skip(process.env.E2E_SERVER !== 'worker', 'the Node server keeps its rooms in memory only');
+  test.setTimeout(90_000);
+  rmSync(STATE, { recursive: true, force: true });
+  await serve();
+  const { tv, ann, bob, code } = await openRoom(browser);
+  // The TV never gets the game's code, so the game is still being named when the server goes.
+  await tv.route(/\/assets\/count-up-.*\.js$/, () => {});
+  await chooseGame(ann, 'Count Up');
+  await gesture(ann.getByTestId('gesture'));
+  await expect(tv.locator('.launch')).toBeVisible();
+
+  const next = nextBuild();
+  await stop();
+  await tv.unrouteAll();
+  await serve(NEXT_BUILD);
+
+  for (const screen of [tv, ann, bob]) await expect.poll(() => buildOf(screen), { timeout: 30_000 }).toContain(next);
+  await expect(tv.getByTestId('code')).toHaveText(new RegExp(`^\\s*${[...code].join('\\s*')}\\s*$`));
+  await expectSeats(tv, ['Ann', 'Bob']);
+
+  await chooseGame(ann, 'Count Up');
+  await gesture(ann.getByTestId('gesture'));
+  await expect(tv.getByText(/^Tap!/)).toBeVisible({ timeout: 20_000 });
+});
+
+test('deploy: a game that has only just begun goes on after the server restarts', async ({ browser }) => {
+  test.skip(process.env.E2E_SERVER !== 'worker', 'the Node server keeps its rooms in memory only');
+  test.setTimeout(90_000);
+  rmSync(STATE, { recursive: true, force: true });
+  await serve();
+  const { tv, ann } = await openRoom(browser);
+  await chooseGame(ann, 'Count Up');
+  await gesture(ann.getByTestId('gesture'));
+  await expect(tv.locator('.launch--out')).toBeAttached({ timeout: 10_000 });
+
+  await stop();
+  await serve();
+
+  await expect(tv.getByTestId('results')).toBeVisible({ timeout: 60_000 });
+});
