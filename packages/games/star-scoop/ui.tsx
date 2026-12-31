@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import type { GameUi, Player } from '@tapup/engine/game-sdk';
 import { AvatarSprite } from '@tapup/engine/client/avatar';
 import { EffectSprite, PropSprite } from '@tapup/engine/client/sprites';
-import { FALL_MS, FALL_PX, FIELD, GROUND_PX, POINTS, ROW_PX, drawnX, dropX, dropY, steered, touches, type Drop, type Kind } from './logic';
+import { FALL_MS, FALL_PX, FIELD, GROUND_PX, POINTS, VIEW_MS, drawnX, dropX, dropY, type Drop, type Kind } from './logic';
 import { playCatch } from './sound';
 import { SKY, creature, fixture, shipFrame, useGround, useShip, type Fixture } from './sprites';
 import './star-scoop.css';
@@ -22,18 +22,23 @@ interface TvView {
   drops: Drop[];
   /** Round ms at which each drop a ship touched was touched, by its index. */
   caught: Record<number, number>;
-  ships: Record<string, { x: number; dir: number; lift: number; score: number; last: Hit | null }>;
+  ships: Ships;
 }
+type Ships = Record<string, { x: number; lift: number; score: number; last: Hit | null }>;
 const KINDS: Kind[] = ['star', 'gold', 'rock'];
 const EFFECT = { star: 'spark', gold: 'burst', rock: 'impact' } as const;
 /** How long a catch or a crash stays on screen. */
 const FLASH_MS = 700;
 /** How far up a drop is drawn before it reaches the line, in falls: enough for a screen taller than the art was sized for. */
 const ABOVE = 2;
-/** The TV flies a ship on from the last view for this long at most; past it the views have stopped coming. */
-const AHEAD_MS = 250;
-/** A touch the TV sees is shown at once and waits this long for the server to say the same. */
-const UNCONFIRMED_MS = 500;
+/**
+ * The TV shows the round this long ago: a view and a little more. Every ship is then drawn between two places the server
+ * had it, never ahead of it on a guess, so a ship touches a drop on the TV exactly when it did on the server.
+ */
+const BEHIND_MS = VIEW_MS + 20;
+/** The fastest a ship is drawn changing rows, in px a second, and the most of a late frame that is drawn at once. */
+const RISE = 360;
+const FRAME_MS = 20;
 
 /** Re-renders every frame, for what moves smoothly. */
 function useFrames(): void {
@@ -94,39 +99,53 @@ export const starScoopUi: GameUi<TvView> = {
     const { frame, bob } = shipFrame(still ? 0 : t);
     const pilots = players.filter((p) => p.id in view.ships);
 
-    // Each ship is drawn where it is now: flown on from the last view the way it was going. A steer that reached the
-    // server late moves the ship at once; its picture catches up quickly instead of jumping.
-    const drawn = useRef({ at, x: {} as Record<string, number> }).current;
-    const shipX = Object.fromEntries(
-      pilots.map((p) => {
-        const { x, dir } = view.ships[p.id]!;
-        const to = over ? x : steered(x, dir, Math.min(Math.max(0, at - view.t), AHEAD_MS));
-        return [p.id, drawnX(drawn.x[p.id] ?? to, to, at - drawn.at)];
-      }),
-    );
-    drawn.at = at;
-    drawn.x = shipX;
-
-    // A drop is gone the moment a ship touches it. The TV sees the touch as it happens and the server confirms it a
-    // moment later; a touch it does not confirm is taken back.
-    const seen = useRef(new Map<number, number>()).current;
-    const sounded = useRef(new Set<number>()).current;
-    for (const [i, since] of seen) if (i in view.caught || at - since > UNCONFIRMED_MS) seen.delete(i);
-    /** The catch or crash a ship is still showing. */
-    const hitOn = (p: Player): Hit | null => {
-      const { last } = view.ships[p.id]!;
-      return last && at - last.at < FLASH_MS ? last : null;
+    // The views the picture is drawn between, oldest first: the last one at or before the moment shown, and those after it.
+    const views = useRef<Array<{ t: number; ships: Ships }>>([]).current;
+    if (views.at(-1)?.t !== view.t) views.push({ t: view.t, ships: view.ships });
+    /** Ms into the round that the TV is showing. */
+    const shown = over ? at : at - BEHIND_MS;
+    while (views.length > 1 && views[1]!.t <= shown) views.shift();
+    const [from, to = from] = views as [(typeof views)[number], (typeof views)[number]?];
+    const part = to.t > from.t ? Math.min(Math.max(0, (shown - from.t) / (to.t - from.t)), 1) : 1;
+    const between = (id: string, of: 'x' | 'lift') => {
+      const [a, b] = [(from.ships[id] ?? to.ships[id] ?? view.ships[id]!)[of], (to.ships[id] ?? view.ships[id]!)[of]];
+      return a + (b - a) * part;
+    };
+    /** Each ship's score and last touch as of the moment shown. */
+    const then = (id: string) => {
+      // The view after holds nothing later than its last touch, so once that is shown the whole of it is.
+      const next = to.ships[id];
+      return next?.last && next.last.at <= shown ? next : (from.ships[id] ?? view.ships[id]!);
     };
 
-    // Only what is on screen is drawn. Each drop falls on its own CSS animation, started in the past
-    // by exactly as much as the drop is already under way, so it is where the server has it.
+    // A frame that came late does not show as a jump: the picture makes the distance up over the next ones.
+    const drawn = useRef({ at, x: {} as Record<string, number>, lift: {} as Record<string, number> }).current;
+    const secs = Math.min(Math.max(0, at - drawn.at), FRAME_MS) / 1000;
+    const shipX = Object.fromEntries(pilots.map((p) => [p.id, drawnX(drawn.x[p.id] ?? between(p.id, 'x'), between(p.id, 'x'), at - drawn.at)]));
+    const shipLift = Object.fromEntries(
+      pilots.map((p) => {
+        const to = between(p.id, 'lift');
+        const was = drawn.lift[p.id] ?? to;
+        return [p.id, was + Math.min(Math.max(to - was, -RISE * secs), RISE * secs)];
+      }),
+    );
+    Object.assign(drawn, { at, x: shipX, lift: shipLift });
+
+    /** The catch or crash a ship is still showing. */
+    const hitOn = (p: Player): Hit | null => {
+      const { last } = then(p.id);
+      return last && last.at <= shown && shown - last.at < FLASH_MS ? last : null;
+    };
+
+    // Only what is on screen is drawn. Each drop falls on its own CSS animation, started in the past by exactly as much
+    // as the drop is already under way. A drop is gone the moment a ship touched it, and only then: the server says
+    // which were touched and when, and the TV plays the effect and the sound when the moment it is showing gets there.
+    const sounded = useRef(new Set<number>()).current;
     const falling = view.drops.flatMap((drop, i) => {
       const lands = drop[2];
-      if (at < lands - ABOVE * FALL_MS || dropY(drop, at) > GROUND_PX + (i in view.caught || seen.has(i) ? (FLASH_MS * FALL_PX) / FALL_MS : 0)) return [];
-      if (!(i in view.caught) && !seen.has(i) && !waiting && !over && dropY(drop, at) < GROUND_PX) {
-        if (pilots.some((p) => touches(shipX[p.id]!, view.ships[p.id]!.lift, drop, at))) seen.set(i, at);
-      }
-      const caughtAt = view.caught[i] ?? seen.get(i);
+      if (shown < lands - ABOVE * FALL_MS) return [];
+      const caughtAt = view.caught[i] !== undefined && view.caught[i] <= shown ? view.caught[i] : undefined;
+      if (caughtAt === undefined ? dropY(drop, shown) > GROUND_PX : shown - caughtAt >= FLASH_MS) return [];
       const kind = KINDS[drop[1]]!;
       if (caughtAt !== undefined && !sounded.has(i)) {
         sounded.add(i);
@@ -144,7 +163,7 @@ export const starScoopUi: GameUi<TvView> = {
               <li key={p.id} style={vars({ '--player': p.color })}>
                 <AvatarSprite className="ss__face" avatar={p.avatar} label="" />
                 <span className="ss__who">{p.name}</span>
-                <span className="ss__score">{view.ships[p.id]!.score}</span>
+                <span className="ss__score">{then(p.id).score}</span>
               </li>
             ))}
           </ul>
@@ -162,7 +181,7 @@ export const starScoopUi: GameUi<TvView> = {
                 ref={(el) => {
                   if (el && !el.dataset.delay) {
                     el.dataset.delay = '1';
-                    el.style.animationDelay = `${Math.round(view.startsAt + d.lands - ABOVE * FALL_MS - now())}ms`;
+                    el.style.animationDelay = `${Math.round(view.startsAt + d.lands - ABOVE * FALL_MS + BEHIND_MS - now())}ms`;
                   }
                 }}
               >
@@ -170,23 +189,21 @@ export const starScoopUi: GameUi<TvView> = {
               </span>
             ) : (
               // The drop itself is gone: its effect plays where the ship touched it.
-              at - d.caughtAt < FLASH_MS && (
-                <span key={`fx${d.i}`} className={`ss__pop ss__pop--${d.kind}`} style={vars({ '--x': dropX(d.drop), '--y': dropY(d.drop, d.caughtAt) })}>
-                  <EffectSprite className="ss__fx" name={EFFECT[d.kind]} />
-                </span>
-              )
+              <span key={`fx${d.i}`} className={`ss__pop ss__pop--${d.kind}`} style={vars({ '--x': dropX(d.drop), '--y': dropY(d.drop, d.caughtAt) })}>
+                <EffectSprite className="ss__fx" name={EFFECT[d.kind]} />
+              </span>
             ),
           )}
 
           {pilots.map((p) => {
-            const ship = view.ships[p.id]!;
             const hit = hitOn(p);
+            const lift = shipLift[p.id]!;
             return (
               <div
                 key={p.id}
                 className={`ss__ship${hit ? ` ss__ship--${hit.kind === 'rock' ? 'crash' : 'catch'}` : ''}`}
                 // The lower of two ships is in front, so its pilot shows against the hull of the one above.
-                style={vars({ '--player': p.color, '--x': shipX[p.id]!, '--lift': ship.lift, '--row': Math.round(ship.lift / ROW_PX) })}
+                style={vars({ '--player': p.color, '--x': shipX[p.id]!, '--lift': lift, '--back': Math.round(lift) })}
               >
                 {!!hit?.points && (
                   <span key={hit.at} className="ss__points">

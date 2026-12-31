@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useLiveBuild } from '../build';
 import { gameById } from '../catalog';
 import { NAME_MAX, cleanName, clipName } from '@tapup/shared/protocol';
 import { AvatarSprite } from '@tapup/engine/client/avatar';
@@ -61,6 +62,8 @@ export function Pad({ code }: { code: string }) {
   }, [gone, code]);
 
   useZoomLock(room?.phase === 'playing');
+  // Not on the join screen, where a reload would take the name being typed.
+  useLiveBuild(status, room && seated && room.phase !== 'playing' ? room.phase : null);
 
   // The phone is drawn from the game's controls, which the catalog already has: only games that also draw a picture on it,
   // or work out its next screen, are fetched.
