@@ -160,7 +160,7 @@ describe('Bluff It', () => {
 
   it('refuses a lie with nothing to read in it', () => {
     playGame(bluffIt, 3, (g) => {
-      for (const blank of ['\u200b\u200b', '\u2060 \ufeff', '\u200d']) lie(g, 0, blank);
+      for (const blank of ['\u200b\u200b', '\u2060 \ufeff', '\u200d', '\u2800\u2800', '\u3164']) lie(g, 0, blank);
       expect(g.pad(0)).toMatchObject({ use: ['lie'], note: 'Fill the blank on the TV with a lie' });
       expect(g.tv().waitingOn).toContain('p1');
       lie(g, 0, '!!!');
@@ -352,5 +352,22 @@ describe('Bluff It', () => {
       g.leave(2);
     });
     expect(game.scores).toEqual({ p1: 0 });
+  });
+
+  it('goes on with a game saved before drafts and leavers\' names were kept', () => {
+    playGame(bluffIt, 4, (g) => {
+      lie(g, 0, 'alpha');
+      const saved = JSON.parse(JSON.stringify(g.save()), (key, value) => (['drafts', 'names', 'gone'].includes(key) ? undefined : value));
+      playGame(bluffIt, saved, (old) => {
+        old.rawInput(1, { control: 'lie', value: { text: 'bravo', done: false }, at: old.now(), turn: g.pad(1).turn });
+        lie(old, 2, 'charlie');
+        old.leave(3);
+        old.advance(WRITE_MS);
+        expect(old.tv().options.map((o) => o.text).sort()).toEqual(['ALPHA', 'BRAVO', 'CHARLIE', truth(old)].sort());
+        old.leave(2);
+        old.advance(VOTE_MS);
+        expect(old.tv().options[at(old, 'CHARLIE')]).toMatchObject({ authors: [], gone: [] });
+      }, { startAt: g.now() });
+    });
   });
 });

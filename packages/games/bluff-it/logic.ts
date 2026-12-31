@@ -19,7 +19,7 @@ interface Option {
   /** Players who wrote it: several when they wrote the same lie, none for the truth and house lies. */
   authors: string[];
   /** The names of those who wrote it and have left since: it stays theirs on the TV, and pays nobody. */
-  gone: string[];
+  gone?: string[];
   truth: boolean;
 }
 
@@ -30,10 +30,13 @@ interface Table {
   order: string[];
   scores: Record<string, number>;
   lies: Record<string, string>;
-  /** What each player has typed and not sent: it becomes their lie if the writing time runs out on it. */
-  drafts: Record<string, string>;
+  /**
+   * What each player has typed and not sent: it becomes their lie if the writing time runs out on it.
+   * `drafts`, `names` and an option's `gone` are missing from a game saved before they existed and resumed since.
+   */
+  drafts?: Record<string, string>;
   /** Every player's name as the game began, to credit a lie whose author has left. */
-  names: Record<string, string>;
+  names?: Record<string, string>;
   /** Players whose last attempt was the real answer: what they wrote, and how often that happened this round. */
   tooTrue: Record<string, { n: number; text: string }>;
   options: Option[];
@@ -57,6 +60,8 @@ export function answerKey(text: string): string {
 
 /** A lie needs something to read in it: a letter, a digit or a sign. */
 const READABLE = /[\p{L}\p{N}\p{P}\p{S}]/u;
+/** Letters and signs that draw nothing: the Braille blank and the Hangul fillers. */
+const BLANKS = /[\u2800\u115F\u1160\u3164\uFFA0]/g;
 /** What an answer comes down to when it is compared with the truth: "emu" and "emus" are one answer. */
 const gist = (text: string): string => answerKey(text).replace(/(?<=..)S$/, '');
 const isTruth = ({ a, also = [] }: Question, text: string): boolean => [a, ...also].some((truth) => gist(truth) === gist(text));
@@ -64,7 +69,7 @@ const isTruth = ({ a, also = [] }: Question, text: string): boolean => [a, ...al
 /** The lie a text makes on the board, if it makes one: it must be readable, and must not be the real answer. */
 function lieFrom(question: Question, text: string): string | null {
   const lie = clean(text);
-  return READABLE.test(lie) && !isTruth(question, lie) ? lie : null;
+  return READABLE.test(lie.replace(BLANKS, '')) && !isTruth(question, lie) ? lie : null;
 }
 
 function shuffle<T>(items: T[], rng: () => number): T[] {
@@ -129,12 +134,13 @@ export const bluffIt = game({
     score: (t, playerId) => t.scores[playerId]!,
     leave(t, playerId) {
       t.order = t.order.filter((id) => id !== playerId);
-      for (const record of [t.scores, t.lies, t.drafts, t.tooTrue, t.votes, t.gains]) delete record[playerId];
+      for (const record of [t.scores, t.lies, t.drafts ?? {}, t.tooTrue, t.votes, t.gains]) delete record[playerId];
       // Their lie stays on the board under their name, as a decoy that pays nobody.
       for (const option of t.options) {
         if (!option.authors.includes(playerId)) continue;
         option.authors = option.authors.filter((id) => id !== playerId);
-        option.gone.push(t.names[playerId]!);
+        const name = t.names?.[playerId];
+        if (name) (option.gone ??= []).push(name);
       }
     },
   })
@@ -147,7 +153,7 @@ export const bluffIt = game({
       // Time ran out on whoever was still typing: what they had is their lie.
       end(t) {
         for (const id of without(t, t.lies)) {
-          const lie = lieFrom(t.questions[t.round]!, t.drafts[id] ?? '');
+          const lie = lieFrom(t.questions[t.round]!, t.drafts?.[id] ?? '');
           if (lie) t.lies[id] = lie;
         }
       },
@@ -167,8 +173,9 @@ export const bluffIt = game({
     },
   })
   .control('lie', write('Something believable', { max: LIE_MAX, share: true }), (t, playerId, { text, done }) => {
-    if (!done) return void (t.drafts[playerId] = text);
-    delete t.drafts[playerId];
+    const drafts = (t.drafts ??= {});
+    if (!done) return void (drafts[playerId] = text);
+    delete drafts[playerId];
     const question = t.questions[t.round]!;
     const lie = lieFrom(question, text);
     if (lie) t.lies[playerId] = lie;
@@ -191,7 +198,7 @@ export const bluffIt = game({
           // Who wrote what, who fell for it and which one is true stay secret until the reveal.
           truth: revealing && o.truth,
           authors: revealing ? o.authors : [],
-          gone: revealing ? o.gone : [],
+          gone: revealing ? (o.gone ?? []) : [],
           voters: revealing ? t.order.filter((id) => t.votes[id] === i) : [],
         })),
         scores: t.scores,
