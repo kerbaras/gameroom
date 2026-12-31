@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { LATE_MS, type ControlInput, type PhoneView } from '@tapup/engine';
 import { playGame, type Played } from '@tapup/engine/testing';
-import { GOAL, GRACE_MS, SETBACK, SPEED, goGoFreeze, placings, type Light } from './logic';
+import { GOAL, GRACE_MS, LEVELS, SETBACK, SPEED, goGoFreeze, placings, type Light } from './logic';
 
 type Tv = ReturnType<typeof goGoFreeze.tvView>;
 type Race = Played<ControlInput, Tv, PhoneView>;
 
 const READY = 4_000;
+/** How long the first green, amber and red of seed 1 lasted before there were levels. */
+const CLASSIC_SEED_1 = [1_800, 850, 2_550];
 /** The screens hear of a change with the next view. */
 const VIEW = 50;
 const press = (g: Race, player: number, at = g.now()) => g.input(player, { control: 'run', value: true, at });
@@ -440,4 +442,142 @@ describe('Go Go Freeze', () => {
     expect(game.scores).toEqual({ p1: 0, p2: 0 });
   });
 
+
+  describe('levels', () => {
+    /** Every light of a race, as the TV is told it: each one's name and how long it stayed lit. */
+    function lightsOf(level: string | undefined, seed: number) {
+      const lights: Array<{ light: Light; ms: number; bluff: boolean }> = [];
+      let goal = 0;
+      playGame(
+        goGoFreeze,
+        2,
+        (g) => {
+          g.advance(READY + 10);
+          goal = g.tv().goal;
+          for (let was = '', since = g.now(); g.scores === null; g.advance(10)) {
+            const { light, bluff } = g.tv();
+            if (light === was) lights.at(-1)!.bluff ||= bluff;
+            else {
+              if (lights.length) lights.at(-1)!.ms = g.now() - since;
+              lights.push({ light, ms: 0, bluff });
+              [was, since] = [light, g.now()];
+            }
+          }
+          lights.pop();
+          // Red until the first view of the race.
+          if (lights[0]?.light === 'red') lights.shift();
+        },
+        { seed, level },
+      );
+      return { lights, goal };
+    }
+    const mean = (ms: number[]) => ms.reduce((sum, n) => sum + n, 0) / ms.length;
+    const lit = (lights: ReturnType<typeof lightsOf>['lights'], light: Light) => lights.filter((l) => l.light === light).map((l) => l.ms);
+
+    it('offers Classic, Quick Lights and Fake Out, and a race that names none is on Classic', () => {
+      expect(goGoFreeze.levels).toEqual([
+        { id: 'classic', name: 'Classic' },
+        { id: 'quick-lights', name: 'Quick Lights' },
+        { id: 'fake-out', name: 'Fake Out' },
+      ]);
+      for (const level of [undefined, 'nowhere']) expect(lightsOf(level, 7)).toEqual(lightsOf('classic', 7));
+    });
+
+    it('Classic is the race it always was: 100 m, green then amber then red, the lights as long as ever', () => {
+      for (const seed of [1, 7, 42]) {
+        const { lights, goal } = lightsOf('classic', seed);
+        expect(goal).toBe(100);
+        lights.forEach(({ light, ms, bluff }, i) => {
+          expect(light).toBe((['green', 'amber', 'red'] as const)[i % 3]);
+          const [min, max] = { green: [1_800, 4_200], amber: [600, 1_100], red: [2_200, 3_800] }[light] as [number, number];
+          expect(ms).toBeGreaterThanOrEqual(min);
+          expect(ms).toBeLessThanOrEqual(max);
+          expect(bluff).toBe(false);
+        });
+      }
+      // The first lights of a seed, as they were before there were levels.
+      expect(lightsOf('classic', 1).lights.slice(0, 3).map((l) => l.ms)).toEqual(CLASSIC_SEED_1);
+    });
+
+    it('Quick Lights has about half the green and less warning, and never bluffs', () => {
+      for (const seed of [1, 7, 42]) {
+        const [classic, quick] = [lightsOf('classic', seed).lights, lightsOf('quick-lights', seed).lights];
+        expect(mean(lit(quick, 'green'))).toBeLessThan(mean(lit(classic, 'green')) * 0.65);
+        expect(Math.max(...lit(quick, 'green'))).toBeLessThanOrEqual(2_200);
+        expect(Math.max(...lit(quick, 'amber'))).toBeLessThanOrEqual(800);
+        expect(quick.some((l) => l.bluff)).toBe(false);
+        expect(lightsOf('quick-lights', seed).goal).toBe(GOAL);
+      }
+    });
+
+    it('Fake Out is 130 m, and some of its ambers go back to green, never two in a row', () => {
+      let [bluffs, ambers] = [0, 0];
+      for (const seed of [1, 7, 42, 99]) {
+        const { lights, goal } = lightsOf('fake-out', seed);
+        expect(goal).toBe(130);
+        lights.forEach(({ light, bluff }, i) => {
+          if (light !== 'amber' || i + 1 >= lights.length) return;
+          ambers++;
+          // A bluff is said so only to turn the screens the right way, and is followed by green; a real one by red.
+          expect(lights[i + 1]!.light).toBe(bluff ? 'green' : 'red');
+          if (!bluff) return;
+          bluffs++;
+          expect(lights[i + 3]?.light ?? 'red').toBe('red');
+        });
+      }
+      expect(bluffs / ambers).toBeGreaterThan(0.2);
+      expect(bluffs / ambers).toBeLessThan(0.5);
+    });
+
+    it('holding through a bluff keeps running and is not caught; holding through a real amber is', () => {
+      playGame(
+        goGoFreeze,
+        2,
+        (g) => {
+          g.advance(READY);
+          press(g, 0);
+          let [bluffed, caught] = [false, false];
+          for (let was: Light = 'green', busts = 0; !(bluffed && caught) && g.scores === null; g.advance(10)) {
+            const { light, bluffedAt } = g.tv();
+            const me = runner(g, 0);
+            if (was === 'amber' && light === 'green') {
+              // Through the bluff without a pause: still running from before it, and further on.
+              expect(bluffedAt).toBeGreaterThan(0);
+              if (me.since !== null && !bluffed) {
+                expect(me).toMatchObject({ out: false, busts });
+                bluffed = true;
+              }
+            }
+            caught ||= me.out;
+            if (light === 'green' && me.since === null && !me.out) press(g, 0);
+            if (me.out) lift(g, 0);
+            [was, busts] = [light, me.busts];
+          }
+          expect([bluffed, caught]).toEqual([true, true]);
+        },
+        { seed: 7, level: 'fake-out' },
+      );
+    });
+
+    it('a runner who stops for every amber gets home on every level, and the phone fills to that level\u2019s flag', () => {
+      for (const { id, is } of LEVELS) {
+        const game = playGame(
+          goGoFreeze,
+          2,
+          (g) => {
+            g.advance(READY);
+            for (let was = ''; g.scores === null; g.advance(50)) {
+              const { light } = g.tv();
+              if (light !== was && light === 'green') press(g, 0);
+              if (light !== was && light === 'amber') lift(g, 0);
+              was = light;
+              if (g.scores === null && runner(g, 0).pos < is.goal) expect((g.pad(0) as { fill: number }).fill).toBeCloseTo(runner(g, 0).pos / is.goal, 5);
+            }
+          },
+          { seed: 3, level: id },
+        );
+        expect(game.scores!.p1).toBe(2);
+      }
+    });
+  });
 });

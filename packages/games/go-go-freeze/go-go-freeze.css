@@ -17,6 +17,14 @@
   padding: 0 calc(4 * var(--ggf-u));
   background: url('./art/dusk.webp') center bottom / cover no-repeat; image-rendering: pixelated;
 }
+/* The same backdrop at a later hour: the sun going down in a blaze, then gone. */
+.ggf[data-sky='sundown'] .ggf__hud {
+  background: linear-gradient(#ff4a1c, #ffb21a) center / cover, url('./art/dusk.webp') center bottom / cover no-repeat; background-blend-mode: hard-light;
+}
+.ggf[data-sky='night'] .ggf__hud {
+  background: linear-gradient(#1c2a7a, #3a4fb5) center / cover, url('./art/dusk.webp') center bottom / cover no-repeat; background-blend-mode: multiply;
+}
+.ggf[data-psych] .ggf__headline { animation: ggf-slam 0.25s ease-out; }
 .ggf__headline {
   margin: 0; min-width: 0; font-size: calc(7.2 * var(--ggf-u)); font-weight: 400; line-height: 1; white-space: nowrap;
   color: var(--ggf-lit); -webkit-text-stroke: calc(1.2 * var(--ggf-u)) var(--ink); paint-order: stroke fill;
@@ -122,7 +130,7 @@
 @keyframes ggf-glint { to { translate: -100%; } }
 
 @media (prefers-reduced-motion: reduce) {
-  .ggf [data-sprite='stoplight'], .ggf .ggf__headline, .ggf .ggf__oops, .ggf-ice::before { animation: none !important; }
+  .ggf [data-sprite='stoplight'], .ggf .ggf__headline, .ggf[data-psych] .ggf__headline, .ggf .ggf__oops, .ggf-ice::before { animation: none !important; }
   /* Amber has no blink and no alert to tell it from green, so its lamp stays dim. */
   .ggf[data-light='amber'] .ggf__signal [data-sprite='stoplight'] { opacity: 0.45; }
 }
