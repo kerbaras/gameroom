@@ -142,6 +142,8 @@ function finishStuck(s: Table): void {
   const playing = s.sides.flatMap((playerId, side) => (playerId === null ? [] : [side]));
   const most = Math.max(...playing.map((side) => s.stars[side]!));
   const ahead = playing.filter((side) => s.stars[side] === most);
+  // Nobody who left ranks above the ones ahead.
+  if (s.stars.some((stars, side) => stars > 0 && stars >= most && s.sides[side] === null)) for (const side of ahead) s.stars[side] = STARS_TO_WIN;
   finish(s, ahead.length === 1 ? ahead[0]! : null, 'stuck');
 }
 
@@ -284,6 +286,8 @@ export const toyboxTussle = game({
         return finish(s, last, 'left');
       }
       if (s.side === side) s.moved = 'on';
+      // A toy held over the box that closed goes over another spot.
+      else if (s.aim !== 'bag' && s.aim.node === mapOf(s).homes[side]) s.aim = holding(chosen(choicesOf(s, current(s)), s.aim));
     },
   })
   .phases({

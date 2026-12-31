@@ -364,6 +364,42 @@ describe('Toybox Tussle', () => {
     });
   });
 
+  it('takes the aim off the toy box of a player who leaves', () => {
+    const { homes } = MAPS[4]!;
+    let closed = 0;
+    for (let seed = 1; seed <= 40; seed++) {
+      play(4, (g) => {
+        while (g.tv().phase === 'play' && !homes.includes(g.tv().cursor!)) step(g, (_t, node) => !homes.includes(node));
+        if (g.tv().phase !== 'play') return;
+        const mover = turn(g);
+        const goal = g.tv().cursor!;
+        g.leave(homes.indexOf(goal));
+        expect(g.tv().cursor).not.toBe(goal);
+        tap(g, mover);
+        expect(g.tv().ending).not.toBe('box');
+        closed++;
+      }, seed);
+    }
+    expect(closed).toBeGreaterThan(0);
+  });
+
+  it('ranks a player who left in the lead below whoever is ahead once nobody can move', () => {
+    const { homes, steps } = MAPS[3]!;
+    const game = play(3, (g) => {
+      while (g.tv().stars[0] === 0) {
+        if (turn(g) === 0) step(g, (_t, node) => steps[homes[0]!]![node] === 1 && !g.tv().spots[node]);
+        else draw(g);
+      }
+      g.leave(0);
+      // Nobody drops a toy again: hands fill up, then every turn runs out.
+      while (g.tv().phase === 'play') g.advance(TURN_MS);
+      expect(g.tv()).toMatchObject({ winner: null, ending: 'stuck' });
+      g.advance(DONE_MS);
+    });
+    expect(game.left!.p1).toBeGreaterThan(0);
+    expect(game.scores).toEqual({ p2: STARS_TO_WIN, p3: STARS_TO_WIN });
+  });
+
   it('moves on when the player whose turn it is leaves', () => {
     play(4, (g) => {
       g.leave(0);
