@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { useLiveBuild } from '../build';
 import { gameById } from '../catalog';
 import type { RoomState } from '@tapup/shared/protocol';
 import { hasWinner, placeOf } from '@tapup/shared/results';
@@ -63,6 +64,8 @@ export function Tv() {
   useEffect(() => {
     if (error === 'room_closed') storage.remove(TV_ROOM);
   }, [error]);
+
+  useLiveBuild(status, lastRoom && lastRoom.phase !== 'playing' ? lastRoom.phase : null);
 
   // A refused TV has no room, whatever it showed before: its old code can no longer be joined.
   const busy = error === 'server_busy';

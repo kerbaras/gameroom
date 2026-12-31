@@ -6,6 +6,11 @@
 // the game it is about to play. This copies the files of the builds before, from the site as it is now, into the new
 // one. `builds.json` lists the files of the build it came with, and every file with the time it was last part of the
 // live build (a page can have opened on it until then); a file no live build has had for `KEEP_MS` is left behind.
+//
+// Keeping a game's old script only helps a page that moves to the new build by itself once its game is over
+// (`apps/web/src/build.ts`), which `updates` in the list says of the build it came with. A page from a build before
+// that stays on its code for good, and draws a blank phone when the server side of a game has changed. The one thing
+// that reloads such a page is the 404 for a script it asks for, so the files of those builds are not kept.
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -29,7 +34,7 @@ export async function keepOldAssets({ dir, site, now = Date.now(), keepMs = KEEP
   const before = listed.ok ? await listed.json().catch(() => null) : null;
   // The build this one replaces was live until now, whenever it was made.
   const live = new Set(Array.isArray(before?.built) ? before.built : []);
-  const old = Object.entries(before?.files ?? {})
+  const old = Object.entries(before?.updates === true ? (before.files ?? {}) : {})
     .map(([name, at]) => [name, live.has(name) ? now : at])
     .filter(([name, at]) => NAME.test(name) && !(name in files) && typeof at === 'number' && now - at < keepMs);
 
@@ -46,7 +51,7 @@ export async function keepOldAssets({ dir, site, now = Date.now(), keepMs = KEEP
       kept.push(name);
     }),
   );
-  await writeFile(join(dir, MANIFEST), JSON.stringify({ built, files }));
+  await writeFile(join(dir, MANIFEST), JSON.stringify({ built, files, updates: true }));
   return kept.sort();
 }
 

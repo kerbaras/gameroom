@@ -70,3 +70,17 @@ test('a deploy that cannot fetch an old file stops instead of losing it; a name 
   await expect(keepOldAssets({ dir: second, site, now: 1, fetch: siteOf(first, ['/assets/count-up-A.js']) })).rejects.toThrow('503');
   expect(await keepOldAssets({ dir: second, site, now: 1, fetch: siteOf(first) })).toEqual(['count-up-A.js']);
 });
+
+test('the files of a build whose pages cannot update themselves are not kept: the 404 is what reloads them', async () => {
+  const first = await build({ 'index-A.js': 'a', 'daydream-A.js': 'daydream, before pages updated themselves' });
+  // The list as the deploy step wrote it before pages could move to a new build.
+  await writeFile(join(first, MANIFEST), JSON.stringify({ built: ['index-A.js', 'daydream-A.js'], files: { 'index-A.js': 0, 'daydream-A.js': 0 } }));
+
+  const second = await build({ 'index-B.js': 'b', 'daydream-B.js': 'daydream on the engine' });
+  expect(await keepOldAssets({ dir: second, site, now: DAY, fetch: siteOf(first) })).toEqual([]);
+  expect(await assetsOf(second)).toEqual(['daydream-B.js', 'index-B.js']);
+
+  // The second build's pages do, so the deploy after it keeps their files.
+  const third = await build({ 'index-C.js': 'c', 'daydream-C.js': 'daydream, changed again' });
+  expect(await keepOldAssets({ dir: third, site, now: DAY + 1, fetch: siteOf(second) })).toEqual(['daydream-B.js', 'index-B.js']);
+});

@@ -1,5 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process';
-import { cpSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { expect } from '@playwright/test';
 import type { Browser, Page } from '@playwright/test';
 import { chooseGame, expectSeats, gesture, openPhone, test } from './harness';
@@ -15,7 +15,7 @@ const BUILT = 'dist/client';
 const NEXT_BUILD = `${STATE}-next-build`;
 let server: ChildProcess | undefined;
 
-// Both tests restart the one server.
+// Each test runs the one server on the one port.
 test.describe.configure({ mode: 'serial' });
 
 async function serve(assets = BUILT) {
@@ -34,7 +34,7 @@ async function stop() {
   await gone;
   server = undefined;
 }
-test.afterAll(stop);
+test.afterEach(stop);
 
 const ENTRY = /assets\/(index-[\w-]+)\.js/;
 const entryOf = (html: string) => ENTRY.exec(html)![1]!;
@@ -42,16 +42,24 @@ const entryOf = (html: string) => ENTRY.exec(html)![1]!;
 const buildOf = (page: Page) => page.evaluate(() => document.querySelector('script[type="module"]')!.getAttribute('src')!);
 
 /**
- * The next deploy's files: a build names its scripts by their content, so the same code under a new name is one. The
- * files of the build before stay beside it, as `scripts/keep-old-assets.mjs` leaves them. Returns the new script's name.
+ * The next deploy's files: a build names its scripts by their content, so the same code with its first script under a
+ * new name is one. The script before stays beside it, as `scripts/keep-old-assets.mjs` leaves it. The game scripts
+ * import the first one by name, so they follow it: a page still on the build before must not fetch one after this.
+ * Returns the new script's name.
  */
 function nextBuild(): string {
   rmSync(NEXT_BUILD, { recursive: true, force: true });
   cpSync(BUILT, NEXT_BUILD, { recursive: true });
   const html = readFileSync(`${NEXT_BUILD}/index.html`, 'utf8');
-  const next = `${entryOf(html)}-next`;
-  cpSync(`${NEXT_BUILD}/assets/${entryOf(html)}.js`, `${NEXT_BUILD}/assets/${next}.js`);
-  writeFileSync(`${NEXT_BUILD}/index.html`, html.replace(ENTRY, `assets/${next}.js`));
+  const entry = entryOf(html);
+  const next = `${entry}-next`;
+  const renamed = (text: string) => text.replaceAll(`${entry}.js`, `${next}.js`);
+  for (const name of readdirSync(`${NEXT_BUILD}/assets`).filter((file) => file.endsWith('.js'))) {
+    const file = `${NEXT_BUILD}/assets/${name}`;
+    if (name !== `${entry}.js`) writeFileSync(file, renamed(readFileSync(file, 'utf8')));
+  }
+  cpSync(`${NEXT_BUILD}/assets/${entry}.js`, `${NEXT_BUILD}/assets/${next}.js`);
+  writeFileSync(`${NEXT_BUILD}/index.html`, renamed(html));
   return next;
 }
 
