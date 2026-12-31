@@ -86,3 +86,42 @@ test('License to Crash: two share a car, one steers and one has the pedals, and 
 
   await expect(tv.getByTestId('results')).toBeVisible({ timeout: 150_000 });
 });
+
+/** The circuits the host picks from: how much traffic and how many crates each has, and whether it has the lagoon. */
+const TRACKS = [
+  { level: 'Lagoon Loop', id: 'loop', traffic: 3, crates: 3 },
+  { level: 'Figure Eight', id: 'eight', traffic: 4, crates: 3 },
+  { level: 'Dirt Track', id: 'dirt', traffic: 5, crates: 6 },
+];
+
+for (const [ups, { level, id, traffic, crates }] of TRACKS.entries()) test(`License to Crash on ${level}: the host picks the circuit, and the race is run on it`, async ({ browser }) => {
+  test.setTimeout(60_000);
+  const { tv, joinUrl } = await openTv(browser);
+  const ann = await openPhone(browser, joinUrl, 'Ann', undefined, true);
+  const bob = await openPhone(browser, joinUrl, 'Bob', undefined, true);
+  await expectSeats(tv, ['Ann', 'Bob']);
+
+  await chooseGame(ann, 'License to Crash');
+  await expect(tv.locator('.home__tile--focus [data-testid="home-level"]')).toHaveText(TRACKS.map((track) => track.level));
+  for (let i = 0; i < ups; i++) await gesture(ann.getByTestId('gesture'), 'up');
+  await expect(tv.locator('.home__tile--focus [data-testid="home-level"][aria-current="true"]')).toHaveText(level);
+  await gesture(ann.getByTestId('gesture'));
+  await expect(tv.getByTestId('launch-level')).toHaveText(level);
+  await expect(tv.getByTestId('ltc')).toHaveAttribute('data-track', id);
+  await expect(tv.getByTestId('ltc-traffic')).toHaveCount(traffic);
+  await expect(tv.getByTestId('ltc-crate')).toHaveCount(crates);
+  await expect(tv.getByTestId('ltc-car')).toHaveCount(1);
+
+  // The same two controls on every circuit, and the car pulls away along the top straight.
+  await expect(ann.getByLabel('Hold a side to steer')).toBeVisible();
+  await expect(bob.getByTestId('controller-big')).toHaveText('Lap 1/3', { timeout: 10_000 });
+  const car = tv.getByTestId('ltc-car');
+  const grid = await carVar(car, '--x');
+  await hold(bob.getByLabel('Gas'));
+  await expect.poll(() => carVar(car, '--x')).toBeGreaterThan(grid + 10);
+  if (process.env.LEVEL_SHOTS) {
+    // Far enough into the race for the traffic to be spread round the circuit.
+    await tv.waitForTimeout(2_500);
+    await tv.screenshot({ path: `${process.env.LEVEL_SHOTS}/${ups + 1}-${id}.png` });
+  }
+});

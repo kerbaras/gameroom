@@ -27,6 +27,8 @@ export interface TableDef<Table> {
    * lives left in a game won by the last one standing. Their `score` without it.
    */
   kept?(table: Table, playerId: string): number;
+  /** Sharing first place is a draw: the results then say so, where another game's would tell each of them they won. */
+  draws?: boolean;
   /** The game ends with fewer players left than this. Two without it. */
   fewest?: number;
   /** A player left for good: take them out of whatever the table still waits for. */
@@ -284,6 +286,7 @@ export class TableBuilder<Table, Phase extends string, Is = undefined> {
 
       scores: scoresBy(tableDef.kept ?? tableDef.score),
       outlast: !!tableDef.kept,
+      draws: tableDef.draws,
       tvView: (s) => views.tv(s.table, clockOf(s)),
       padView: (s, playerId) => {
         const phone = views.phone(s.table, playerId, clockOf(s));

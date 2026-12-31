@@ -15,6 +15,8 @@ export interface Land {
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
 const columnAt = (x: number) => Math.round(x / STEP);
+/** The least two moles stand apart, in world units: a character and a little air. */
+export const APART = 28;
 /** Ground that is only seabed: under any water there is. */
 const SEABED = 3;
 
@@ -38,7 +40,9 @@ export const HILLS: Land = {
   spot(rng, i, moles) {
     const margin = 8;
     const slot = (COLUMNS - 1 - margin * 2) / moles;
-    return Math.round(margin + slot * (i + 0.5) + (rng() - 0.5) * slot * 0.5);
+    // Each wanders within its own stretch, less in a full room, so two characters never stand in each other.
+    const wander = Math.min(0.5, 1 - (APART + 1) / (slot * STEP));
+    return Math.round(margin + slot * (i + 0.5) + (rng() - 0.5) * slot * wander);
   },
 };
 

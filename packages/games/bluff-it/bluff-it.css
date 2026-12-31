@@ -67,7 +67,7 @@
 .bi-option__text { font-size: calc(3.1 * var(--u)); line-height: 1.08; overflow-wrap: anywhere; }
 .bi-option__who { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: calc(0.6 * var(--c)); font-size: calc(1.7 * var(--c)); line-height: 1; }
 .bi-option__who b { font-weight: 400; }
-.bi-option__liars { display: flex; margin-right: calc(-0.2 * var(--c)); }
+.bi-option__liars { display: flex; }
 .bi-option__who i { font-style: normal; opacity: 0.7; }
 .bi-option--lie { background: var(--lie); animation: bi-shake 0.35s; }
 .bi-option--lie .bi-option__text { text-decoration: line-through; text-decoration-thickness: 0.3vw; }
@@ -110,11 +110,15 @@
 .bi-seat__emote { position: absolute; top: 0.2vw; left: 92%; translate: -50% 0; width: calc(44 * var(--px)); z-index: 1; pointer-events: none; }
 .bi-seat__confetti { position: absolute; top: 1vw; left: 50%; translate: -50% 0; width: calc(44 * var(--px)); z-index: 1; pointer-events: none; }
 .bi-seat__podium {
-  position: relative; display: flex; align-items: center; gap: 0.7vw; font-size: 1.7vw; line-height: 1; white-space: nowrap;
+  /* `--bi-plate` shrinks the plates of a stage whose names are too long to stand side by side (see useFittedPlates). */
+  position: relative; display: flex; align-items: center; gap: 0.7vw; font-size: calc(1.7vw * var(--bi-plate, 1)); line-height: 1; white-space: nowrap;
+  box-sizing: border-box; max-width: 100%;
   padding: 0.6vw 1.2vw 0.45vw; border-radius: 0.8vw 0.8vw 0.3vw 0.3vw;
   color: var(--ink); background: var(--player); border: 0.3vw solid var(--ink); box-shadow: 0.35vw 0.35vw 0 var(--ink);
 }
-.bi-seat__podium b { font-weight: 400; font-variant-numeric: tabular-nums; }
+.bi-seat__name { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.bi-seat__podium b { flex: none; font-weight: 400; font-variant-numeric: tabular-nums; }
+.bi__stage--stacked .bi-seat__podium { flex-direction: column; gap: 0.25vw; }
 .bi-seat__gain {
   position: absolute; top: -1.6vw; z-index: 2; font-style: normal; font-size: 1.7vw; line-height: 1; white-space: nowrap;
   color: var(--ink); background: var(--true); border: 0.22vw solid var(--ink); padding: 0.3vw 0.8vw 0.2vw; border-radius: 99rem;
@@ -130,7 +134,7 @@
 .bi--packed .bi__stage { --px: 0.14vw; gap: 0.9vw; padding-bottom: 1vw; }
 .bi--packed .bi-seat { min-width: 6vw; }
 .bi--packed .bi-seat__body { margin-top: 1.8vw; }
-.bi--packed .bi-seat__podium { font-size: 1.4vw; padding: 0.45vw 0.9vw 0.35vw; }
+.bi--packed .bi-seat__podium { font-size: calc(1.4vw * var(--bi-plate, 1)); padding: 0.45vw 0.9vw 0.35vw; }
 /* Seven or more answers: smaller cards, so three rows fit. */
 .bi--dense .bi__options { gap: 1.3vw; }
 .bi--dense .bi-option { --credit-floor: 0.85; padding: 0.4vw 1.2vw 0.3vw; box-shadow: 0.5vw 0.5vw 0 var(--ink); }

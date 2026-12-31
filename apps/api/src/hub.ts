@@ -186,6 +186,7 @@ export class Hub {
     room.results = null;
     room.leavers = [];
     room.quit = [];
+    room.teams = null;
     this.broadcast(room);
     this.launch(room, def);
     return true;
@@ -282,11 +283,12 @@ export class Hub {
           const targets = to === 'tv' ? [links.tv] : to === 'all' ? [links.tv, ...links.pads.values()] : [links.pads.get(to)];
           for (const target of targets) target?.send({ t: 'fx', d: { name, d: fx } });
         },
-        ended: (scores, left) => {
+        ended: (scores, left, teams) => {
           this.games.delete(code);
           room.phase = 'results';
           room.results = { ...left, ...scores };
           room.quit = def.outlast ? Object.keys(left) : [];
+          room.teams = teams ?? null;
           this.log(`${def.id} ended in room ${code}`);
           this.broadcast(room);
         },
@@ -310,6 +312,7 @@ export class Hub {
     room.results = null;
     room.leavers = [];
     room.quit = [];
+    room.teams = null;
     this.broadcast(room);
   }
 

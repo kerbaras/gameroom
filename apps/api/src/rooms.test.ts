@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { avatarColor } from '@tapup/engine/avatar';
-import { MAX_PLAYERS, RoomCode } from '@tapup/shared/protocol';
+import { MAX_PLAYERS, RoomCode, RoomState } from '@tapup/shared/protocol';
 import { EMPTY_ROOM_GONE_MS, HOST_GRACE_MS, RoomStore, SEAT_GRACE_MS, TV_GONE_MS } from './rooms';
 
 function setup() {
@@ -288,5 +288,16 @@ describe('RoomStore', () => {
     fresh.adopt(copy);
     expect(fresh.openForTv(room.tvToken)).toBe(copy);
     expect(fresh.join(room.code, { playerToken: joined.seat.token })).toMatchObject({ ok: true, seat: { name: 'Ann' } });
+  });
+
+  it('takes back a room saved before results had teams, and tells its screens there are none', () => {
+    const { store } = setup();
+    const room = store.openForTv()!;
+    const copy = JSON.parse(JSON.stringify(room)) as typeof room;
+    delete (copy as { teams?: unknown }).teams;
+    const { store: fresh } = setup();
+    fresh.adopt(copy);
+    expect(copy.teams).toBeNull();
+    expect(RoomState.parse(fresh.snapshot(copy)).teams).toBeNull();
   });
 });

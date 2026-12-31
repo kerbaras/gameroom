@@ -24,7 +24,7 @@ export const QUESTIONS: readonly Question[] = [
   { q: 'In 1923 the jockey Frank Hayes won a horse race even though he was _____.', a: 'dead', fakes: ['asleep', 'blindfolded'] },
   { q: 'The tiny pocket inside the front pocket of jeans was made to hold a _____.', a: 'pocket watch', fakes: ['snuff tin', 'train ticket'] },
   { q: 'Nintendo was founded in 1889 to sell _____.', a: 'playing cards', fakes: ['rice cookers', 'toy trains'] },
-  { q: 'The longest recorded flight of a chicken lasted _____ seconds.', a: '13', fakes: ['4', '31'] },
+  { q: 'The longest recorded flight of a chicken lasted _____ seconds.', a: '13', also: ['thirteen'], fakes: ['4', '31'] },
   { q: 'For years a cat named Stubbs was the honorary _____ of Talkeetna, Alaska.', a: 'mayor', fakes: ['sheriff', 'postmaster'] },
   { q: 'The first webcam was set up to keep an eye on a _____.', a: 'coffee pot', fakes: ['fish tank', 'bike shed'] },
   { q: 'The only letter that appears in no US state name is _____.', a: 'Q', fakes: ['X', 'Z'] },

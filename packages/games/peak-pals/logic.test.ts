@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { ControlInput, PhoneView } from '@tapup/engine';
 import { playGame, type Played } from '@tapup/engine/testing';
 import { COIN_POINTS, CRATE_PUSHERS, GAME_MS, LEVEL_POINTS, TICK_MS, peakPals } from './logic';
-import { LEVELS, PARSED } from './levels';
+import { CHAPTERS, LEVELS, PARSED } from './levels';
 
 type Game = Played<ControlInput, ReturnType<typeof peakPals.tvView>, PhoneView>;
 
@@ -55,8 +55,8 @@ function pilot(g: Game) {
   return api;
 }
 
-const two = (script: (g: Game, p: ReturnType<typeof pilot>) => void) =>
-  playGame(peakPals, ['Ann', 'Bob'], (g) => script(g as Game, pilot(g as Game)));
+const two = (script: (g: Game, p: ReturnType<typeof pilot>) => void, level?: string) =>
+  playGame(peakPals, ['Ann', 'Bob'], (g) => script(g as Game, pilot(g as Game)), { level });
 
 /**
  * Each level, solved by two players. Players cannot walk through each other, so Bob, who starts
@@ -133,26 +133,229 @@ const solve: Array<(g: Game, p: ReturnType<typeof pilot>) => void> = [
     p.walkTo(1, 21.5);
     p.walkTo(0, 21.5);
   },
+  // Cliffs.
+  (g, p) => {
+    // The crate holds the plate down for good.
+    p.walkTo(1, 9.6, [0]);
+    p.hold(0, 1);
+    p.hold(1, 1);
+    p.wait(2_000);
+    expect(g.tv().crate![0]).toBeCloseTo(12.5, 1);
+    expect(g.tv().gateOpen).toBe(true);
+    for (const i of [1, 0]) {
+      p.hold(i, 0);
+      p.hop(i, 1, 600);
+      p.walkTo(i, 14.5 + i * 2);
+      expect(p.pal(i).y).toBe(10);
+    }
+    p.climbOn(0, 1);
+    p.hop(0, 1, 400, 250);
+    p.walkTo(0, 19.5);
+    expect(g.tv().holder).toBe('p1');
+    p.walkTo(0, 22.5);
+    p.walkTo(1, 22.5);
+  },
+  (g, p) => {
+    for (const i of [1, 0]) {
+      for (const from of [7.4, 11.4, 15.4]) {
+        p.walkTo(i, from);
+        // Ann lands short of Bob, who is waiting under the ledge.
+        p.hop(i, 1, i === 0 && from > 15 ? 500 : 600);
+      }
+      p.wait(300);
+      expect(p.pal(i).y).toBe(11);
+      if (i === 1) p.walkTo(1, 19.5);
+    }
+    p.climbOn(0, 1);
+    p.hop(0, 1, 300, 250);
+    p.walkTo(0, 21.5);
+    expect(g.tv().holder).toBe('p1');
+    p.walkTo(0, 22.5);
+    p.wait(500);
+    p.walkTo(1, 22.5);
+  },
+  (g, p) => {
+    p.walkTo(1, 9.6, [0]);
+    p.hold(0, 1);
+    p.hold(1, 1);
+    p.wait(4_500);
+    expect(g.tv().crate![0]).toBeCloseTo(19.5, 1);
+    p.hold(0, 0);
+    p.hold(1, 0);
+    // Bob on the crate, Ann on Bob: only from there is the top in reach.
+    p.hop(1, 1, 300, 200);
+    p.wait(600);
+    expect(p.pal(1).y).toBe(10);
+    p.walkTo(1, 19.5);
+    p.climbOn(0, 1);
+    p.hop(0, 1, 300, 250);
+    expect(p.pal(0).y).toBe(7);
+    p.walkTo(0, 21.5);
+    expect(g.tv().holder).toBe('p1');
+    p.walkTo(0, 16.5);
+    p.wait(600);
+    p.walkTo(0, 16.5);
+    p.walkTo(1, 16.5);
+    p.wait(600);
+    p.walkTo(1, 16.5);
+  },
+  (g, p) => {
+    p.walkTo(1, 7.5);
+    p.walkTo(0, 5.5);
+    expect(g.tv().gateOpen).toBe(true);
+    p.walkTo(1, 10.4);
+    p.hop(1, 1, 600);
+    p.wait(300);
+    p.walkTo(1, 14.5);
+    p.walkTo(0, 10.4);
+    p.hop(0, 1, 500);
+    p.wait(300);
+    p.hold(0, 1);
+    p.hold(1, 1);
+    p.wait(2_500);
+    expect(g.tv().crate![0]).toBeCloseTo(18.5, 1);
+    for (const i of [1, 0]) {
+      p.hold(i, 0);
+      p.hop(i, 1, 600);
+      p.hop(i, 1, 600);
+      expect(p.pal(i).y).toBe(8);
+      p.walkTo(i, 22.5);
+    }
+  },
+  // Summit.
+  (g, p) => {
+    p.walkTo(1, 8.4);
+    p.hop(1, 1, 600);
+    p.walkTo(1, 13.4);
+    p.walkTo(0, 8.4);
+    p.hop(0, 1, 600);
+    // Ann holds the plate on the stone, Bob leaps through the gate and holds it from the far side.
+    p.walkTo(0, 11.5);
+    expect(g.tv().gateOpen).toBe(true);
+    p.hop(1, 1, 600);
+    p.walkTo(1, 19.5);
+    p.walkTo(0, 13.4);
+    p.hop(0, 1, 600);
+    p.walkTo(0, 18.5);
+    expect(p.pal(0).x).toBeGreaterThan(18);
+    p.walkTo(1, 21.5);
+    p.jump(1);
+    p.wait(700);
+    expect(g.tv().holder).toBe('p2');
+    p.walkTo(1, 22.5);
+    p.walkTo(0, 22.5);
+  },
+  (g, p) => {
+    p.walkTo(1, 9.5);
+    p.climbOn(0, 1);
+    p.hop(0, 1, 300, 250);
+    p.walkTo(0, 11.5);
+    expect(g.tv().gateOpen).toBe(true);
+    // Bob comes up through the hatch Ann holds open.
+    p.walkTo(1, 18.5);
+    p.hop(1, 1, 150);
+    p.wait(600);
+    p.walkTo(1, 19.5);
+    expect(p.pal(1).y).toBe(10);
+    p.hop(1, 1, 200, 300);
+    p.wait(300);
+    expect(p.pal(1).y).toBe(8);
+    p.walkTo(1, 22.5);
+    expect(g.tv().holder).toBe('p2');
+    // Shut, the hatch is the floor.
+    p.walkTo(0, 12.5);
+    expect(g.tv().gateOpen).toBe(false);
+    p.walkTo(1, 15.5);
+    p.walkTo(0, 15.5);
+  },
+  (g, p) => {
+    p.walkTo(1, 9.6, [0]);
+    p.hold(0, 1);
+    p.hold(1, 1);
+    for (let n = 0; n < 100 && g.tv().crate![0] < 12.3; n++) p.wait(TICK_MS);
+    p.hold(0, 0);
+    p.hold(1, 0);
+    p.wait(TICK_MS);
+    expect(g.tv().crate![0]).toBeLessThanOrEqual(12.5);
+    p.hop(1, 1, 150);
+    p.wait(600);
+    p.walkTo(1, g.tv().crate![0]);
+    expect(p.pal(1).y).toBe(10);
+    p.climbOn(0, 1);
+    p.hop(0, 1, 300, 250);
+    expect(p.pal(0).y).toBe(7);
+    p.walkTo(0, 14.5);
+    expect(g.tv().holder).toBe('p1');
+    p.walkTo(0, 17.5);
+    p.wait(600);
+    p.hop(0, 1, 750);
+    p.walkTo(0, 22.5);
+    p.walkTo(1, 17.5);
+    p.wait(600);
+    p.walkTo(1, 17.5);
+    p.hop(1, 1, 750);
+    p.walkTo(1, 22.5);
+  },
+  (g, p) => {
+    p.walkTo(1, 4.5);
+    p.climbOn(0, 1);
+    p.hop(0, 1, 300, 250);
+    p.walkTo(0, 7.5);
+    expect(g.tv().gateOpen).toBe(true);
+    p.walkTo(1, 10.4);
+    p.hop(1, 1, 600);
+    p.wait(300);
+    p.walkTo(1, 14.5);
+    p.walkTo(0, 4);
+    p.wait(600);
+    p.walkTo(0, 10.4);
+    p.hop(0, 1, 500);
+    p.wait(300);
+    // The crate holds the last gate: a player on that plate would be left behind.
+    p.hold(0, 1);
+    p.hold(1, 1);
+    p.wait(2_500);
+    expect(g.tv().crate![0]).toBeCloseTo(18.5, 1);
+    expect(g.tv().gateOpen).toBe(true);
+    for (const i of [1, 0]) {
+      p.hold(i, 0);
+      p.hop(i, 1, 600);
+      expect(p.pal(i).y).toBe(10);
+      p.walkTo(i, 22.5);
+    }
+  },
 ];
 
 describe('Peak Pals', () => {
-  it('has a solution for two players on every level, and ends with the team score', () => {
+  it.each(CHAPTERS)('has a solution for two players on every level of $name, and ends with the team score', ({ id, is }) => {
     const game = two((g, p) => {
-      solve.forEach((play, level) => {
-        expect(g.tv().level).toBe(level);
+      solve.slice(is.from, is.from + is.count).forEach((play, n) => {
+        expect(g.tv().level).toBe(is.from + n);
         expect(g.tv().phase).toBe('play');
         play(g, p);
         expect(g.tv().phase).toBe('clear');
-        expect(g.tv().cleared).toBe(level + 1);
+        expect(g.tv().cleared).toBe(n + 1);
         p.wait(3_000);
       });
-    });
+    }, id);
     const coins = (i: number) => game.tv().pals[`p${i + 1}`]!.coins;
     expect(game.scores).toEqual({
-      p1: LEVELS.length * LEVEL_POINTS + coins(0) * COIN_POINTS,
-      p2: LEVELS.length * LEVEL_POINTS + coins(1) * COIN_POINTS,
+      p1: is.count * LEVEL_POINTS + coins(0) * COIN_POINTS,
+      p2: is.count * LEVEL_POINTS + coins(1) * COIN_POINTS,
     });
     expect(coins(0) + coins(1)).toBeGreaterThan(0);
+  });
+
+  it('splits every level between the chapters, and starts on the foothills when the level is not one it has', () => {
+    expect(CHAPTERS.flatMap(({ is }) => Array.from({ length: is.count }, (_, n) => is.from + n))).toEqual(LEVELS.map((_, i) => i));
+    expect(solve).toHaveLength(LEVELS.length);
+    expect(peakPals.levels).toEqual([
+      { id: 'foothills', name: 'Foothills' },
+      { id: 'cliffs', name: 'Cliffs' },
+      { id: 'summit', name: 'Summit' },
+    ]);
+    for (const level of [undefined, 'k2']) expect(two(() => {}, level).tv().level).toBe(0);
+    expect(two(() => {}, 'summit').tv().level).toBe(8);
   });
 
   it('keeps the key out of reach of one player alone', () => {
@@ -634,6 +837,17 @@ describe('Peak Pals', () => {
       p.wait(GAME_MS);
     });
     expect(game.scores!.p1).toBeGreaterThanOrEqual(LEVEL_POINTS);
+  });
+
+  it('brings back a crate pushed the wrong way, on every level with one: the way back ends in water', () => {
+    for (const [level, map] of PARSED.entries()) {
+      if (!map.crate) continue;
+      const [x, y] = map.crate;
+      // Left along the ground the crate stands on, until the ground ends or something stands in the way.
+      let end = x;
+      while (end > 0 && map.solid[y + 1]![end - 1] && !map.solid[y]![end - 1] && !map.gates.some(([gx, gy]) => gx === end - 1 && gy === y)) end--;
+      expect(end > 0 && !map.solid[y]![end - 1] && map.water.some(([wx]) => wx === end - 1), LEVELS[level]!.name).toBe(true);
+    }
   });
 
   it('fits eight players on every level without anyone starting inside anything', () => {

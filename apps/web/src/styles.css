@@ -295,7 +295,9 @@ h1, h2, p, ul { margin: 0; padding: 0; }
 .results__list .results__row--first { background: var(--sun); }
 .results__rank { font-family: var(--font-display); font-weight: 400; font-size: calc(2.4 * var(--u)); font-size: min(calc(2.4 * var(--u)), 76cqh); color: #6a56a8; text-align: center; }
 .results__row--first .results__rank { color: var(--ink); }
-.results__avatar { height: 96%; max-height: calc(7 * var(--u)); align-self: end; }
+/* A team's avatars stand side by side. Each is short enough that the tallest one standing still, a rabbit's ears, stays inside the row. */
+.results__team { align-self: end; display: flex; gap: calc(0.4 * var(--u)); }
+.results__avatar { height: min(84cqh, calc(7 * var(--u))); }
 .results__name, .results__score { font-size: min(1em, 88cqh); }
 .results__name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .results__score { font-variant-numeric: tabular-nums; }

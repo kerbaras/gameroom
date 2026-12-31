@@ -17,7 +17,7 @@
   position: fixed; inset: 0; overflow: hidden;
   display: grid; grid-template: 'top top top' auto 'left mat right' 1fr 'legend legend legend' auto / calc(16 * var(--u)) 1fr calc(16 * var(--u)); gap: calc(1.2 * var(--u)) calc(2 * var(--u));
   padding: calc(1.6 * var(--u)) calc(3 * var(--u)) calc(1.4 * var(--u));
-  color: #fff; font-family: ui-rounded, 'SF Pro Rounded', 'Nunito', 'Varela Round', system-ui, sans-serif;
+  color: #fff; font-family: var(--font);
   background:
     radial-gradient(circle at 50% 120%, rgb(255 210 63 / 0.35), transparent 55%),
     repeating-linear-gradient(90deg, #7b3ff2 0 calc(12.5 * var(--u)), #6a2fe0 calc(12.5 * var(--u)) calc(25 * var(--u)));
@@ -40,18 +40,18 @@
 .tt__side--2 { background: linear-gradient(160deg, var(--tt-lilac), var(--tt-lilac-deep)); }
 .tt__side--3 { background: linear-gradient(160deg, var(--tt-honey), var(--tt-honey-deep)); }
 .tt__side--turn { opacity: 1; transform: scale(1.03); box-shadow: 0 calc(0.6 * var(--u)) 0 var(--tt-ink), 0 0 calc(3 * var(--u)) var(--tt-sun); }
-.tt__side--gone { visibility: hidden; height: calc(15.2 * var(--u)); }
-.tt__stars { margin: 0; display: flex; align-items: baseline; justify-content: center; gap: calc(0.4 * var(--u)); font-size: calc(5 * var(--u)); font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; }
+.tt__side--gone { visibility: hidden; height: calc(17.4 * var(--u)); }
+.tt__stars { margin: 0; display: flex; align-items: baseline; justify-content: center; gap: calc(0.4 * var(--u)); font-family: var(--font-display); font-size: calc(5.4 * var(--u)); font-weight: 400; line-height: 1; font-variant-numeric: tabular-nums; }
 .tt__stars small { font-size: calc(1.8 * var(--u)); opacity: 0.8; }
 .tt__gem { align-self: center; width: calc(88 * var(--px)); margin: calc(-3.4 * var(--u)) calc(-2.4 * var(--u)) calc(-3 * var(--u)) calc(-3 * var(--u)); filter: drop-shadow(0 calc(0.3 * var(--u)) 0 var(--tt-ink)); }
-/* A name plate with its player standing on the left end; the margin above is the room for ears, hats and raised arms. */
+/* A name plate with its player standing on top of its left end, so the plate's whole width is the name's: twelve letters fit. The margin above is the room for the player. */
 .tt__mate {
-  position: relative; display: flex; align-items: center; justify-content: space-between; gap: calc(0.4 * var(--u)); min-width: 0;
-  margin-top: calc(3.4 * var(--u)); padding: calc(0.3 * var(--u)) calc(1 * var(--u)) calc(0.3 * var(--u)) calc(5.6 * var(--u));
+  position: relative; display: flex; align-items: center; justify-content: center; min-width: 0;
+  margin-top: calc(5.6 * var(--u)); padding: calc(0.3 * var(--u)) calc(0.8 * var(--u));
   border-radius: 99em; background: var(--player, #fff); color: #14101f; font-size: calc(1.5 * var(--u)); font-weight: 800;
   border: calc(0.3 * var(--u)) solid var(--tt-ink); box-shadow: 0 calc(0.35 * var(--u)) 0 var(--tt-ink);
 }
-.tt__mate-avatar { position: absolute; left: calc(0.1 * var(--u)); bottom: calc(-0.2 * var(--u)); width: calc(44 * var(--px)); filter: drop-shadow(0 calc(0.25 * var(--u)) 0 rgb(27 13 60 / 0.4)); }
+.tt__mate-avatar { position: absolute; left: calc(0.6 * var(--u)); bottom: calc(100% - 0.5 * var(--u)); width: calc(44 * var(--px)); filter: drop-shadow(0 calc(0.25 * var(--u)) 0 rgb(27 13 60 / 0.4)); }
 .tt__mate-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Toys in hand, pinned to the plate's corner so the name keeps the width. */
 .tt__mate i {
@@ -61,12 +61,13 @@
 }
 .tt__mate--turn { border-color: #fff; box-shadow: 0 calc(0.35 * var(--u)) 0 var(--tt-ink), 0 0 calc(1.6 * var(--u)) var(--tt-sun); }
 
-.tt__middle { text-align: center; display: grid; grid-template-columns: 1fr auto; grid-template-areas: 'title clock' 'news clock'; column-gap: calc(1.6 * var(--u)); align-items: center; min-width: calc(40 * var(--u)); }
+/* A fixed width with the clock hung off its side, so neither the title nor the clock moves as the news changes. */
+.tt__middle { position: relative; width: calc(46 * var(--u)); text-align: center; }
 .tt__title {
-  grid-area: title; margin: 0; font-size: calc(4 * var(--u)); font-weight: 900; line-height: 1; letter-spacing: -0.01em; color: var(--tt-sun);
+  margin: 0; font-family: var(--font-display); font-size: calc(4.4 * var(--u)); font-weight: 400; line-height: 1; letter-spacing: 0.01em; color: var(--tt-sun);
   -webkit-text-stroke: calc(0.25 * var(--u)) var(--tt-ink); paint-order: stroke fill; text-shadow: 0 calc(0.5 * var(--u)) 0 var(--tt-ink);
 }
-.tt__news { grid-area: news; margin: calc(0.5 * var(--u)) 0 0; font-size: calc(1.9 * var(--u)); font-weight: 700; }
+.tt__news { margin: calc(0.5 * var(--u)) 0 0; font-size: calc(1.9 * var(--u)); font-weight: 700; }
 .tt__news b { color: var(--tt-sun); }
 /* The four gestures, in the corner the title leaves free. */
 .tt__how { position: absolute; left: calc(3 * var(--u)); top: calc(1.8 * var(--u)); margin: 0; display: grid; grid-template-columns: auto auto; justify-items: start; gap: calc(0.7 * var(--u)); font-size: calc(1.3 * var(--u)); font-weight: 700; white-space: nowrap; }
@@ -80,8 +81,8 @@
 .tt__won { display: inline-flex; align-items: center; margin-left: calc(0.6 * var(--u)); }
 .tt__won .sprite { width: calc(44 * var(--px)); margin: calc(-1.6 * var(--u)) calc(-1.3 * var(--u)); }
 .tt__clock {
-  grid-area: clock; margin: 0; width: calc(7 * var(--u)); height: calc(7 * var(--u)); display: grid; place-items: center; border-radius: 50%;
-  background: var(--tt-paper); color: var(--tt-ink); font-size: calc(3.2 * var(--u)); font-weight: 900; font-variant-numeric: tabular-nums;
+  position: absolute; left: calc(100% + 1.6 * var(--u)); top: 50%; translate: 0 -50%; margin: 0; width: calc(7 * var(--u)); height: calc(7 * var(--u)); display: grid; place-items: center; border-radius: 50%;
+  background: var(--tt-paper); color: var(--tt-ink); font-family: var(--font-display); font-size: calc(3.6 * var(--u)); font-weight: 400; font-variant-numeric: tabular-nums;
   border: calc(0.5 * var(--u)) solid var(--tt-ink);
 }
 .tt__clock--low { background: var(--tt-red); color: #fff; animation: tt-bob 0.5s ease-in-out infinite; }
@@ -161,7 +162,8 @@
 .tt__walker {
   --lift: calc(14 * var(--px));
   position: absolute; z-index: 2; width: calc(44 * var(--px)); transform: translate(-50%, calc(-100% - var(--lift))); pointer-events: none;
-  transition: left 0.25s ease-out, top 0.25s ease-out;
+  /* The lift changes with what they stand behind, so it glides with the walk instead of snapping. */
+  transition: left 0.25s ease-out, top 0.25s ease-out, transform 0.25s ease-out;
   filter: drop-shadow(0 calc(0.3 * var(--u)) 0 rgb(27 13 60 / 0.45));
   animation: tt-arrive 0.35s cubic-bezier(0.3, 1.5, 0.5, 1);
 }

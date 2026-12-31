@@ -166,8 +166,8 @@ export const boardwalkBowl = game({
     balls.push(pinsIn(before) - pinsIn(after));
     bowler.shot = { n: (bowler.shot?.n ?? 0) + 1, at: t, power, aim, before, after, fresh, ms };
     bowler.readyAt = t + RELEASE_MS + ms + SWEEP_MS;
-    // A cleared deck in the last frame is set again for the bonus ball.
-    bowler.standing = after === 0 ? ALL_PINS : after;
+    // A cleared deck is set again only for a bonus ball in the last frame: a lane with no ball left stays empty.
+    bowler.standing = after === 0 && !finished(map, bowler) ? ALL_PINS : after;
     closeFrameIfDone(world, t);
   })
   .seats({ bowl: ['bowl'], watch: [] })

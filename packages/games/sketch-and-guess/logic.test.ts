@@ -6,6 +6,7 @@ import {
   DRAW_MS,
   REVEAL_MS,
   drawerPoints,
+  givesAway,
   guessPoints,
   hintsFor,
   isClose,
@@ -56,6 +57,17 @@ describe('guess matching', () => {
     expect(isClose('pizxa', 'pizza')).toBe(true);
     expect(isClose('pasta', 'pizza')).toBe(false);
     expect(isClose('cat', 'bat')).toBe(false);
+  });
+
+  it('finds the word among others, but not inside another word or one like it', () => {
+    expect(givesAway('the skull', 'skull')).toBe(true);
+    expect(givesAway('skul!', 'skull')).toBe(true);
+    expect(givesAway('can’t tell, a dog?', 'bell')).toBe(false);
+    expect(givesAway('Big ice-cream cone', 'icecream')).toBe(true);
+    expect(givesAway('my cat', 'cat')).toBe(true);
+    expect(givesAway('scatter', 'cat')).toBe(false);
+    expect(givesAway('ice', 'icecream')).toBe(false);
+    expect(givesAway('1234', 'skull')).toBe(false);
   });
 });
 
@@ -161,6 +173,16 @@ describe('Sketch and Guess', () => {
     });
   });
 
+  it('keeps a guess with the word in it off the TV', () => {
+    playGame(sketchAndGuess, 3, (g) => {
+      const word = pick(g);
+      guess(g, 1, `is it a ${word}?`);
+      expect(g.pad(1).note).toBe(`“is it a ${word}?” is so close!`);
+      expect(g.tv().feed).toMatchObject([{ by: 'p2', text: null, kind: 'close' }]);
+      expect(JSON.stringify(g.tv())).not.toContain(word);
+    });
+  });
+
   it('ends the turn as soon as every guesser has it, and pays the drawer', () => {
     playGame(sketchAndGuess, ['Ann', 'Bob', 'Cy'], (g) => {
       const word = pick(g);
@@ -223,8 +245,17 @@ describe('Sketch and Guess', () => {
       expect(g.tv().feed).toEqual([]);
       guess(g, 2, '');
       g.rawInput(2, { control: 'guess', value: { text: 'x'.repeat(41), done: true }, at: g.now(), turn: g.pad(2).turn });
-      guess(g, 2, ' ?! ');
+      guess(g, 2, '   ');
       expect(g.tv().feed).toEqual([]);
+    });
+  });
+
+  it('answers a guess with no letters in it like any wrong one', () => {
+    playGame(sketchAndGuess, 3, (g) => {
+      pick(g);
+      guess(g, 1, '1234');
+      expect(g.pad(1).note).toBe('Not “1234”. Keep going!');
+      expect(g.tv().feed).toMatchObject([{ by: 'p2', text: '1234', kind: 'wrong' }]);
     });
   });
 
@@ -262,7 +293,8 @@ describe('Sketch and Guess', () => {
     it('moves on if the drawer leaves while choosing, and skips their later turns', () => {
       playGame(sketchAndGuess, 3, (g) => {
         g.leave(0);
-        expect(g.tv()).toMatchObject({ phase: 'choose', drawer: 'p2', turnsLeft: 3 });
+        // Nobody drew, so the next player's turn is still the first.
+        expect(g.tv()).toMatchObject({ phase: 'choose', drawer: 'p2', turn: 1, turnsLeft: 3 });
         expect(g.tv().scores).toEqual({ p2: 0, p3: 0 });
       });
     });

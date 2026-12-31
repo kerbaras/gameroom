@@ -115,6 +115,39 @@ describe('Daydream', () => {
     });
   });
 
+  it('gives nothing to a guesser who cast no vote, even when nobody found the card', () => {
+    playGame(daydream, 4, (g) => {
+      tell(g);
+      const played = playAll(g);
+      vote(g, 1, played[2]![0]!);
+      g.advance(VOTE_MS);
+      expect(g.tv()).toMatchObject({ phase: 'reveal', gained: { p1: 0, p2: 2, p3: 1, p4: 0 } });
+    });
+    playGame(daydream, 4, (g) => {
+      tell(g);
+      playAll(g);
+      g.advance(VOTE_MS);
+      expect(g.tv()).toMatchObject({ phase: 'reveal', gained: { p1: 0, p2: 0, p3: 0, p4: 0 } });
+    });
+  });
+
+  it('keeps the count of who found the card as it was scored when a player leaves during the reveal', () => {
+    playGame(daydream, 4, (g) => {
+      const story = tell(g);
+      const played = playAll(g);
+      vote(g, 1, story);
+      vote(g, 2, story);
+      vote(g, 3, played[1]![0]!);
+      expect(g.tv()).toMatchObject({ phase: 'reveal', found: { count: 2, of: 3 } });
+      g.leave(3);
+      expect(g.tv()).toMatchObject({ phase: 'reveal', found: { count: 2, of: 3 } });
+    });
+    playGame(daydream, 4, (g) => {
+      tell(g);
+      expect(g.tv().found).toBeNull();
+    });
+  });
+
   it('caps decoy points at 3 per round', () => {
     playGame(daydream, 6, (g) => {
       const story = tell(g);

@@ -332,6 +332,16 @@ describe('Word Bomb', () => {
     expect(game.left).toEqual({ p2: 0, p3: 0 });
   });
 
+  it('keeps the last word on the TV when whoever played it leaves', () => {
+    playGame(wordBomb, 3, (g) => {
+      const word = land(g);
+      g.leave(0);
+      expect(g.tv().last).toEqual({ playerId: 'p1', word });
+      g.leave(1);
+      expect(g.tv()).toMatchObject({ phase: 'done', winner: 'p3', last: { word } });
+    });
+  });
+
   it('ranks a player who left with the words they had', () => {
     const game = playGame(wordBomb, 3, (g) => {
       land(g);

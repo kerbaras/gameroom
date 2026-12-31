@@ -179,6 +179,27 @@ for (const transport of ['ws', 'sse'] as const) {
   });
 }
 
+test('Star Crew: two crews of four show every name and station whole on the TV', async ({ browser }) => {
+  const names = ['Maximiliano', 'Bob', 'Guillermina', 'Dan', 'Wilhelmina', 'Fay', 'Christopher', 'Hal'];
+  const { tv } = await startStarCrew(browser, names);
+  await expect(tv.getByTestId('sc-crew')).toHaveCount(2);
+  await expect(tv.getByTestId('sc-seat')).toHaveCount(8);
+  /** Every piece of text that is cut short, or sticks out of its seat, its crew's strip or the TV. */
+  const cut = await tv.getByTestId('sc-seat').evaluateAll((seats) =>
+    seats.flatMap((seat) =>
+      [...seat.querySelectorAll('.sc__name, .sc__job')]
+        .filter((text) => {
+          const [word, ...rooms] = [text, seat, seat.closest('.sc__crew')!, document.documentElement].map((el) => el.getBoundingClientRect());
+          return text.scrollWidth > text.clientWidth || text.scrollHeight > text.clientHeight || rooms.some((room) => word!.left < room.left || word!.right > room.right);
+        })
+        .map((text) => text.textContent),
+    ),
+  );
+  expect(cut).toEqual([]);
+  expect(await tv.getByTestId('sc-seat').locator('.sc__name').allInnerTexts()).toEqual(names);
+  if (SHOTS) await tv.screenshot({ path: `${SHOTS}/tv-eight.png` });
+});
+
 test('Star Crew: a crew of two flies, shoots, swaps seats every wave and lands on the results', async ({ browser }) => {
   test.setTimeout(150_000);
   const { tv, phones } = await startStarCrew(browser, ['Ann', 'Bob']);
@@ -225,6 +246,16 @@ test('Star Crew: a crew of two flies, shoots, swaps seats every wave and lands o
 
   await expect.poll(async () => (await crew(), tv.getByTestId('results').count()), { timeout: 90_000, intervals: [150] }).toBe(1);
   if (SHOTS) await tv.screenshot({ path: `${SHOTS}/tv-results.png` });
+  // One ship, so the results have one row for the crew and nobody is told they won or came anywhere.
+  await expect(tv.getByTestId('result')).toHaveCount(1);
+  await expect(tv.locator('.results__name')).toHaveText('Ann, Bob');
+  await expect(tv.locator('.results__rank')).toHaveText('');
+  await expect(tv.locator('.results__avatar')).toHaveCount(2);
+  const crewScore = await tv.locator('.results__score').innerText();
+  for (const phone of phones) {
+    await expect(phone.locator('.in__title')).toHaveText('Team score');
+    await expect(phone.locator('.in__score')).toHaveText(crewScore);
+  }
 });
 
 for (const [swipesUp, sector, name] of [[0, 'patrol', 'Patrol'], [1, 'raiders', 'Raider Belt'], [2, 'mothership', 'Mothership']] as const) {
