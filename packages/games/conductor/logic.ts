@@ -1,5 +1,5 @@
 import { game, tap, type World } from '@tapup/engine';
-import { INSTRUMENTS, SONGS, buildChart, type Chart, type Cue } from './song';
+import { AS_WRITTEN, INSTRUMENTS, SONGS, buildChart, type Arrangement, type Chart, type Cue } from './song';
 
 /** From the game starting to the first beat: the launch card, then a bar counted in. */
 export const LEAD_IN_MS = 5_000;
@@ -38,8 +38,25 @@ export function cueFor(cues: Cue[], grades: string, at: number): number | undefi
   return best;
 }
 
-/** What the band plays. The chart is written for this line-up, so a player who leaves keeps their slot in it. */
-interface Gig {
+/** The stage the TV draws. On the dark one the cues go out halfway down, and the band plays on by ear. */
+export type Stage = 'dusk' | 'headline' | 'dark';
+
+interface Night {
+  stage: Stage;
+  arrangement: Arrangement;
+}
+
+export const LEVELS: { id: string; name: string; is: Night }[] = [
+  { id: 'open-mic', name: 'Open Mic', is: { stage: 'dusk', arrangement: AS_WRITTEN } },
+  { id: 'headliner', name: 'Headliner', is: { stage: 'headline', arrangement: { tempo: 1.15, busier: true } } },
+  { id: 'lights-out', name: 'Lights Out', is: { stage: 'dark', arrangement: AS_WRITTEN } },
+];
+
+/**
+ * What the band plays. The chart is written for this line-up, so a player who leaves keeps their slot in it.
+ * A gig saved before there were levels has no `stage` or `arrangement`: it is on the first.
+ */
+interface Gig extends Partial<Night> {
   song: number;
   /** By slot, each an index into `INSTRUMENTS`. */
   instruments: number[];
@@ -56,7 +73,7 @@ interface Musician {
 const charts = new WeakMap<Gig, Chart>();
 const chartOf = (gig: Gig): Chart => {
   let chart = charts.get(gig);
-  if (!chart) charts.set(gig, (chart = buildChart(gig.song, gig.instruments)));
+  if (!chart) charts.set(gig, (chart = buildChart(gig.song, gig.instruments, gig.arrangement)));
   return chart;
 };
 
@@ -102,7 +119,8 @@ export const conductor = game({
   blurb: 'Every phone is an instrument. Tap on your cue and play as one band.',
   players: [1, 8],
 })
-  .world<Gig, Musician>({
+  .levels(LEVELS)
+  .world<Gig, Musician>((night) => ({
     map(rng, players) {
       // Deal the instruments at random so a small band is not always keys and guitar.
       const deck = INSTRUMENTS.map((_, i) => i);
@@ -110,7 +128,7 @@ export const conductor = game({
         const j = Math.floor(rng() * (i + 1));
         [deck[i], deck[j]] = [deck[j]!, deck[i]!];
       }
-      return { song: Math.floor(rng() * SONGS.length), instruments: deck.slice(0, players) };
+      return { song: Math.floor(rng() * SONGS.length), instruments: deck.slice(0, players), ...night };
     },
     spawn: (slot, _count, gig) => ({ slot, grades: '.'.repeat(chartOf(gig).parts[slot]!.length), strays: [] }),
     physics: {
@@ -125,7 +143,7 @@ export const conductor = game({
         }
       },
     },
-  })
+  }))
   .round({
     readyMs: LEAD_IN_MS,
     playMs: (gig) => chartOf(gig).lengthMs + CLOSE_MS,
@@ -150,6 +168,8 @@ export const conductor = game({
       const ids = Object.fromEntries(Object.entries(bodies).map(([id, { slot }]) => [slot, id]));
       return {
         song: map.song,
+        arrangement: map.arrangement ?? AS_WRITTEN,
+        stage: map.stage ?? 'dusk',
         startsAt,
         finishAt,
         endsAt,
