@@ -5,7 +5,7 @@ import type { GameUi } from '@tapup/engine/game-sdk';
 import { AvatarSprite, type Attachment } from '@tapup/engine/client/avatar';
 import { useTicker } from '@tapup/engine/client/clock';
 import { EffectSprite, PropSprite, useEffects } from '@tapup/engine/client/sprites';
-import { COLS, LEVELS, PARSED, ROWS } from './levels';
+import { COLS, LEVELS, PARSED, ROWS, chapterOf } from './levels';
 import { CRATE_PUSHERS, type peakPals } from './logic';
 import { FIXTURE, MARGIN, MATERIALS, SKY, THEMES, TILE, VARIANTS, dress, groundMask, solidAt, variantAt, waterAt, waterMask, type Material } from './kit';
 import { FixtureSprite, LifeSprite, Painted, drawFixture, type Sheet } from './paint';
@@ -90,6 +90,7 @@ export const peakPalsUi: GameUi<never, TvView> = {
     const t = now();
     const map = PARSED[view.level]!;
     const theme = THEMES[view.level]!;
+    const chapter = chapterOf(view.level);
     const scenery = useMemo(() => <Scenery level={view.level} />, [view.level]);
     const backdrop = `backdrop_${theme.backdrop}` as Sheet;
     const pals = players.filter((p) => p.id in view.pals);
@@ -196,7 +197,7 @@ export const peakPalsUi: GameUi<never, TvView> = {
         <header className="pp__hud">
           <div className="pp__level">
             <strong>
-              {view.level + 1}/{LEVELS.length} {LEVELS[view.level]!.name}
+              {view.level - chapter.from + 1}/{chapter.count} {LEVELS[view.level]!.name}
             </strong>
             <span>{LEVELS[view.level]!.hint}</span>
           </div>
