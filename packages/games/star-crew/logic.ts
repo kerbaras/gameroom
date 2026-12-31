@@ -23,8 +23,10 @@ const CYCLE_MS = WAVE_MS + SWAP_MS;
 export const PLAY_MS = (WAVES - 1) * CYCLE_MS + WAVE_MS;
 const OUTRO_MS = 2_500;
 
-/** A press may be dated this far back, so one made in time counts even when the internet delivers it late. */
-export const GRACE_MS = 350;
+/** A press may be dated this far back, so one made in time counts even when a stall on the wifi delivers it late. */
+export const GRACE_MS = 1_500;
+/** The rest of the crew takes over the station of a player whose phone has been away this long. */
+export const AWAY_MS = 3_000;
 const TRAIL = Math.ceil(GRACE_MS / STEP_MS) + 1;
 
 export const SHIP_SPEED = 4.2; // per second, each axis
@@ -37,7 +39,7 @@ const AUTO_FIRE_MS = 450;
 export const SHIELD_MS = 1_500;
 const HIT_COST = 20;
 /** Where a ship may fly: clear of the edges and of the crew strip along the bottom. */
-export const BOUNDS = { x0: 1.6, x1: 10, y0: 1.5, y1: 7.1 };
+export const BOUNDS = { x0: 1.9, x1: 10, y0: 1.5, y1: 7.1 };
 /** Half the hull, for bumping into things. */
 const HULL = { x: 1.25, y: 0.5 };
 /** The cannon's pivot, from the ship's middle. */
@@ -123,7 +125,17 @@ export const BOSS_HP = 30;
 const BOSS_LULL = 1.6;
 
 /** Something in the sky that is not a ship: `k` indexes KINDS. */
-export interface Foe { id: number; k: number; x: number; y: number; vx: number; vy: number; hp: number }
+export interface Foe {
+  id: number;
+  k: number;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  hp: number;
+  /** The ships a rock has bumped into: it flies on through them, and costs each of them once. */
+  bumped?: number[];
+}
 export interface Bolt { id: number; x: number; y: number; vx: number; vy: number; s: number }
 /** Something that just happened, for the TV to flash: a foe popped, a ship was hit, a bolt sparked, a star was caught. */
 export interface Flash { id: number; k: 'pop' | 'hit' | 'spark' | 'star'; x: number; y: number; pts: number; t: number }
@@ -164,7 +176,11 @@ interface Sky {
   flashes: Flash[];
 }
 /** Which ship a player is aboard. Their seat is their place among its crew. */
-interface Pilot { ship: number }
+interface Pilot {
+  ship: number;
+  /** The lift-off ms their phone went away at, until it is back. */
+  awayAt?: number;
+}
 type Flight = World<Sky, Pilot>;
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
@@ -324,7 +340,13 @@ function spawn(s: Sky, rng: () => number): void {
 }
 
 /** The players aboard a ship, in seat order. */
-const crewOf = ({ bodies }: Flight, ship: Ship) => Object.keys(bodies).filter((id) => bodies[id]!.ship === ship.id);
+const aboard = ({ bodies }: Flight, ship: Ship) => Object.keys(bodies).filter((id) => bodies[id]!.ship === ship.id);
+/** Those of them who work its stations: not one whose phone has been away for a while, unless they all have. */
+const crewOf = (world: Flight, ship: Ship) => {
+  const all = aboard(world, ship);
+  const here = all.filter((id) => world.map.t - (world.bodies[id]!.awayAt ?? Infinity) < AWAY_MS);
+  return here.length ? here : all;
+};
 
 function step(world: Flight, rng: () => number): void {
   const s = world.map;
@@ -333,7 +355,7 @@ function step(world: Flight, rng: () => number): void {
   const { wave, phase } = timeline(s.t);
   if (wave !== s.wave || phase === 'over') {
     // The wave is over: the sky clears and nobody is holding anything in their new seat. One alone keeps theirs.
-    for (const foe of s.foes) if (foe.k !== STAR && foe.x < SKY_W) flash(s, 'pop', foe.x, foe.y);
+    for (const foe of s.foes) if (foe.x < SKY_W) flash(s, foe.k === STAR ? 'spark' : 'pop', foe.x, foe.y);
     s.foes = [];
     s.bolts = [];
     for (const ship of s.ships) if (phase === 'over' || crewOf(world, ship).length > 1) ship.hold = { x: 0, y: 0, a: 0 };
@@ -371,8 +393,9 @@ function step(world: Flight, rng: () => number): void {
         foe.hp = 0;
         ship.score += POINTS[STAR]!;
         flash(s, 'star', foe.x, foe.y, POINTS[STAR]);
-      } else if (ship.hitAt < 0 || s.t - ship.hitAt >= SHIELD_MS) {
-        if (foe.k !== ROCK) foe.hp = 0;
+      } else if (!foe.bumped?.includes(ship.id) && (ship.hitAt < 0 || s.t - ship.hitAt >= SHIELD_MS)) {
+        if (foe.k === ROCK) (foe.bumped ??= []).push(ship.id);
+        else foe.hp = 0;
         ship.hitAt = s.t;
         ship.hits++;
         const cost = Math.min(HIT_COST, ship.score);
@@ -389,7 +412,10 @@ function step(world: Flight, rng: () => number): void {
 
 const shipOf = (world: Flight, pilot: Pilot) => world.map.ships.find(({ id }) => id === pilot.ship)!;
 const jobOf = (world: Flight, pilot: Pilot, wave: number) => {
-  const crew = crewOf(world, shipOf(world, pilot));
+  const ship = shipOf(world, pilot);
+  let crew = crewOf(world, ship);
+  // Somebody else has their station: their phone, which nobody is looking at, keeps the one they would come back to.
+  if (!crew.some((id) => world.bodies[id] === pilot)) crew = aboard(world, ship);
   return stationOf(crew.length, crew.findIndex((id) => world.bodies[id] === pilot), wave);
 };
 /** The sky is simulated in whole steps, so only the part of an input's delay it has already flown needs making up. */
@@ -458,10 +484,17 @@ export const starCrew = game({
       delete world.bodies[playerId];
       // The seats close up, so whatever the crew was holding no longer belongs to the same hands.
       ship.hold = { x: 0, y: 0, a: 0 };
-      if (crewOf(world, ship).length) return;
+      if (aboard(world, ship).length) return;
       const sky = world.map;
+      for (const dx of [-0.9, 0.1, 1]) flash(sky, 'pop', ship.x + dx, ship.y);
       sky.ships = sky.ships.filter((other) => other !== ship);
       sky.bolts = sky.bolts.filter((bolt) => bolt.s !== ship.id);
+    },
+    away(pilot, world) {
+      pilot.awayAt = world.map.t;
+    },
+    back(pilot) {
+      delete pilot.awayAt;
     },
     physics: { stepMs: STEP_MS, step: (world, _t, rng) => step(world, rng) },
   }))
@@ -502,6 +535,7 @@ export const starCrew = game({
         endsAt,
         t,
         ships: ships.map((ship) => ({
+          id: ship.id,
           x: round(ship.x),
           y: round(ship.y),
           a: round(ship.a),
@@ -512,9 +546,11 @@ export const starCrew = game({
           hitAt: ship.hitAt,
           firedAt: ship.firedAt,
           crew: crewOf(world, ship),
+          /** Aboard, but with their station in other hands until their phone is back. */
+          away: aboard(world, ship).filter((id) => !crewOf(world, ship).includes(id)),
         })),
         foes: foes.map((f) => [f.id, f.k, round(f.x), round(f.y), round(f.vx), round(f.vy), f.hp === Infinity ? 0 : f.hp]),
-        bolts: bolts.map((b) => [b.id, round(b.x), round(b.y), round(b.vx), round(b.vy), ships.findIndex(({ id }) => id === b.s)]),
+        bolts: bolts.map((b) => [b.id, round(b.x), round(b.y), round(b.vx), round(b.vy), b.s]),
         flashes,
       };
     },

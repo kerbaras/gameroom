@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import type { SavedGame } from '@tapup/engine/runtime';
 import { playGame } from '@tapup/engine/testing';
-import { AIM_MAX, BOSS, BOSS_HIT, BOSS_HP, BOUNDS, LEVELS, PLAY_MS, POINTS, RADIUS, SECTORS, SHIP_SPEED, SWAP_MS, WAVES, WAVE_MS, crewSizes, moveFoe, passedWithin, starCrew, stationOf, timeline, type SectorId, type Station } from './logic';
+import { AIM_MAX, AWAY_MS, BOSS, BOSS_HIT, BOSS_HP, BOUNDS, LEVELS, PLAY_MS, POINTS, RADIUS, SECTORS, SHIP_SPEED, SWAP_MS, WAVES, WAVE_MS, crewSizes, moveFoe, passedWithin, starCrew, stationOf, timeline, type SectorId, type Station } from './logic';
 
 type Input = Parameters<typeof starCrew.onInput>[3];
 type Game = Parameters<Parameters<typeof playGame<unknown, Input, ReturnType<typeof starCrew.tvView>, ReturnType<typeof starCrew.padView>>>[2]>[0];
@@ -247,6 +248,104 @@ describe('Star Crew', () => {
     }
   });
 
+  it('counts every tap and the whole of a hold that a stall on the wifi delivered a second late', () => {
+    play(3, (g) => {
+      g.advance(READY + 500);
+      const [gun, tapped] = [at(g, 'gun'), g.now()];
+      g.advance(1_000);
+      for (const after of [0, 220, 440, 660]) g.input(gun, input('fire', 1, tapped + after));
+      expect(g.tv().bolts).toHaveLength(4);
+    });
+    /** How far the ship flew on a hold of 300 ms, when the press and the release each arrive this late. */
+    const flown = (press: number, release: number) => {
+      let far = 0;
+      play(4, (g) => {
+        g.advance(READY + 500);
+        const [strafe, from, pressed] = [at(g, 'strafe'), g.tv().ships[0]!.x, g.now()];
+        g.advance(press);
+        g.input(strafe, input('x', 1, pressed));
+        g.advance(300 + release - press);
+        g.input(strafe, input('x', 0, pressed + 300));
+        g.advance(100);
+        far = g.tv().ships[0]!.x - from;
+      });
+      return far;
+    };
+    expect(flown(0, 0)).toBeCloseTo(0.3 * SHIP_SPEED, 1);
+    expect(flown(1_000, 1_000)).toBeCloseTo(0.3 * SHIP_SPEED, 1);
+    expect(flown(0, 1_000)).toBeCloseTo(0.3 * SHIP_SPEED, 1);
+  });
+
+  it('charges a ship once for each rock it bumps into, however long it stays in it', () => {
+    play(2, (g) => {
+      g.advance(READY + 500);
+      const saved = g.save()! as SavedGame<{ world: { map: { foes: unknown[]; nextSpawn: number; ships: Array<{ x: number; y: number; score: number }> } } }>;
+      const sky = saved.state.world.map;
+      const [ship] = sky.ships;
+      ship!.score = 100;
+      // One rock alone in the sky, so slow that the shield is long gone while it is still on the ship.
+      sky.nextSpawn = Infinity;
+      sky.foes = [{ id: 99, k: 3, x: ship!.x, y: ship!.y, vx: -0.1, vy: 0, hp: 1e9 }];
+      playGame(starCrew, saved, (later) => {
+        later.advance(6_000);
+        expect(later.tv().foes).toHaveLength(1);
+        expect(later.tv().ships[0]!.score).toBe(80);
+      }, { startAt: g.now() });
+    });
+  });
+
+  it('hands on the station of a phone that stays away, and gives it back', () => {
+    play(3, (g) => {
+      const seats = () => [0, 1, 2].map((i) => g.pad(i).seat);
+      g.advance(READY + 500);
+      g.connection(0, false);
+      g.advance(AWAY_MS - 500);
+      expect([g.pad(1).seat, g.pad(2).seat]).toEqual(['strafe', 'gun']);
+      g.advance(600);
+      expect(g.tv().ships[0]).toMatchObject({ crew: ['p2', 'p3'], away: ['p1'] });
+      expect([g.pad(1).seat, g.pad(2).seat]).toEqual(['steer', 'gun']);
+      g.input(1, input('y', 1, g.now()));
+      g.advance(300);
+      expect(g.tv().ships[0]!.dy).toBe(1);
+      g.connection(0, true);
+      g.advance(100);
+      expect(seats()).toEqual(['lift', 'strafe', 'gun']);
+      expect(g.tv().ships[0]).toMatchObject({ crew: ['p1', 'p2', 'p3'], away: [], dy: 0 });
+      // With every phone away nobody can take over, and the seats stay as they are.
+      for (const i of [0, 1, 2]) g.connection(i, false);
+      g.advance(WAVE_MS + SWAP_MS);
+      expect(g.tv().ships[0]).toMatchObject({ crew: ['p1', 'p2', 'p3'], away: [] });
+    });
+  });
+
+  it('keeps each ship itself when the other is gone, which goes up in smoke', () => {
+    play(5, (g) => {
+      g.advance(READY + 500);
+      const [first, second] = g.tv().ships;
+      for (const i of [0, 1, 2]) g.leave(i);
+      g.advance(50);
+      expect(g.tv().ships.map((ship) => ship.id)).toEqual([second!.id]);
+      expect(g.tv().flashes.filter((f) => f.k === 'pop' && f.y === first!.y)).toHaveLength(3);
+      g.input(at(g, 'gun'), input('fire', 1, g.now()));
+      g.advance(50);
+      expect(g.tv().bolts.map((bolt) => bolt[5])).toEqual([second!.id]);
+    });
+  });
+
+  it('shows where the stars went when a wave ends', () => {
+    let stars = 0;
+    for (let seed = 1; seed <= 10; seed++) {
+      play(2, (g) => {
+        g.advance(READY + WAVE_MS - 50);
+        const left = g.tv().foes.filter(([, k, x]) => k === 4 && x! < 15.9);
+        g.advance(150);
+        for (const [, , , y] of left) expect(g.tv().flashes.some((f) => f.k === 'spark' && f.y === y)).toBe(true);
+        stars += left.length;
+      }, seed);
+    }
+    expect(stars).toBeGreaterThan(0);
+  });
+
   it('keeps the views small', () => {
     play(8, (g) => {
       let biggest = 0;
@@ -320,8 +419,9 @@ describe('Star Crew', () => {
         const { scores } = play(6, (g) => void crew(g), seed);
         return [scores!.p1, scores!.p4];
       });
-      expect(two).toEqual([805, 965, 1010, 960, 770, 785]);
-      expect(six).toEqual([[855, 0], [800, 0], [1175, 5], [1240, 25], [1120, 0], [1125, 0]]);
+      // Five of these were charged twice for one rock then, so they have moved: a rock charges a ship once.
+      expect(two).toEqual([825, 965, 1010, 960, 770, 805]);
+      expect(six).toEqual([[855, 0], [800, 0], [1195, 5], [1240, 25], [1080, 0], [1145, 0]]);
     });
 
     it('send more at the ship in the Raider Belt, more of it tanks and darts, and its tanks take five bolts', () => {

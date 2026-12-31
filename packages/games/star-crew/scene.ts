@@ -1,12 +1,14 @@
 import { avatarCanvas } from '@tapup/engine/client/avatar';
 import { effectCanvas, itemCanvas } from '@tapup/engine/client/sprites';
-import { CELL, clips, frameAt } from '@tapup/engine/avatar';
+import { CELL, clips, duration, frameAt } from '@tapup/engine/avatar';
 import { effectClips, itemClip, type Effect } from '@tapup/engine/sprites';
 import type { Player } from '@tapup/shared/protocol';
-import { FIRE_GAP_MS, PIVOT, RADIUS, SHIELD_MS, SKY_H, SKY_W, moveFoe, moveShip, type Flash } from './logic';
+import { nudges, pointsAt } from './layout';
+import { FIRE_GAP_MS, PLAY_MS, PIVOT, RADIUS, SHIELD_MS, SKY_H, SKY_W, moveFoe, moveShip, type Flash } from './logic';
 import { TILE, blaster, dropship, life, moonTile, painted, sheet, shot, type Rect } from './sprites';
 
 export interface SceneShip {
+  id: number;
   x: number;
   y: number;
   a: number;
@@ -17,6 +19,8 @@ export interface SceneShip {
   hitAt: number;
   firedAt: number;
   crew: string[];
+  /** Aboard, but their phone is away and somebody else has their station. */
+  away: string[];
 }
 export interface SceneView {
   startsAt: number;
@@ -71,11 +75,14 @@ const noise = (n: number) => {
   return x - Math.floor(x);
 };
 
+/** Everyone aboard a ship, in the order they sit. */
+export const aboard = (ship: { crew: string[]; away: string[] }, players: Player[]) => players.filter(({ id }) => ship.crew.includes(id) || ship.away.includes(id));
+
 /** Draws the battle on a canvas. Flies everything on from the last view so it moves every frame. */
 export function createScene(canvas: HTMLCanvasElement) {
   const g = canvas.getContext('2d')!;
   /** Where each ship is drawn: it eases to where the server says, so a late correction slides instead of jumping. */
-  const shown: Array<{ x: number; y: number; a: number }> = [];
+  const shown = new Map<number, { x: number; y: number; a: number; tilt: number; nudge: number }>();
   /** Each tank's strength when it was first and last drawn, and when it last lost some: it flinches. */
   const tanks = new Map<number, { full: number; hp: number; hurtAt: number }>();
   let last = 0;
@@ -153,8 +160,8 @@ export function createScene(canvas: HTMLCanvasElement) {
   }
 
   /** A ship around the origin: the kit's dropship in the ship's own paint, its crew sat in it, and the blaster on its nose. */
-  function ship(s: SceneShip, index: number, pose: { a: number }, players: Map<string, Player>, t: number, ms: number) {
-    const livery = LIVERY[index % LIVERY.length]!;
+  function ship(s: SceneShip, pose: { a: number }, crew: Player[], caught: number, t: number, ms: number) {
+    const livery = LIVERY[s.id % LIVERY.length]!;
     const shielded = s.hitAt >= 0 && t - s.hitAt < SHIELD_MS;
     if (shielded && Math.floor(ms / 90) % 2) g.globalAlpha = 0.45;
     const { rect, seats, wake } = dropship.frame(ms);
@@ -167,13 +174,14 @@ export function createScene(canvas: HTMLCanvasElement) {
       g.restore();
     }
     stamp(painted('dropship-rear', dropship.paint, livery), rect, SHIP_MID, px);
-    s.crew.slice(0, dropship.seats).forEach((id, seat) => {
-      const player = players.get(id);
-      if (!player) return;
+    const hurt = s.hitAt >= 0 ? t - s.hitAt : Infinity;
+    crew.slice(0, dropship.seats).forEach((player, seat) => {
       const [x, y, size] = seats[seat]!;
       g.save();
       g.translate((x! - SHIP_MID[0]!) * px, (y! - SHIP_MID[1]!) * px);
-      stamp(avatarCanvas(player.avatar, 'idle', frameAt(clips.idle, ms + seat * 287)), whole, [36, 60], px * size!);
+      const action = hurt < duration(clips.hit) ? 'hit' : caught < duration(clips.cheer) || t >= PLAY_MS ? 'cheer' : 'idle';
+      const at = { hit: hurt, cheer: Math.min(caught, ms), idle: ms + seat * 287 }[action];
+      stamp(avatarCanvas(player.avatar, action, frameAt(clips[action], at)), whole, [36, 60], px * size!);
       g.restore();
     });
     stamp(painted('dropship-front', dropship.paint, livery), rect, SHIP_MID, px);
@@ -192,9 +200,10 @@ export function createScene(canvas: HTMLCanvasElement) {
     fx(FLASHES[f.k], age, f.k === 'spark' ? SCALE.fx : 4 * PX);
     if (!f.pts) return;
     const k = age / FLASH_MS;
+    const at = pointsAt(f.x, f.y, k);
     // Lettering is drawn at a real font size and scaled down: a canvas rounds a font of half a pixel badly.
     g.globalAlpha = Math.min(1, 2 - 2 * k);
-    g.translate(0, -0.5 - k * 0.6);
+    g.translate(at.x - f.x, at.y - f.y);
     g.scale(0.01, 0.01);
     g.font = '52px Lilita, sans-serif';
     g.textAlign = 'center';
@@ -222,7 +231,6 @@ export function createScene(canvas: HTMLCanvasElement) {
       const ms = now - view.startsAt;
       const ahead = Math.min(AHEAD_MS, Math.max(0, ms - view.t));
       const t = view.t + ahead;
-      const byId = new Map(players.map((p) => [p.id, p]));
       const frame = Math.min(100, now - last);
       last = now;
 
@@ -246,21 +254,30 @@ export function createScene(canvas: HTMLCanvasElement) {
         stamp(painted('plasma', [shot.paint], [LIVERY[owner % LIVERY.length]![2]]), shot.cell(now % 3_600_000), shot.pivot, SCALE.shot);
         g.restore();
       }
-      shown.length = view.ships.length;
-      view.ships.forEach((s, i) => {
+      const going = view.ships.map((s) => {
         const to = { x: s.x, y: s.y, a: s.a };
         moveShip(to, s.dx, s.dy, s.rot, ahead);
-        const pose = (shown[i] ??= to);
-        const ease = 1 - Math.exp(-frame / 55);
-        pose.x += (to.x - pose.x) * ease;
-        pose.y += (to.y - pose.y) * ease;
-        pose.a += (to.a - pose.a) * ease;
-        g.save();
-        g.translate(pose.x, pose.y + 0.04 * Math.sin(now / 300 + i * 2));
-        g.rotate(0.05 * s.dy);
-        ship(s, i, pose, byId, t, now % 3_600_000);
-        g.restore();
+        return to;
       });
+      const nudge = nudges(going);
+      const ease = 1 - Math.exp(-frame / 55);
+      const drawn = view.ships.map((s, i) => {
+        const to = { ...going[i]!, tilt: 0.05 * s.dy, nudge: nudge[i]! };
+        const pose = shown.get(s.id) ?? to;
+        shown.set(s.id, pose);
+        for (const way of ['x', 'y', 'a', 'tilt', 'nudge'] as const) pose[way] += (to[way] - pose[way]) * ease;
+        return { s, pose, y: pose.y + pose.nudge };
+      });
+      for (const id of shown.keys()) if (!view.ships.some((s) => s.id === id)) shown.delete(id);
+      // The lower of two ships is in front: its crew sits up against the other's hull and hides nobody.
+      for (const { s, pose, y } of drawn.sort((a, b) => a.y - b.y)) {
+        const star = view.flashes.filter((f) => f.k === 'star' && Math.hypot(f.x - s.x, f.y - s.y) < 3).at(-1);
+        g.save();
+        g.translate(pose.x, y + 0.04 * Math.sin(now / 300 + s.id * 2));
+        g.rotate(pose.tilt);
+        ship(s, pose, aboard(s, players), star ? t - star.t : Infinity, t, now % 3_600_000);
+        g.restore();
+      }
       for (const f of view.flashes) {
         const age = t - f.t;
         if (age < 0 || age >= FLASH_MS) continue;
