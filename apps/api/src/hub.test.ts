@@ -546,7 +546,7 @@ describe('Hub', () => {
     afterEach(() => vi.useRealTimers());
 
     /** Count Up 10 s in with three taps from Bob, then a new server that has only what was stored; the old one is left to run out. */
-    function restarted({ withGame = true } = {}) {
+    function restarted({ withGame = true, expired = false } = {}) {
       vi.useFakeTimers();
       const before = setup();
       const tokens = ['Ann', 'Bob'].map((name) => {
@@ -563,6 +563,8 @@ describe('Hub', () => {
 
       const store = new RoomStore();
       const hub = new Hub(store);
+      // Bob's seat ran out after the game was last saved.
+      if (expired) room.seats = room.seats.filter((seat) => seat.id !== tokens[1]!.playerId);
       store.adopt(room);
       store.tvLeft(room);
       for (const seat of room.seats) store.padLeft(room, seat.id);
@@ -607,12 +609,23 @@ describe('Hub', () => {
       expect(lost.mock.calls.map(([, connected]) => connected)).toEqual([false, false]);
     });
 
+    it('leaves out a player whose seat ran out after the game was last saved', () => {
+      const { hub, tv, bobId } = restarted({ expired: true });
+      const game = hub.gameOf(tv.last('welcome')!.d.code)!;
+      expect(game.has(bobId)).toBe(false);
+      expect(tv.last('room')!.d).toMatchObject({ phase: 'playing' });
+    });
+
     it('starts the game again when it was cut short before it was first saved', () => {
-      const { tv, hello } = restarted({ withGame: false });
+      const { hub, tv, hello } = restarted({ withGame: false });
+      // The TV is back and has the game's code before any phone is.
+      vi.advanceTimersByTime(LAUNCH_MS);
+      hub.handle(tv.conn, { t: 'loaded', d: { gameId: 'count-up' } });
+      vi.advanceTimersByTime(RESUME_GRACE_MS - LAUNCH_MS - 1);
       hello();
       expect(tv.last('room')!.d).toMatchObject({ phase: 'playing', gameId: 'count-up' });
       expect(tv.last('view')).toBeUndefined();
-      vi.advanceTimersByTime(LOAD_CAP_MS);
+      vi.advanceTimersByTime(LOAD_CAP_MS + 1);
       expect(tv.last('view')).toBeDefined();
     });
   });

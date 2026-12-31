@@ -154,8 +154,19 @@ export class Hub {
     const def = gameById(room.gameId ?? '');
     // A game this server no longer has cannot go on.
     if (room.phase !== 'playing' || !def) return this.toLobby(room);
-    if (saved?.gameId !== def.id) return this.launch(room, def);
+    if (saved?.gameId !== def.id) {
+      // Nothing to go on from: the game starts again, once the phones have had the time to come back.
+      setTimeout(() => {
+        const idle = !this.games.has(room.code) && !this.launches.has(room.code);
+        if (idle && room.phase === 'playing' && room.gameId === def.id) this.launch(room, def);
+      }, RESUME_GRACE_MS).unref();
+      return;
+    }
     const game = this.run(room, def, saved);
+    // A seat that ran out after the game was last saved.
+    for (const id of saved.players) {
+      if (!room.seats.some((seat) => seat.id === id)) game.leave(id);
+    }
     this.log(`${def.id} resumed in room ${room.code}`);
     // Every phone lost its connection with the server's memory and is on its way back: the game hears only of those that stay away.
     setTimeout(() => {
