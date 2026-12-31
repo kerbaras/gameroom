@@ -115,6 +115,15 @@ function call(view: TvView, name: (id: string | null) => string, t: number): str
   return callOne(view, live[0] ?? view, name, t);
 }
 
+/** A name as the whole characters the player sees, so an emoji or an accented letter is never split across two lines;
+ *  by code point on the few browsers without `Intl.Segmenter`, as the shared name rules do. */
+const characters: (text: string) => string[] =
+  typeof Intl.Segmenter === 'function'
+    ? ((graphemes) => (text: string) => Array.from(graphemes.segment(text), (g) => g.segment))(
+        new Intl.Segmenter(undefined, { granularity: 'grapheme' }),
+      )
+    : (text) => Array.from(text);
+
 /** Below this share of its full size a name breaks in the middle instead of shrinking further on one line. */
 const NAME_MIN_SCALE = 0.75;
 
@@ -144,8 +153,7 @@ function Name({ name }: { name: string }) {
     watcher.observe(el);
     return () => watcher.disconnect();
   }, [name]);
-  // Whole characters as the player sees them: an emoji or an accented letter is never split across the two lines.
-  const letters = [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(name)].map((part) => part.segment);
+  const letters = characters(name);
   const half = Math.ceil(letters.length / 2);
   return (
     <b ref={ref}>
