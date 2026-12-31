@@ -370,6 +370,19 @@ describe('Burrow Blast', () => {
     expect(scores[2]).toBeLessThanOrEqual(OUTLAST * 2);
   });
 
+  it('goes on with a game saved before moles kept the order they went out in', () => {
+    playGame(burrowBlast, 3, (g) => {
+      for (let i = 0; i < 80 && g.tv().moles.every((m) => !m.out); i++) g.advance(TURN_MS);
+      expect(g.scores).toBeNull();
+      const saved = JSON.parse(JSON.stringify(g.save()), (key, value) => (key === 'outlasted' ? undefined : value));
+      const old = playGame(burrowBlast, saved, (o) => {
+        for (let i = 0; i < 80 && !o.scores; i++) o.advance(TURN_MS);
+      });
+      const scores = Object.values(old.scores!).sort((a, b) => a - b);
+      expect(scores).toEqual([0, OUTLAST, MAX_HP * 2 + OUTLAST * 2]);
+    });
+  });
+
   it('never stands two moles close enough for their characters to overlap', () => {
     for (const { id } of LEVELS) {
       for (let seed = 1; seed <= 60; seed++) {
