@@ -36,7 +36,7 @@ const touchNow = (phone: Page, name: string, type: 'pointerdown' | 'pointerup', 
     { type, init: finger, y },
   );
 
-async function startStarCrew(browser: Parameters<typeof openTv>[0], names: string[], transport?: Transport) {
+async function startStarCrew(browser: Parameters<typeof openTv>[0], names: string[], transport?: Transport, swipesUp = 0) {
   const { tv, joinUrl } = await openTv(browser, transport);
   const phones: Page[] = [];
   for (const name of names) {
@@ -48,6 +48,9 @@ async function startStarCrew(browser: Parameters<typeof openTv>[0], names: strin
   await expectSeats(tv, names);
   const looks = await tv.getByTestId('seat').locator('.avatar').evaluateAll((seats) => seats.map((seat) => seat.getAttribute('data-avatar')));
   await chooseGame(phones[0]!, 'Star Crew');
+  // Up on the remote is the next sector.
+  for (let i = 0; i < swipesUp; i++) await gesture(phones[0]!.getByTestId('gesture'), 'up');
+  if (SHOTS && swipesUp) await tv.screenshot({ path: `${SHOTS}/star-crew-pick-${swipesUp}.png` });
   await gesture(phones[0]!.getByTestId('gesture'));
   await expect(tv.getByTestId('stage')).toHaveAttribute('data-game', 'star-crew');
   return { tv, phones, looks };
@@ -223,3 +226,61 @@ test('Star Crew: a crew of two flies, shoots, swaps seats every wave and lands o
   await expect.poll(async () => (await crew(), tv.getByTestId('results').count()), { timeout: 90_000, intervals: [150] }).toBe(1);
   if (SHOTS) await tv.screenshot({ path: `${SHOTS}/tv-results.png` });
 });
+
+for (const [swipesUp, sector, name] of [[0, 'patrol', 'Patrol'], [1, 'raiders', 'Raider Belt'], [2, 'mothership', 'Mothership']] as const) {
+  test(`Star Crew: the ${name} is flown from the level the host picked, with the same stations`, async ({ browser }) => {
+    test.setTimeout(180_000);
+    const { tv, phones } = await startStarCrew(browser, ['Ann', 'Bob'], undefined, swipesUp);
+    const [ann, bob] = phones as [Page, Page];
+    await expect(tv.locator('.sc')).toHaveAttribute('data-sector', sector);
+    await expect(tv.getByTestId('sc-banner')).toHaveText('Go!', { timeout: 10_000 });
+    const began = Date.now();
+    // The phones are what they are in every sector.
+    await expect(job(ann)).toHaveText('Pilot');
+    await expect(job(bob)).toHaveText('Gunner');
+    await expect(ann.getByLabel(CLIMB, { exact: true })).toBeVisible();
+    await expect(ann.getByLabel(STRAFE, { exact: true })).toBeVisible();
+    await expect(bob.getByLabel(AIM, { exact: true })).toBeVisible();
+    await expect(bob.getByLabel(SHOOT, { exact: true })).toBeVisible();
+
+    // The same crew in every sector: the gunner shoots straight ahead while the pilot sweeps up and down.
+    let last = '';
+    const crew = async () => {
+      const [pilot, gunner] = (await job(bob).allInnerTexts())[0] === 'Pilot' ? [bob, ann] : [ann, bob];
+      const up = Math.floor(Date.now() / 1300) % 2 === 0;
+      const now = `${pilot === ann}${up}`;
+      if (now !== last) {
+        await touchNow(pilot, CLIMB, 'pointerup');
+        await touchNow(pilot, CLIMB, 'pointerdown', up ? 0.05 : 0.95);
+        last = now;
+      }
+      await touchNow(gunner, SHOOT, 'pointerdown');
+      await touchNow(gunner, SHOOT, 'pointerup');
+    };
+    /** Seconds after "Go!" at which the TV is pictured: the middle of each wave, then the boss's time in the last. */
+    const moments = [[13, 'wave-1'], [41, 'wave-2'], [60, 'wave-3-in'], [66, 'wave-3'], [76, 'wave-3-late']] as const;
+    let next = 0;
+    const boss: number[] = [];
+    let announced = false;
+    while (!(await tv.getByTestId('results').count())) {
+      await crew();
+      const left = await tv.locator('.sc').getAttribute('data-boss').catch(() => null);
+      if (left) boss.push(Number(left));
+      announced ||= (await tv.getByTestId('sc-banner').allInnerTexts())[0] === 'Boss!';
+      if (next < moments.length && Date.now() - began >= moments[next]![0] * 1_000) {
+        if (SHOTS) await tv.screenshot({ path: `${SHOTS}/star-crew-${sector}-${moments[next]![1]}.png` });
+        next++;
+      }
+      await tv.waitForTimeout(100);
+    }
+    if (sector === 'mothership') {
+      // It was announced, came with thirty bolts to take, and the gunner's bolts took some.
+      expect(announced).toBe(true);
+      expect(boss[0]).toBe(30);
+      expect(Math.min(...boss)).toBeLessThan(30);
+    } else {
+      expect(announced).toBe(false);
+      expect(boss).toEqual([]);
+    }
+  });
+}

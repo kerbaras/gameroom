@@ -62,19 +62,65 @@ export const JOBS: Record<Station, string> = {
   gun: 'Gunner',
 };
 
-export const KINDS = ['bug', 'tank', 'dart', 'rock', 'star'] as const;
+export const KINDS = ['bug', 'tank', 'dart', 'rock', 'star', 'boss'] as const;
 export type Kind = (typeof KINDS)[number];
-const BUG = 0, TANK = 1, DART = 2, ROCK = 3, STAR = 4;
-export const RADIUS = [0.45, 0.75, 0.4, 0.8, 0.4];
-export const POINTS = [10, 30, 20, 0, 25];
-const HP = [1, 3, 1, Infinity, 1];
-/** Out of 100, by wave: bugs, tanks, darts, rocks, stars. */
-const MIX = [
-  [58, 10, 0, 17, 15],
-  [38, 17, 18, 15, 12],
-  [28, 20, 25, 15, 12],
+const BUG = 0, TANK = 1, DART = 2, ROCK = 3, STAR = 4, BOSS_KIND = 5;
+export const RADIUS = [0.45, 0.75, 0.4, 0.8, 0.4, 1.5];
+/** What popping each is worth. Every bolt that lands on the boss scores too, so each crew is paid for its own share of it. */
+export const POINTS = [10, 30, 20, 0, 25, 100];
+export const BOSS_HIT = 5;
+
+/** A sector to fly: what comes at the ships in each wave, how fast, and how much it takes. */
+export interface Sector {
+  /** Out of 100, by wave: bugs, tanks, darts, rocks, stars. */
+  mix: number[][];
+  /** Ms between two foes, by wave, for one ship. */
+  gapMs: number[];
+  /** Bolts a tank takes. */
+  tank: number;
+  /** Whether the last wave brings the boss. */
+  boss?: boolean;
+}
+
+const RAIDERS = {
+  mix: [
+    [46, 18, 10, 14, 12],
+    [30, 23, 24, 12, 11],
+    [22, 26, 30, 11, 11],
+  ],
+  gapMs: [900, 700, 560],
+  tank: 5,
+};
+export const SECTORS = {
+  patrol: {
+    mix: [
+      [58, 10, 0, 17, 15],
+      [38, 17, 18, 15, 12],
+      [28, 20, 25, 15, 12],
+    ],
+    gapMs: [1_050, 820, 640],
+    tank: 3,
+  },
+  raiders: RAIDERS,
+  mothership: { ...RAIDERS, boss: true },
+} satisfies Record<string, Sector>;
+export type SectorId = keyof typeof SECTORS;
+
+export const LEVELS: Array<{ id: SectorId; name: string; is: SectorId }> = [
+  { id: 'patrol', name: 'Patrol', is: 'patrol' },
+  { id: 'raiders', name: 'Raider Belt', is: 'raiders' },
+  { id: 'mothership', name: 'Mothership', is: 'mothership' },
 ];
-const SPAWN_GAP_MS = [1_050, 820, 640];
+
+/** A flight from before there were sectors flew the Patrol. */
+export const sectorOf = (id?: SectorId): Sector => SECTORS[id ?? 'patrol'];
+
+/** The boss comes this long into the last wave, flies in to `x`, and holds there, drifting up and down between `y0` and `y1`. */
+export const BOSS = { afterMs: 3_000, x: 13, y0: 2.3, y1: 5.9, speed: 1.6, drift: 1.1, shotMs: 2_200 };
+/** Bolts the boss takes, for each ship in the sky. */
+export const BOSS_HP = 30;
+/** While the boss is in the sky the rest come this much slower. */
+const BOSS_LULL = 1.6;
 
 /** Something in the sky that is not a ship: `k` indexes KINDS. */
 export interface Foe { id: number; k: number; x: number; y: number; vx: number; vy: number; hp: number }
@@ -103,6 +149,10 @@ export interface Ship {
 }
 
 interface Sky {
+  /** Absent on a flight from before there were sectors. */
+  sector?: SectorId;
+  /** On the last wave of a sector with a boss: the lift-off ms it is due at, then its id and when it next fires, while it lives. */
+  boss?: { due: number; id?: number };
   /** Lift-off ms simulated so far; a multiple of STEP_MS. */
   t: number;
   wave: number;
@@ -148,11 +198,15 @@ export function moveShip(ship: { x: number; y: number; a: number }, dx: number, 
   ship.a = clamp(ship.a + rot * TURN_SPEED * (ms / 1000), -AIM_MAX, AIM_MAX);
 }
 
-/** Moves a foe for `ms`; it bounces off the top and bottom of the sky. */
-export function moveFoe(foe: { y: number; x: number; vx: number; vy: number }, ms: number): void {
+/** Moves a foe for `ms`; it bounces off the top and bottom of the sky, and the boss off the ends of its beat. The TV runs this too. */
+export function moveFoe(foe: { y: number; x: number; vx: number; vy: number; k?: number }, ms: number): void {
+  const boss = foe.k === BOSS_KIND;
   foe.x += foe.vx * (ms / 1000);
   foe.y += foe.vy * (ms / 1000);
-  if ((foe.y < FOE_Y.min && foe.vy < 0) || (foe.y > FOE_Y.max && foe.vy > 0)) foe.vy = -foe.vy;
+  const [min, max] = boss ? [BOSS.y0, BOSS.y1] : [FOE_Y.min, FOE_Y.max];
+  if ((foe.y < min && foe.vy < 0) || (foe.y > max && foe.vy > 0)) foe.vy = -foe.vy;
+  // It has flown in: from here it holds its place across the sky.
+  if (boss && foe.vx < 0 && foe.x <= BOSS.x) [foe.x, foe.vx] = [BOSS.x, 0];
 }
 
 function flash(s: Sky, k: Flash['k'], x: number, y: number, pts = 0): void {
@@ -190,10 +244,14 @@ function strike(s: Sky, bolt: Bolt, flownMs: number, agoMs = 0): boolean {
   if (!foe) return false;
   foe.hp--;
   const ship = s.ships.find(({ id }) => id === bolt.s);
-  if (foe.hp > 0) flash(s, 'spark', foe.x - RADIUS[foe.k]! * 0.7, bolt.y);
+  const paid = foe.k === BOSS_KIND ? BOSS_HIT : 0;
+  if (ship) ship.score += paid;
+  if (foe.hp > 0) flash(s, 'spark', foe.x - RADIUS[foe.k]! * 0.7, bolt.y, paid);
   else {
     if (ship) ship.score += POINTS[foe.k]!;
-    flash(s, 'pop', foe.x, foe.y, POINTS[foe.k]);
+    flash(s, 'pop', foe.x, foe.y, POINTS[foe.k]! + paid);
+    // Something that big goes up all over.
+    if (foe.k === BOSS_KIND) for (const [dx, dy] of [[-0.9, -0.7], [0.8, -0.5], [-0.5, 0.8], [0.7, 0.9]]) flash(s, 'pop', foe.x + dx!, foe.y + dy!);
   }
   return true;
 }
@@ -224,22 +282,44 @@ function shoot(s: Sky, ship: Ship, lateMs = 0): void {
   s.bolts.push(bolt);
 }
 
+/** Sets a foe flying straight at where one of the ships is now. */
+function aim(s: Sky, rng: () => number, foe: Foe): void {
+  const target = s.ships[Math.floor(rng() * s.ships.length)]!;
+  const [dx, dy] = [target.x - foe.x, target.y - foe.y];
+  const far = Math.hypot(dx, dy);
+  [foe.vx, foe.vy] = [(dx / far) * 4.6, (dy / far) * 4.6];
+}
+
+/** The boss comes once, into the last wave, and once it has flown in it fires a dart from its nose every so often while it lives. */
+function command(s: Sky, rng: () => number): void {
+  const { boss } = s;
+  if (!boss || s.t < boss.due) return;
+  if (boss.id === undefined) {
+    boss.id = s.nextId++;
+    s.foes.push({ id: boss.id, k: BOSS_KIND, x: SKY_W + RADIUS[BOSS_KIND]!, y: (BOSS.y0 + BOSS.y1) / 2, vx: -BOSS.speed, vy: BOSS.drift, hp: BOSS_HP * s.ships.length });
+  } else {
+    const it = s.foes.find(({ id }) => id === boss.id);
+    if (!it) return void delete s.boss;
+    if (it.vx === 0) {
+      const dart: Foe = { id: s.nextId++, k: DART, x: it.x - RADIUS[BOSS_KIND]!, y: it.y, vx: 0, vy: 0, hp: 1 };
+      aim(s, rng, dart);
+      s.foes.push(dart);
+    }
+  }
+  boss.due = s.t + BOSS.shotMs;
+}
+
 function spawn(s: Sky, rng: () => number): void {
   let roll = rng() * 100;
-  const k = MIX[s.wave]!.findIndex((share) => (roll -= share) < 0);
+  const sector = sectorOf(s.sector);
+  const k = sector.mix[s.wave]!.findIndex((share) => (roll -= share) < 0);
   const between = (lo: number, hi: number) => lo + rng() * (hi - lo);
-  const foe: Foe = { id: s.nextId++, k, x: SKY_W + 1, y: between(1.2, 7), vx: 0, vy: 0, hp: HP[k]! };
+  const foe: Foe = { id: s.nextId++, k, x: SKY_W + 1, y: between(1.2, 7), vx: 0, vy: 0, hp: k === TANK ? sector.tank : k === ROCK ? Infinity : 1 };
   if (k === BUG) [foe.vx, foe.vy] = [-between(1.9, 2.7), between(-0.9, 0.9)];
   else if (k === TANK) [foe.vx, foe.vy] = [-between(1.0, 1.3), between(-0.3, 0.3)];
   else if (k === ROCK) [foe.vx, foe.vy] = [-between(1.6, 2.3), between(-0.35, 0.35)];
   else if (k === STAR) [foe.vx, foe.vy] = [-2.1, 0];
-  else {
-    // A dart flies straight at where a ship is now.
-    const target = s.ships[Math.floor(rng() * s.ships.length)]!;
-    const [dx, dy] = [target.x - foe.x, target.y - foe.y];
-    const far = Math.hypot(dx, dy);
-    [foe.vx, foe.vy] = [(dx / far) * 4.6, (dy / far) * 4.6];
-  }
+  else aim(s, rng, foe);
   s.foes.push(foe);
 }
 
@@ -259,6 +339,7 @@ function step(world: Flight, rng: () => number): void {
     for (const ship of s.ships) if (phase === 'over' || crewOf(world, ship).length > 1) ship.hold = { x: 0, y: 0, a: 0 };
     s.wave = wave;
     s.nextSpawn = s.t + SWAP_MS + 600;
+    if (sectorOf(s.sector).boss && wave === WAVES - 1 && phase !== 'over') s.boss = { due: s.t + SWAP_MS + BOSS.afterMs };
   }
   for (const ship of s.ships) {
     moveShip(ship, ship.hold.x, ship.hold.y, ship.hold.a, STEP_MS);
@@ -271,8 +352,10 @@ function step(world: Flight, rng: () => number): void {
   }
   if (phase === 'play' && s.t >= s.nextSpawn) {
     spawn(s, rng);
-    s.nextSpawn = s.t + SPAWN_GAP_MS[s.wave]! / Math.sqrt(s.ships.length);
+    const lull = s.foes.some((foe) => foe.k === BOSS_KIND) ? BOSS_LULL : 1;
+    s.nextSpawn = s.t + (sectorOf(s.sector).gapMs[s.wave]! * lull) / Math.sqrt(s.ships.length);
   }
+  if (phase === 'play') command(s, rng);
   for (const foe of s.foes) moveFoe(foe, STEP_MS);
   for (const bolt of s.bolts) {
     bolt.x += (bolt.vx * STEP_MS) / 1000;
@@ -341,10 +424,12 @@ export const starCrew = game({
   blurb: 'One starship, one job each: steer, aim and fire together. Seats swap every wave.',
   players: [2, 8],
 })
-  .world({
+  .levels(LEVELS)
+  .world((id) => ({
     map: (_rng, players): Sky => {
       const sizes = crewSizes(players);
       return {
+        sector: id,
         t: 0,
         wave: 0,
         nextSpawn: 800,
@@ -379,7 +464,7 @@ export const starCrew = game({
       sky.bolts = sky.bolts.filter((bolt) => bolt.s !== ship.id);
     },
     physics: { stepMs: STEP_MS, step: (world, _t, rng) => step(world, rng) },
-  })
+  }))
   .round({
     readyMs: READY_MS,
     playMs: PLAY_MS,
@@ -410,8 +495,9 @@ export const starCrew = game({
   } satisfies Record<Station, string[]>)
   .build({
     tv: (world, { startsAt, endsAt }) => {
-      const { t, ships, foes, bolts, flashes } = world.map;
+      const { t, ships, foes, bolts, flashes, sector } = world.map;
       return {
+        sector,
         startsAt,
         endsAt,
         t,
