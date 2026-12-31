@@ -171,18 +171,18 @@ for (const [ups, level] of ['Hills', 'Islands', 'Canyon'].entries()) {
       const finger = await touch(turn);
       // The first two lob one across the map; from then on everyone drops theirs on their own head, to be done sooner.
       const right = (await tv.locator('.bb__aim').last().evaluate((dot) => (dot as SVGRectElement).getBBox().x)) > 0;
-      if (turns < 2) await finger.to(right ? 85 : -85, 100);
+      if (turns < 2) await finger.to(right ? 55 : -55, 125);
       else await finger.to(0, 30);
       await tv.waitForTimeout(250);
       if (turns < 2) await shot(tv, `${look}-aim-${turns}`);
       await finger.lift();
       if (turns < 2) {
-        await expect(tv.getByTestId('bb-shot')).toBeVisible();
-        await tv.waitForTimeout(500);
+        await expect(tv.getByTestId('bb-status')).toHaveText(/fires!$/);
+        await tv.waitForTimeout(900);
         await shot(tv, `${look}-flight-${turns}`);
       }
       await expect(turn.getByTestId('gesture')).toHaveCount(0);
-      await expect(tv.getByTestId('bb-status')).toHaveText(/!|\\.$/, { timeout: 15_000 });
+      await expect(tv.getByTestId('bb-status')).toHaveText(/[!.]$/, { timeout: 15_000 });
       if (turns < 6) {
         await expect.poll(async () => (await tv.getByTestId('bb-shot').count()) === 0, { timeout: 12_000 }).toBe(true);
         await tv.waitForTimeout(350);

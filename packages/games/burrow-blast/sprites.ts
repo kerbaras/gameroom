@@ -101,8 +101,8 @@ export const SCENERY: Record<'hills' | 'islands' | 'canyon', Scenery> = {
   islands: {
     background: file('background-islands'), ground: file('ground-islands'), turf: file('turf-islands'), deep: '#7a2f3e', lost: 'Lost out at sea.',
     growth: [
-      ['palm', 18], ['reed', 38], ['coral', 62], ['palm', 84], ['rock', 100], ['reed', 118], ['palm', 142], ['coral', 160],
-      ['palm', 180], ['reed', 200], ['coral', 222], ['palm', 240], ['rock', 258], ['reed', 280], ['palm', 304],
+      ['palm', 20], ['reed', 32], ['coral', 48], ['palm', 60], ['palm', 100], ['reed', 110], ['coral', 128], ['palm', 140], ['rock', 160],
+      ['palm', 180], ['coral', 192], ['reed', 210], ['palm', 220], ['palm', 260], ['coral', 272], ['reed', 288], ['palm', 300],
     ],
   },
   canyon: {

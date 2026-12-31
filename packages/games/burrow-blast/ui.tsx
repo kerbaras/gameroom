@@ -189,7 +189,7 @@ function Scene({ view, players, now }: { view: TvView; players: Map<string, Play
           const under = [view.terrain[col(x - 3)]!, view.terrain[col(x)]!, view.terrain[col(x + 3)]!];
           const base = Math.min(...under);
           // Nothing grows under the sea, where somebody is standing, or on ground a blast has left too broken to stand on.
-          const room = name === 'oak' || name === 'spruce' || name === 'palm' ? 26 : 14;
+          const room = name === 'oak' || name === 'spruce' ? 26 : name === 'palm' ? 19 : 14;
           if (base <= view.water + 2 || Math.max(...under) - base > CLIFF || view.moles.some((m) => Math.abs(m.x - x) < room)) return null;
           return (
             <g key={x} transform={`translate(${x} ${HEIGHT - base + 1})`}>

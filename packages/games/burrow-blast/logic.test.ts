@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ControlInput, PhoneView } from '@tapup/engine';
 import { playGame } from '@tapup/engine/testing';
+import { CANYON, HILLS, ISLANDS } from './lands';
 import {
   BLAST_RADIUS,
   BOOM_MS,
@@ -10,6 +11,7 @@ import {
   FLOOD_AFTER_ROUNDS,
   FLOOD_RISE,
   LAUNCH_MS,
+  LEVELS,
   MAX_DAMAGE,
   MAX_HP,
   MOLE_LIFT,
@@ -429,5 +431,99 @@ describe('Burrow Blast', () => {
       expect(g.tv().phase).toBe('aim');
       expect(turn(g)).not.toBe(me);
     });
+  });
+});
+
+describe('Burrow Blast levels', () => {
+  const COUNTS = [2, 3, 4, 5, 6, 7, 8];
+  /** Plays the start of a match of `count` on a level, for a few seeds. */
+  const deals = (level: string, count: number, look: (view: TvView) => void) => {
+    for (let seed = 1; seed <= 12; seed++) playGame(burrowBlast, count, (g) => look(g.tv()), { level, seed });
+  };
+
+  it('has the hills of today first, then the islands and the canyon', () => {
+    expect(LEVELS.map(({ name }) => name)).toEqual(['Hills', 'Islands', 'Canyon']);
+    playGame(burrowBlast, 2, (g) => expect(g.tv()).toMatchObject({ look: 'hills', water: 10 }));
+    expect(HILLS.gust).toBe(1);
+  });
+
+  it('starts every mole on dry land of its own, on every level', () => {
+    for (const { id } of LEVELS) {
+      for (const count of COUNTS) {
+        deals(id, count, ({ moles, water, terrain }) => {
+          expect(terrain).toHaveLength(COLUMNS);
+          for (const m of moles) expect(m.y, id).toBeGreaterThan(water + 4 * FLOOD_RISE);
+          expect(new Set(moles.map((m) => m.x)).size).toBe(count);
+        });
+      }
+    }
+  });
+
+  it('puts the sea between the islands: one for each mole, or for two in a full room', () => {
+    for (const count of COUNTS) {
+      deals('islands', count, ({ terrain, water, moles }) => {
+        const dry = terrain.map((h) => h > water);
+        const shores = dry.flatMap((is, i) => (is && !dry[i - 1] ? [i * STEP] : []));
+        expect(shores).toHaveLength(count <= 4 ? Math.max(3, count) : Math.ceil(count / 2));
+        const homes = moles.map((m) => shores.filter((x) => x <= m.x).length);
+        for (const island of new Set(homes)) expect(homes.filter((home) => home === island).length).toBeLessThanOrEqual(count <= 4 ? 1 : 2);
+      });
+    }
+  });
+
+  it('cuts a gorge with a pillar in it through the canyon, with water on both sides of the pillar', () => {
+    deals('canyon', 4, ({ terrain, water }) => {
+      const at = (x: number) => heightAt(terrain, x);
+      expect(at(138)).toBeLessThan(water);
+      expect(at(182)).toBeLessThan(water);
+      expect(at(160)).toBeGreaterThan(75);
+      expect(at(20)).toBeGreaterThan(at(120) + 30);
+      expect(at(300)).toBeGreaterThan(at(200) + 30);
+    });
+  });
+
+  it('blows harder on the islands, and hardest in the canyon', () => {
+    const strongest = Object.fromEntries(
+      LEVELS.map(({ id }) => {
+        let most = 0;
+        for (let seed = 1; seed <= 40; seed++) playGame(burrowBlast, 4, (g) => void (most = Math.max(most, Math.abs(g.tv().wind))), { level: id, seed });
+        return [id, most];
+      }),
+    );
+    expect(strongest.hills).toBeLessThanOrEqual(1);
+    expect(strongest.islands).toBeGreaterThan(1.2);
+    expect(strongest.islands).toBeLessThanOrEqual(1.5);
+    expect(strongest.canyon).toBeGreaterThan(1.7);
+    expect(strongest.canyon).toBeLessThanOrEqual(2);
+  });
+
+  it('leaves every mole somebody it can hit, in the strongest wind either way', () => {
+    for (const { is: land } of [{ is: ISLANDS }, { is: CANYON }]) {
+      for (const count of [2, 3, 5, 8]) {
+        deals(land.look, count, (view) => {
+          if (view.wind === 0) return;
+          const world = { ...worldOf(view), wind: Math.sign(view.wind) * land.gust };
+          for (const me of world.targets) {
+            let reached = false;
+            for (let angle = 20; angle <= 160 && !reached; angle += 5) {
+              for (let power = 25; power <= 100 && !reached; power += 5) {
+                const { end } = simulateShot(world, me.id, angle, power);
+                reached = end.kind === 'boom' && world.targets.some((m) => m.id !== me.id && Math.hypot(m.x - end.x, m.y - end.y) < BLAST_RADIUS);
+              }
+            }
+            expect(reached, `${land.look}, ${count} moles, wind ${world.wind}`).toBe(true);
+          }
+        });
+      }
+    }
+  });
+
+  it('ends on every level, even when nobody ever fires', () => {
+    for (const { id } of LEVELS) {
+      const game = playGame(burrowBlast, 5, (g) => {
+        for (let i = 0; i < 80 && !g.scores; i++) g.advance(TURN_MS);
+      }, { level: id });
+      expect(Object.keys(game.scores ?? {}), id).toHaveLength(5);
+    }
   });
 });
