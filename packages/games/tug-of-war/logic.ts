@@ -57,8 +57,8 @@ const beatOf = (round: number) => BEAT_MS[Math.min(round, BEAT_MS.length) - 1]!;
 const sizeOf = (pullers: Record<string, Puller>, team: Team) => Object.values(pullers).filter((p) => p.team === team).length;
 /** The team holding more rope; null when it is level. */
 export const ahead = (rope: number): Team | null => (rope === 0 ? null : rope < 0 ? 0 : 1);
-/** What the round is worth to a team: 1 for taking it, and a whole match when the other team let go, so no one who left ranks above those who stayed. */
-const worth = ({ at, forfeit }: Rope, team: Team) => (ahead(at) !== team ? 0 : forfeit ? ROUNDS : 1);
+/** What the round is worth to a team: 1 for taking it, and the rest of the match when the other team let go, so no one who left ranks above those who stayed. */
+const worth = ({ at, wins, forfeit }: Rope, team: Team) => (ahead(at) !== team ? 0 : forfeit ? ROUNDS - wins[team]! : 1);
 
 /** The round is won: the knot is over a line, or time ran out and the rope has come to rest. */
 const settled = ({ at }: Rope, t: number) => Math.abs(at) === 1 || t >= ROUND_MS + SETTLE_MS;
