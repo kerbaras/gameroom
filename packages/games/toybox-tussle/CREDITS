@@ -6,12 +6,12 @@ supplied (assets/kit, built with `npm run assets`):
 - units.png: the six toys are Life units (pet chick, tabby, corgi and turtle,
   monster jelly and mimic), one row each, with the frames of their idle, jump,
   punch, hit, down, win and lose clips.
-- mat.png: Terrain/top meadow tiles, with the stump, boulder, crystal and
-  barrel obstacles from Life in the corners.
-- paths.png: the clay road from Terrain/roads, its straight tile narrowed to a
+- mat.png, mat-3.png, mat-4.png: the mats for 2, 3 and 4 players: Terrain/top meadow tiles, with the stump, boulder, crystal and
+  barrel obstacles from Life in the corners no toy box takes.
+- paths.png, paths-3.png, paths-4.png: the clay road from Terrain/roads, its straight tile narrowed to a
   footpath and laid along each path, with the clay roundel under every spot.
-- pad-0.png, pad-1.png, camp-0.png, camp-1.png, aim.png: the same roundels,
-  recoloured for the two teams and for the aiming ring.
+- pad-0.png to pad-3.png, camp-0.png to camp-3.png, aim.png: the same
+  roundels, recoloured for the four toy boxes and for the aiming ring.
 
 The chests, gems, effects and gesture cues are drawn by the shared sprite
 framework (packages/engine/client/sprites). thumbnail.webp is a crop of the game's own TV

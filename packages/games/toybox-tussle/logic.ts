@@ -1,4 +1,5 @@
 import { game, swipe, tap, type SwipeDir } from '@tapup/engine';
+import { MAPS, type ToyMap } from './maps';
 
 /** A turn that runs out draws toys (or passes), so a pocketed phone never stalls the room. */
 export const TURN_MS = 30_000;
@@ -6,13 +7,12 @@ export const TURN_MS = 30_000;
 export const DONE_MS = 4_000;
 /** A Tabby keeps the turn, and a hurried second tap is not a second move. */
 export const DOUBLE_TAP_MS = 500;
+/** What the player who opens is dealt. Everyone after them gets one toy more, which makes up for moving later. */
 export const HAND_START = 3;
 export const HAND_MAX = 5;
 export const DRAW = 2;
-/** Stars a team needs to win without reaching the other toy box. */
+/** Stars a player needs to win without reaching another toy box. */
 export const STARS_TO_WIN = 8;
-
-export type Team = 0 | 1;
 
 /** The six toys, weakest first. A toy's strength is its place in this list plus one. */
 export const TOYS = [
@@ -27,43 +27,9 @@ const SNEAKY = 1;
 const LUCKY = 2;
 const QUICK = 3;
 
-/** Where each node sits on a 100 x 64 mat. Node 0 is team 0's toy box and the last node is team 1's. */
-export const NODES: ReadonlyArray<readonly [x: number, y: number]> = [
-  [7, 32],
-  [22, 10], [22, 54],
-  [33, 32],
-  [42, 10], [42, 54],
-  [50, 32],
-  [58, 10], [58, 54],
-  [67, 32],
-  [78, 10], [78, 54],
-  [93, 32],
-];
-export const HOME: readonly [number, number] = [0, NODES.length - 1];
-
-export const PATHS: ReadonlyArray<readonly [number, number]> = [
-  [0, 1], [0, 2], [0, 3], [1, 3], [2, 3], [1, 4], [2, 5], [3, 4], [3, 5], [3, 6], [4, 6], [5, 6],
-  [4, 7], [5, 8], [6, 7], [6, 8], [6, 9], [7, 9], [8, 9], [7, 10], [8, 11], [9, 10], [9, 11],
-  [10, 12], [11, 12], [9, 12],
-];
-
-/** The patches of mat between the paths. A team holding every corner of a patch takes its stars, once. */
-export const PATCHES: ReadonlyArray<{ corners: readonly number[]; stars: number }> = [
-  { corners: [0, 1, 3], stars: 1 }, { corners: [0, 2, 3], stars: 1 },
-  { corners: [1, 3, 4], stars: 1 }, { corners: [2, 3, 5], stars: 1 },
-  { corners: [3, 4, 6], stars: 2 }, { corners: [3, 5, 6], stars: 2 },
-  { corners: [4, 6, 7], stars: 3 }, { corners: [5, 6, 8], stars: 3 },
-  { corners: [6, 7, 9], stars: 2 }, { corners: [6, 8, 9], stars: 2 },
-  { corners: [7, 9, 10], stars: 1 }, { corners: [8, 9, 11], stars: 1 },
-  { corners: [9, 10, 12], stars: 1 }, { corners: [9, 11, 12], stars: 1 },
-];
-
-const NEIGHBOURS: number[][] = NODES.map((_, n) =>
-  PATHS.flatMap(([a, b]) => (a === n ? [b] : b === n ? [a] : [])),
-);
-
 interface Piece {
-  team: Team;
+  /** Whose it is: the index of their toy box. */
+  side: number;
   /** Strength, 1 to 6. */
   toy: number;
 }
@@ -74,7 +40,7 @@ type Aim = 'bag' | { toy: number; node: number | null };
 /** A card the player may hold, the spots it may go with the toy on each, and the spot it points at first. */
 interface Choice {
   card: number | 'bag';
-  spots: Array<{ node: number; top: Piece | null }>;
+  spots: Array<{ node: number; box: boolean; top: Piece | null }>;
   first: number | null;
 }
 /** What a phone needs to turn its card before the server has answered. */
@@ -85,7 +51,7 @@ export interface AimAhead {
 
 /** What one phone draws of its player's own toys. */
 export interface ToyHand {
-  team: Team;
+  side: number;
   /** The different cards in the hand, and the bag while the player may draw. */
   cards: Array<{ card: number | 'bag'; copies: number }>;
   /** The card held over the mat; null while the player waits. */
@@ -96,17 +62,16 @@ export interface ToyHand {
 }
 
 interface Table {
-  /** The toy on top of each node; the two toy boxes stay null. */
+  /** Who plays from each toy box, clockwise in turn order; null once they have left. */
+  sides: Array<string | null>;
+  /** The toy on top of each node; the toy boxes stay null. */
   spots: Array<Piece | null>;
-  /** Which team took each patch's stars. */
-  patches: Array<Team | null>;
-  stars: [number, number];
-  bags: [number[], number[]];
-  /** Player ids of each team, in turn order. */
-  teams: [string[], string[]];
-  /** Whose turn it is within each team. */
-  seat: [number, number];
-  team: Team;
+  /** Which side took each patch's stars. */
+  patches: Array<number | null>;
+  stars: number[];
+  bags: number[][];
+  /** The side whose turn it is. */
+  side: number;
   hands: Record<string, number[]>;
   aim: Aim;
   /** How this turn ended: the turn passes on, or a Tabby plays again. Null while its player has yet to move. */
@@ -117,46 +82,40 @@ interface Table {
   last: { by: string; kind: 'draw' | 'place' | 'cover' | 'pass'; toy?: number; covered?: number; node?: number; stars?: number } | null;
   /** Turns in a row that ran out with nothing to draw; a room that has stopped playing ends on stars. */
   passes: number;
-  winner: Team | null;
+  winner: number | null;
   /** How the game ended. */
   ending: 'box' | 'stars' | 'stuck' | 'left' | null;
 }
 
-const other = (team: Team): Team => (team === 0 ? 1 : 0);
+const mapOf = (s: Table): ToyMap => MAPS[s.sides.length]!;
+const sideOf = (s: Table, playerId: string): number => s.sides.indexOf(playerId);
+const current = (s: Table): string => s.sides[s.side]!;
+/** The toy boxes a side can storm. */
+const rivalHomes = (s: Table, side: number): number[] => mapOf(s).homes.filter((_, i) => i !== side && s.sides[i] !== null);
 
-const teamOf = (s: Table, playerId: string): Team | null =>
-  s.teams[0].includes(playerId) ? 0 : s.teams[1].includes(playerId) ? 1 : null;
-
-const current = (s: Table): string | undefined => s.teams[s.team][s.seat[s.team]];
-
-/** The nodes a team may build from: its toy box and every toy of its own linked to it by its own toys. */
-function supplied(s: Table, team: Team): Set<number> {
-  const seen = new Set<number>([HOME[team]]);
-  const queue = [HOME[team]];
-  for (let n = queue.pop(); n !== undefined; n = queue.pop()) {
-    for (const next of NEIGHBOURS[n]!) {
-      if (!seen.has(next) && s.spots[next]?.team === team) {
-        seen.add(next);
-        queue.push(next);
-      }
-    }
-  }
+/** The nodes a side may build from: its toy box and every toy of its own linked to it by its own toys. */
+function supplied(s: Table, side: number): Set<number> {
+  const { homes, neighbours } = mapOf(s);
+  const seen = new Set([homes[side]!]);
+  for (const n of seen) for (const next of neighbours[n]!) if (s.spots[next]?.side === side) seen.add(next);
   return seen;
 }
 
-/** Every node this toy may be dropped on: next to the team's supplied toys, and empty or holding a weaker toy. */
-export function targets(s: Table, team: Team, toy: number): number[] {
-  const base = supplied(s, team);
-  return NODES.map((_, n) => n).filter((n) => {
-    if (n === HOME[team] || !NEIGHBOURS[n]!.some((m) => base.has(m))) return false;
-    if (n === HOME[other(team)]) return true;
+/** Every node this toy may be dropped on: next to the side's supplied toys, and empty, holding a weaker toy or a rival's toy box. */
+export function targets(s: Table, side: number, toy: number): number[] {
+  const { homes, nodes, neighbours } = mapOf(s);
+  const base = supplied(s, side);
+  const rivals = rivalHomes(s, side);
+  return nodes.map((_, n) => n).filter((n) => {
+    if (!neighbours[n]!.some((m) => base.has(m))) return false;
+    if (homes.includes(n)) return rivals.includes(n);
     const top = s.spots[n];
     return !top || top.toy < toy || (toy === SNEAKY && top.toy !== SNEAKY);
   });
 }
 
 function drawInto(s: Table, rng: () => number, playerId: string, count: number): number {
-  const bag = s.bags[teamOf(s, playerId)!];
+  const bag = s.bags[sideOf(s, playerId)]!;
   const hand = s.hands[playerId]!;
   let drawn = 0;
   while (drawn < count && bag.length > 0 && hand.length < HAND_MAX) {
@@ -168,65 +127,67 @@ function drawInto(s: Table, rng: () => number, playerId: string, count: number):
 }
 
 const canDraw = (s: Table, playerId: string): boolean =>
-  s.bags[teamOf(s, playerId)!].length > 0 && s.hands[playerId]!.length < HAND_MAX;
+  s.bags[sideOf(s, playerId)]!.length > 0 && s.hands[playerId]!.length < HAND_MAX;
 
-const canAct = (s: Table, playerId: string): boolean => {
-  const team = teamOf(s, playerId)!;
-  return canDraw(s, playerId) || s.hands[playerId]!.some((toy) => targets(s, team, toy).length > 0);
-};
+const canAct = (s: Table, playerId: string): boolean =>
+  canDraw(s, playerId) || s.hands[playerId]!.some((toy) => targets(s, sideOf(s, playerId), toy).length > 0);
 
-function finish(s: Table, winner: Team | null, ending: Table['ending']): void {
+function finish(s: Table, winner: number | null, ending: Table['ending']): void {
   s.winner = winner;
   s.ending = ending;
 }
 
 /** Ends the game on stars when nobody can move any more. */
 function finishStuck(s: Table): void {
-  const [a, b] = s.stars;
-  finish(s, a === b ? null : a > b ? 0 : 1, 'stuck');
+  const playing = s.sides.flatMap((playerId, side) => (playerId === null ? [] : [side]));
+  const most = Math.max(...playing.map((side) => s.stars[side]!));
+  const ahead = playing.filter((side) => s.stars[side] === most);
+  // Nobody who left ranks above the ones ahead.
+  if (s.stars.some((stars, side) => stars > 0 && stars >= most && s.sides[side] === null)) for (const side of ahead) s.stars[side] = STARS_TO_WIN;
+  finish(s, ahead.length === 1 ? ahead[0]! : null, 'stuck');
 }
 
-/** Hands the turn to the next player who can do something, the other team first. */
+/** Hands the turn clockwise to the next player who can do something. */
 function nextTurn(s: Table): void {
-  for (const team of [other(s.team), s.team]) {
-    const members = s.teams[team];
-    for (let k = 1; k <= members.length; k++) {
-      const seat = (s.seat[team] + k) % members.length;
-      if (canAct(s, members[seat]!)) {
-        s.team = team;
-        s.seat[team] = seat;
-        return;
-      }
+  const count = s.sides.length;
+  for (let k = 1; k <= count; k++) {
+    const side = (s.side + k) % count;
+    const playerId = s.sides[side];
+    if (playerId && canAct(s, playerId)) {
+      s.side = side;
+      return;
     }
   }
   finishStuck(s);
 }
 
-/** Gives a team the stars of every patch it now holds all corners of. */
-function claimPatches(s: Table, team: Team): number {
+/** Gives a side the stars of every patch it now holds all corners of. */
+function claimPatches(s: Table, side: number): number {
+  const { homes, patches } = mapOf(s);
   let won = 0;
-  PATCHES.forEach((patch, i) => {
+  patches.forEach((patch, i) => {
     if (s.patches[i] !== null) return;
-    if (patch.corners.every((n) => n === HOME[team] || s.spots[n]?.team === team)) {
-      s.patches[i] = team;
+    if (patch.corners.every((n) => n === homes[side] || s.spots[n]?.side === side)) {
+      s.patches[i] = side;
       won += patch.stars;
     }
   });
-  s.stars[team] += won;
+  s.stars[side]! += won;
   return won;
 }
 
 /** The cards a player goes through: copies of a toy share one, and the bag is the last whenever it can be drawn from. */
 const cardsOf = (s: Table, playerId: string): Array<number | 'bag'> => [...new Set(s.hands[playerId]), ...(canDraw(s, playerId) ? (['bag'] as const) : [])];
 
-/** The cards a player goes through and where each may go: top to bottom the way the TV shows it, starting at the spot closest to the other toy box. */
+/** The cards a player goes through and where each may go: top to bottom the way the TV shows it, starting at the spot fewest steps from a rival's toy box. */
 function choicesOf(s: Table, playerId: string): Choice[] {
-  const [x, y] = NODES[HOME[other(s.team)]]!;
-  const reach = (n: number) => Math.hypot(NODES[n]![0] - x, NODES[n]![1] - y);
+  const { homes, nodes, steps } = mapOf(s);
+  const rivals = rivalHomes(s, s.side);
+  const reach = (n: number) => Math.min(...rivals.map((home) => steps[home]![n]!));
   return cardsOf(s, playerId).map((card) => {
-    const nodes = card === 'bag' ? [] : targets(s, s.team, card).sort((a, b) => NODES[a]![1] - NODES[b]![1] || NODES[a]![0] - NODES[b]![0]);
-    const first = nodes.reduce<number | null>((best, n) => (best === null || reach(n) < reach(best) ? n : best), null);
-    return { card, spots: nodes.map((node) => ({ node, top: s.spots[node] ?? null })), first };
+    const spots = card === 'bag' ? [] : targets(s, s.side, card).sort((a, b) => nodes[a]![1] - nodes[b]![1] || nodes[a]![0] - nodes[b]![0]);
+    const first = spots.reduce<number | null>((best, n) => (best === null || reach(n) < reach(best) ? n : best), null);
+    return { card, spots: spots.map((node) => ({ node, box: homes.includes(node), top: s.spots[node] ?? null })), first };
   });
 }
 
@@ -248,25 +209,25 @@ export function aimScene({ choices, aim }: AimAhead): Pick<ToyHand, 'held' | 'no
   if (aim === 'bag') return { held: aim, node: null, spot: null };
   const { spots } = chosen(choices, aim);
   const at = spots.findIndex(({ node }) => node === aim.node);
-  return { held: aim.toy, node: aim.node, spot: at < 0 ? null : { at: at + 1, of: spots.length, box: HOME.includes(spots[at]!.node), top: spots[at]!.top } };
+  return { held: aim.toy, node: aim.node, spot: at < 0 ? null : { at: at + 1, of: spots.length, box: spots[at]!.box, top: spots[at]!.top } };
 }
 
 function place(s: Table, playerId: string, toy: number, node: number, rng: () => number): void {
-  const { team } = s;
+  const { side } = s;
   const hand = s.hands[playerId]!;
   hand.splice(hand.indexOf(toy), 1);
   s.passes = 0;
   s.moved = 'on';
-  if (node === HOME[other(team)]) {
+  if (mapOf(s).homes.includes(node)) {
     s.last = { by: playerId, kind: 'place', toy, node };
-    s.stars[team] = Math.max(s.stars[team], STARS_TO_WIN);
-    return finish(s, team, 'box');
+    s.stars[side] = Math.max(s.stars[side]!, STARS_TO_WIN);
+    return finish(s, side, 'box');
   }
   const covered = s.spots[node];
-  s.spots[node] = { team, toy };
-  const stars = claimPatches(s, team);
+  s.spots[node] = { side, toy };
+  const stars = claimPatches(s, side);
   s.last = { by: playerId, kind: covered ? 'cover' : 'place', toy, covered: covered?.toy, node, stars };
-  if (s.stars[team] >= STARS_TO_WIN) return finish(s, team, 'stars');
+  if (s.stars[side]! >= STARS_TO_WIN) return finish(s, side, 'stars');
   if (toy === LUCKY) drawInto(s, rng, playerId, 1);
   if (toy === QUICK && canAct(s, playerId)) s.moved = 'again';
 }
@@ -281,25 +242,22 @@ function draw(s: Table, playerId: string, rng: () => number): void {
 export const toyboxTussle = game({
   id: 'toybox-tussle',
   name: 'Toybox Tussle',
-  blurb: 'Two teams march toys across the playmat. Reach the other toy box or grab 8 stars.',
-  players: [2, 8],
+  blurb: 'March your toys across the playmat. Reach another toy box or grab 8 gems.',
+  players: [2, 4],
 })
   .table<Table>({
-    // The last one in the room still sees their team win.
+    // The last one in the room still sees their win.
     fewest: 1,
     deal(players, rng) {
       const bag = () => TOYS.flatMap((toy, i) => Array.from({ length: toy.copies }, () => i + 1));
-      // Seats alternate, so the two sides are as even as the room allows.
-      const teams: Table['teams'] = [players.filter((_, i) => i % 2 === 0).map((p) => p.id), players.filter((_, i) => i % 2 === 1).map((p) => p.id)];
+      const { nodes, patches } = MAPS[players.length]!;
       const table: Table = {
-        spots: NODES.map(() => null),
-        patches: PATCHES.map(() => null),
-        stars: [0, 0],
-        bags: [bag(), bag()],
-        teams,
-        // The turn search steps to the next seat, so the second team starts on its last one.
-        seat: [0, teams[1].length - 1],
-        team: 0,
+        sides: players.map((p) => p.id),
+        spots: nodes.map(() => null),
+        patches: patches.map(() => null),
+        stars: players.map(() => 0),
+        bags: players.map(bag),
+        side: 0,
         hands: Object.fromEntries(players.map((p) => [p.id, []])),
         aim: 'bag',
         moved: null,
@@ -309,32 +267,27 @@ export const toyboxTussle = game({
         winner: null,
         ending: null,
       };
-      for (const p of players) drawInto(table, rng, p.id, HAND_START);
+      players.forEach((p, i) => drawInto(table, rng, p.id, i === 0 ? HAND_START : HAND_START + 1));
       return table;
     },
-    score: (s, playerId) => s.stars[teamOf(s, playerId)!],
+    score: (s, playerId) => s.stars[sideOf(s, playerId)]!,
     leave(s, playerId, phase) {
-      const team = teamOf(s, playerId)!;
-      const members = s.teams[team];
-      const seat = members.indexOf(playerId);
-      const wasTurn = current(s) === playerId;
-      // Their toys go back in the team's bag.
-      s.bags[team].push(...s.hands[playerId]!);
-      members.splice(seat, 1);
+      const side = sideOf(s, playerId);
+      s.sides[side] = null;
       delete s.hands[playerId];
       if (phase === 'done') return;
-      if (!members.length) {
-        // The other team wins the match, so nobody who left ranks above it.
-        s.stars[other(team)] = Math.max(s.stars[other(team)], STARS_TO_WIN);
-        return finish(s, other(team), 'left');
+      // Their toys go home with them and their toy box closes. The stars they took stay taken.
+      s.spots = s.spots.map((top) => (top?.side === side ? null : top));
+      const left = s.sides.filter((id) => id !== null);
+      if (left.length === 1) {
+        // Nobody who left ranks above the one who stayed.
+        const last = sideOf(s, left[0]!);
+        s.stars[last] = Math.max(s.stars[last]!, STARS_TO_WIN);
+        return finish(s, last, 'left');
       }
-      if (seat < s.seat[team]) s.seat[team]--;
-      s.seat[team] %= members.length;
-      if (!wasTurn) return;
-      // The seat now holds the next teammate; step back so the search starts with them.
-      s.seat[team] = (s.seat[team] + members.length - 1) % members.length;
-      s.team = other(team);
-      s.moved = 'on';
+      if (s.side === side) s.moved = 'on';
+      // A toy held over the box that closed goes over another spot.
+      else if (s.aim !== 'bag' && s.aim.node === mapOf(s).homes[side]) s.aim = holding(chosen(choicesOf(s, current(s)), s.aim));
     },
   })
   .phases({
@@ -344,18 +297,18 @@ export const toyboxTussle = game({
       start(s) {
         s.moved = null;
         // It opens on a card that can be played, so a tap with no swipe always does something.
-        const choices = choicesOf(s, current(s)!);
+        const choices = choicesOf(s, current(s));
         s.aim = holding(choices.find(({ card, spots }) => card === 'bag' || spots.length) ?? choices[0]!);
       },
-      acts: (s) => (s.moved || s.ending ? [] : [current(s)!]),
+      acts: (s) => (s.moved || s.ending ? [] : [current(s)]),
       end(s, { rng }) {
         if (s.ending) return;
         if (!s.moved) {
-          const playerId = current(s)!;
+          const playerId = current(s);
           if (canDraw(s, playerId)) draw(s, playerId, rng);
           else {
             s.last = { by: playerId, kind: 'pass' };
-            if (++s.passes >= s.teams[0].length + s.teams[1].length) return finishStuck(s);
+            if (++s.passes >= s.sides.filter((id) => id !== null).length) return finishStuck(s);
           }
         }
         if (s.moved !== 'again') nextTurn(s);
@@ -378,7 +331,7 @@ export const toyboxTussle = game({
     if (aim.node === null) return;
     place(s, playerId, aim.toy, aim.node, rng);
     s.again = s.moved === 'again' ? madeAt : null;
-    if (s.ending === 'box') fx('all', 'win', { team: s.team });
+    if (s.ending === 'box') fx('all', 'win', { side: s.side });
     else fx('all', s.last!.kind, { node: aim.node });
   })
   .build({
@@ -389,15 +342,14 @@ export const toyboxTussle = game({
         spots: s.spots,
         patches: s.patches,
         stars: s.stars,
-        bags: [s.bags[0].length, s.bags[1].length] as [number, number],
-        teams: s.teams,
+        sides: s.sides,
         hands: Object.fromEntries(Object.entries(s.hands).map(([id, hand]) => [id, hand.length])),
-        turn: playing ? (current(s) ?? null) : null,
-        turnTeam: s.team,
+        turn: playing ? current(s) : null,
+        turnSide: s.side,
         /** What the player whose turn it is holds, the spot they point at and every spot it may go. A held toy with no cursor has nowhere to go. */
         held: aim === null || aim === 'bag' ? aim : aim.toy,
         cursor: aim === null || aim === 'bag' ? null : aim.node,
-        open: aim === null || aim === 'bag' ? [] : targets(s, s.team, aim.toy),
+        open: aim === null || aim === 'bag' ? [] : targets(s, s.side, aim.toy),
         last: s.last,
         phase: playing ? ('play' as const) : ('done' as const),
         winner: s.winner,
@@ -412,14 +364,14 @@ export const toyboxTussle = game({
       return { note: aimNote(s.aim), buzz: true, ahead };
     },
     scene(s, playerId, { phase }): ToyHand {
-      const team = teamOf(s, playerId)!;
+      const side = sideOf(s, playerId);
       const hand = s.hands[playerId]!;
       const copies = (card: number | 'bag') => hand.filter((toy) => toy === card).length;
       if (phase === 'done' || current(s) !== playerId) {
-        return { team, cards: [...new Set(hand)].map((card) => ({ card, copies: copies(card) })), held: null, node: null, spot: null };
+        return { side, cards: [...new Set(hand)].map((card) => ({ card, copies: copies(card) })), held: null, node: null, spot: null };
       }
       const choices = choicesOf(s, playerId);
-      return { team, cards: choices.map(({ card }) => ({ card, copies: copies(card) })), ...aimScene({ choices, aim: s.aim }) };
+      return { side, cards: choices.map(({ card }) => ({ card, copies: copies(card) })), ...aimScene({ choices, aim: s.aim }) };
     },
     ahead: true,
   });

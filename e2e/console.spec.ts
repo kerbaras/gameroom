@@ -130,6 +130,20 @@ test('a game that needs more players is shown locked and a tap does not start it
   await expect(tv.getByTestId('stage')).toHaveCount(0);
 });
 
+test('a game for fewer players than the room has is shown locked and a tap does not start it', async ({ browser }) => {
+  const { tv, joinUrl } = await openTv(browser);
+  const names = ['Ann', 'Bob', 'Cy', 'Dee', 'Eve'];
+  const phones: Page[] = [];
+  for (const name of names) phones.push(await openPhone(browser, joinUrl, name));
+  await expectSeats(tv, names);
+  await chooseGame(phones[0]!, 'Toybox Tussle');
+  await expect(tv.locator('.home__tile--focus')).toContainText('Up to 4 players only');
+  await expect(phones[0]!.getByTestId('gesture')).toContainText('Up to 4 players only');
+  await gesture(phones[0]!.getByTestId('gesture'));
+  await expect(tv.getByTestId('home')).toBeVisible();
+  await expect(tv.getByTestId('stage')).toHaveCount(0);
+});
+
 test('arrow keys and Enter drive the remote for someone who cannot swipe', async ({ browser }) => {
   const { tv, ann } = await room(browser);
   await ann.getByTestId('gesture').focus();
