@@ -377,6 +377,25 @@ describe('Word Bomb with a phone that is gone', () => {
     });
   });
 
+  it('keeps the bomb with its holder when only a player who is out has a phone here', () => {
+    playGame(wordBomb, 3, (g) => {
+      const out = holder(g);
+      for (let life = 0; life < 3; life++) {
+        while (holder(g) !== out) land(g);
+        explode(g);
+      }
+      expect(lives(g)[out]).toBe(0);
+      g.connection((out + 1) % 3, false);
+      g.connection((out + 2) % 3, false);
+      g.advance(AWAY_MS);
+      const held = holder(g);
+      g.advance(1_000);
+      expect(g.tv()).toMatchObject({ phase: 'turn', boom: null });
+      expect(holder(g)).toBe(held);
+      expect(lives(g).filter((left) => left === 3)).toHaveLength(2);
+    });
+  });
+
   it('goes on as before when every phone is gone', () => {
     playGame(wordBomb, 2, (g) => {
       const first = holder(g);

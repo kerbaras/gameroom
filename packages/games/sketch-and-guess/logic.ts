@@ -88,6 +88,8 @@ function shuffle<T>(items: T[], rng: () => number): T[] {
 
 const guessers = (t: Table): string[] => t.order.filter((id) => id !== t.drawer);
 const solvers = (t: Table): string[] => guessers(t).filter((id) => id in t.gained);
+/** Whether the drawer's turn is put off: their phone is `away` and another drawer still to come is here. */
+const skipped = (t: Table, away: string[]): boolean => away.includes(t.drawer) && t.queue.some((id) => !away.includes(id));
 
 /** The word with only its hints showing. */
 function mask({ word, hintOrder, hints }: Table): string {
@@ -146,12 +148,12 @@ export const sketchAndGuess = game({
           word: null, hints: 0, strokes: [], gained: {}, last: {}, feed: [],
         } satisfies Partial<Table>);
       },
-      acts: ({ word, drawer }, players, away) => (word === null ? players.filter((id) => id === drawer && !away.includes(id)) : []),
+      acts: (t, players, away) => (t.word === null && !skipped(t, away) ? players.filter((id) => id === t.drawer) : []),
       end(t, { away }) {
         if (!t.order.includes(t.drawer)) return;
-        if (!away.includes(t.drawer)) t.word ??= t.choices[0]!;
-        // Gone before a word was picked: the turn waits behind the next drawer who is here, if there is one.
-        else if (t.word === null && t.queue.some((id) => !away.includes(id))) t.queue.push(t.drawer);
+        // Gone before a word was picked: the turn waits behind the next drawer who is here.
+        if (t.word === null && skipped(t, away)) t.queue.push(t.drawer);
+        else t.word ??= t.choices[0]!;
       },
       next: ({ word, queue }) => (word !== null ? 'draw' : queue.length ? 'choose' : 'results'),
     },
