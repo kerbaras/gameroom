@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { game, LATE_MS, peek, pick, swipe, tap, write, type ControlInput } from '.';
+import { AWAY_MS, game, LATE_MS, peek, pick, swipe, tap, write, type ControlInput } from '.';
 import { lookAhead } from './Controller';
 import { playGame } from './testing';
 
@@ -314,6 +314,98 @@ describe('a game with a table', () => {
       expect(shown()).toBe('3');
       g.advance(1_000);
       expect(shown()).toBe('2');
+    });
+  });
+});
+
+describe('a table with a phone that is gone', () => {
+  /** The same turns, but a player whose phone is gone is not waited for. */
+  const patient = () =>
+    game({ id: 'words', name: 'Words', blurb: '', players: [2, 4] })
+      .table({ deal: (players): Table => ({ order: players.map((p) => p.id), turn: 0, moved: false, said: [] }), score: () => 0 })
+      .phases({
+        say: {
+          ms: 10_000,
+          controls: ['word'],
+          acts: ({ order, turn, moved }, _, away) => (moved || away.includes(order[turn]!) ? [] : [order[turn]!]),
+          start: (table) => void (table.moved = false),
+          end(table, { away }) {
+            table.said.push(`away:${away.join()}`);
+            table.turn = (table.turn + 1) % table.order.length;
+          },
+          next: () => 'say',
+        },
+      })
+      .control('word', pick('Say it'), (table) => void (table.moved = true))
+      .build({ tv: ({ said, order, turn }, { phase, deadline }) => ({ said: [...said], phase, deadline, turn: order[turn] }), phone: () => ({ options: [{ id: 'hi', label: 'Hi' }] }) });
+
+  it('tells the phase once the phone has been gone for a moment, and not when it is back in time', () => {
+    playGame(patient(), 3, (g) => {
+      g.connection(0, false);
+      g.advance(AWAY_MS - 1);
+      expect(g.tv().turn).toBe('p1');
+      g.connection(0, true);
+      g.advance(AWAY_MS);
+      expect(g.tv().turn).toBe('p1');
+      g.connection(0, false);
+      g.advance(AWAY_MS);
+      expect(g.tv()).toMatchObject({ turn: 'p2', said: ['away:p1'] });
+    });
+  });
+
+  it('gives the player their turn back once the phone is back', () => {
+    playGame(patient(), 2, (g) => {
+      g.connection(0, false);
+      g.advance(AWAY_MS);
+      expect(g.tv().turn).toBe('p2');
+      g.connection(0, true);
+      g.input(1, word('hi', 2));
+      expect(g.tv().turn).toBe('p1');
+      g.advance(5_000);
+      expect(g.tv().turn).toBe('p1');
+    });
+  });
+
+  it('gives a phone that is gone as the game starts as long to be back', () => {
+    playGame(patient(), 2, (g) => {
+      g.advance(AWAY_MS - 1);
+      g.connection(0, true);
+      g.advance(AWAY_MS);
+      expect(g.tv()).toMatchObject({ turn: 'p1', said: [] });
+    }, { offline: [0] });
+    playGame(patient(), 2, (g) => {
+      g.advance(AWAY_MS);
+      expect(g.tv()).toMatchObject({ turn: 'p2', said: ['away:p1'] });
+    }, { offline: [0] });
+  });
+
+  it('waits for everyone when every phone is gone, and for nobody who is gone once one is back', () => {
+    playGame(patient(), 2, (g) => {
+      g.connection(0, false);
+      g.connection(1, false);
+      g.advance(AWAY_MS + 1_000);
+      expect(g.tv()).toMatchObject({ turn: 'p1', said: [] });
+      g.connection(1, true);
+      expect(g.tv()).toMatchObject({ turn: 'p2', said: ['away:p1'] });
+    });
+  });
+
+  it('does not wait for a player whose phone is gone as the game is taken back, also one saved before games were told', () => {
+    let saved: ReturnType<Parameters<Parameters<typeof playGame>[2]>[0]['save']> = null;
+    playGame(patient(), 3, (g) => {
+      g.connection(1, false);
+      g.advance(AWAY_MS);
+      saved = structuredClone(g.save());
+    });
+    playGame(patient(), structuredClone(saved!), (g) => {
+      g.input(0, word('hi', 1));
+      expect(g.tv().turn).toBe('p3');
+    });
+    // A game saved before games were told who is gone.
+    const { gone: _, ...before } = saved!.state as { gone: string[] };
+    playGame(patient(), { ...saved!, state: before }, (g) => {
+      g.input(0, word('hi', 1));
+      expect(g.tv().turn).toBe('p3');
     });
   });
 });

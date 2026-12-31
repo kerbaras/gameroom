@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { ControlInput, InkOp, PhoneView } from '@tapup/engine';
+import { AWAY_MS, type ControlInput, type InkOp, type PhoneView } from '@tapup/engine';
 import { playGame, type Played } from '@tapup/engine/testing';
 import {
   CHOOSE_MS,
@@ -346,6 +346,41 @@ describe('Sketch and Guess', () => {
         g.leave(0);
       });
       expect(game.scores).toEqual({ p2: 75 });
+    });
+  });
+});
+
+describe('Sketch and Guess with a phone that is gone', () => {
+  it('gives the turn of a drawer whose phone is gone to the next one, and keeps it for when they are back', () => {
+    playGame(sketchAndGuess, 3, (g: Game) => {
+      const gone = drawerSeat(g);
+      const { turn, turnsLeft } = g.tv();
+      g.connection(gone, false);
+      g.advance(AWAY_MS);
+      // The turn that was put off is not one of the game's: the count on the TV stays as it was.
+      expect(g.tv()).toMatchObject({ phase: 'choose', turn, turnsLeft });
+      expect(drawerSeat(g)).not.toBe(gone);
+    });
+  });
+
+  it('ends a drawing whose drawer is gone, and one whose guessers still guessing are', () => {
+    playGame(sketchAndGuess, 3, (g: Game) => {
+      const drawer = drawerSeat(g);
+      const [first, second] = guesserSeats(g) as [number, number];
+      const word = pick(g);
+      g.connection(second, false);
+      g.advance(AWAY_MS);
+      expect(g.tv().phase).toBe('draw');
+      guess(g, first, word);
+      expect(g.tv().phase).toBe('reveal');
+      g.connection(second, true);
+      g.advance(REVEAL_MS);
+      pick(g);
+      expect(g.tv().phase).toBe('draw');
+      g.connection(drawerSeat(g), false);
+      g.advance(AWAY_MS);
+      expect(g.tv().phase).toBe('reveal');
+      expect(drawerSeat(g)).not.toBe(drawer);
     });
   });
 });

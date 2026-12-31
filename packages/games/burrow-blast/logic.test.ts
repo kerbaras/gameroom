@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { ControlInput, PhoneView } from '@tapup/engine';
+import { AWAY_MS, type ControlInput, type PhoneView } from '@tapup/engine';
 import { playGame } from '@tapup/engine/testing';
 import { APART, CANYON, HILLS, ISLANDS } from './lands';
 import {
@@ -664,5 +664,25 @@ describe('Burrow Blast levels', () => {
       }, { level: id });
       expect(Object.keys(game.scores ?? {}), id).toHaveLength(5);
     }
+  });
+});
+
+describe('Burrow Blast with a phone that is gone', () => {
+  it('moves the turn on from a mole whose phone is gone, and back to it once it has returned', () => {
+    playGame(burrowBlast, 3, (g) => {
+      const gone = turn(g);
+      g.connection(gone, false);
+      g.advance(AWAY_MS);
+      const next = turn(g);
+      expect(next).not.toBe(gone);
+      expect(g.tv().phase).toBe('aim');
+      // The turn after goes around the phone that is gone.
+      g.advance(TURN_MS);
+      expect([gone, next]).not.toContain(turn(g));
+      g.connection(gone, true);
+      g.advance(TURN_MS);
+      expect(turn(g)).toBe(gone);
+      expect(g.pad(gone).aim).toBeDefined();
+    });
   });
 });

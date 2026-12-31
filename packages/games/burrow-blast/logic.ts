@@ -220,13 +220,18 @@ function explode(s: Hills, end: Shot['end']): void {
   s.blast = { n: s.turnsTaken, ...end, hits: [...hits].map(([id, damage]) => ({ id, damage })) };
 }
 
-/** Hands the turn to the next mole still in, once the water has risen. */
-function nextTurn(s: Hills, rng: () => number): void {
+/** Who the turn skips: the moles whose phone is `away`, unless no mole still in is here to take it. */
+const skipped = (s: Hills, away: string[]): string[] => (active(s).some((m) => !away.includes(m.id)) ? away : []);
+
+/** Hands the turn to the next mole still in that it does not skip, once the water has risen. */
+function nextTurn(s: Hills, rng: () => number, away: string[]): void {
   s.blast = null;
   if (active(s).length > 1 && flooding(s)) flood(s);
   if (active(s).length < 2) return;
+  const skip = skipped(s, away);
+  const takes = (m: Mole) => m.out === null && !skip.includes(m.id);
   do s.turn = (s.turn + 1) % s.moles.length;
-  while (s.moles[s.turn]!.out !== null);
+  while (!takes(s.moles[s.turn]!));
   s.wind = Math.round((rng() * 2 - 1) * 10 * (s.gust ?? 1)) / 10;
 }
 
@@ -288,8 +293,10 @@ export const burrowBlast = game({
     aim: {
       ms: TURN_MS,
       controls: ['aim'],
-      acts: (s) => (s.shot || active(s).length < 2 || s.moles[s.turn]!.out !== null ? [] : [s.moles[s.turn]!.id]),
-      start: (s, ctx) => nextTurn(s, ctx.rng),
+      // A mole whose phone is gone is not waited for: the turn moves on.
+      acts: (s, _, away) =>
+        s.shot || active(s).length < 2 || s.moles[s.turn]!.out !== null || skipped(s, away).includes(s.moles[s.turn]!.id) ? [] : [s.moles[s.turn]!.id],
+      start: (s, ctx) => nextTurn(s, ctx.rng, ctx.away),
       end: (s) => void s.turnsTaken++,
       next: (s) => (s.shot ? 'flight' : goOn(s)),
     },
