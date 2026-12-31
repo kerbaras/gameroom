@@ -41,7 +41,7 @@
 .ss__pop--rock .ss__fx { width: calc(150 * var(--px)); }
 
 /* A ship is placed by the starfighter's pivot: on the line, or its row's height above it. */
-.ss__ship { position: absolute; z-index: calc(9 - var(--row)); top: calc(var(--line) - var(--lift) * var(--px)); left: calc(var(--x) * var(--px)); }
+.ss__ship { position: absolute; z-index: calc(200 - var(--back)); top: calc(var(--line) - var(--lift) * var(--px)); left: calc(var(--x) * var(--px)); }
 .ss__hull { position: absolute; left: 0; top: 0; }
 /* One 224 by 112 cell of the starfighter, its pivot (112, 96) on the ship's spot. */
 .ss__layer {
