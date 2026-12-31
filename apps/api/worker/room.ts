@@ -192,7 +192,7 @@ export class RoomObject extends DurableObject<Env> {
     this.sendBehind();
     // Screens sent for a start the host has dropped since are waited for by this one.
     if (this.moved()) {
-      this.keepToFirstLevels();
+      this.keepToFirstLevels(raw);
       return false;
     }
     this.held = { raw, by: host.seatId, waits: MAX_WAITS, timer: setTimeout(() => this.startHeld(), UPDATE_MS) };
@@ -212,9 +212,12 @@ export class RoomObject extends DurableObject<Env> {
     }
   }
 
-  /** A game about to start on a TV that did not move to this server's build is played as its first level, which every TV draws. */
-  private keepToFirstLevels(): void {
-    if (this.connected('tv') && !this.onBuild('tv')) this.hub.firstLevels(this.code);
+  /**
+   * A game about to start on a TV that did not move to this server's build is played as its first level, which every TV draws.
+   * A start the room turns down changes nothing.
+   */
+  private keepToFirstLevels(start: unknown): void {
+    if (this.connected('tv') && !this.onBuild('tv') && this.hub.canStart(this.code, start)) this.hub.firstLevels(this.code);
   }
 
   /** True once every screen a start waits for is back on this server's build. */
@@ -261,7 +264,7 @@ export class RoomObject extends DurableObject<Env> {
     // The one who asked may have handed the room over meanwhile; a start nobody here asked for is dropped.
     const host = pad(this.store.get(this.code)?.hostId);
     if (host && pad(held.by)) {
-      this.keepToFirstLevels();
+      this.keepToFirstLevels(held.raw);
       this.hub.handle(this.connFor(host), held.raw);
     }
     this.settle();
