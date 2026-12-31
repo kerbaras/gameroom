@@ -205,3 +205,11 @@ test('an avatar standing still stays inside its row of the results, a rabbit\'s 
     for (const px of above) expect(px, `${width}x${height}`).toBeLessThanOrEqual(0);
   }
 });
+
+test('a room state with no teams, from a server not yet on this build, still shows the results a player a row', async ({ browser }) => {
+  const { tv, phones } = await showResults(browser, ['Ann', 'Bob'], (room) => ({ gameId: 'star-crew', results: scoresOf(room, [3, 1]), teams: undefined }));
+  await expect(tv.locator('.results__rank')).toHaveText(['1', '2']);
+  await expect(tv.locator('.results__name')).toHaveText(['Ann', 'Bob']);
+  await expect(phones[0]!.locator('.in__title')).toHaveText('You won!');
+  await expect(phones[1]!.locator('.in__title')).toHaveText('You came 2nd');
+});
