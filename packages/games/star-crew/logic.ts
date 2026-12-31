@@ -178,7 +178,7 @@ interface Sky {
 /** Which ship a player is aboard. Their seat is their place among its crew. */
 interface Pilot {
   ship: number;
-  /** The lift-off ms their phone went away at, until it is back. */
+  /** The lift-off ms their phone went away at, below zero in the countdown, until it is back. */
   awayAt?: number;
 }
 type Flight = World<Sky, Pilot>;
@@ -225,6 +225,8 @@ export function moveFoe(foe: { y: number; x: number; vx: number; vy: number; k?:
   if (boss && foe.vx < 0 && foe.x <= BOSS.x) [foe.x, foe.vx] = [BOSS.x, 0];
 }
 
+const inSky = (b: Bolt) => b.x < SKY_W + 0.5 && b.x > -0.5 && b.y > -0.5 && b.y < SKY_H + 0.5;
+
 function flash(s: Sky, k: Flash['k'], x: number, y: number, pts = 0): void {
   s.flashes.push({ id: s.nextId++, k, x: round(x), y: round(y), pts, t: s.t });
 }
@@ -252,7 +254,8 @@ function strike(s: Sky, bolt: Bolt, flownMs: number, agoMs = 0): boolean {
   const [ago, flown] = [agoMs / 1000, flownMs / 1000];
   let [foe, first] = [undefined as Foe | undefined, -1];
   for (const f of s.foes) {
-    if (f.k === STAR || f.hp <= 0) continue;
+    // One further out than where they all come from had not come yet.
+    if (f.k === STAR || f.hp <= 0 || f.x - f.vx * ago > SKY_W + Math.max(1, RADIUS[f.k]!)) continue;
     // The bolt as the foe sees it: where it is now, and how far it has just come.
     const back = passedWithin(bolt.x - (f.x - f.vx * ago), bolt.y - (f.y - f.vy * ago), (bolt.vx - f.vx) * flown, (bolt.vy - f.vy) * flown, RADIUS[f.k]! + 0.2);
     if (back > first) [foe, first] = [f, back];
@@ -293,7 +296,7 @@ function shoot(s: Sky, ship: Ship, lateMs = 0): void {
     const ms = Math.min(STEP_MS, ago);
     bolt.x += (bolt.vx * ms) / 1000;
     bolt.y += (bolt.vy * ms) / 1000;
-    if (strike(s, bolt, ms, ago - ms)) return;
+    if (strike(s, bolt, ms, ago - ms) || !inSky(bolt)) return;
   }
   s.bolts.push(bolt);
 }
@@ -405,7 +408,7 @@ function step(world: Flight, rng: () => number): void {
     }
   }
   s.foes = s.foes.filter((f) => f.hp > 0 && f.x > -1.5 && f.x < SKY_W + 2);
-  s.bolts = s.bolts.filter((b) => b.x < SKY_W + 0.5 && b.x > -0.5 && b.y > -0.5 && b.y < SKY_H + 0.5);
+  s.bolts = s.bolts.filter(inSky);
   s.flashes = s.flashes.filter((f) => s.t - f.t < 1_200);
   s.t += STEP_MS;
 }
@@ -481,17 +484,18 @@ export const starCrew = game({
     spawn: (index, count): Pilot => ({ ship: index < crewSizes(count)[0]! ? 0 : 1 }),
     leave(world, playerId) {
       const ship = shipOf(world, world.bodies[playerId]!);
+      const working = crewOf(world, ship).includes(playerId);
       delete world.bodies[playerId];
       // The seats close up, so whatever the crew was holding no longer belongs to the same hands.
-      ship.hold = { x: 0, y: 0, a: 0 };
+      if (working) ship.hold = { x: 0, y: 0, a: 0 };
       if (aboard(world, ship).length) return;
       const sky = world.map;
       for (const dx of [-0.9, 0.1, 1]) flash(sky, 'pop', ship.x + dx, ship.y);
       sky.ships = sky.ships.filter((other) => other !== ship);
       sky.bolts = sky.bolts.filter((bolt) => bolt.s !== ship.id);
     },
-    away(pilot, world) {
-      pilot.awayAt = world.map.t;
+    away(pilot, _world, { t }) {
+      pilot.awayAt = t;
     },
     back(pilot) {
       delete pilot.awayAt;

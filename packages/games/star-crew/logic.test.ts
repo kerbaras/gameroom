@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { SavedGame } from '@tapup/engine/runtime';
 import { playGame } from '@tapup/engine/testing';
-import { AIM_MAX, AWAY_MS, BOSS, BOSS_HIT, BOSS_HP, BOUNDS, LEVELS, PLAY_MS, POINTS, RADIUS, SECTORS, SHIP_SPEED, SWAP_MS, WAVES, WAVE_MS, crewSizes, moveFoe, passedWithin, starCrew, stationOf, timeline, type SectorId, type Station } from './logic';
+import { AIM_MAX, AWAY_MS, BOSS, BOSS_HIT, BOSS_HP, BOUNDS, LEVELS, PIVOT, PLAY_MS, POINTS, RADIUS, SECTORS, SHIP_SPEED, SWAP_MS, WAVES, WAVE_MS, crewSizes, moveFoe, passedWithin, starCrew, stationOf, timeline, type SectorId, type Station } from './logic';
 
 type Input = Parameters<typeof starCrew.onInput>[3];
 type Game = Parameters<Parameters<typeof playGame<unknown, Input, ReturnType<typeof starCrew.tvView>, ReturnType<typeof starCrew.padView>>>[2]>[0];
@@ -251,10 +251,18 @@ describe('Star Crew', () => {
   it('counts every tap and the whole of a hold that a stall on the wifi delivered a second late', () => {
     play(3, (g) => {
       g.advance(READY + 500);
-      const [gun, tapped] = [at(g, 'gun'), g.now()];
-      g.advance(1_000);
-      for (const after of [0, 220, 440, 660]) g.input(gun, input('fire', 1, tapped + after));
-      expect(g.tv().bolts).toHaveLength(4);
+      const saved = g.save()! as SavedGame<{ world: { map: { foes: unknown[]; nextSpawn: number; ships: Array<{ y: number }> } } }>;
+      const sky = saved.state.world.map;
+      sky.nextSpawn = Infinity;
+      // It stands in the way of the cannon, and takes all four shots.
+      sky.foes = [{ id: 99, k: 1, x: 8, y: sky.ships[0]!.y + PIVOT.y, vx: 0, vy: 0, hp: 4 }];
+      playGame(starCrew, saved, (later) => {
+        const [gun, tapped] = [at(g, 'gun'), later.now()];
+        later.advance(1_000);
+        for (const after of [0, 220, 440, 660]) later.input(gun, input('fire', 1, tapped + after));
+        later.advance(200);
+        expect(later.tv().foes).toEqual([]);
+      }, { startAt: g.now() });
     });
     /** How far the ship flew on a hold of 300 ms, when the press and the release each arrive this late. */
     const flown = (press: number, release: number) => {
@@ -315,6 +323,63 @@ describe('Star Crew', () => {
       for (const i of [0, 1, 2]) g.connection(i, false);
       g.advance(WAVE_MS + SWAP_MS);
       expect(g.tv().ships[0]).toMatchObject({ crew: ['p1', 'p2', 'p3'], away: [] });
+    });
+  });
+
+  it('hands on the station of a phone that was away before lift-off as soon as it has been away long enough', () => {
+    play(3, (g) => {
+      g.connection(0, false);
+      g.advance(READY + 100);
+      expect(g.tv().ships[0]).toMatchObject({ crew: ['p2', 'p3'], away: ['p1'] });
+    });
+    play(3, (g) => {
+      g.advance(READY - 1_000);
+      g.connection(0, false);
+      g.advance(AWAY_MS - 500);
+      expect(g.tv().ships[0]!.away).toEqual([]);
+      g.advance(600);
+      expect(g.tv().ships[0]!.away).toEqual(['p1']);
+    });
+  });
+
+  it('keeps a hold when a player who was away leaves for good, since no station changes hands', () => {
+    play(3, (g) => {
+      g.advance(READY + 500);
+      g.connection(0, false);
+      g.advance(AWAY_MS + 100);
+      send(g, 'steer', 'y', 1);
+      g.advance(100);
+      g.leave(0);
+      g.advance(100);
+      expect(g.tv().ships[0]!.dy).toBe(1);
+      // The next one to leave had a station, so the one left takes over with nothing held.
+      g.leave(2);
+      g.advance(50);
+      expect(g.tv().ships[0]!.dy).toBe(0);
+    });
+  });
+
+  it('lets a late shot hit nothing that the same shot in time would have missed', () => {
+    play(2, (g) => {
+      g.advance(READY + 2_000);
+      const saved = g.save()! as SavedGame<{ world: { map: { foes: unknown[]; nextSpawn: number; ships: Array<{ x: number; y: number }> } } }>;
+      const sky = saved.state.world.map;
+      sky.nextSpawn = Infinity;
+      const shots = (foe: { k?: number; x: number; vx: number }, late: number) => {
+        sky.foes = [{ id: 99, k: 0, y: sky.ships[0]!.y + PIVOT.y, vy: 0, hp: 1, ...foe }];
+        let score = 0;
+        playGame(starCrew, structuredClone(saved), (later) => {
+          later.input(at(g, 'gun'), input('fire', 1, later.now() - late));
+          later.advance(200);
+          score = later.tv().ships[0]!.score;
+        }, { startAt: g.now() });
+        return score;
+      };
+      // Come into the sky just now, long after the bolt had left it, or while the bolt was at its edge.
+      expect(shots({ x: 17, vx: -2 }, 1_400)).toBe(0);
+      expect(shots({ k: 1, x: 17, vx: -1 }, 850)).toBe(0);
+      // In the bolt's way all along.
+      expect(shots({ x: 10, vx: -2 }, 1_400)).toBeGreaterThan(0);
     });
   });
 
