@@ -190,14 +190,13 @@ export class Hub {
 
   /**
    * Goes on with the game of a room that outlived this hub's memory mid-game: from where `saved` left it, or by
-   * launching it again when it was cut short before it was first saved, or saved by a version whose state this one cannot
-   * show. Call it once the room's connections are adopted.
+   * launching it again when it was cut short before it was first saved. Call it once the room's connections are adopted.
    */
   resume(room: Room, saved?: SavedGame): void {
     const def = gameById(room.gameId ?? '');
     // A game this server no longer has cannot go on.
     if (room.phase !== 'playing' || !def) return this.toLobby(room);
-    if (saved?.gameId !== def.id || !fits(def, saved)) {
+    if (saved?.gameId !== def.id) {
       // Nothing to go on from: the game starts again, once the phones have had the time to come back.
       setTimeout(() => {
         const idle = !this.games.has(room.code) && !this.launches.has(room.code);
@@ -205,6 +204,9 @@ export class Hub {
       }, RESUME_GRACE_MS).unref();
       return;
     }
+    // Saved by a version whose state this one cannot show. The screens are on that version's page, which cannot show this
+    // one's game either and is loaded again only while the room rests: starting over here would leave the phones blank.
+    if (!fits(def, saved)) return this.toLobby(room);
     const game = this.run(room, def, saved);
     // A seat that ran out after the game was last saved.
     for (const id of saved.players) {
