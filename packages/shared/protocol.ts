@@ -83,6 +83,8 @@ export const RoomState = z.object({
   /** Ids of the players in `results` who left a game won by staying to the end: they place after those who stayed on the same score. */
   quit: z.array(z.string()),
   maxPlayers: z.number(),
+  /** The game the host started that the room has yet to begin, while it waits for screens to load a new build. A room from before this leaves it out. */
+  starting: z.string().nullable().optional(),
 });
 export type RoomState = z.infer<typeof RoomState>;
 

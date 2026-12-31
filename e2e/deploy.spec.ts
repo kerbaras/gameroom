@@ -390,6 +390,48 @@ test('deploy: a start held for a TV that is slow to load the new page waits for 
   for (const screen of screens) expect(await buildOf(screen)).toContain(next);
 });
 
+test('deploy: the TV and the host phone say a held start is on its way, and the phone sends no second one', async ({ browser }) => {
+  test.skip(process.env.E2E_SERVER !== 'worker', 'the Node server keeps its rooms in memory only');
+  test.setTimeout(90_000);
+  const { tv, ann, bob, screens, next } = await openOldRoom(browser);
+  await chooseGame(ann, 'Count Up');
+
+  // Ann's phone is away over the new page's script for longer than a host is waited for, so Bob becomes the host.
+  await ann.route(`${front}/assets/${next}.js`, async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 12_000));
+    await route.continue();
+  });
+  // The starts Bob's phone sends, on whichever socket.
+  const starts: string[] = [];
+  bob.on('websocket', (ws) =>
+    ws.on('framesent', ({ payload }) => {
+      const msg = JSON.parse(String(payload)) as { t: string; d: { action?: string; gameId?: string } };
+      if (msg.t === 'menu' && msg.d.action === 'start') starts.push(msg.d.gameId!);
+    }),
+  );
+  await deployed(...screens);
+  await gesture(ann.getByTestId('gesture'));
+
+  // Back on the new page, the TV names the game on its way, and so does the remote, now Bob's.
+  await expect(tv.getByTestId('starting')).toContainText('Count Up', { timeout: 10_000 });
+  await expect(tv.getByTestId('starting')).toContainText('Updating the room');
+  await expect(bob.getByTestId('remote-hint')).toHaveText('Starting Count Up…', { timeout: 10_000 });
+  await gesture(bob.getByTestId('gesture'));
+  await tv.waitForTimeout(500);
+  expect(starts).toEqual([]);
+
+  // A swipe to another game calls the start off, and the next tap is a start again.
+  await chooseGame(bob, 'Jetski Dash');
+  await expect(tv.getByTestId('starting')).toHaveCount(0);
+  await expect(bob.getByTestId('remote-hint')).toHaveText('Swipe to choose. Tap to start.');
+  await gesture(bob.getByTestId('gesture'));
+  await expect(tv.getByTestId('starting')).toContainText('Jetski Dash');
+  expect(starts).toEqual(['jetski-dash']);
+
+  await expect(tv.getByTestId('stage')).toHaveAttribute('data-game', 'jetski-dash', { timeout: 25_000 });
+  await expect(tv.getByTestId('starting')).toHaveCount(0);
+});
+
 test('deploy: a start held while the host hands over is the new host\'s to change, and still goes ahead by itself', async ({ browser }) => {
   test.skip(process.env.E2E_SERVER !== 'worker', 'the Node server keeps its rooms in memory only');
   test.setTimeout(90_000);

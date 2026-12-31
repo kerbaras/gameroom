@@ -36,6 +36,8 @@ export class Hub {
   private readonly games = new Map<string, GameRuntime>();
   /** Rooms whose TV is naming the game about to begin. */
   private readonly launches = new Map<string, Launch>();
+  /** By room code: the game a start is waiting to begin, see `setStarting`. */
+  private readonly starting = new Map<string, string>();
   /** A connection is a TV or a phone for its whole life, so it cannot trade one room for another. */
   private readonly roles = new WeakMap<Conn, Binding['role']>();
 
@@ -114,6 +116,15 @@ export class Hub {
     if (d.action === 'end' && room.phase !== 'playing') return;
     if (d.action === 'lobby' && room.phase !== 'results') return;
     this.toLobby(room);
+  }
+
+  /** Tells the room's screens that its host's start of `gameId` waits to begin, or with null that it waits no more. */
+  setStarting(code: string, gameId: string | null): void {
+    if ((this.starting.get(code) ?? null) === gameId) return;
+    if (gameId === null) this.starting.delete(code);
+    else this.starting.set(code, gameId);
+    const room = this.store.get(code);
+    if (room) this.broadcast(room);
   }
 
   /** True when the room would take this start from its host now: it rests, and enough of its players are here for the game. */
@@ -442,7 +453,8 @@ export class Hub {
     const links = this.links.get(room.code);
     if (!links) return;
     const game = this.games.get(room.code);
-    const msg: ServerMsg = { t: 'room', d: this.store.snapshot(room, game && ((id) => game.has(id))) };
+    const starting = this.starting.get(room.code) ?? null;
+    const msg: ServerMsg = { t: 'room', d: { ...this.store.snapshot(room, game && ((id) => game.has(id))), starting } };
     links.tv?.send(msg);
     for (const pad of links.pads.values()) pad.send(msg);
   }
