@@ -5,7 +5,7 @@ import { effectClips, type Effect } from '@tapup/engine/sprites';
 import type { Player } from '@tapup/shared/protocol';
 import { DUSK, INK, noise, paintSky, SKY_H, SKY_W } from './backdrop';
 import { fixture, floe, iceBlock, sheet, tile, TILE, WATER_SHEETS, type Fixture, type Rect } from './sprites';
-import { BALL_MS, BREAK_MS, type Ball, type Dir, type Move, type TvSkater } from './logic';
+import { BALL_MS, BREAK_MS, CRACKS, type Ball, type Dir, type Move, type TvSkater } from './logic';
 import { clipFor, setOff, standing, TRAVEL_MS, whereIs, type Shown } from './motion';
 
 export interface SceneView {
@@ -14,6 +14,8 @@ export interface SceneView {
   overAt: number;
   cols: number;
   rows: number;
+  /** Cracks a tile takes; a round from before there were levels names none. */
+  cracks?: number;
   tiles: Array<[cracks: number, goneAt: number]>;
   skaters: Record<string, TvSkater>;
   balls: Ball[];
@@ -153,6 +155,8 @@ export function createScene(canvas: HTMLCanvasElement) {
       for (const [name, across] of SHORE_LINE) stamp('terrain-props', fixture.cell(name, now + across * 4_000), fixture.pivot, across * w, shore + bank * 0.1, FAR);
 
       // ---------- ice ----------
+      // Thin ice starts as far along as thick ice with the same number of cracks left to take.
+      const worn = CRACKS - (view.cracks ?? CRACKS);
       view.tiles.forEach(([n, goneAt], i) => {
         const [cx, cy] = [i % view.cols, Math.floor(i / view.cols)];
         const x = left + cx * tw;
@@ -160,7 +164,7 @@ export function createScene(canvas: HTMLCanvasElement) {
         if (n > (cracks[i] ?? 0)) play('freeze', x + tw / 2, y + th / 2);
         cracks[i] = n;
         if (!goneAt) {
-          const ice = floe(n);
+          const ice = floe(n + worn, worn > 0);
           if (ice) g.drawImage(ice, x, y, tw, th);
           return;
         }
@@ -175,7 +179,7 @@ export function createScene(canvas: HTMLCanvasElement) {
           }
           return;
         }
-        const ice = floe(2);
+        const ice = floe(2, worn > 0);
         if (!ice) return;
         const broken = Math.min(1, Math.max(0, 1 - (goneAt - now) / BREAK_MS));
         const sunk = Math.max(0, (now - goneAt) / SINK_MS);
@@ -311,7 +315,7 @@ export function createScene(canvas: HTMLCanvasElement) {
 
         const action = clipFor({
           waiting: now < view.startsAt, over: view.overAt > 0, fell: k.fellAt > 0, stomping: stomp < 1, doomed, moving,
-          kind: s.kind, dir: s.dir, shaky: goneAt > 0 || cracked === 2,
+          kind: s.kind, dir: s.dir, shaky: goneAt > 0 || cracked === (view.cracks ?? CRACKS) - 1,
         });
         // One-shot clips run with the move; the rest loop, each skater a little out of step.
         const ms =
