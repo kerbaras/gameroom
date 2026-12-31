@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import type { ControlInput } from '@tapup/engine';
+import type { ControlInput, PhoneView } from '@tapup/engine';
 import { playGame, type Played } from '@tapup/engine/testing';
-import { GOAL, placeOf, tapDerby } from './logic';
+import { DOWN_MS, GOAL, LEAP, LEAP_MS, LET_GO_MS, LEVELS, REMOUNT_MS, placeOf, tapDerby } from './logic';
 
-type Race = Played<ControlInput, unknown, unknown>;
+type Race = Played<ControlInput, ReturnType<typeof tapDerby.tvView>, PhoneView>;
 
 const tap = (value: number) => ({ control: 'gallop', value, at: 0 });
 
@@ -180,6 +180,162 @@ describe('Tap Derby', () => {
       expect(g.scores).toBeNull();
       g.advance(6_000);
     });
+    expect(game.scores).toEqual({ p1: 2, p2: 1 });
+  });
+});
+
+describe('Tap Derby levels', () => {
+  it('plays the Derby when no level is picked: one race of 100 taps with nothing in the way', () => {
+    expect(tapDerby.levels).toEqual([
+      { id: 'derby', name: 'Derby' },
+      { id: 'sprint', name: 'Sprint' },
+      { id: 'steeplechase', name: 'Steeplechase' },
+    ]);
+    playGame(tapDerby, 2, (g) => expect(g.tv()).toMatchObject({ look: 'derby', goal: 100, fences: [], heats: 1 }));
+  });
+
+  it('finishes a race that was saved before there were levels as the Derby', () => {
+    const before = playGame(tapDerby, 2, (g) => {
+      g.advance(3_000);
+      gallop(g, { 0: 90, 1: 30 });
+    });
+    const saved = before.save()!;
+    const state = saved.state as { level?: string; world: { map?: unknown } };
+    delete state.level;
+    delete state.world.map;
+    const game = playGame(tapDerby, saved, (g) => {
+      gallop(g, { 0: 10 });
+      expect(g.tv()).toMatchObject({ look: 'derby', goal: 100, finished: ['p1'] });
+      g.advance(8_000);
+    }, { startAt: before.now() });
+    expect(game.scores).toEqual({ p1: 2, p2: 1 });
+  });
+});
+
+describe('Tap Derby: Sprint', () => {
+  /** One dash: each player makes their taps, and the race is called. */
+  const dash = (g: Race, taps: Record<number, number>) => {
+    g.advance(3_000);
+    gallop(g, taps);
+    g.advance(4_000);
+  };
+  const sprint = (players: number, script: (g: Race) => void) => playGame(tapDerby, players, script, { level: 'sprint' });
+
+  it('adds up the points of three dashes', () => {
+    const game = sprint(3, (g) => {
+      dash(g, { 0: 40, 1: 30, 2: 20 });
+      expect(g.tv()).toMatchObject({ heat: 2, taps: { p1: 0, p2: 0, p3: 0 }, points: { p1: 3, p2: 2, p3: 1 } });
+      dash(g, { 0: 10, 1: 40, 2: 20 });
+      expect(g.tv()).toMatchObject({ heat: 3, points: { p1: 4, p2: 5, p3: 3 } });
+      dash(g, { 0: 40, 1: 10, 2: 20 });
+    });
+    expect(game.scores).toEqual({ p1: 7, p2: 6, p3: 5 });
+  });
+
+  it('stops once the leader cannot be caught', () => {
+    const game = sprint(2, (g) => {
+      dash(g, { 0: 40, 1: 30 });
+      dash(g, { 0: 40, 1: 30 });
+    });
+    expect(game.scores).toEqual({ p1: 4, p2: 2 });
+  });
+
+  it('does not wait in the next dash for a phone that went in this one', () => {
+    sprint(3, (g) => {
+      g.connection(2, false);
+      dash(g, { 0: 40, 1: 30 });
+      g.advance(3_000);
+      gallop(g, { 0: 40, 1: 40 });
+      expect(g.tv().endsAt).toBe(g.now() + 2_000);
+    });
+  });
+});
+
+describe('Tap Derby: Steeplechase', () => {
+  const [first, second] = LEVELS[2]!.is.fences as [number, number];
+  const chase = (script: (g: Race) => void) => playGame(tapDerby, 2, script, { level: 'steeplechase' });
+  /** Rides Ann to the first take-off line, and says when she got there. */
+  const takeOff = (g: Race) => {
+    g.advance(3_000);
+    gallop(g, { 0: first });
+    expect(g.tv().leaps).toHaveProperty('p1');
+    return g.now();
+  };
+  /** A tap made `ms` after take-off. */
+  const tapIn = (g: Race, off: number, ms: number) => g.input(0, { control: 'gallop', value: 2, at: off + ms });
+
+  it('jumps by itself at the take-off line, and lands further on', () => {
+    chase((g) => {
+      takeOff(g);
+      expect(g.tv().taps.p1).toBe(first);
+      g.advance(LEAP_MS + 100);
+      expect(g.tv()).toMatchObject({ leaps: {}, taps: { p1: first + LEAP } });
+    });
+  });
+
+  it('forgives the taps of a hand coming to rest, and of one that starts again at the landing', () => {
+    chase((g) => {
+      const off = takeOff(g);
+      g.advance(LET_GO_MS - 50);
+      tapIn(g, off, LET_GO_MS - 50);
+      g.advance(LEAP_MS - LET_GO_MS);
+      tapIn(g, off, LEAP_MS - REMOUNT_MS);
+      expect(g.tv().leaps.p1).toEqual({ at: off - g.tv().startsAt, until: off - g.tv().startsAt + LEAP_MS });
+    });
+  });
+
+  it('takes the fence and the horse down when the rider does not let go, for the longer time once', () => {
+    chase((g) => {
+      const off = takeOff(g);
+      g.advance(700);
+      tapIn(g, off, 700);
+      expect(g.tv().leaps.p1).toMatchObject({ down: true });
+      g.advance(DOWN_MS - 100);
+      tapIn(g, off, 700 + DOWN_MS - 100);
+      expect(g.tv().taps.p1).toBe(first);
+      g.advance(200);
+      expect(g.tv()).toMatchObject({ leaps: {}, taps: { p1: first + LEAP } });
+    });
+  });
+
+  it('judges a tap by when it was made, so a slow link neither spoils a jump nor saves one', () => {
+    chase((g) => {
+      const off = takeOff(g);
+      g.advance(LET_GO_MS + 300);
+      tapIn(g, off, LET_GO_MS - 100);
+      expect(g.tv().leaps.p1!.down).toBeUndefined();
+      tapIn(g, off, LET_GO_MS + 100);
+      expect(g.tv().leaps.p1!.down).toBe(true);
+    });
+  });
+
+  it('never carries a horse past a take-off line, however big the batch', () => {
+    chase((g) => {
+      takeOff(g);
+      g.advance(LEAP_MS + 100);
+      const before = second - first - LEAP;
+      g.advance(2_000);
+      gallop(g, { 0: before + 9 });
+      expect(g.tv().taps.p1).toBe(second);
+    });
+  });
+
+  it('is won by letting go: a rider who clears every fence beats a faster one who mashes through them', () => {
+    const game = playGame(
+      tapDerby,
+      2,
+      (g) => {
+        g.advance(3_000);
+        for (let i = 0; i < 400 && !g.scores; i++) {
+          g.advance(100);
+          const jumping = 'p1' in g.tv().leaps;
+          // Ann makes ten taps a second and lets go to jump, Bob makes thirteen and never does.
+          if (!jumping) g.input(0, { control: 'gallop', value: 1, at: g.now() });
+          g.input(1, { control: 'gallop', value: i % 3 ? 1 : 2, at: g.now() });
+        }
+      },
+      { level: 'steeplechase' },
+    );
     expect(game.scores).toEqual({ p1: 2, p2: 1 });
   });
 });
