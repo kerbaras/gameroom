@@ -540,6 +540,11 @@ describe('Hub', () => {
       hub.setStarting(code, null);
       expect(tv.last('room')!.d.starting).toBeNull();
       expect(host.last('room')!.d.starting).toBeNull();
+
+      // A game that does not exist is not passed on.
+      hub.setStarting(code, 'count-up');
+      hub.setStarting(code, 'no-such-game');
+      expect(tv.last('room')!.d.starting).toBeNull();
     });
   });
 

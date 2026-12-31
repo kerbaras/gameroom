@@ -30,8 +30,11 @@ const attached = (ws: WebSocket) => ws.deserializeAttachment() as Attachment | n
 /** Who a screen is in its room, whichever socket it comes back on. */
 const screenOf = (binding: Binding) => (binding.role === 'tv' ? 'tv' : binding.seatId);
 
-/** The game a start message names. */
-const gameOf = (raw: unknown) => (raw as { d?: { gameId?: string } } | null)?.d?.gameId ?? null;
+/** The game a start message names; the message is as the phone sent it, so it may name none. */
+const gameOf = (raw: unknown) => {
+  const gameId = (raw as { d?: { gameId?: unknown } } | null)?.d?.gameId;
+  return typeof gameId === 'string' ? gameId : null;
+};
 
 /** A start the room is holding back while screens move to its build. */
 interface HeldStart {

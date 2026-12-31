@@ -118,8 +118,9 @@ export class Hub {
     this.toLobby(room);
   }
 
-  /** Tells the room's screens that its host's start of `gameId` waits to begin, or with null that it waits no more. */
+  /** Tells the room's screens that its host's start of `gameId` waits to begin, or with null (or no such game) that it waits no more. */
   setStarting(code: string, gameId: string | null): void {
+    if (gameId !== null && !gameById(gameId)) gameId = null;
     if ((this.starting.get(code) ?? null) === gameId) return;
     if (gameId === null) this.starting.delete(code);
     else this.starting.set(code, gameId);
