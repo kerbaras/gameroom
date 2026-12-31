@@ -148,15 +148,18 @@ export function spawns(count: number, cols: number, rows: number): Array<{ x: nu
 const iceOf = (rink: Rink): Ice => rink.ice ?? LEVELS[0]!.is;
 
 /**
- * Which tiles are fishing holes: `share` of the rink, never where someone starts or beside it, and never two side
- * by side, so every one can be leapt and everybody's first hop is onto ice.
+ * Which tiles are fishing holes: `share` of the rink, never where someone starts or beside it, never a corner and
+ * never two side by side, so every one can be leapt and everybody's first hop is onto ice.
  */
 export function holesFor(share: number, cols: number, rows: number, players: number, rng: () => number): Set<number> {
   const holes = new Set<number>();
   if (!share) return holes;
   const starts = spawns(players, cols, rows);
-  const free = Array.from({ length: cols * rows }, (_, i) => i).filter((i) =>
-    starts.every(({ x, y }) => Math.abs(x - (i % cols)) + Math.abs(y - Math.floor(i / cols)) > 1),
+  const corner = (x: number, y: number) => (x === 0 || x === cols - 1) && (y === 0 || y === rows - 1);
+  const free = Array.from({ length: cols * rows }, (_, i) => i).filter(
+    (i) =>
+      !corner(i % cols, Math.floor(i / cols)) &&
+      starts.every(({ x, y }) => Math.abs(x - (i % cols)) + Math.abs(y - Math.floor(i / cols)) > 1),
   );
   for (let want = Math.round(cols * rows * share); want > 0 && free.length; ) {
     const [i] = free.splice(Math.floor(rng() * free.length), 1) as [number];

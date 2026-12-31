@@ -371,7 +371,7 @@ describe('thin ice', () => {
         2,
         (g) => {
           start(g);
-          // Seed 9 cuts a hole two tiles to the left of the first skater.
+          // Seed 6 cuts a hole two tiles to the left of the first skater.
           const { x, y } = skater(g, 0);
           expect(tile(g, x - 1, y)[1]).toBe(0);
           expect(tile(g, x - 2, y)[1]).not.toBe(0);
@@ -379,15 +379,18 @@ describe('thin ice', () => {
           go(g, 0, 'left');
           expect(skater(g, 0)).toMatchObject({ x: x - 3, y, fellAt: 0, move: { kind: 'leap' } });
         },
-        { seed: 9, level: 'fishing-holes' },
+        { seed: 6, level: 'fishing-holes' },
       );
       for (let n = 2; n <= 8; n++) {
         const { cols, rows } = rinkFor(n);
         for (let seed = 0; seed < 50; seed++) {
           let s = seed + 1;
           const holes = holesFor(1 / 7, cols, rows, n, () => (s = (s * 16807) % 2147483647) / 2147483647);
-          for (const i of holes)
+          for (const i of holes) {
             for (const k of spawns(n, cols, rows)) expect(Math.abs(k.x - (i % cols)) + Math.abs(k.y - Math.floor(i / cols))).toBeGreaterThan(1);
+            // A corner hole has no ice past it either way, so it could not be leapt.
+            expect([0, cols - 1].includes(i % cols) && [0, rows - 1].includes(Math.floor(i / cols))).toBe(false);
+          }
         }
       }
       expect(holesFor(0, 7, 5, 2, () => 0.5).size).toBe(0);
