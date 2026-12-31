@@ -24,6 +24,8 @@ export const SPELL_MS = 4_320;
 export const SPELL_BEATS = [720, 540, 432] as const;
 /** How often the screens are told of the beat while it can change: a spell is a whole number of these, so they hear at once. */
 const TOLD_MS = 90;
+/** The phones hear no beat for this long before it changes: told of a new one in mid beat, they would ring that beat twice. */
+export const HUSH_MS = 3 * TOLD_MS;
 /** The first beat after the round starts, the same every time: the one the count-in rings. */
 const FIRST_SPELL = 720;
 
@@ -203,6 +205,6 @@ export const tugOfWar = game({
       note: `Team ${TEAM[team]}`,
       // How much of the rope their team holds.
       fill: ((team === 0 ? -map.at : map.at) + 1) / 2,
-      beatMs: spellAt(map, t).beatMs,
+      beatMs: map.spells?.some(({ at }) => t < at && t >= at - HUSH_MS) ? undefined : spellAt(map, t).beatMs,
     }),
   });

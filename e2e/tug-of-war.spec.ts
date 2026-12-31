@@ -17,6 +17,8 @@ const tapBeats = (phone: Page, beats: number, on: boolean) =>
         // Wait out the rest of this beat, then for the moment to tap in the next one.
         for (let was = into(), is = was; is >= was; was = is, is = into()) await frame();
         while (!onBeat && into() < 0.5) await frame();
+        // On the volcano it also goes for a moment, and comes back on the first beat of the new tempo.
+        for (let waited = 0; !ring() && waited < 80; waited++) await frame();
         if (!ring()) return;
         pad.dispatchEvent(new PointerEvent('pointerdown', touch));
         pad.dispatchEvent(new PointerEvent('pointerup', touch));
@@ -194,6 +196,11 @@ for (const [ups, { level, look }] of [
     await Promise.all(even);
     await expect.poll(async () => Math.abs(await rope(tv))).toBeLessThan(0.7);
 
+    await bob.evaluate(() => {
+      const beats: number[] = [];
+      Object.assign(window, { beats });
+      navigator.vibrate = (pattern) => pattern !== 12 || beats.push(performance.now()) > 0;
+    });
     // Then Ann and Cy pull alone, to the rings on their phones, and take two rounds.
     for (const round of [1, 2]) {
       await expect(tv.getByTestId('tug-headline')).toHaveText(/./, { timeout: 10_000 });
@@ -202,6 +209,10 @@ for (const [ups, { level, look }] of [
       await tv.waitForTimeout(250);
       await shot(tv, `${look}-won-${round}`);
     }
+    // Bob's phone, which nobody tapped, buzzed once a beat, on the volcano also where the beat changed: the quickest is 420 ms.
+    const beats = await bob.evaluate(() => (window as unknown as { beats: number[] }).beats);
+    expect(beats.length).toBeGreaterThan(8);
+    expect(Math.min(...beats.slice(1).map((at, i) => at - beats[i]!))).toBeGreaterThan(300);
     for (const phone of [bob, dee]) expect(await buttonCount(phone)).toBe(0);
     await expect(tv.getByTestId('results')).toBeVisible({ timeout: 10_000 });
   });

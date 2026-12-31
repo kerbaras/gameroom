@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { playGame, type Played } from '@tapup/engine/testing';
 import type { ControlInput, PhoneView } from '@tapup/engine';
-import { BEAT_MS, COUNT_IN, LEVELS, ROUNDS, ROUND_MS, SETTLE_MS, SPELL_BEATS, SPELL_MS, beatAt, judge, spellAt, tugOfWar } from './logic';
+import { BEAT_MS, COUNT_IN, HUSH_MS, LEVELS, ROUNDS, ROUND_MS, SETTLE_MS, SPELL_BEATS, SPELL_MS, beatAt, judge, spellAt, tugOfWar } from './logic';
 
 type Tug = Played<ControlInput, ReturnType<typeof tugOfWar.tvView>, PhoneView>;
 
@@ -337,12 +337,16 @@ describe('Tug of War: the volcano', () => {
     }
   });
 
-  it('tells the phone of the new beat the moment it comes', () => {
+  it('hushes the phone just before a change, and gives it the new beat the moment it comes', () => {
     erupt((g) => {
       const { spells } = g.tv();
       countIn(g);
-      g.advance(SPELL_MS - 1);
+      g.advance(SPELL_MS - HUSH_MS - 1);
       expect(g.pad(0).beatMs).toBe(720);
+      g.advance(1);
+      expect(g.pad(0).beatMs).toBeUndefined();
+      g.advance(HUSH_MS - 1);
+      expect(g.pad(0).beatMs).toBeUndefined();
       g.advance(1);
       expect(g.pad(0).beatMs).toBe(spells![1]!.beatMs);
     });
