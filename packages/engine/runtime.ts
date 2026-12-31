@@ -80,6 +80,8 @@ export class GameRuntime<S = unknown, In = unknown> {
     private readonly host: RuntimeHost,
     /** Unpredictable by default; tests pass a fixed seed. */
     seed: bigint = randomSeed(),
+    /** The level the host picked, for a game that has them. */
+    level?: string,
   ) {
     const saved = Array.isArray(from) ? undefined : from;
     this.seed = saved ? BigInt(`0x${saved.seed}`) : seed;
@@ -112,7 +114,7 @@ export class GameRuntime<S = unknown, In = unknown> {
     };
     if (!saved) {
       for (const p of from as Player[]) this.players.add(p.id);
-      this.state = def.init(this.ctx, from as Player[]);
+      this.state = def.init(this.ctx, from as Player[], level);
       this.flush();
       return;
     }

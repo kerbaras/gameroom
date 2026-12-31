@@ -2,6 +2,7 @@ import { defineGame, type Ctx, type GameDef, type Player } from './game-sdk';
 import { controlInput, MAX_BATCH, MAX_CONTROLS, type Control, type ControlInput, type Controls, type Aim, type ControlValues, type PickOption } from './controls';
 import type { Stroke } from './ink';
 import { TableBuilder, type PhaseDef, type TableDef } from './table';
+import { forLevel, leveled, type LevelDef, type PerLevel } from './levels';
 
 /** How often the TV and the phones get a new view while the world moves. */
 const VIEW_MS = 100;
@@ -184,9 +185,10 @@ interface State<Level, Body> extends Clock {
 
 type Handler<Level, Body> = (body: Body, value: never, world: World<Level, Body>, ctx: EngineCtx) => void;
 
-interface Spec<Level, Body> {
-  world: WorldDef<Level, Body>;
-  round: RoundDef<Level, Body>;
+interface Spec<Level, Body, Is> {
+  world: PerLevel<Is, WorldDef<Level, Body>>;
+  round: PerLevel<Is, RoundDef<Level, Body>>;
+  levels?: LevelDef<Is>[];
   controls: Record<string, Control>;
   handlers: Record<string, Handler<Level, Body>>;
   seats?: Record<string, string[]>;
@@ -218,22 +220,46 @@ export interface GameInfo {
  *     .phases({ vote: { ms, controls: ['vote'], acts, next }, reveal: { ms, next } })
  *     .control('vote', pick('Swipe up to vote'), (table, playerId, choice) => { table.votes[playerId] = choice; })
  *     .build({ tv, phone });
+ *
+ * A game with levels names them first, and makes its world and round, or its table and phases, from the picked one:
+ *
+ *   game({ … })
+ *     .levels([{ id: 'breeze', name: 'Breeze', is: { gates: 18 } }, { id: 'storm', name: 'Storm', is: { gates: 26 } }])
+ *     .world((level) => ({ map: (rng) => buildCourse(rng, level), spawn, physics }))
+ *     .round((level) => ({ readyMs, playMs: runMs(level), outroMs, score }))
  */
-export const game = (info: GameInfo) => ({
-  world: <Level, Body>(world: WorldDef<Level, Body>) => ({
-    round: (round: RoundDef<Level, Body>) => new Builder<Level, Body>(info, { world, round, controls: {}, handlers: {} }),
+const parts = <Is>(info: GameInfo, levels?: LevelDef<Is>[]) => ({
+  world: <Level, Body>(world: PerLevel<Is, WorldDef<Level, Body>>) => ({
+    round: (round: PerLevel<Is, RoundDef<Level, Body>>) => new Builder<Level, Body, Is>(info, { world, round, levels, controls: {}, handlers: {} }),
   }),
-  table: <Table>(table: TableDef<Table>) => ({
+  table: <Table>(table: PerLevel<Is, TableDef<Table>>) => ({
     /** The first one opens the game. */
-    phases: <Phase extends string>(phases: Record<Phase, PhaseDef<Table, NoInfer<Phase>>>) =>
-      new TableBuilder<Table, Phase>(info, { table, phases, controls: {}, handlers: {} }),
+    phases: <Phase extends string>(phases: PerLevel<Is, Record<Phase, PhaseDef<Table, NoInfer<Phase>>>>) =>
+      new TableBuilder<Table, Phase, Is>(info, { table, phases, levels, controls: {}, handlers: {} }),
   }),
 });
 
-class Builder<Level, Body> {
+export const game = (info: GameInfo) => ({
+  ...parts<undefined>(info),
+  /**
+   * For a game that can be played more than one way. The host picks a level on the TV and the game is made from what
+   * it `is`; the first is the one a room gets without picking. The controls are the same on every level.
+   */
+  levels: <Is>(levels: LevelDef<Is>[]) => parts(info, levels),
+});
+
+interface Views<Level, Body, TvV> {
+  /** `scores` are by player id, this round's included. */
+  tv(world: World<Level, Body>, clock: Clock, scores: Record<string, number>): TvV;
+  phone?(body: Body, world: World<Level, Body>, clock: Clock): PhoneText;
+  /** For a picture only this player may see: what the `Scene` in the game's `GameUi` draws on their phone, and nothing while there is none. */
+  scene?(body: Body, world: World<Level, Body>, clock: Clock): unknown;
+}
+
+class Builder<Level, Body, Is> {
   constructor(
     private readonly info: GameInfo,
-    private readonly spec: Spec<Level, Body>,
+    private readonly spec: Spec<Level, Body, Is>,
   ) {}
 
   /** Puts a control on the phone and says what it does to the body of the player who uses it. */
@@ -241,7 +267,7 @@ class Builder<Level, Body> {
     name: string,
     control: C,
     on: (body: Body, value: ControlValues[C['kind']], world: World<Level, Body>, ctx: EngineCtx) => void,
-  ): Builder<Level, Body> {
+  ): Builder<Level, Body, Is> {
     const { controls, handlers } = this.spec;
     if (name in controls) throw new Error(`${this.info.id}: two controls are named "${name}"`);
     return new Builder(this.info, {
@@ -252,19 +278,19 @@ class Builder<Level, Body> {
   }
 
   /** For a game where players do different jobs: the controls on the phone in each. `phone` says who is in which seat. */
-  seats(seats: Record<string, string[]>): Builder<Level, Body> {
+  seats(seats: Record<string, string[]>): Builder<Level, Body, Is> {
     return new Builder(this.info, { ...this.spec, seats });
   }
 
-  build<TvV>(views: {
-    /** `scores` are by player id, this round's included. */
-    tv(world: World<Level, Body>, clock: Clock, scores: Record<string, number>): TvV;
-    phone?(body: Body, world: World<Level, Body>, clock: Clock): PhoneText;
-    /** For a picture only this player may see: what the `Scene` in the game's `GameUi` draws on their phone, and nothing while there is none. */
-    scene?(body: Body, world: World<Level, Body>, clock: Clock): unknown;
-  }): GameDef<State<Level, Body>, ControlInput, TvV, PhoneView> & { controls: Controls } {
+  build<TvV>(views: Views<Level, Body, TvV>) {
+    return leveled(this.info.id, this.spec.levels, (level) => this.make(views, level));
+  }
+
+  private make<TvV>(views: Views<Level, Body, TvV>, level: Is): GameDef<State<Level, Body>, ControlInput, TvV, PhoneView> & { controls: Controls } {
     const { id, name, blurb, players: [minPlayers, maxPlayers] } = this.info;
-    const { world: worldDef, round, controls, handlers, seats } = this.spec;
+    const { controls, handlers, seats } = this.spec;
+    const worldDef = forLevel(this.spec.world, level);
+    const round = forLevel(this.spec.round, level);
     const { physics } = worldDef;
     if (!Object.keys(controls).length) throw new Error(`${id}: a game needs a control`);
     for (const names of Object.values(seats ?? { all: Object.keys(controls) })) {
