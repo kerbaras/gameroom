@@ -81,7 +81,7 @@ export class Hub {
         conn.send({ t: 'pong', d: { c: msg.d.c, s: Date.now() } });
         return;
       case 'tv.hello':
-        return this.tvHello(conn, msg.d.tvToken);
+        return this.tvHello(conn, msg.d);
       case 'pad.hello':
         return this.padHello(conn, msg.d);
       case 'pad.look':
@@ -127,9 +127,22 @@ export class Hub {
     this.toLobby(room);
   }
 
-  /** Remembers the level the host picked for a game; one the game does not have changes nothing. */
+  /** Remembers the level the host picked for a game; one the game does not have, or the TV cannot draw, changes nothing. */
   private pickLevel(room: Room, def: GameDef, level?: string): void {
-    if (def.levels?.some(({ id }) => id === level)) room.levels[def.id] = level!;
+    if (room.tvLevels && def.levels?.some(({ id }) => id === level)) room.levels[def.id] = level!;
+  }
+
+  /**
+   * A TV page loaded before games had levels draws every game as its first, so the room forgets its picks while it is the TV,
+   * and a game it finds running on another level ends: it would score gates the TV shows somewhere else.
+   */
+  private tvKnowsLevels(room: Room, knows: boolean): void {
+    room.tvLevels = knows;
+    if (knows) return;
+    const def = room.phase === 'playing' ? gameById(room.gameId ?? '') : undefined;
+    const level = def && room.levels[def.id];
+    room.levels = {};
+    if (level && level !== def.levels?.[0]?.id) this.toLobby(room);
   }
 
   private start(room: Room, gameId: string, level?: string): boolean {
@@ -296,7 +309,7 @@ export class Hub {
     return held === role;
   }
 
-  private tvHello(conn: Conn, tvToken?: string): void {
+  private tvHello(conn: Conn, { tvToken, levels }: Extract<ClientMsg, { t: 'tv.hello' }>['d']): void {
     if (!this.claimRole(conn, 'tv')) return;
     const bound = this.bindings.get(conn);
     const current = bound?.role === 'tv' ? this.store.get(bound.code) : undefined;
@@ -309,6 +322,7 @@ export class Hub {
       conn.send({ t: 'error', d: { code: 'server_busy' } });
       return;
     }
+    this.tvKnowsLevels(room, levels === true);
     const links = this.linksFor(room.code);
     if (links.tv && links.tv !== conn) this.drop(links.tv);
     links.tv = conn;

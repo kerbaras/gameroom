@@ -21,7 +21,11 @@ export const RoomCode = z
   .regex(/^[A-HJ-NP-Z]{4}$/);
 
 export const ClientMsg = z.discriminatedUnion('t', [
-  z.object({ t: z.literal('tv.hello'), d: z.object({ tvToken: z.string().max(64).optional() }) }),
+  z.object({
+    t: z.literal('tv.hello'),
+    /** `levels` is set by a TV page that shows and draws levels; one loaded before games had them leaves it out. */
+    d: z.object({ tvToken: z.string().max(64).optional(), levels: z.boolean().optional() }),
+  }),
   z.object({
     t: z.literal('pad.hello'),
     d: z.object({
