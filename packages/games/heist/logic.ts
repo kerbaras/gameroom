@@ -31,7 +31,7 @@ export interface Vault {
   tickMs: number;
 }
 
-/** One vault a round, each with more guards walking faster. */
+/** The museum: one vault a round, each with more guards walking faster. */
 export const VAULTS: Vault[] = [
   {
     plan: [
@@ -93,7 +93,149 @@ export const VAULTS: Vault[] = [
     tickMs: 540,
   },
 ];
-export const ROUNDS = VAULTS.length;
+
+const BANK: Vault[] = [
+  {
+    plan: [
+      '#################',
+      '#S....#.*.#....*#',
+      '#.###.#...#.###.#',
+      '#...............#',
+      '#.#.##..*..##.#.#',
+      '#...............#',
+      '#.###.#...#.###.#',
+      '#*....#.*.#....X#',
+      '#################',
+    ],
+    patrols: [
+      [[1, 3], [15, 3]],
+      [[15, 5], [1, 5]],
+      [[7, 1], [9, 1], [9, 2], [7, 2]],
+    ],
+    tickMs: 640,
+  },
+  {
+    plan: [
+      '#################',
+      '#S......*......*#',
+      '#.#.#.#.#.#.#.#.#',
+      '#...............#',
+      '#.#.#.#.#.#.#.#.#',
+      '#.......*.......#',
+      '#.#.#.#.#.#.#.#.#',
+      '#*......*......X#',
+      '#################',
+    ],
+    patrols: [
+      [[1, 3], [15, 3]],
+      [[15, 5], [1, 5]],
+      [[5, 1], [5, 7]],
+      [[11, 7], [11, 1]],
+    ],
+    tickMs: 580,
+  },
+  {
+    plan: [
+      '#################',
+      '#S..#...*...#..*#',
+      '#...#.#####.#...#',
+      '#.......*.......#',
+      '#.###.#...#.###.#',
+      '#.....#.*.#.....#',
+      '#.#.###.#.###.#.#',
+      '#*......#......X#',
+      '#################',
+    ],
+    patrols: [
+      [[1, 3], [15, 3]],
+      [[5, 1], [11, 1]],
+      [[7, 5], [9, 5], [9, 4], [7, 4]],
+      [[2, 7], [7, 7]],
+      [[14, 7], [9, 7]],
+    ],
+    tickMs: 520,
+  },
+];
+
+const CASINO: Vault[] = [
+  {
+    plan: [
+      '#################',
+      '#S......*......*#',
+      '#..##..##..##...#',
+      '#...............#',
+      '#.##..##*.##..#.#',
+      '#...............#',
+      '#...##..##..##..#',
+      '#*......*......X#',
+      '#################',
+    ],
+    patrols: [
+      [[1, 3], [15, 3], [15, 5], [1, 5]],
+      [[5, 1], [11, 1]],
+      [[11, 7], [5, 7]],
+      [[1, 2], [1, 6]],
+    ],
+    tickMs: 580,
+  },
+  {
+    plan: [
+      '#################',
+      '#S...#..*..#...*#',
+      '#.#.....#.....#.#',
+      '#...##.....##...#',
+      '#.#.#..#*#..#.#.#',
+      '#...##.....##...#',
+      '#.#.....#.....#.#',
+      '#*...#..*..#...X#',
+      '#################',
+    ],
+    patrols: [
+      [[6, 3], [10, 3], [10, 5], [6, 5]],
+      [[3, 1], [3, 7]],
+      [[13, 7], [13, 1]],
+      [[1, 2], [1, 6]],
+      [[15, 6], [15, 2]],
+    ],
+    tickMs: 520,
+  },
+  {
+    plan: [
+      '#################',
+      '#S..#..*#*..#..*#',
+      '#...#.......#...#',
+      '#.#...#.#.#...#.#',
+      '#...#...*...#...#',
+      '#.#...#.#.#...#.#',
+      '#...#.......#...#',
+      '#*..#...#...#..X#',
+      '#################',
+    ],
+    patrols: [
+      [[5, 2], [11, 2]],
+      [[11, 6], [5, 6]],
+      [[3, 2], [3, 6]],
+      [[13, 6], [13, 2]],
+      [[5, 4], [11, 4]],
+      [[15, 2], [15, 6]],
+    ],
+    tickMs: 460,
+  },
+];
+
+/** A level is a building: its three vaults, how many guards walk the first one, and what it is built of. */
+interface Building {
+  look: 'museum' | 'bank' | 'casino';
+  vaults: Vault[];
+  /** A guard more walks each vault after it. */
+  guards: number;
+}
+export const LEVELS: Array<{ id: string; name: string; is: Building }> = [
+  { id: 'museum', name: 'Museum', is: { look: 'museum', vaults: VAULTS, guards: 2 } },
+  { id: 'bank', name: 'Bank', is: { look: 'bank', vaults: BANK, guards: 3 } },
+  { id: 'casino', name: 'Casino', is: { look: 'casino', vaults: CASINO, guards: 4 } },
+];
+export const ROUNDS = 3;
 
 export const cell = (x: number, y: number) => y * COLS + x;
 export const xy = (c: number): [number, number] => [c % COLS, Math.floor(c / COLS)];
@@ -149,6 +291,8 @@ interface Body {
   last: Dir | null;
 }
 interface Level {
+  /** The building's look. A vault entered before there were levels has none: it is the museum. */
+  look?: Building['look'];
   plan: string[];
   tickMs: number;
   start: number;
@@ -170,6 +314,7 @@ type Heist = World<Level, Body>;
 
 /** What the lookout's phone draws. */
 export interface GuardMap {
+  look: Building['look'];
   plan: string[];
   tickMs: number;
   guards: Array<{ at: number; dir: Dir; route: number[]; sight: number[] }>;
@@ -272,17 +417,18 @@ export const heist = game({
   blurb: 'One phone sees the guards. Everyone else sneaks out the gems.',
   players: [2, 8],
 })
-  .world<Level, Body>({
+  .levels(LEVELS)
+  .world<Level, Body>((building) => ({
     map(rng, players, round, before) {
-      const { plan, patrols, tickMs } = VAULTS[round - 1]!;
-      const guards = patrols.slice(0, round + 1).map((corners) => {
+      const { plan, patrols, tickMs } = building.vaults[round - 1]!;
+      const guards = patrols.slice(0, building.guards + round - 1).map((corners) => {
         const route = routeOf(plan, corners);
         return { route, at: Math.floor(rng() * route.length), lit: 0 };
       });
       const gems = find(plan, '*');
       while (gems.length > Math.min(5, 1 + players)) gems.splice(Math.floor(rng() * gems.length), 1);
       return {
-        plan, tickMs, guards, gems,
+        look: building.look, plan, tickMs, guards, gems,
         start: find(plan, 'S')[0]!,
         exit: find(plan, 'X')[0]!,
         lookout: before ? (Object.keys(before.bodies).indexOf(lookoutOf(before)) + 1) % players : 0,
@@ -321,7 +467,7 @@ export const heist = game({
         watch(world);
       },
     },
-  })
+  }))
   .round({
     count: ROUNDS,
     readyMs: BRIEF_MS,
@@ -352,6 +498,7 @@ export const heist = game({
         phase,
         phaseEndsAt: { brief: startsAt, play: finishAt, recap: endsAt }[phase],
         lookout: lookoutOf(world),
+        look: map.look ?? 'museum',
         plan: map.plan,
         gems: map.gems,
         thieves: Object.fromEntries(
@@ -382,8 +529,8 @@ export const heist = game({
       return { seat: role, big, note, done: role === 'thief' && out, buzz: spotted || back };
     },
     /** The lookout's phone has the guards and no thieves; a thief's phone has neither. */
-    scene({ role }, { map: { plan, tickMs, guards } }): GuardMap | undefined {
+    scene({ role }, { map: { look = 'museum', plan, tickMs, guards } }): GuardMap | undefined {
       if (role !== 'lookout') return undefined;
-      return { plan, tickMs, guards: guards.map((g) => ({ at: g.route[g.at]!, dir: facing(g), route: g.route, sight: sightOf(plan, g.route[g.at]!, facing(g)) })) };
+      return { look, plan, tickMs, guards: guards.map((g) => ({ at: g.route[g.at]!, dir: facing(g), route: g.route, sight: sightOf(plan, g.route[g.at]!, facing(g)) })) };
     },
   });
