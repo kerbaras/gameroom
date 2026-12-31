@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest';
-import { buildOf, liveBuild, moveTo } from './build';
+import { arrived, buildOf, liveBuild, moveTo } from './build';
 
 const page = (script: string) =>
   `<!doctype html><html><head><title>TapUp</title></head><body><div id="root"></div>${script}</body></html>`;
@@ -25,6 +25,21 @@ describe('the build the site serves', () => {
     expect(fetch).toHaveBeenCalledWith('/', { cache: 'no-store' });
   });
 
+  it('is a build other than the page\'s own only once that build\'s script is there', async () => {
+    const html = page('<script type="module" src="/assets/index-BBB.js"></script>');
+    const site = (script: boolean) =>
+      vi.fn(async (url: RequestInfo | URL) => (url === '/' ? { ok: true, text: async () => html } : { ok: script }) as Response);
+    // The site hands out the new page before the new script, for a moment after a deploy.
+    const early = site(false);
+    expect(await liveBuild(early, '/assets/index-AAA.js')).toBeUndefined();
+    expect(early).toHaveBeenLastCalledWith('/assets/index-BBB.js', { method: 'HEAD', cache: 'no-store' });
+    expect(await liveBuild(site(true), '/assets/index-AAA.js')).toBe('/assets/index-BBB.js');
+    // A page on the build the site serves has its script already.
+    const same = site(false);
+    expect(await liveBuild(same, '/assets/index-BBB.js')).toBe('/assets/index-BBB.js');
+    expect(same).toHaveBeenCalledTimes(1);
+  });
+
   it('is unknown while the site cannot be reached or answers with an error', async () => {
     expect(await liveBuild(vi.fn(async () => Promise.reject(new TypeError('offline'))))).toBeUndefined();
     expect(await liveBuild(answer('Bad gateway', false))).toBeUndefined();
@@ -37,14 +52,37 @@ describe('moving to a build', () => {
     return { getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => void kept.set(key, value) };
   };
 
-  it('reloads once for a build, and again for the one after it', () => {
+  it('reloads at once for a build, and for the one after it', () => {
     const reload = vi.fn();
     const kept = store();
-    expect(moveTo('/assets/index-BBB.js', reload, () => kept)).toBe(true);
-    // The reload brought the old page back: asking again would never end.
-    expect(moveTo('/assets/index-BBB.js', reload, () => kept)).toBe(false);
-    expect(moveTo('/assets/index-CCC.js', reload, () => kept)).toBe(true);
+    expect(moveTo('/assets/index-BBB.js', reload, () => kept, 1_000)).toBe(true);
+    expect(moveTo('/assets/index-CCC.js', reload, () => kept, 1_000)).toBe(true);
     expect(reload).toHaveBeenCalledTimes(2);
+  });
+
+  it('tries again later when the reload brought the page before back, each time after a longer wait, and not for ever', () => {
+    const reload = vi.fn();
+    const kept = store();
+    const move = (at: number) => moveTo('/assets/index-BBB.js', reload, () => kept, at);
+    expect(move(0)).toBe(true);
+    // The site is still settling: asking again at once would only bring the same page.
+    expect(move(4_000)).toBe(false);
+    expect(move(5_000)).toBe(true);
+    expect(move(14_000)).toBe(false);
+    expect(move(15_000)).toBe(true);
+    expect(move(30_000)).toBe(true);
+    expect(move(50_000)).toBe(true);
+    // A site that hands out the page before for good is not asked for it without end.
+    expect(move(3_600_000)).toBe(false);
+    expect(reload).toHaveBeenCalledTimes(5);
+    expect(moveTo('/assets/index-CCC.js', reload, () => kept, 3_600_000)).toBe(true);
+  });
+
+  it('reloads for a build a page before this one remembered by its name alone', () => {
+    const reload = vi.fn();
+    const kept = store();
+    kept.setItem('gameroom.build', '/assets/index-BBB.js');
+    expect(moveTo('/assets/index-BBB.js', reload, () => kept, 1_000)).toBe(true);
   });
 
   it('stays on the page when it cannot remember having reloaded', () => {
@@ -54,5 +92,14 @@ describe('moving to a build', () => {
     // Some browsers refuse the storage itself, not the write.
     expect(moveTo('/assets/index-BBB.js', reload, () => { throw new DOMException('denied', 'SecurityError'); })).toBe(false);
     expect(reload).not.toHaveBeenCalled();
+  });
+});
+
+describe('a page whose script arrived', () => {
+  it('forgets the loads its HTML made while the script was missing, and does not mind blocked storage', () => {
+    const removeItem = vi.fn();
+    arrived(() => ({ removeItem }));
+    expect(removeItem).toHaveBeenCalledWith('gameroom.blank');
+    expect(() => arrived(() => { throw new DOMException('denied', 'SecurityError'); })).not.toThrow();
   });
 });
