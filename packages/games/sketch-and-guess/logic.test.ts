@@ -312,10 +312,11 @@ describe('Sketch and Guess with a phone that is gone', () => {
   it('gives the turn of a drawer whose phone is gone to the next one, and keeps it for when they are back', () => {
     playGame(sketchAndGuess, 3, (g: Game) => {
       const gone = drawerSeat(g);
-      const turns = g.tv().turnsLeft;
+      const { turn, turnsLeft } = g.tv();
       g.connection(gone, false);
       g.advance(AWAY_MS);
-      expect(g.tv()).toMatchObject({ phase: 'choose', turnsLeft: turns });
+      // The turn that was put off is not one of the game's: the count on the TV stays as it was.
+      expect(g.tv()).toMatchObject({ phase: 'choose', turn, turnsLeft });
       expect(drawerSeat(g)).not.toBe(gone);
     });
   });

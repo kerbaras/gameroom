@@ -151,8 +151,11 @@ export const sketchAndGuess = game({
       acts: (t, players, away) => (t.word === null && !skipped(t, away) ? players.filter((id) => id === t.drawer) : []),
       end(t, { away }) {
         if (!t.order.includes(t.drawer)) return;
-        // Gone before a word was picked: the turn waits behind the next drawer who is here.
-        if (t.word === null && skipped(t, away)) t.queue.push(t.drawer);
+        // Gone before a word was picked: the turn waits behind the next drawer who is here, and is not counted yet.
+        if (t.word === null && skipped(t, away)) {
+          t.queue.push(t.drawer);
+          t.turn--;
+        }
         else t.word ??= t.choices[0]!;
       },
       next: ({ word, queue }) => (word !== null ? 'draw' : queue.length ? 'choose' : 'results'),
