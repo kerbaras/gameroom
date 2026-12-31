@@ -12,8 +12,10 @@ type TvView = ReturnType<typeof starCrew.tvView>;
 const secondsLeft = (until: number, now: number) => Math.max(0, Math.ceil((until - now) / 1000));
 
 export const starCrewUi: GameUi<TvView> = {
-  Tv({ view, players, now }) {
+  Tv({ view: sent, players, now }) {
     useTicker();
+    // For a moment after a deploy a new page can still hear from the server before it, whose ships have neither.
+    const view = { ...sent, ships: sent.ships.map((ship, i) => ({ ...ship, id: ship.id ?? i, away: ship.away ?? [] })) };
     const canvas = useRef<HTMLCanvasElement>(null);
     // The canvas draws every frame from whatever the newest view and player list are.
     const latest = useRef({ view, players, now });

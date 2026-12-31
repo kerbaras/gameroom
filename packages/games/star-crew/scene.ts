@@ -15,6 +15,7 @@ export interface SceneShip {
   dx: number;
   dy: number;
   rot: number;
+  till?: number;
   score: number;
   hitAt: number;
   firedAt: number;
@@ -86,6 +87,9 @@ export function createScene(canvas: HTMLCanvasElement) {
   /** Each tank's strength when it was first and last drawn, and when it last lost some: it flinches. */
   const tanks = new Map<number, { full: number; hp: number; hurtAt: number }>();
   let last = 0;
+  /** The time of the view drawn last, and how many ms after its time the TV gets one: the least of late, so one slow view does not count. */
+  let seen = 0;
+  let delay = Infinity;
   /** Canvas px per sky unit, and the sky's top-left corner. */
   let u = 1, ox = 0, oy = 0;
 
@@ -231,6 +235,8 @@ export function createScene(canvas: HTMLCanvasElement) {
       const ms = now - view.startsAt;
       const ahead = Math.min(AHEAD_MS, Math.max(0, ms - view.t));
       const t = view.t + ahead;
+      if (view.t !== seen) delay = Math.max(0, Math.min(delay + 5, ms - view.t));
+      seen = view.t;
       const frame = Math.min(100, now - last);
       last = now;
 
@@ -254,9 +260,11 @@ export function createScene(canvas: HTMLCanvasElement) {
         stamp(painted('plasma', [shot.paint], [LIVERY[owner % LIVERY.length]![2]]), shot.cell(now % 3_600_000), shot.pivot, SCALE.shot);
         g.restore();
       }
+      // A ship can stop at any moment, so it is drawn where it was as the view left and not guessed on to now: it would have to come back.
+      const known = Math.min(ahead, Math.max(0, ms - view.t - delay));
       const going = view.ships.map((s) => {
         const to = { x: s.x, y: s.y, a: s.a };
-        moveShip(to, s.dx, s.dy, s.rot, ahead);
+        moveShip(to, s.dx, s.dy, s.rot, Math.min(known, (s.till ?? Infinity) - view.t));
         return to;
       });
       const nudge = nudges(going);

@@ -142,6 +142,8 @@ export interface Flash { id: number; k: 'pop' | 'hit' | 'spark' | 'star'; x: num
 
 interface Pose { x: number; y: number; a: number }
 type Way = keyof Pose;
+/** A thumb pressing or lifting: the way it wants, when it moved, when the server heard, and when the ship does it. */
+interface Turn { v: number; made: number; got: number; at: number }
 export interface Ship {
   id: number;
   x: number;
@@ -150,6 +152,8 @@ export interface Ship {
   a: number;
   /** The way its crew is moving it: -1, 0 or 1 along or around each. */
   hold: Record<Way, number>;
+  /** Along each way, the last thing a thumb did that the ship is flying, and after it those still to be flown. Absent on a flight from before it was kept. */
+  turns?: Partial<Record<Way, Turn[]>>;
   /** Where the ship was at the end of each recent step, newest first: far enough back to cover the grace window. */
   trail: Pose[];
   score: number;
@@ -361,12 +365,13 @@ function step(world: Flight, rng: () => number): void {
     for (const foe of s.foes) if (foe.x < SKY_W) flash(s, foe.k === STAR ? 'spark' : 'pop', foe.x, foe.y);
     s.foes = [];
     s.bolts = [];
-    for (const ship of s.ships) if (phase === 'over' || crewOf(world, ship).length > 1) ship.hold = { x: 0, y: 0, a: 0 };
+    for (const ship of s.ships) if (phase === 'over' || crewOf(world, ship).length > 1) letGo(ship);
     s.wave = wave;
     s.nextSpawn = s.t + SWAP_MS + 600;
     if (sectorOf(s.sector).boss && wave === WAVES - 1 && phase !== 'over') s.boss = { due: s.t + SWAP_MS + BOSS.afterMs };
   }
   for (const ship of s.ships) {
+    fly(ship, s.t);
     moveShip(ship, ship.hold.x, ship.hold.y, ship.hold.a, STEP_MS);
     if (crewOf(world, ship).length === 1 && phase === 'play') {
       ship.a = 0;
@@ -427,23 +432,38 @@ const lateBy = (sky: Sky, { madeAt }: EngineCtx) => Math.max(0, sky.t - madeAt);
 /** The part of the game a thumb moved in. One that moved just as a wave ended was still playing that wave. */
 const waveOf = (ctx: EngineCtx) => timeline(ctx.madeAt - 1);
 
-/** Moves a ship along or around `way`. It has already flown on the old way since the thumb moved: those steps are flown again. */
+/** Lets go of everything a ship's crew was holding. */
+function letGo(ship: Ship): void {
+  ship.hold = { x: 0, y: 0, a: 0 };
+  ship.turns = {};
+}
+
+/**
+ * Moves a ship along or around `way`, from where the TV shows it: it never makes up for the internet with a jump.
+ * What a thumb did before the server had even heard of its last move is flown after that one, for as long as it was
+ * held, so a stall delays a hold and does not shorten it. Anything later was done watching the ship, and counts at once.
+ */
 function turn(world: Flight, pilot: Pilot, way: Way, v: number, ctx: EngineCtx): void {
   const ship = shipOf(world, pilot);
   const { t } = world.map;
   const { phase, until } = waveOf(ctx);
-  /** The wave ended while this was on its way: it counts up to then, and the seat is somebody else's now. */
-  const ended = phase === 'play' && t >= until;
-  if (!ended) {
-    if (ship.hold[way] === v) return;
-    ship.hold[way] = v;
-  }
-  const { trail } = ship;
-  for (let i = Math.min(trail.length - 1, Math.round(lateBy(world.map, ctx) / STEP_MS)) - 1; i >= 0; i--) {
-    const pose = { ...trail[i + 1]! };
-    const held = ended && t - (i + 1) * STEP_MS >= until ? 0 : v;
-    moveShip(pose, way === 'x' ? held : 0, way === 'y' ? held : 0, way === 'a' ? held : 0, STEP_MS);
-    trail[i]![way] = ship[way] = pose[way];
+  // The wave ended while this was on its way, and the seat is somebody else's now.
+  if (phase === 'play' && t >= until && crewOf(world, ship).length > 1) return;
+  const turns = ((ship.turns ??= {})[way] ??= []);
+  const before = turns.at(-1);
+  // A phone says again and again what its thumb is doing: that is not another move.
+  if ((before?.v ?? ship.hold[way]) === v) return;
+  const blind = !!before && ctx.madeAt < before.got;
+  if (!blind) turns.length = 0;
+  turns.push({ v, made: ctx.madeAt, got: ctx.t, at: blind ? Math.max(t, before.at + (before.v ? ctx.madeAt - before.made : 0)) : t });
+  fly(ship, t);
+}
+
+/** Has a ship do what its crew's thumbs did, as far as that is due. */
+function fly(ship: Ship, t: number): void {
+  for (const [way, turns] of Object.entries(ship.turns ?? {}) as Array<[Way, Turn[]]>) {
+    while (turns.length > 1 && turns[1]!.at <= t) turns.shift();
+    if (turns[0]) ship.hold[way] = turns[0].v;
   }
 }
 
@@ -490,7 +510,7 @@ export const starCrew = game({
       const working = crewOf(world, ship).includes(playerId);
       delete world.bodies[playerId];
       // The seats close up, so whatever the crew was holding no longer belongs to the same hands.
-      if (working) ship.hold = { x: 0, y: 0, a: 0 };
+      if (working) letGo(ship);
       if (aboard(world, ship).length) return;
       const sky = world.map;
       for (const dx of [-0.9, 0.1, 1]) flash(sky, 'pop', ship.x + dx, ship.y);
@@ -549,6 +569,8 @@ export const starCrew = game({
           dx: ship.hold.x,
           dy: ship.hold.y,
           rot: ship.hold.a,
+          /** When a hold that a stall delivered late is over, or the next one begins: no view leaves at that moment. */
+          till: Object.values(ship.turns ?? {}).reduce<number | undefined>((soonest, [, next]) => (next && next.at < (soonest ?? Infinity) ? next.at : soonest), undefined),
           score: ship.score,
           hitAt: ship.hitAt,
           firedAt: ship.firedAt,
