@@ -1,11 +1,13 @@
 import { DurableObject } from 'cloudflare:workers';
+import type { SavedGame } from '@tapup/engine/runtime';
 import { Hub, type Binding, type Conn } from '../src/hub';
 import { RoomStore, type Room } from '../src/rooms';
 import type { Env } from './index';
 
 const SAVED = 'room';
+const SAVED_GAME = 'game';
 const MAX_MESSAGE = 16 * 1024;
-/** How often a room with a game running checks whether it has something to save. */
+/** How often a room with a game running checks whether it has something to save: what a restart can take from the game. */
 const TICK_MS = 1_000;
 /** How stale the saved "last used" time may get before it is written again. */
 const ACTIVE_SLACK_MS = 5 * 60_000;
@@ -24,8 +26,9 @@ interface Attachment {
  *
  * Between events an idle room is dropped from memory with its sockets left open (hibernation), so
  * the room is saved whenever it changes and rebuilt from storage and the sockets' attachments on
- * the next event. A running game is the exception: its state and timers are in memory only, so the
- * room stays awake while it plays, and a game cut short by a restart ends back in the lobby.
+ * the next event. A running game is the exception: its timers are in memory, so the room stays
+ * awake while it plays. The game is saved every second it changes, and a restart (every deploy is
+ * one) goes on with it from there once the TV and the phones are back.
  */
 export class RoomObject extends DurableObject<Env> {
   private code = '';
@@ -35,6 +38,8 @@ export class RoomObject extends DurableObject<Env> {
   /** The room as last written to storage. */
   private saved: string | null = null;
   private savedActiveAt = 0;
+  /** The running game's `steps` when it was last written to storage; null with none stored. */
+  private savedSteps: number | null = null;
   private alarmAt: number | null = null;
   private tick: ReturnType<typeof setInterval> | undefined;
 
@@ -48,13 +53,18 @@ export class RoomObject extends DurableObject<Env> {
     });
     this.hub = new Hub(this.store, (msg, extra) => (extra === undefined ? console.log(msg) : console.log(msg, extra)));
     void ctx.blockConcurrencyWhile(async () => {
-      const [room, alarmAt] = await Promise.all([ctx.storage.get<Room>(SAVED), ctx.storage.getAlarm()]);
+      const [room, game, alarmAt] = await Promise.all([
+        ctx.storage.get<Room>(SAVED),
+        ctx.storage.get<SavedGame>(SAVED_GAME),
+        ctx.storage.getAlarm(),
+      ]);
       this.alarmAt = alarmAt;
-      if (room) this.restore(room);
+      if (room) this.restore(room, game);
+      else if (game) void ctx.storage.delete(SAVED_GAME);
     });
   }
 
-  private restore(room: Room): void {
+  private restore(room: Room, game?: SavedGame): void {
     this.code = room.code;
     this.saved = JSON.stringify({ ...room, lastActiveAt: 0 });
     this.savedActiveAt = room.lastActiveAt;
@@ -68,10 +78,11 @@ export class RoomObject extends DurableObject<Env> {
       if (binding.role === 'tv') tv = true;
       else seated.add(binding.seatId);
     }
-    // A restart closes every socket without a word, and takes the running game with it.
+    // A restart closes every socket without a word: the seats wait for their phones, and the game goes on from where it was saved.
     if (room.tvConnected && !tv) this.store.tvLeft(room);
     for (const seat of room.seats) if (seat.connected && !seated.has(seat.id)) this.store.padLeft(room, seat.id);
-    if (room.phase === 'playing') Object.assign(room, { phase: 'lobby', gameId: null, results: null, leavers: [], quit: [] });
+    if (game) this.savedSteps = -1;
+    if (room.phase === 'playing') this.hub.resume(room, game);
     this.settle();
   }
 
@@ -176,10 +187,10 @@ export class RoomObject extends DurableObject<Env> {
 
   /**
    * Run after every event: saves the room if it changed, sets the next wake-up, and keeps a playing
-   * room awake. Storage writes are the scarce thing here, so neither a message that changes nothing
+   * room awake, where it also runs every `TICK_MS`. Storage writes are the scarce thing here, so neither a message that changes nothing
    * but the time the room was last used nor a wake-up moving later costs one.
    */
-  private settle(): void {
+  private settle(onTick = false): void {
     const room = this.store.get(this.code);
     const json = room ? JSON.stringify({ ...room, lastActiveAt: 0 }) : null;
     if (json !== this.saved || (room && room.lastActiveAt - this.savedActiveAt > ACTIVE_SLACK_MS)) {
@@ -195,10 +206,25 @@ export class RoomObject extends DurableObject<Env> {
       if (at === null) void this.ctx.storage.deleteAlarm();
       else void this.ctx.storage.setAlarm(at);
     }
-    if (room?.phase === 'playing') this.tick ??= setInterval(() => this.settle(), TICK_MS);
+    if (room?.phase === 'playing') this.tick ??= setInterval(() => this.settle(true), TICK_MS);
     else if (this.tick !== undefined) {
       clearInterval(this.tick);
       this.tick = undefined;
+    }
+    this.saveGame(onTick);
+  }
+
+  /** A game changes with every input, so it is written once a tick at most; one that is over is removed at once. */
+  private saveGame(onTick: boolean): void {
+    const game = this.hub.gameOf(this.code);
+    const saved = game?.save();
+    if (!game || !saved) {
+      if (this.savedSteps !== null) void this.ctx.storage.delete(SAVED_GAME);
+      this.savedSteps = null;
+    } else if (onTick && game.steps !== this.savedSteps) {
+      this.savedSteps = game.steps;
+      // A game whose state cannot be stored still plays; it is the one a restart ends.
+      this.ctx.storage.put(SAVED_GAME, saved).catch((err: unknown) => console.log(`${saved.gameId}: not saved`, err));
     }
   }
 }

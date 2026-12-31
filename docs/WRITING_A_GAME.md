@@ -103,6 +103,7 @@ Rules:
 
 - **No I/O, no `Date.now()`, no `Math.random()`.** Time and randomness come from `ctx` (`now`, `rng`, `setTimer`, `clearTimer`). That is what makes the headless tests deterministic.
 - **Mutate the state in place** in `onInput`, `onTimer` and `onLeave`. After each of them the runtime calls `tvView` and every `padView` and sends only the views that changed, in full. There are no diffs to write and a reconnecting phone gets its view again for free.
+- **Everything the game knows is in the state, as plain data.** The server stores it while the game runs and goes on from it after a restart (every deploy is one): objects, arrays, `Set` and `Map` survive, a function or a value kept in a module variable does not. `packages/games/restart.test.ts` checks every game.
 - **Secrets stay out of `tvView`.** Dice, the true answer, who the liar is: only in the state and in the owning player's `padView`.
 - **Deadlines are server epoch ms.** `ctx.setTimer(name, ms)` returns the deadline; put it in the views and let the screens count down.
 - **Notice a phone that is away.** `onConnection` runs when a player's phone drops and when it is back; `ctx.connected(id)` answers at any time. They keep their seat for 60 s, so let go of anything they were holding and stop waiting on them. The console marks their avatar as away on the TV for you.
