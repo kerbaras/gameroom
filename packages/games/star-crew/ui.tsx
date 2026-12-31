@@ -47,7 +47,7 @@ export const starCrewUi: GameUi<never, TvView> = {
         <div className="sc__route" role="progressbar" aria-label="Mission flown" aria-valuenow={Math.round(Math.min(1, Math.max(0, t / PLAY_MS)) * 100)}>
           <span className="sc__flown" style={{ width: `${Math.min(1, Math.max(0, t / PLAY_MS)) * 100}%` }} />
         </div>
-        <div className="sc__crews">
+        <div className={`sc__crews${view.ships.length > 1 ? ' sc__crews--fleet' : ''}`}>
           {view.ships.map((ship, i) => (
             <section key={ship.crew.join()} className="sc__crew" data-testid="sc-crew" style={{ '--ship': LIVERY[i % LIVERY.length]![0] } as CSSProperties}>
               <span className="sc__score" data-testid="sc-score">
