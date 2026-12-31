@@ -275,11 +275,14 @@ function set(driver: Driver, control: 'steer' | 'gas' | 'brake', v: number, race
 
 /** Cars in race order: over the line first, then furthest round. */
 function order({ cars, track }: Race): Car[] {
-  const { toGo } = trackOf(track);
-  const left = new Map(cars.map((car) => [car, toGo(car.m.x, car.m.y, car.m.next)]));
+  const { toGo, checkpoints } = trackOf(track);
+  // Cars over the line in the same tick keep the places, and so the points, they have always had: nearest the next checkpoint first.
+  const left = new Map(
+    cars.map(({ m }) => [m, m.finishedAt ? Math.hypot(m.x - checkpoints[m.next]![0], m.y - checkpoints[m.next]![1]) : toGo(m.x, m.y, m.next)]),
+  );
   return [...cars].sort(
     (a, b) =>
-      (a.m.finishedAt || Infinity) - (b.m.finishedAt || Infinity) || b.m.passed - a.m.passed || left.get(a)! - left.get(b)!,
+      (a.m.finishedAt || Infinity) - (b.m.finishedAt || Infinity) || b.m.passed - a.m.passed || left.get(a.m)! - left.get(b.m)!,
   );
 }
 
