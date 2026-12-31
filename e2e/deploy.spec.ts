@@ -46,22 +46,20 @@ const buildOf = async (page: Page) => (await page.locator('script[type="module"]
 
 /**
  * The next deploy's files: a build names its scripts by their content, so the same code with its first script under a
- * new name is one. The script before stays beside it, as `scripts/keep-old-assets.mjs` leaves it. The game scripts
- * import the first one by name, so they follow it: a page still on the build before must not fetch one after this.
- * Returns the new script's name.
+ * new name is one. The game scripts import it by name, so each has a new name too, as in a real build: the browser keeps
+ * the ones it has fetched, and one of the build before would start that build's page inside this one. The scripts before
+ * stay beside them, as `scripts/keep-old-assets.mjs` leaves them. Returns the new page script's name.
  */
 function nextBuild(): string {
   rmSync(NEXT_BUILD, { recursive: true, force: true });
   cpSync(BUILT, NEXT_BUILD, { recursive: true });
+  const assets = `${NEXT_BUILD}/assets`;
+  const scripts = readdirSync(assets).filter((file) => file.endsWith('.js'));
+  const nextOf = (script: string) => script.replace(/\.js$/, '-next.js');
+  const renamed = (text: string) => scripts.reduce((all, script) => all.replaceAll(script, nextOf(script)), text);
+  for (const script of scripts) writeFileSync(`${assets}/${nextOf(script)}`, renamed(readFileSync(`${assets}/${script}`, 'utf8')));
   const html = readFileSync(`${NEXT_BUILD}/index.html`, 'utf8');
-  const entry = entryOf(html);
-  const next = `${entry}-next`;
-  const renamed = (text: string) => text.replaceAll(`${entry}.js`, `${next}.js`);
-  for (const name of readdirSync(`${NEXT_BUILD}/assets`).filter((file) => file.endsWith('.js'))) {
-    const file = `${NEXT_BUILD}/assets/${name}`;
-    if (name !== `${entry}.js`) writeFileSync(file, renamed(readFileSync(file, 'utf8')));
-  }
-  cpSync(`${NEXT_BUILD}/assets/${entry}.js`, `${NEXT_BUILD}/assets/${next}.js`);
+  const next = `${entryOf(html)}-next`;
   writeFileSync(`${NEXT_BUILD}/index.html`, renamed(html));
   return next;
 }
@@ -664,3 +662,45 @@ for (const game of ['Daydream', 'Toybox Tussle', 'Bluff It']) {
     await start();
   });
 }
+
+test('deploy: a game cut short while the TV was still naming it ends in the lobby, where every screen moves and the host starts again', async ({ browser }) => {
+  test.skip(process.env.E2E_SERVER !== 'worker', 'the Node server keeps its rooms in memory only');
+  test.setTimeout(90_000);
+  rmSync(STATE, { recursive: true, force: true });
+  await serve();
+  const { tv, ann, bob, code } = await openRoom(browser);
+  // The TV never gets the game's code, so the game is still being named when the server goes.
+  await tv.route(/\/assets\/count-up-.*\.js$/, () => {});
+  await chooseGame(ann, 'Count Up');
+  await gesture(ann.getByTestId('gesture'));
+  await expect(tv.locator('.launch')).toBeVisible();
+
+  const next = nextBuild();
+  await stop();
+  await tv.unrouteAll();
+  await serve(NEXT_BUILD);
+
+  for (const screen of [tv, ann, bob]) await expect.poll(() => buildOf(screen), { timeout: 30_000 }).toContain(next);
+  await expect(tv.getByTestId('code')).toHaveText(new RegExp(`^\\s*${[...code].join('\\s*')}\\s*$`));
+  await expectSeats(tv, ['Ann', 'Bob']);
+
+  await chooseGame(ann, 'Count Up');
+  await gesture(ann.getByTestId('gesture'));
+  await expect(tv.getByText(/^Tap!/)).toBeVisible({ timeout: 20_000 });
+});
+
+test('deploy: a game that has only just begun goes on after the server restarts', async ({ browser }) => {
+  test.skip(process.env.E2E_SERVER !== 'worker', 'the Node server keeps its rooms in memory only');
+  test.setTimeout(90_000);
+  rmSync(STATE, { recursive: true, force: true });
+  await serve();
+  const { tv, ann } = await openRoom(browser);
+  await chooseGame(ann, 'Count Up');
+  await gesture(ann.getByTestId('gesture'));
+  await expect(tv.locator('.launch--out')).toBeAttached({ timeout: 10_000 });
+
+  await stop();
+  await serve();
+
+  await expect(tv.getByTestId('results')).toBeVisible({ timeout: 60_000 });
+});

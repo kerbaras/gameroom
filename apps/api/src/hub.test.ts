@@ -747,7 +747,7 @@ describe('Hub', () => {
       expect(tv.last('room')!.d).toMatchObject({ phase: 'results', results: { [bobId]: 5 } });
     });
 
-    it('keeps the level a game was started on, with what was stored of the game and without', () => {
+    it('keeps the level a game was started on, also when it cannot go on', () => {
       vi.useFakeTimers();
       const before = setup();
       const host = fakeConn();
@@ -769,10 +769,7 @@ describe('Hub', () => {
         hub.resume(room, game);
         const tv = fakeConn();
         hub.handle(tv.conn, { t: 'tv.hello', d: { tvToken: room.tvToken, levels: true } });
-        // Without a stored game it is launched again after the grace.
-        if (!game) vi.advanceTimersByTime(RESUME_GRACE_MS + LOAD_CAP_MS + 5_000);
-        expect(tv.last('room')!.d).toMatchObject({ phase: 'playing', gameId: 'updraft', levels: { updraft: 'quake' } });
-        expect(gates(tv.last('view')!.d.v)).toBe(26);
+        expect(tv.last('room')!.d).toMatchObject({ phase: game ? 'playing' : 'lobby', levels: { updraft: 'quake' } });
         if (game) expect(tv.last('view')!.d.v).toEqual(view);
       }
     });
@@ -812,17 +809,15 @@ describe('Hub', () => {
       expect(kept.map((screen) => screen.last('room')?.d.phase)).toEqual(['lobby', 'lobby', 'lobby']);
     });
 
-    it('starts the game again when it was cut short before it was first saved', () => {
+    it('goes to the lobby when the game was cut short before it was first saved', () => {
       const { hub, tv, hello } = restarted({ withGame: false });
-      // The TV is back and has the game's code before any phone is.
-      vi.advanceTimersByTime(LAUNCH_MS);
-      hub.handle(tv.conn, { t: 'loaded', d: { gameId: 'count-up' } });
-      vi.advanceTimersByTime(RESUME_GRACE_MS - LAUNCH_MS - 1);
-      hello();
-      expect(tv.last('room')!.d).toMatchObject({ phase: 'playing', gameId: 'count-up' });
+      for (const screen of [tv, ...hello()]) expect(screen.last('room')!.d).toMatchObject({ phase: 'lobby', gameId: null });
+      vi.advanceTimersByTime(RESUME_GRACE_MS + LOAD_CAP_MS + 1);
       expect(tv.last('view')).toBeUndefined();
-      vi.advanceTimersByTime(LOAD_CAP_MS + 1);
-      expect(tv.last('view')).toBeDefined();
+
+      const [ann] = hello();
+      hub.handle(ann!.conn, { t: 'menu', d: { action: 'start', gameId: 'count-up' } });
+      expect(tv.last('room')!.d).toMatchObject({ phase: 'playing', gameId: 'count-up' });
     });
   });
 });
