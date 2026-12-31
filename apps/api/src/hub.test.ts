@@ -563,7 +563,7 @@ describe('Hub', () => {
     afterEach(() => vi.useRealTimers());
 
     /** Count Up 10 s in with three taps from Bob, then a new server that has only what was stored; the old one is left to run out. */
-    function restarted({ withGame = true, expired = false } = {}) {
+    function restarted({ withGame = true, expired = false, reshaped = false } = {}) {
       vi.useFakeTimers();
       const before = setup();
       const tokens = ['Ann', 'Bob'].map((name) => {
@@ -577,6 +577,9 @@ describe('Hub', () => {
       const view = before.tv.last('view')!.d;
       const room = structuredClone(before.store.get(before.code)!);
       const saved = withGame ? structuredClone(before.hub.gameOf(before.code)!.save()!) : undefined;
+
+      // The deploy came with a version that keeps its state in another shape.
+      if (reshaped) saved!.state = { taps: {} };
 
       const store = new RoomStore();
       const hub = new Hub(store);
@@ -633,8 +636,11 @@ describe('Hub', () => {
       expect(tv.last('room')!.d).toMatchObject({ phase: 'playing' });
     });
 
-    it('starts the game again when it was cut short before it was first saved', () => {
-      const { hub, tv, hello } = restarted({ withGame: false });
+    it.each([
+      ['it was cut short before it was first saved', { withGame: false }],
+      ['the new version cannot show what the old one saved', { reshaped: true }],
+    ])('starts the game again when %s', (_why, how) => {
+      const { hub, tv, hello } = restarted(how);
       // The TV is back and has the game's code before any phone is.
       vi.advanceTimersByTime(LAUNCH_MS);
       hub.handle(tv.conn, { t: 'loaded', d: { gameId: 'count-up' } });
