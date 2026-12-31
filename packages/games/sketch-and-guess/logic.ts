@@ -145,8 +145,8 @@ export const sketchAndGuess = game({
         } satisfies Partial<Table>);
       },
       acts: ({ word, drawer }, players) => (word === null ? players.filter((id) => id === drawer) : []),
-      end(t) {
-        if (t.order.includes(t.drawer)) t.word ??= t.choices[0]!;
+      end(t, { shown }) {
+        if (t.order.includes(t.drawer)) t.word ??= shown(t.drawer) ?? t.choices[0]!;
       },
       next: ({ word, queue }) => (word !== null ? 'draw' : queue.length ? 'choose' : 'results'),
     },
@@ -170,7 +170,7 @@ export const sketchAndGuess = game({
     },
     reveal: { ms: REVEAL_MS, next: ({ queue }) => (queue.length ? 'choose' : 'results') },
   })
-  .control('word', pick('Swipe up to draw it'), (t, _, word) => {
+  .control('word', pick('Swipe up to draw it', { share: true }), (t, _, word) => {
     t.word = word;
   })
   .control('ink', draw('Draw here'), (t, playerId, op) => {

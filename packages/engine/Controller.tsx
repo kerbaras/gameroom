@@ -79,6 +79,8 @@ export function Controller({ controls, view: told, send, now, Scene, Option, ahe
   const lastAt = useRef(0);
   const flush = useRef<(() => void) | null>(null);
   const [shown, show] = useState<string>();
+  // The phase this phone last chose in with a pick.
+  const [pickedIn, setPickedIn] = useState<number>();
   const [pressed, setPressed] = useState<SceneProps['press']>();
   const t = now();
   const waiting = t < view.startsAt;
@@ -95,16 +97,17 @@ export function Controller({ controls, view: told, send, now, Scene, Option, ahe
   useEffect(() => {
     if (beat !== null && !over) navigator.vibrate?.(12);
   }, [beat]);
-  const sendAs = (name: string) => (value: ControlInput['value'], madeAt = performance.now()) => {
-    if (controls[name]!.kind !== 'write') flush.current?.();
+  const sendAs = (name: string, looking?: true) => (value: ControlInput['value'], madeAt = performance.now()) => {
+    if (controls[name]!.kind !== 'write' && !looking) flush.current?.();
     // The server's clock, as this phone knows it, says when each input was made, not when a busy phone got to it; no two share a time.
     // To a player the signal comes when this screen shows it: an answer is timed from there, and anything sooner is too soon.
     const made = now() - Math.max(0, performance.now() - madeAt);
     const at = !signal ? made : go ? made - late : Math.min(made, signal.at - 1);
     lastAt.current = Math.max(Math.round(at), lastAt.current + 1);
     if (controls[name]!.kind === 'tap') setPressed({ control: name, at: lastAt.current });
-    const input = { control: name, value, at: lastAt.current, turn: view.turn };
-    if (ahead) setSent((all) => [...all.filter(({ turn, at }) => turn === view.turn && at > (told.heard ?? 0)), input]);
+    const input: ControlInput = { control: name, value, at: lastAt.current, turn: view.turn, shown: looking };
+    if (controls[name]!.kind === 'pick' && !looking) setPickedIn(view.turn);
+    if (ahead && !looking) setSent((all) => [...all.filter(({ turn, at }) => turn === view.turn && at > (told.heard ?? 0)), input]);
     send(input);
   };
   const all = Object.entries(controls).filter(([name]) => view.use?.includes(name) ?? true);
@@ -170,8 +173,12 @@ export function Controller({ controls, view: told, send, now, Scene, Option, ahe
             options={view.options ?? []}
             chosen={view.chosen}
             shown={shown}
-            onShow={show}
+            onShow={(id) => {
+              show(id);
+              if (control.share && !over) sendAs(name, true)(id);
+            }}
             turn={view.turn}
+            again={pickedIn !== undefined && view.turn === pickedIn + 1}
             disabled={over}
             send={sendAs(name)}
             Picture={control.pictures ? Option : undefined}

@@ -107,6 +107,18 @@ describe('Sketch and Guess', () => {
     });
   });
 
+  it('picks the word on the phone of a drawer who swiped to one and did not choose in time', () => {
+    playGame(sketchAndGuess, 2, (g) => {
+      const third = choices(g, 0)[2]!;
+      g.input(0, { control: 'word', value: choices(g, 0)[1]!, at: g.now(), turn: 1, shown: true });
+      g.input(0, { control: 'word', value: third, at: g.now() + 1, turn: 1, shown: true });
+      expect(g.tv().phase).toBe('choose');
+      g.advance(CHOOSE_MS);
+      expect(g.tv().phase).toBe('draw');
+      expect(g.pad(0).big).toBe(third);
+    });
+  });
+
   it('shows the drawing on the TV and to the drawer only, and takes ink from nobody else', () => {
     playGame(sketchAndGuess, 3, (g) => {
       ink(g, 0, { ink: { stroke: 0, at: 0, color: 0, p: line(2) } }); // still choosing

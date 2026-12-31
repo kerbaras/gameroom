@@ -4,8 +4,14 @@ import { GestureSurface } from './client/gestures';
 import { CueSprite } from './client/sprites';
 import type { PickOption } from './controls';
 
+/**
+ * How long the thumb rests before a deck that follows one its player just chose from can be chosen from. The swipe
+ * again of a choice that seemed not to land arrives after the next deck has: it must not choose a card nobody has seen.
+ */
+const REST_MS = 700;
+
 /** One option at a time: swipe sideways to go round them, up to choose the one on show. */
-export function PickSurface({ label, options, chosen, shown, onShow, turn, disabled, send, Picture }: {
+export function PickSurface({ label, options, chosen, shown, onShow, turn, again, disabled, send, Picture }: {
   label: string;
   options: PickOption[];
   chosen?: string;
@@ -13,6 +19,8 @@ export function PickSurface({ label, options, chosen, shown, onShow, turn, disab
   shown?: string;
   onShow: (id: string) => void;
   turn?: number;
+  /** Its player chose from the deck of the phase before this one. */
+  again?: boolean;
   /** Nothing to choose: the options can only be looked through. */
   disabled: boolean;
   send: (id: string, madeAt?: number) => void;
@@ -22,15 +30,25 @@ export function PickSurface({ label, options, chosen, shown, onShow, turn, disab
   // Shown as locked from the swipe on, before the server's view says so. An option taken away in between was never chosen.
   const [cast, setCast] = useState<string>();
   useEffect(() => setCast(undefined), [turn, chosen]);
+  // The phase whose deck the thumb has rested on, and the swipes up that came too soon: each starts the rest over.
+  const [rested, setRested] = useState<number>();
+  const [early, setEarly] = useState(0);
+  useEffect(() => {
+    if (!again) return;
+    const id = window.setTimeout(() => setRested(turn), REST_MS);
+    return () => clearTimeout(id);
+  }, [again, turn, early]);
+  const resting = !!again && rested !== turn;
   const pictureId = useId();
   const pick = chosen ?? options.find((option) => option.id === cast)?.id;
   const at = Math.max(0, options.findIndex((option) => option.id === (pick ?? shown)));
   const option = options[at];
   if (!option) return null;
   const locked = pick !== undefined;
-  const off = disabled || locked;
+  const off = disabled || locked || resting;
 
   const choose = () => {
+    if (resting) setEarly((n) => n + 1);
     if (off) return;
     navigator.vibrate?.(12);
     setCast(option.id);
