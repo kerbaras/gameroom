@@ -69,10 +69,10 @@ test('each player sits at the table as the avatar they built, through to the res
       const resized = await picture.locator('[data-subject]').evaluateAll((all) => all.filter((one) => getComputedStyle(one).height !== 'auto').length);
       expect(resized).toBe(0);
       await expect(tellerPhone.getByTestId('gesture')).toHaveAccessibleDescription(/^Dream card with an? .+ and an? .+$/);
-      // On its side, also on a small phone under the browser's bars, the cards show and the field can be tapped.
+      // On its side, under the browser's bars and on half a screen, the cards show and the field can be tapped.
       const upright = tellerPhone.viewportSize()!;
-      for (const height of [320, 250]) {
-        await tellerPhone.setViewportSize({ width: 568, height });
+      for (const [width, height] of [[568, 320], [568, 250], [360, 400]] as const) {
+        await tellerPhone.setViewportSize({ width, height });
         expect((await picture.boundingBox())!.height).toBeGreaterThan(70);
         await expect(tellerPhone.getByTestId('controller-option')).toBeInViewport({ ratio: 1 });
         await tellerPhone.getByTestId('controller-field').tap();
