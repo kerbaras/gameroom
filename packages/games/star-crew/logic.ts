@@ -481,7 +481,10 @@ export const starCrew = game({
         flashes: [],
       };
     },
-    spawn: (index, count): Pilot => ({ ship: index < crewSizes(count)[0]! ? 0 : 1 }),
+    spawn: (index, count, _sky, _before, { connected }): Pilot => ({
+      ship: index < crewSizes(count)[0]! ? 0 : 1,
+      ...(connected ? {} : { awayAt: -READY_MS }),
+    }),
     leave(world, playerId) {
       const ship = shipOf(world, world.bodies[playerId]!);
       const working = crewOf(world, ship).includes(playerId);

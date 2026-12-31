@@ -340,6 +340,18 @@ describe('Star Crew', () => {
       g.advance(600);
       expect(g.tv().ships[0]!.away).toEqual(['p1']);
     });
+    // Already away as the game begins, which no connection event tells it.
+    const begun: typeof starCrew = {
+      ...starCrew,
+      init: (ctx, players, level) => starCrew.init(ctx, players.map((p, i) => ({ ...p, connected: i > 0 })), level),
+    };
+    playGame(begun, 3, (g) => {
+      g.advance(READY + 100);
+      expect(g.tv().ships[0]).toMatchObject({ crew: ['p2', 'p3'], away: ['p1'] });
+      g.connection(0, true);
+      g.advance(100);
+      expect(g.tv().ships[0]).toMatchObject({ crew: ['p1', 'p2', 'p3'], away: [] });
+    });
   });
 
   it('keeps a hold when a player who was away leaves for good, since no station changes hands', () => {
