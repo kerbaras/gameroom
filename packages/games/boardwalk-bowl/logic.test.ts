@@ -226,13 +226,14 @@ describe('Boardwalk Bowl levels', () => {
     }
   });
 
-  it('can be struck on every rack but the big split, which takes two balls', () => {
+  it('can be cleared on every rack, the big split by two balls or one steep diagonal', () => {
     for (const { name, rack } of RACKS) {
       const left = throws.map((ball) => roll(ball, ALL_PINS, false, { rack }).standing);
       expect(left.includes(0), name).toBe(name !== 'The Big Split');
       const spare = left.some((standing) => throws.some((ball) => roll(ball, standing, false, { rack }).standing === 0));
       expect(spare, name).toBe(true);
     }
+    expect(roll({ power: 0.1, aim: 0.6 }, ALL_PINS, false, { rack: RACKS[4]!.rack }).standing).toBe(0);
   });
 
   it('plays both sides of a rack alike', () => {
