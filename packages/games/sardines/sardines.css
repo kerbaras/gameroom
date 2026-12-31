@@ -31,7 +31,7 @@
   -webkit-text-stroke: 1.2vh #1b0d3c; paint-order: stroke fill;
   animation: sd-pop 0.45s cubic-bezier(0.2, 1.6, 0.4, 1) both;
 }
-/* Out of the way of a hiding spot in the top half of the vault. */
+/* Out of the way of a hiding spot in the top half of the vault, or of a lamp at the very top of it. */
 .sd__banner--low { top: auto; bottom: 14vh; }
 .sd__how {
   position: absolute; left: 4vw; right: 4vw; bottom: 5vh; text-align: center;
