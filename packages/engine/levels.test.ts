@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { game, hold, tap } from '.';
+import type { SavedGame } from './runtime';
 import { playGame } from './testing';
 
 const LEVELS = [
@@ -106,6 +107,19 @@ describe('a game with levels', () => {
       { level: 'hard' },
     );
     expect(hard.scores).toEqual({ p1: 5, p2: 0 });
+  });
+
+  it('goes on with a game saved before it had levels as its first', () => {
+    let saved: SavedGame | null = null;
+    playGame(runners(), 1, (g) => void (saved = structuredClone(g.save())));
+    delete (saved!.state as { level?: string }).level;
+    const resumed = playGame(runners(), saved!, (g) => {
+      g.advance(600);
+      expect(g.tv().map).toEqual({ length: 10 });
+      g.input(0, { control: 'run', value: true, at: 1 });
+      g.advance(60_000);
+    });
+    expect(resumed.scores.p1).toBeGreaterThan(0);
   });
 
   it('needs a level, and no two with one id', () => {

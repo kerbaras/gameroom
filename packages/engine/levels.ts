@@ -28,7 +28,8 @@ export function leveled<Is, S extends object, In, TvV, PadV, D extends GameDef<S
   }
   type Leveled = S & { level: string };
   const first = levels[0]!.id;
-  const of = (s: S) => defs.get((s as Leveled).level)!;
+  // A game saved before it had levels is on none: it was the first.
+  const of = (s: S) => defs.get((s as Leveled).level) ?? defs.get(first)!;
   return {
     ...defs.get(first)!,
     levels: levels.map(({ id, name }) => ({ id, name })),
