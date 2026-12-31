@@ -50,7 +50,7 @@ function Results({ room }: { room: RoomState }) {
 
 export function Tv() {
   const { room: lastRoom, welcome, error, status, transport, view, link } = useRoom(
-    (link) => link.send({ t: 'tv.hello', d: { tvToken: storage.get(TV_TOKEN) } }),
+    (link) => link.send({ t: 'tv.hello', d: { tvToken: storage.get(TV_TOKEN), levels: true } }),
     () => storage.get(TV_ROOM),
   );
 

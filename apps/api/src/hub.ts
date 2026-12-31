@@ -70,7 +70,7 @@ export class Hub {
         conn.send({ t: 'pong', d: { c: msg.d.c, s: Date.now() } });
         return;
       case 'tv.hello':
-        return this.tvHello(conn, msg.d.tvToken);
+        return this.tvHello(conn, msg.d);
       case 'pad.hello':
         return this.padHello(conn, msg.d);
       case 'pad.look':
@@ -116,9 +116,9 @@ export class Hub {
     this.toLobby(room);
   }
 
-  /** Remembers the level the host picked for a game; one the game does not have changes nothing. */
+  /** Remembers the level the host picked for a game; one the game does not have, or the TV cannot draw, changes nothing. */
   private pickLevel(room: Room, def: GameDef, level?: string): void {
-    if (def.levels?.some(({ id }) => id === level)) room.levels[def.id] = level!;
+    if (room.tvLevels && def.levels?.some(({ id }) => id === level)) room.levels[def.id] = level!;
   }
 
   private start(room: Room, gameId: string, level?: string): boolean {
@@ -241,7 +241,7 @@ export class Hub {
           this.broadcast(room);
         },
         log: this.log,
-    }, undefined, room.levels[def.id]);
+    }, undefined, room.tvLevels ? room.levels[def.id] : undefined);
     this.games.set(code, game);
     return game;
   }
@@ -284,7 +284,7 @@ export class Hub {
     return held === role;
   }
 
-  private tvHello(conn: Conn, tvToken?: string): void {
+  private tvHello(conn: Conn, { tvToken, levels }: Extract<ClientMsg, { t: 'tv.hello' }>['d']): void {
     if (!this.claimRole(conn, 'tv')) return;
     const bound = this.bindings.get(conn);
     const current = bound?.role === 'tv' ? this.store.get(bound.code) : undefined;
@@ -297,6 +297,7 @@ export class Hub {
       conn.send({ t: 'error', d: { code: 'server_busy' } });
       return;
     }
+    room.tvLevels = levels === true;
     const links = this.linksFor(room.code);
     if (links.tv && links.tv !== conn) this.drop(links.tv);
     links.tv = conn;
