@@ -136,6 +136,30 @@ describe('Hub', () => {
     hub.handle(host.conn, { t: 'menu', d: { action: 'focus', gameId: 'count-up' } });
     expect(tv.last('room')!.d.focus).toBe('count-up');
   });
+  it('plays a game on its first level once told the TV is behind, until a TV page says hello again', () => {
+    vi.useFakeTimers();
+    const { hub, tv, code } = setup();
+    const host = fakeConn();
+    const guest = fakeConn();
+    hub.handle(host.conn, { t: 'pad.hello', d: { code, name: 'Ann' } });
+    hub.handle(guest.conn, { t: 'pad.hello', d: { code, name: 'Bob' } });
+    hub.handle(host.conn, { t: 'menu', d: { action: 'focus', gameId: 'updraft', level: 'quake' } });
+
+    hub.firstLevels(code);
+    hub.handle(host.conn, { t: 'menu', d: { action: 'start', gameId: 'updraft', level: 'quake' } });
+    expect(tv.last('room')!.d).toMatchObject({ phase: 'playing', levels: {} });
+    vi.advanceTimersByTime(LOAD_CAP_MS + 5_000);
+    const course = (tv.last('view')!.d.v as { course: Array<{ half: number }> }).course;
+    expect(course.filter((mark) => mark.half > 0)).toHaveLength(18);
+
+    // The page that says hello next draws every level, and a game in play is left as it is.
+    hub.handle(host.conn, { t: 'menu', d: { action: 'end' } });
+    const reloaded = fakeConn();
+    hub.handle(reloaded.conn, { t: 'tv.hello', d: { tvToken: tv.last('welcome')!.d.token, levels: true } });
+    hub.handle(host.conn, { t: 'menu', d: { action: 'start', gameId: 'updraft', level: 'quake' } });
+    hub.firstLevels(code);
+    expect(reloaded.last('room')!.d).toMatchObject({ phase: 'playing', levels: { updraft: 'quake' } });
+  });
   it('keeps a game on its first level while the TV is a page loaded before games had levels', () => {
     vi.useFakeTimers();
     const { hub, tv, code } = setup();
