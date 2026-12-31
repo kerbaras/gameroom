@@ -35,8 +35,6 @@ interface HeldStart {
   /** The start the room's host asked for last, and the seat that asked. */
   raw: unknown;
   by: string;
-  /** The screens sent for the new build. */
-  moving: string[];
   /** How many more times it waits for a screen that is still away when its time is up. */
   waits: number;
   timer: ReturnType<typeof setTimeout>;
@@ -68,6 +66,8 @@ export class RoomObject extends DurableObject<Env> {
   private build: string | undefined;
   /** The screens already sent for this build: one that came back without it is not sent again. */
   private readonly sent = new Set<string>();
+  /** The screens sent for this build that a start still waits for. */
+  private readonly moving = new Set<string>();
   private held: HeldStart | undefined;
 
   constructor(ctx: DurableObjectState, env: Env) {
@@ -157,8 +157,8 @@ export class RoomObject extends DurableObject<Env> {
     }
     if (this.held) {
       // A phone on the page before that took a seat meanwhile moves too.
-      this.held.moving.push(...this.sendBehind());
-      if (this.held.moving.every((screen) => this.onBuild(screen))) this.startHeld();
+      this.sendBehind();
+      if (this.moved()) this.startHeld();
     }
     this.settle();
   }
@@ -189,26 +189,29 @@ export class RoomObject extends DurableObject<Env> {
       return true;
     }
     if (this.build === undefined) return false;
-    const moving = this.sendBehind();
-    if (moving.length === 0) return false;
-    this.held = { raw, by: host.seatId, moving, waits: MAX_WAITS, timer: setTimeout(() => this.startHeld(), UPDATE_MS) };
+    this.sendBehind();
+    // Screens sent for a start the host has dropped since are waited for by this one.
+    if (this.moved()) return false;
+    this.held = { raw, by: host.seatId, waits: MAX_WAITS, timer: setTimeout(() => this.startHeld(), UPDATE_MS) };
     return true;
   }
 
-  /** Closes the socket of every screen behind this server's build that was not sent before, and names those screens. */
-  private sendBehind(): string[] {
-    const behind = this.ctx.getWebSockets().filter((ws) => {
+  /** Closes the socket of every screen behind this server's build that was not sent before; a start waits for those. */
+  private sendBehind(): void {
+    for (const ws of this.ctx.getWebSockets()) {
       const { binding, build } = attached(ws) ?? {};
-      return binding && build !== this.build && !this.sent.has(screenOf(binding));
-    });
-    const screens = behind.map((ws) => screenOf(attached(ws)!.binding!));
-    for (const [i, ws] of behind.entries()) {
-      this.sent.add(screens[i]!);
+      if (!binding || build === this.build || this.sent.has(screenOf(binding))) continue;
+      this.sent.add(screenOf(binding));
+      this.moving.add(screenOf(binding));
       // What it held is its page's to take back on the next socket.
       ws.serializeAttachment(null);
       this.gone(ws);
     }
-    return screens;
+  }
+
+  /** True once every screen a start waits for is back on this server's build. */
+  private moved(): boolean {
+    return [...this.moving].every((screen) => this.onBuild(screen));
   }
 
   private connected(screen: string): boolean {
@@ -227,7 +230,7 @@ export class RoomObject extends DurableObject<Env> {
 
   /**
    * Starts the game the host asked for, on the socket the room's host has now. A start the room turns down while a screen is
-   * still loading its new page (the host's own, or a player the game cannot do without) waits for it a little longer.
+   * still loading its new page (the host's own, the TV, or a player the game cannot do without) waits for it a little longer.
    */
   private startHeld(): void {
     if (!this.held) return;
@@ -239,14 +242,17 @@ export class RoomObject extends DurableObject<Env> {
         const binding = attached(ws)?.binding;
         return binding?.role === 'pad' && binding.seatId === seatId;
       });
-    const away = held.moving.some((screen) => !this.connected(screen));
-    if (away && held.waits > 0 && (!pad(held.by) || !this.hub.canStart(this.code, held.raw))) {
+    const away = [...this.moving].some((screen) => !this.connected(screen));
+    const ready = pad(held.by) && this.connected('tv') && this.hub.canStart(this.code, held.raw);
+    if (away && held.waits > 0 && !ready) {
       this.held = { ...held, waits: held.waits - 1, timer: setTimeout(() => this.startHeld(), UPDATE_MS) };
       return;
     }
-    // The one who asked may have handed the room over meanwhile.
+    // A screen that has not moved by now is not waited for again.
+    this.moving.clear();
+    // The one who asked may have handed the room over meanwhile; a start nobody here asked for is dropped.
     const host = pad(this.store.get(this.code)?.hostId);
-    if (host) this.hub.handle(this.connFor(host), held.raw);
+    if (host && pad(held.by)) this.hub.handle(this.connFor(host), held.raw);
     this.settle();
   }
 

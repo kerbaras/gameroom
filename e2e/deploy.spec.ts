@@ -357,6 +357,9 @@ test('deploy: a start held while the host hands over is the new host\'s to chang
   await chooseGame(bob, 'Jetski Dash');
   await gesture(bob.getByTestId('gesture'));
 
+  // Bob's start waits for Ann's phone as hers did.
+  await tv.waitForTimeout(3_000);
+  await expect(tv.getByTestId('stage')).toHaveCount(0);
   await expect(tv.getByTestId('stage')).toHaveAttribute('data-game', 'jetski-dash', { timeout: 25_000 });
   for (const screen of [tv, bob]) expect(await buildOf(screen)).toContain(next);
 });
