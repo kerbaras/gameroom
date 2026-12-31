@@ -1,8 +1,5 @@
 import { game, hold, walk } from '@tapup/engine';
-import {
-  CHECKPOINTS, CHECKPOINT_R, CRATES, CRATE_R, LANDING_Y, POND, RAMP, RESPAWN, START_X, Surface, TRAFFIC_COUNT, TRAFFIC_R, WORLD_H, WORLD_W,
-  surfaceAt, trafficAt,
-} from './track';
+import { CHECKPOINT_R, CRATE_R, START_X, Surface, TRACKS, TRAFFIC_R, WORLD_H, WORLD_W, trackOf, type Track } from './track';
 
 export const TICK_MS = 50;
 export const LAPS = 3;
@@ -78,6 +75,8 @@ interface Car {
 }
 
 interface Race {
+  /** The `Track.id` of the circuit it is run on. */
+  track: string;
   /** The race has been worked out up to here. */
   at: number;
   cars: Car[];
@@ -131,7 +130,8 @@ function hit(m: Motion, at: number): void {
 }
 
 /** Moves one car through `dt` seconds ending at `at`. */
-function drive(car: Car, at: number, dt: number, crates: number[]): void {
+function drive(car: Car, at: number, dt: number, crates: number[], track: Track): void {
+  const { jump } = track;
   const m = car.m;
   if (m.finishedAt) {
     // Over the line: it rolls to a stop on its own.
@@ -140,16 +140,16 @@ function drive(car: Car, at: number, dt: number, crates: number[]): void {
     m.y += Math.sin(m.a) * m.v * dt;
     return;
   }
-  if (m.wetUntil) {
+  if (m.wetUntil && jump) {
     if (at < m.wetUntil) return;
-    Object.assign(m, { wetUntil: 0, x: RESPAWN[0], y: RESPAWN[1], a: -Math.PI / 2, v: 0, wheel: 0 });
+    Object.assign(m, { wetUntil: 0, x: jump.respawn[0], y: jump.respawn[1], a: -Math.PI / 2, v: 0, wheel: 0 });
   }
   const flying = at < m.airUntil;
   if (!flying) {
     const pedal = car.crew.length === 2 ? pedalAt(car, at) : SOLO_THROTTLE;
     const want = valueAt(car.steer, at, m.freshFrom);
     m.wheel += clamp(want - m.wheel, -WHEEL_RATE * dt, WHEEL_RATE * dt);
-    const grass = surfaceAt(m.x, m.y) === Surface.Grass;
+    const grass = track.surfaceAt(m.x, m.y) === Surface.Grass;
     const top = (grass ? GRASS_SPEED : TOP_SPEED) * (pedal > 0 ? pedal : 1);
     if (pedal > 0 && m.v < top) m.v = Math.min(top, m.v + ACCEL * dt);
     else if (pedal < 0) m.v = Math.max(-REVERSE_SPEED, m.v - (m.v > 0 ? BRAKE : ACCEL) * dt);
@@ -169,16 +169,19 @@ function drive(car: Car, at: number, dt: number, crates: number[]): void {
     m.v *= 0.6;
   }
   // The ramp throws a fast car clear over the lagoon.
-  if (m.x > RAMP.x0 && m.x < RAMP.x1 && fromY >= RAMP.y0 && m.y < RAMP.y0 && -Math.sin(m.a) * m.v >= JUMP_SPEED) {
-    m.airUntil = at + ((m.y - LANDING_Y) / (-Math.sin(m.a) * m.v)) * 1000;
-    m.stunts++;
-    return;
+  if (jump) {
+    const { ramp, pond } = jump;
+    if (m.x > ramp.x0 && m.x < ramp.x1 && fromY >= ramp.y0 && m.y < ramp.y0 && -Math.sin(m.a) * m.v >= JUMP_SPEED) {
+      m.airUntil = at + ((m.y - jump.landingY) / (-Math.sin(m.a) * m.v)) * 1000;
+      m.stunts++;
+      return;
+    }
+    if (track.surfaceAt(m.x, m.y) === Surface.Pond) {
+      Object.assign(m, { wetUntil: at + SPLASH_MS, v: 0, x: clamp(m.x, pond.x - pond.rx + 2, pond.x + pond.rx - 2) });
+      return;
+    }
   }
-  if (surfaceAt(m.x, m.y) === Surface.Pond) {
-    Object.assign(m, { wetUntil: at + SPLASH_MS, v: 0, x: clamp(m.x, POND.x - POND.rx + 2, POND.x + POND.rx - 2) });
-    return;
-  }
-  CRATES.forEach(([x, y], i) => {
+  track.crates.forEach(([x, y], i) => {
     if (at < crates[i]! || Math.hypot(m.x - x, m.y - y) >= CAR_R + CRATE_R) return;
     if (Math.abs(m.v) >= SMASH_SPEED) {
       crates[i] = at + CRATE_BACK_MS;
@@ -190,28 +193,28 @@ function drive(car: Car, at: number, dt: number, crates: number[]): void {
     }
     hit(m, at);
   });
-  for (let i = 0; i < TRAFFIC_COUNT; i++) {
-    const t = trafficAt(i, at);
+  for (let i = 0; i < track.trafficCount; i++) {
+    const t = track.trafficAt(i, at);
     if (!bump(m, t.x, t.y, CAR_R + TRAFFIC_R)) continue;
     // A truck does not give way: the car loses its speed against it and is knocked askew.
     m.v *= 0.3;
     m.a += Math.sin(m.a - t.a) >= 0 ? 0.45 : -0.45;
     hit(m, at);
   }
-  const [cx, cy] = CHECKPOINTS[m.next]!;
+  const [cx, cy] = track.checkpoints[m.next]!;
   if (m.next !== 0 && Math.hypot(m.x - cx, m.y - cy) < CHECKPOINT_R) {
     m.passed++;
-    m.next = (m.next + 1) % CHECKPOINTS.length;
+    m.next = (m.next + 1) % track.checkpoints.length;
   }
 }
 
 /** Counts a lap for a car that went over the painted line, driven or shoved, since it stood at `from`. */
-function crossLine(car: Car, from: Motion, at: number): void {
+function crossLine(car: Car, from: Motion, at: number, track: Track): void {
   const m = car.m;
   if (m.next !== 0 || m.finishedAt || from.x >= START_X || m.x < START_X) return;
   // Where it met the line, not where the tick left it: a lap only counts on the tarmac.
   const y = from.y + ((m.y - from.y) * (START_X - from.x)) / (m.x - from.x);
-  if (Math.abs(y - CHECKPOINTS[0]![1]) >= CHECKPOINT_R || surfaceAt(START_X, y) !== Surface.Road) return;
+  if (Math.abs(y - track.checkpoints[0]![1]) >= CHECKPOINT_R || track.surfaceAt(START_X, y) !== Surface.Road) return;
   m.passed++;
   m.next = 1;
   m.lap++;
@@ -223,8 +226,9 @@ function crossLine(car: Car, from: Motion, at: number): void {
 function tick(race: Race): void {
   race.past.push({ at: race.at, cars: race.cars.map((car) => ({ ...car.m })), crates: [...race.crates] });
   if (race.past.length > REWIND_MS / TICK_MS + 2) race.past.shift();
+  const track = trackOf(race.track);
   const at = (race.at += TICK_MS);
-  for (const car of race.cars) drive(car, at, TICK_MS / 1000, race.crates);
+  for (const car of race.cars) drive(car, at, TICK_MS / 1000, race.crates, track);
   const grounded = (m: Motion) => !m.wetUntil && at >= m.airUntil;
   race.cars.forEach(({ m: a }, i) => {
     for (const { m: b } of race.cars.slice(i + 1)) {
@@ -239,7 +243,7 @@ function tick(race: Race): void {
     }
   });
   const before = race.past.at(-1)!.cars;
-  race.cars.forEach((car, i) => crossLine(car, before[i]!, at));
+  race.cars.forEach((car, i) => crossLine(car, before[i]!, at, track));
 }
 
 /** Replays the race from the tick that holds `at`, after a control changed in the past. */
@@ -269,8 +273,9 @@ function set(driver: Driver, control: 'steer' | 'gas' | 'brake', v: number, race
 }
 
 /** Cars in race order: over the line first, then furthest round. */
-function order({ cars }: Race): Car[] {
-  const toNext = (m: Motion) => Math.hypot(m.x - CHECKPOINTS[m.next]![0], m.y - CHECKPOINTS[m.next]![1]);
+function order({ cars, track }: Race): Car[] {
+  const { checkpoints } = trackOf(track);
+  const toNext = (m: Motion) => Math.hypot(m.x - checkpoints[m.next]![0], m.y - checkpoints[m.next]![1]);
   return [...cars].sort(
     (a, b) =>
       (a.m.finishedAt || Infinity) - (b.m.finishedAt || Infinity) || b.m.passed - a.m.passed || toNext(a.m) - toNext(b.m),
@@ -293,15 +298,17 @@ export const licenseToCrash = game({
   blurb: 'Two to a car: one steers, one has the pedals. Three laps, and the seats swap every lap.',
   players: [2, 8],
 })
-  .world({
+  .levels(TRACKS.map((track) => ({ id: track.id, name: track.name, is: track })))
+  .world((track) => ({
     map(_rng, players): Race {
       // Neighbours in the lobby share a car; an odd player out drives alone.
       const cars = Math.ceil(players / 2);
       // A lone driver rolls off on a fixed throttle, so that car takes the front of the grid: nobody sits still ahead of it.
       const slot = (i: number) => (players % 2 ? (i + 1) % cars : i);
       return {
+        track: track.id,
         at: 0,
-        crates: CRATES.map(() => 0),
+        crates: track.crates.map(() => 0),
         past: [],
         cars: Array.from({ length: cars }, (_, i) => ({
           id: i,
@@ -310,7 +317,7 @@ export const licenseToCrash = game({
           gas: [],
           brake: [],
           m: {
-            x: START_X - 8 - slot(i) * 14, y: CHECKPOINTS[0]![1], a: 0, v: 0, wheel: 0, airUntil: 0, wetUntil: 0, hitAt: 0,
+            x: START_X - 8 - slot(i) * 14, y: track.checkpoints[0]![1], a: 0, v: 0, wheel: 0, airUntil: 0, wetUntil: 0, hitAt: 0,
             lap: 0, next: 1, passed: 0, swapped: false, freshFrom: 0, finishedAt: 0, stunts: 0,
           },
         })),
@@ -339,7 +346,7 @@ export const licenseToCrash = game({
         }
       },
     },
-  })
+  }))
   .round({
     readyMs: READY_MS,
     playMs: RACE_MS,
@@ -362,6 +369,7 @@ export const licenseToCrash = game({
       const playerOf = (id: number | null) => Object.keys(bodies).find((player) => bodies[player]!.id === id) ?? null;
       return {
         ...clock,
+        track: trackOf(map.track).id,
         crates: map.crates.map((back) => map.at >= back),
         cars: map.cars.map((car) => ({
           id: car.id,
