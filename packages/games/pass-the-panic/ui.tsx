@@ -144,7 +144,8 @@ function Name({ name }: { name: string }) {
     watcher.observe(el);
     return () => watcher.disconnect();
   }, [name]);
-  const letters = [...name];
+  // Whole characters as the player sees them: an emoji or an accented letter is never split across the two lines.
+  const letters = [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(name)].map((part) => part.segment);
   const half = Math.ceil(letters.length / 2);
   return (
     <b ref={ref}>
