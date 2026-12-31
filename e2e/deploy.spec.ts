@@ -46,22 +46,20 @@ const buildOf = async (page: Page) => (await page.locator('script[type="module"]
 
 /**
  * The next deploy's files: a build names its scripts by their content, so the same code with its first script under a
- * new name is one. The script before stays beside it, as `scripts/keep-old-assets.mjs` leaves it. The game scripts
- * import the first one by name, so they follow it: a page still on the build before must not fetch one after this.
- * Returns the new script's name.
+ * new name is one. The game scripts import it by name, so each has a new name too, as in a real build: the browser keeps
+ * the ones it has fetched, and one of the build before would start that build's page inside this one. The scripts before
+ * stay beside them, as `scripts/keep-old-assets.mjs` leaves them. Returns the new page script's name.
  */
 function nextBuild(): string {
   rmSync(NEXT_BUILD, { recursive: true, force: true });
   cpSync(BUILT, NEXT_BUILD, { recursive: true });
+  const assets = `${NEXT_BUILD}/assets`;
+  const scripts = readdirSync(assets).filter((file) => file.endsWith('.js'));
+  const nextOf = (script: string) => script.replace(/\.js$/, '-next.js');
+  const renamed = (text: string) => scripts.reduce((all, script) => all.replaceAll(script, nextOf(script)), text);
+  for (const script of scripts) writeFileSync(`${assets}/${nextOf(script)}`, renamed(readFileSync(`${assets}/${script}`, 'utf8')));
   const html = readFileSync(`${NEXT_BUILD}/index.html`, 'utf8');
-  const entry = entryOf(html);
-  const next = `${entry}-next`;
-  const renamed = (text: string) => text.replaceAll(`${entry}.js`, `${next}.js`);
-  for (const name of readdirSync(`${NEXT_BUILD}/assets`).filter((file) => file.endsWith('.js'))) {
-    const file = `${NEXT_BUILD}/assets/${name}`;
-    if (name !== `${entry}.js`) writeFileSync(file, renamed(readFileSync(file, 'utf8')));
-  }
-  cpSync(`${NEXT_BUILD}/assets/${entry}.js`, `${NEXT_BUILD}/assets/${next}.js`);
+  const next = `${entryOf(html)}-next`;
   writeFileSync(`${NEXT_BUILD}/index.html`, renamed(html));
   return next;
 }
