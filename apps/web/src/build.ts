@@ -1,9 +1,14 @@
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import type { RoomPhase } from '@tapup/shared/protocol';
 import type { Status } from './net';
 import { BASE } from './site';
 
 const MOVED_TO = 'gameroom.build';
+/** Kept by the page's own HTML (`index.html`), which loads the page again when its script fails to arrive. */
+const BLANK = 'gameroom.blank';
+/** How often a page loads itself again for one build, and how long it waits before each further time, times the tries so far. */
+const MAX_MOVES = 5;
+const MOVE_AGAIN_MS = 5_000;
 const RETRY_MS = 5_000;
 /** How long a resting room can be on the build before without knowing: a deploy leaves its connections open. */
 const ASK_AGAIN_MS = 10_000;
@@ -13,36 +18,59 @@ export function buildOf(doc: Document): string | undefined {
   return doc.querySelector('script[type="module"][src]')?.getAttribute('src') ?? undefined;
 }
 
-/** The build the site serves now; `undefined` when the site cannot be asked. */
-export async function liveBuild(fetch: typeof globalThis.fetch = globalThis.fetch): Promise<string | undefined> {
+/**
+ * The build the site serves now; `undefined` when the site cannot be asked. For a moment after a deploy the site
+ * answers some requests from the new files and some from the old ones, so a build other than `own` counts only once
+ * its script is there too: a page that loaded itself again for a script that is missing would stay blank.
+ */
+export async function liveBuild(
+  fetch: typeof globalThis.fetch = globalThis.fetch,
+  own: string | undefined = buildOf(document),
+): Promise<string | undefined> {
   try {
     const page = await fetch(BASE, { cache: 'no-store' });
-    return page.ok ? buildOf(new DOMParser().parseFromString(await page.text(), 'text/html')) : undefined;
+    if (!page.ok) return undefined;
+    const build = buildOf(new DOMParser().parseFromString(await page.text(), 'text/html'));
+    if (!build || build === own) return build;
+    return (await fetch(build, { method: 'HEAD', cache: 'no-store' })).ok ? build : undefined;
   } catch {
     return undefined;
   }
 }
 
 /**
- * Loads the page again to reach `build`, once per build: a site that still hands out the page before must not be
- * asked for it without end. Returns whether it did.
+ * Loads the page again to reach `build`. The load can bring the page before back while the site is still settling, so
+ * it is tried again, each time after a longer wait and no more than `MAX_MOVES` times for a build: a site that hands
+ * out the page before for good must not be asked for it without end. Returns whether it did.
  */
 export function moveTo(
   build: string,
   reload: () => void = () => location.reload(),
   // Asked for inside the `try`: a browser that blocks storage throws on the read of `sessionStorage` itself.
   storage: () => Pick<Storage, 'getItem' | 'setItem'> = () => sessionStorage,
+  now = Date.now(),
 ): boolean {
   try {
     const store = storage();
-    if (store.getItem(MOVED_TO) === build) return false;
-    store.setItem(MOVED_TO, build);
+    const [moves, at, to] = (store.getItem(MOVED_TO) ?? '').split(' ');
+    const tries = to === build ? Number(moves) : 0;
+    if (tries >= MAX_MOVES || (tries > 0 && now - Number(at) < tries * MOVE_AGAIN_MS)) return false;
+    store.setItem(MOVED_TO, `${tries + 1} ${now} ${build}`);
   } catch {
     // Storage is blocked, so nothing would stop a second reload: stay on this page.
     return false;
   }
   reload();
   return true;
+}
+
+/** The page's script is running, so the next one that fails to arrive is counted from nothing. */
+export function arrived(storage: () => Pick<Storage, 'removeItem'> = () => sessionStorage): void {
+  try {
+    storage().removeItem(BLANK);
+  } catch {
+    // Nothing was stored.
+  }
 }
 
 /**
@@ -53,7 +81,6 @@ export function moveTo(
  * interrupted, and the room and the seat are kept by their tokens, so nobody has to do anything.
  */
 export function useLiveBuild(status: Status, rest: RoomPhase | null): void {
-  const [live, setLive] = useState<string>();
   useEffect(() => {
     if (status !== 'open' || rest === null) return;
     let wanted = true;
@@ -61,7 +88,9 @@ export function useLiveBuild(status: Status, rest: RoomPhase | null): void {
     const ask = async () => {
       const build = await liveBuild();
       if (!wanted) return;
-      if (build) setLive(build);
+      const own = buildOf(document);
+      // Asked of each answer, not of each new one: a load that brought the page before back is tried again later.
+      if (build && own && build !== own) moveTo(build);
       next = window.setTimeout(ask, build ? ASK_AGAIN_MS : RETRY_MS);
     };
     void ask();
@@ -70,9 +99,4 @@ export function useLiveBuild(status: Status, rest: RoomPhase | null): void {
       clearTimeout(next);
     };
   }, [status, rest]);
-
-  useEffect(() => {
-    const own = buildOf(document);
-    if (rest !== null && live && own && live !== own) moveTo(live);
-  }, [rest, live]);
 }
