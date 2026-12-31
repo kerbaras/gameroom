@@ -167,7 +167,7 @@ function calls({ heat, heats, fences }: TvView): { gate: string; ride: string } 
   return { gate: 'Riders ready…', ride: 'Mash to gallop!' };
 }
 
-export const tapDerbyUi: GameUi<never, TvView> = {
+export const tapDerbyUi: GameUi<TvView> = {
   Tv({ view, players, now }) {
     useTicker();
     const t = now();

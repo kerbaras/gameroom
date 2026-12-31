@@ -141,7 +141,7 @@ function Puller({ player, team, seat, view, beat }: { player: Player; team: Team
   );
 }
 
-export const tugOfWarUi: GameUi<never, Round> = {
+export const tugOfWarUi: GameUi<Round> = {
   Tv({ view: round, players, now }) {
     useTicker(33);
     const t = now();

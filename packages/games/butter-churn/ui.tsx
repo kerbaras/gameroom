@@ -102,7 +102,7 @@ function Churner({ player, fromEnd, grams, pace, action, leads, won }: { player:
   );
 }
 
-export const butterChurnUi: GameUi<never, TvView> = {
+export const butterChurnUi: GameUi<TvView> = {
   Tv({ view, players, now }) {
     useTicker();
     const t = now();

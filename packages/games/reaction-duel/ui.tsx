@@ -104,7 +104,7 @@ function Runner({ player, action, alert }: { player: Player; action: Run; alert:
 const status = (r: Result | undefined | null, over: boolean): string =>
   !r ? (over ? 'Too slow' : '…') : 'ms' in r ? `${r.ms} ms` : 'late' in r ? 'Too slow' : r.fooled ? 'Fooled!' : 'Too soon!';
 
-export const reactionDuelUi: GameUi<never, TvView> = {
+export const reactionDuelUi: GameUi<TvView> = {
   Tv({ view, players, now }) {
     useTicker(250);
     const reveal = view.phase === 'reveal';

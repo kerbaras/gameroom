@@ -71,7 +71,7 @@ function TvCard({ number, face, won, owner, pointed, fresh, missed }: {
   );
 }
 
-export const memoryMatchUi: GameUi<never, TvView> = {
+export const memoryMatchUi: GameUi<TvView> = {
   Tv({ view, players, now }) {
     useTicker(250);
     const byId = new Map(players.map((p) => [p.id, p]));

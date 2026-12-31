@@ -322,7 +322,7 @@ function tvStatus(view: TvView, players: Map<string, Player>, now: number) {
   return view.blast?.hits.length ? 'Direct hit!' : 'Just dirt.';
 }
 
-export const burrowBlastUi: GameUi<never, TvView> = {
+export const burrowBlastUi: GameUi<TvView> = {
   Tv({ view, players, now }) {
     useTicker(view.phase === 'flight' ? 33 : 130);
     const byId = new Map(players.map((p) => [p.id, p]));

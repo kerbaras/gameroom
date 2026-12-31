@@ -106,7 +106,7 @@ function Seat({
   );
 }
 
-export const puffPopUi: GameUi<never, TvView> = {
+export const puffPopUi: GameUi<TvView> = {
   Tv({ view, players, now }) {
     useTicker();
     const t = now();

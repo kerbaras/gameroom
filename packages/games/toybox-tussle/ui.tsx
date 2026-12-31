@@ -82,7 +82,7 @@ function ending(view: TvView, nameOf: (side: number) => string): string {
   return `No moves left: ${name} wins on gems`;
 }
 
-export const toyboxTussleUi: GameUi<ControlInput, TvView> = {
+export const toyboxTussleUi: GameUi<TvView> = {
   Tv({ view, players, now }) {
     useTicker(250);
     const byId = new Map(players.map((p) => [p.id, p]));

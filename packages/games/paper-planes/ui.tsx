@@ -7,7 +7,7 @@ import './paper-planes.css';
 
 const secondsLeft = (until: number, now: number) => Math.max(0, Math.ceil((until - now) / 1000));
 
-export const paperPlanesUi: GameUi<never, SceneView> = {
+export const paperPlanesUi: GameUi<SceneView> = {
   Tv({ view, players, now }) {
     useTicker();
     const canvas = useRef<HTMLCanvasElement>(null);

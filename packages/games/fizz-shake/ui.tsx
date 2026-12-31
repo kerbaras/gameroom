@@ -23,7 +23,7 @@ function sodaOf(color: number): Attachment[] {
 
 const secondsLeft = (until: number, now: number) => Math.max(0, Math.ceil((until - now) / 1000));
 
-export const fizzShakeUi: GameUi<never, TvView> = {
+export const fizzShakeUi: GameUi<TvView> = {
   Tv({ view, players, now }) {
     useTicker();
     const t = now();

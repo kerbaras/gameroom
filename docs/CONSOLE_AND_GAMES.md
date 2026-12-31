@@ -14,7 +14,7 @@ The framework owns the look and the cast. A game owns its rules, its stage and i
 
 ## Avatars
 
-A player's persona is `player.avatar`, on every `Player` a game receives (`init`, the `Tv` component's `players`, the `Pad` component's `me`):
+A player's persona is `player.avatar`, on every `Player` a game receives (`spawn` or `deal`, and the `Tv` component's `players`):
 
 ```ts
 type Avatar = { animal: number; color: number; outfit: number; accessory: number };

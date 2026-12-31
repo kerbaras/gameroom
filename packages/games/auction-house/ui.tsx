@@ -24,7 +24,7 @@ function LotSprite({ art, className }: { art: number; className?: string }) {
   return <i className={className ? `ah-lot ${className}` : 'ah-lot'} style={{ '--row': art } as CSSProperties} aria-hidden />;
 }
 
-export const auctionHouseUi: GameUi<never, TvView> = {
+export const auctionHouseUi: GameUi<TvView> = {
   Tv({ view, players, now }) {
     useTicker(250);
     const bidders = players.filter((p) => p.id in view.cash);

@@ -29,7 +29,7 @@ function Word({ mask }: { mask: string }) {
   );
 }
 
-export const sketchAndGuessUi: GameUi<never, TvView> = {
+export const sketchAndGuessUi: GameUi<TvView> = {
   Tv({ view, players, now }) {
     useTicker(250);
     const byId = new Map(players.map((p) => [p.id, p]));

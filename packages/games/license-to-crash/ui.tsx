@@ -91,7 +91,7 @@ const at = (x: number, y: number) => vars({ '--x': x, '--y': y });
 /** Whatever is lower on the screen is nearer, and drawn over what is behind it. */
 const depth = (y: number) => 10 + Math.round(y);
 
-export const licenseToCrashUi: GameUi<never, TvView> = {
+export const licenseToCrashUi: GameUi<TvView> = {
   Tv({ view, players, now }) {
     useTicker(50);
     const t = now();

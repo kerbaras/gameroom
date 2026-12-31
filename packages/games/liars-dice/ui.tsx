@@ -44,7 +44,7 @@ function Mate({ player, name, action, fx }: { player: Player | undefined; name: 
   );
 }
 
-export const liarsDiceUi: GameUi<never, TvView> = {
+export const liarsDiceUi: GameUi<TvView> = {
   Tv({ view, players, now }) {
     useTicker(250);
     const byId = new Map(players.map((p) => [p.id, p]));
