@@ -5,6 +5,11 @@ export const TURN_MS = 30_000;
 /** How long everyone's dice stay face up on the TV after a challenge. */
 export const REVEAL_MS = 9_000;
 /** Ones count as every face, so they cannot be bid on. */
+/**
+ * The whole seconds left of a turn that ends at `until`. A TV whose clock runs behind the server's would count a
+ * second more than the turn is long, so it stops at the turn's length.
+ */
+export const secondsLeft = (until: number, now: number) => Math.min(TURN_MS / 1000, Math.max(0, Math.ceil((until - now) / 1000)));
 export const WILD = 1;
 export const FACES = [2, 3, 4, 5, 6] as const;
 
