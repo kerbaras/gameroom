@@ -3,7 +3,7 @@ import { effectCanvas } from '@tapup/engine/client/sprites';
 import { frameAt, type Avatar } from '@tapup/engine/avatar';
 import { effectClips, type Effect } from '@tapup/engine/sprites';
 import type { Player } from '@tapup/shared/protocol';
-import { acrossIn, buildCourse, KINDS, LANE_PX, MAX_BEHIND_MS, SPIN_MS, STEP_MS, stepRace, type Mark, type Rider } from './logic';
+import { acrossIn, bayOf, buildCourse, KINDS, LANE_PX, markX, MAX_BEHIND_MS, SPIN_MS, STEP_MS, stepRace, type BayId, type Mark, type Rider } from './logic';
 import { riderPose } from './pose';
 import { fixtures, jetski, life, sheet, tile, TILE, TILE_SHEETS, type Fixture, type Material } from './sprites';
 
@@ -12,6 +12,8 @@ export interface SceneView {
   runMs: number;
   t: number;
   seed: number;
+  /** The bay being raced; the Lagoon when a race from before there were bays names none. */
+  bay?: BayId;
   riders: Record<string, Rider>;
   /** Each rider's score once the line is crossed, in metres. */
   final: Record<string, number> | null;
@@ -23,15 +25,42 @@ const ROWS_PX = 360;
 const LANE = LANE_PX;
 /** The channel the race is steered in: the lane and a tile each side, so a hull at the limit stays on the water. The banks take whatever is left of the screen. */
 const CHANNEL = LANE + 2 * TILE;
-/** Sprite pixels scrolled per ms of course. */
+/** Sprite pixels scrolled per ms of course on the Lagoon; a bay ridden faster scrolls faster. */
 const PX_PER_MS = 0.085;
 /** Where the leader rides, as a share of the screen height: the rest of the pack trails below. */
 const LEADER = 0.64;
 /** A puff of foam is left in the wake this often. */
 const PUFF_MS = 70;
 const INK = '#1b0d3c';
-/** What stands on the sand, and how much of it. */
-const SHORE: Array<[Fixture, number]> = [['palm', 0.2], ['bush', 0.32], ['rock', 0.4], ['flower', 0.54]];
+/** What a bay looks like beside the channel: the land, what stands on it and in the shallows (each up to its share of the tiles), and how many tiles of shallows the banks keep. */
+interface Shore {
+  land: Material;
+  onLand: Array<[Fixture, number]>;
+  inShallows: Array<[Fixture, number]>;
+  shallows: number;
+}
+const SHORES: Record<BayId, Shore> = {
+  lagoon: {
+    land: 'dunes',
+    onLand: [['palm', 0.2], ['bush', 0.32], ['rock', 0.4], ['flower', 0.54]],
+    inShallows: [['rock', 0.3], ['reed', 0.5], ['coral', 0.62]],
+    shallows: 0,
+  },
+  // Out past the beach: open water either side, thick with coral.
+  reef: {
+    land: 'dunes',
+    onLand: [['palm', 0.25], ['rock', 0.4]],
+    inShallows: [['coral', 0.42], ['rock', 0.56]],
+    shallows: 2,
+  },
+  // A river through the woods: grass to the water's edge, reeds at the foot of it.
+  rapids: {
+    land: 'meadow',
+    onLand: [['pine', 0.34], ['bush', 0.46], ['rock', 0.56], ['flower', 0.68]],
+    inShallows: [['reed', 0.45], ['rock', 0.7]],
+    shallows: 0,
+  },
+};
 /** How far below where it floats a sprite's feet are, so the middle of it is where it is hit. */
 const SUNK = 11;
 
@@ -69,6 +98,7 @@ export function createScene(canvas: HTMLCanvasElement) {
   let bursts: Burst[] = [];
   let course: Mark[] = [];
   let seed = -1;
+  let bayId: BayId | undefined;
   let camera = -1;
 
   /** A jetski sheet with the kit's paint swapped for the player's colour. */
@@ -141,9 +171,13 @@ export function createScene(canvas: HTMLCanvasElement) {
         stage.width = vw;
         stage.height = vh;
       }
-      if (view.seed !== seed) {
+      const bay = bayOf(view.bay);
+      const shore = SHORES[view.bay ?? 'lagoon'];
+      const pxPerMs = PX_PER_MS * bay.pace;
+      if (view.seed !== seed || view.bay !== bayId) {
         seed = view.seed;
-        course = buildCourse(seed);
+        bayId = view.bay;
+        course = buildCourse(seed, bay);
         camera = -1;
         bursts = [];
         home.clear();
@@ -168,18 +202,18 @@ export function createScene(canvas: HTMLCanvasElement) {
       const lead = Math.max(0, ...riders.map(([, f]) => along(f)));
       // Ease the camera so the leader spinning out slows the water instead of stopping it dead.
       camera = camera < 0 || Math.abs(lead - camera) > 600 ? lead : camera + (lead - camera) * 0.2;
-      const scroll = Math.round(camera * PX_PER_MS);
+      const scroll = Math.round(camera * pxPerMs);
       const front = Math.round(vh * LEADER);
       const left = Math.round(vw / 2) - CHANNEL / 2;
-      const toY = (d: number) => front - (Math.round(d * PX_PER_MS) - scroll);
+      const toY = (d: number) => front - (Math.round(d * pxPerMs) - scroll);
       const toX = (x: number) => left + TILE + Math.round(x * LANE);
       const inShot = (d: number) => toY(d) > -40 && toY(d) < vh + 100;
 
       // The banks wander: the sand comes right up to the channel or leaves a tile of shallows, full of rocks and reeds.
-      const shallows = (row: number, side: number) => Math.round(0.5 + 0.5 * Math.sin(row * 0.45 + (seed % 97) + side * 2.3) + 0.2 * Math.sin(row * 1.3 + side));
+      const shallows = (row: number, side: number) => shore.shallows + Math.round(0.5 + 0.5 * Math.sin(row * 0.45 + (seed % 97) + side * 2.3) + 0.2 * Math.sin(row * 1.3 + side));
       const columns = CHANNEL / TILE;
       const ground = (col: number, row: number): Material =>
-        col < -shallows(row, 0) || col >= columns + shallows(row, 1) ? 'dunes' : 'lagoon';
+        col < -shallows(row, 0) || col >= columns + shallows(row, 1) ? shore.land : 'lagoon';
       const chance = (col: number, row: number) => noise(col * 31.7 + row * 17.3 + (seed % 89));
       // Far things first, so whatever is nearer the bottom of the screen is drawn over them.
       const things: Array<{ y: number; draw: () => void }> = [];
@@ -203,7 +237,7 @@ export function createScene(canvas: HTMLCanvasElement) {
           const inChannel = col >= 0 && col < columns;
           if (inChannel) continue;
           const roll = chance(col + 0.5, row);
-          const stands = here === 'lagoon' ? (roll < 0.3 ? 'rock' : roll < 0.5 ? 'reed' : roll < 0.62 ? 'coral' : undefined) : SHORE.find(([, share]) => roll < share)?.[0];
+          const stands = (here === 'lagoon' ? shore.inShallows : shore.onLand).find(([, share]) => roll < share)?.[0];
           // Palms are wider than a tile, so they only take every other one.
           if (!stands || (stands === 'palm' && (col + row) % 2 !== 0)) continue;
           const at = { x: x + TILE / 2 + Math.round((chance(col, row + 0.5) - 0.5) * 8), y: y + 24 };
@@ -214,7 +248,7 @@ export function createScene(canvas: HTMLCanvasElement) {
       // The line is the kit's chequered tile laid bank to bank, with a flag on each bank.
       if (inShot(view.runMs)) {
         const y = toY(view.runMs);
-        const row = Math.floor((view.runMs * PX_PER_MS) / TILE);
+        const row = Math.floor((view.runMs * pxPerMs) / TILE);
         const [sx, sy] = fixtures.cell('finish', 0);
         const from = -shallows(row, 0);
         const to = columns + shallows(row, 1);
@@ -241,14 +275,14 @@ export function createScene(canvas: HTMLCanvasElement) {
       for (const [i, mark] of course.entries()) {
         if (!inShot(mark.at)) continue;
         const kind = KINDS[mark.kind]!;
-        const x = toX(mark.x);
+        const x = toX(markX(mark, raced));
         const y = toY(mark.at);
         things.push({
           y: y + SUNK,
           draw() {
             // Each sits in a ring of ripples, which is what says it is in the water and not on it.
             effect('ripple', (now + i * 131) % 528, x, y + SUNK - 2);
-            if (kind === 'buoy') cell(sheet('terrain-props'), fixtures.cell('buoy', now + i * 60), fixtures.pivot, x, y + SUNK + 2);
+            if (kind === 'buoy' || kind === 'coral') cell(sheet('terrain-props'), fixtures.cell(kind, now + i * 60), fixtures.pivot, x, y + SUNK + 2);
             else cell(sheet(kind), life.cell(kind === 'puffer' || kind === 'reefShark' ? 'swim' : 'idle', now + i * 190), life.pivot, x, y + SUNK, i % 2 === 1);
           },
         });

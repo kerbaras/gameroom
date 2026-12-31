@@ -10,10 +10,47 @@ export const LATE_MS = 1_500;
 export const DONE_MS = 2_500;
 
 /** The creatures on the cards, from the Sunset Club kit; `art/faces.png` has a row for each, in this order. */
-export const FACES = ['corgi', 'tabby', 'chick', 'turtle', 'bluebird', 'bee', 'koi', 'shark', 'bat', 'jelly', 'imp', 'mimic'] as const;
+export const FACES = [
+  'corgi', 'tabby', 'chick', 'turtle', 'bluebird', 'bee', 'koi', 'shark', 'bat', 'jelly', 'imp', 'mimic',
+  'gull', 'beetle', 'spider', 'puffer', 'drone', 'wisp',
+] as const;
+/** The first this many creatures have a twin in the opposite colours; `art/twins.png` has a row for each. */
+export const TWINS = 12;
+/** A twin's name on the TV: its creature's name and this. */
+export const TWIN = ' twin';
+const faceName = (face: number) => (face < FACES.length ? FACES[face]! : FACES[face - FACES.length]! + TWIN);
 
-/** Cards sit in this many rows on the TV. */
+/** Cards sit in this many rows on the TV, unless the level lays out more. */
 export const ROWS = 4;
+
+/** More players, more cards: 16, 20 or 24. */
+export const pairsFor = (players: number): number => (players <= 3 ? 8 : players <= 5 ? 10 : 12);
+
+/** A level is a board: how many pairs lie on it, in how many rows, and which creatures are on them. */
+interface Board {
+  rows: (players: number) => number;
+  pairs: (players: number) => number;
+  /** A twin of every creature lies on the board too, and a pair is two cards of the same creature in the same colours. */
+  twins: boolean;
+}
+
+export const LEVELS: Array<{ id: string; name: string; is: Board }> = [
+  { id: 'classic', name: 'Classic', is: { rows: () => ROWS, pairs: pairsFor, twins: false } },
+  // 30 cards, or 36 from four players on: every creature of the kit is on the largest board.
+  { id: 'big-board', name: 'Big Board', is: { rows: (players) => (players <= 3 ? 5 : 6), pairs: (players) => (players <= 3 ? 15 : 18), twins: false } },
+  { id: 'look-alikes', name: 'Look-alikes', is: { rows: () => ROWS, pairs: pairsFor, twins: true } },
+];
+
+/** The faces of a board's pairs. With twins, half as many creatures drawn at random, each with its twin. */
+function facesOf(pairs: number, twins: boolean, rng: () => number): number[] {
+  if (!twins) return Array.from({ length: pairs }, (_, face) => face);
+  const creatures = Array.from({ length: TWINS }, (_, face) => face);
+  for (let i = creatures.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [creatures[i], creatures[j]] = [creatures[j]!, creatures[i]!];
+  }
+  return creatures.slice(0, pairs / 2).flatMap((face) => [face, face + FACES.length]);
+}
 
 /**
  * Where a swipe takes the cursor, among the cards still face down. Left and right walk them in reading
@@ -21,7 +58,7 @@ export const ROWS = 4;
  * left. Up and down take the nearest one that way, in the same column when there is one. Returns `from`
  * when nothing lies that way.
  */
-export function step(open: readonly boolean[], from: number, dir: SwipeDir): number {
+export function step(open: readonly boolean[], from: number, dir: SwipeDir, rows = ROWS): number {
   if (dir === 'right') {
     const next = open.indexOf(true, from + 1);
     return next < 0 ? from : next;
@@ -30,7 +67,7 @@ export function step(open: readonly boolean[], from: number, dir: SwipeDir): num
     const previous = from > 0 ? open.lastIndexOf(true, from - 1) : -1;
     return previous < 0 ? from : previous;
   }
-  const columns = open.length / ROWS;
+  const columns = open.length / rows;
   const sign = dir === 'down' ? 1 : -1;
   let best = from;
   let bestCost = Infinity;
@@ -45,10 +82,8 @@ export function step(open: readonly boolean[], from: number, dir: SwipeDir): num
   return best;
 }
 
-/** More players, more cards: 16, 20 or 24. */
-export const pairsFor = (players: number): number => (players <= 3 ? 8 : players <= 5 ? 10 : 12);
-
 interface Card {
+  /** A creature of `FACES`, or the twin of the creature that many before it. */
   face: number;
   /** Player id of whoever matched it, or null while it is still in play. */
   owner: string | null;
@@ -56,6 +91,8 @@ interface Card {
 
 interface Table {
   cards: Card[];
+  /** How many rows the cards lie in. A game dealt before boards had levels has none, and lies in `ROWS`. */
+  rows?: number;
   /** Unmatched cards currently face up: at most two. */
   up: number[];
   /** Player ids in turn order. */
@@ -112,16 +149,19 @@ export const memoryMatch = game({
   blurb: 'Take turns flipping two cards. Find a pair, keep it and go again.',
   players: [2, 8],
 })
-  .table({
+  .levels(LEVELS)
+  .table((board) => ({
     deal(players, rng): Table {
-      const pairs = pairsFor(players.length);
-      const cards: Card[] = Array.from({ length: pairs * 2 }, (_, i) => ({ face: i % pairs, owner: null }));
+      const pairs = board.pairs(players.length);
+      const faces = facesOf(pairs, board.twins, rng);
+      const cards: Card[] = Array.from({ length: pairs * 2 }, (_, i) => ({ face: faces[i % pairs]!, owner: null }));
       for (let i = cards.length - 1; i > 0; i--) {
         const j = Math.floor(rng() * (i + 1));
         [cards[i], cards[j]] = [cards[j]!, cards[i]!];
       }
       return {
         cards,
+        rows: board.rows(players.length),
         up: [],
         order: players.map((p) => p.id),
         turn: Math.floor(rng() * players.length),
@@ -145,7 +185,7 @@ export const memoryMatch = game({
         if (phase === 'pick') ctx.again();
       }
     },
-  })
+  }))
   .phases({
     pick: {
       ms: TURN_MS,
@@ -159,15 +199,16 @@ export const memoryMatch = game({
     done: { ms: DONE_MS, next: () => 'results' },
   })
   .control('move', swipe('Swipe to a card'), (table, playerId, dir) => {
-    table.cursors[playerId] = step(isOpen(table), table.cursors[playerId] ?? 0, dir);
+    table.cursors[playerId] = step(isOpen(table), table.cursors[playerId] ?? 0, dir, table.rows);
   })
   .control('flip', tap('Tap to flip it'), (table, playerId, _, ctx) => flip(table, playerId, ctx))
   .build({
     tv: (table, { phase, deadline }) => ({
       cards: table.cards.map((card, i) => ({
-        face: card.owner !== null || table.up.includes(i) ? FACES[card.face]! : null,
+        face: card.owner !== null || table.up.includes(i) ? faceName(card.face) : null,
         owner: card.owner,
       })),
+      rows: table.rows ?? ROWS,
       turn: phase === 'done' ? null : (table.order[table.turn] ?? null),
       /** Where the player whose turn it is points, so the room can watch them choose. */
       cursor: phase === 'pick' ? (table.cursors[inTurn(table)] ?? 0) : null,

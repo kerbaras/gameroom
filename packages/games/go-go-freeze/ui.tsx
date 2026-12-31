@@ -5,8 +5,11 @@ import type { Effect } from '@tapup/engine/sprites';
 import { AvatarSprite, socketPosition } from '@tapup/engine/client/avatar';
 import { useTicker } from '@tapup/engine/client/clock';
 import { EffectSprite, PropSprite, useEffects } from '@tapup/engine/client/sprites';
-import { GOAL, SPEED, type Light } from './logic';
+import { GOAL, SPEED, type Light, type Sky } from './logic';
 import './go-go-freeze.css';
+
+/** How long the TV crows about an amber that was a bluff. */
+const PSYCH_MS = 900;
 
 interface Lights {
   startsAt: number;
@@ -14,6 +17,11 @@ interface Lights {
   light: Light;
   nextAt: number;
   redAt: number;
+  /** Metres to the flag; a race from before there were levels names none. */
+  goal?: number;
+  sky?: Sky;
+  bluff?: boolean;
+  bluffedAt?: number;
 }
 interface Running {
   pos: number;
@@ -39,7 +47,7 @@ const secondsLeft = (until: number, now: number) => Math.max(0, Math.ceil((until
  * screen turns on its own clock instead of waiting for a view that may arrive late.
  */
 function lightAt(v: Lights, t: number): Light {
-  if (v.light === 'amber' && t >= v.nextAt) return 'red';
+  if (v.light === 'amber' && t >= v.nextAt) return v.bluff ? 'green' : 'red';
   if (v.light === 'red' && t >= v.nextAt) return 'green';
   return v.light;
 }
@@ -47,9 +55,9 @@ function lightAt(v: Lights, t: number): Light {
 /** Metres covered at `t`, counting the stretch being run. Nobody gains ground after the light turned red. */
 function metresAt(r: Running, v: Lights, t: number): number {
   if (r.since === null) return r.pos;
-  const amberOver = v.light === 'amber' && t >= v.nextAt;
+  const amberOver = v.light === 'amber' && !v.bluff && t >= v.nextAt;
   const until = amberOver ? v.nextAt : v.light === 'red' && r.since < v.nextAt ? v.redAt : t;
-  return Math.min(GOAL, r.pos + (SPEED * Math.max(0, until - r.since)) / 1000);
+  return Math.min(v.goal ?? GOAL, r.pos + (SPEED * Math.max(0, until - r.since)) / 1000);
 }
 
 function poseOf(r: Running, home: boolean, light: Light, waiting: boolean, t: number): Pose {
@@ -123,6 +131,9 @@ export const goGoFreezeUi: GameUi<never, TvView> = {
     const waiting = t < view.startsAt;
     const light = waiting || view.over ? 'red' : lightAt(view, t);
     const racers = players.filter((p) => p.id in view.runners);
+    const goal = view.goal ?? GOAL;
+    const bluffedAt = view.light === 'amber' && view.bluff ? view.nextAt : (view.bluffedAt ?? 0);
+    const psych = light === 'green' && bluffedAt > 0 && t >= bluffedAt && t < bluffedAt + PSYCH_MS;
     const headline = waiting
       ? `Ready… ${secondsLeft(view.startsAt, t)}`
       : view.finished.length === racers.length
@@ -133,9 +144,11 @@ export const goGoFreezeUi: GameUi<never, TvView> = {
           ? 'Freeze!'
           : light === 'amber'
             ? 'Careful…'
-            : 'Go go go!';
+            : psych
+              ? 'Psych! Go go!'
+              : 'Go go go!';
     return (
-      <div className="ggf" data-light={light}>
+      <div className="ggf" data-light={light} data-goal={goal} data-sky={view.sky ?? 'dusk'} data-psych={psych || undefined}>
         <header className="ggf__hud">
           <Stoplight light={light} at={view.nextAt} t={t} />
           <p className="ggf__headline">{headline}</p>
@@ -151,7 +164,7 @@ export const goGoFreezeUi: GameUi<never, TvView> = {
             const pose = poseOf(r, place >= 0, light, waiting, t);
             return (
               <li key={p.id} className="ggf__lane" style={{ '--player': p.color } as CSSProperties}>
-                <span className="ggf__track" style={{ '--ggf-at': metres / GOAL } as CSSProperties}>
+                <span className="ggf__track" style={{ '--ggf-at': metres / goal } as CSSProperties}>
                   <span className="ggf__finish" />
                   <span className="ggf__runner" data-pose={pose}>
                     <Runner avatar={p.avatar} pose={pose} />

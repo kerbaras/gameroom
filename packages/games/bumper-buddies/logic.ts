@@ -20,8 +20,21 @@ export const CHARGE_MS = 1_100;
 export const HOLD_MAX_MS = 2_600;
 const MIN_SPEED = 0.75;
 const MAX_SPEED = 2.5;
-/** Share of speed lost each second to the floor. */
-const DRAG = 2.2;
+/** A level is a float: how much it slows a slide, and how wide the hole in its middle is. */
+interface Rink {
+  /** Share of speed lost each second to the floor. */
+  drag: number;
+  /** The radius of the hole in the middle, as a share of the floor's own: it closes as the floor shrinks. */
+  hole: number;
+}
+
+export const LEVELS: Array<{ id: string; name: string; is: Rink }> = [
+  { id: 'float', name: 'Float', is: { drag: 2.2, hole: 0 } },
+  // Ice hardly slows anyone: a ram carries both buddies more than twice as far.
+  { id: 'ice', name: 'Ice Floe', is: { drag: 0.9, hole: 0 } },
+  // A ring: a way off the float is never far, on either side.
+  { id: 'donut', name: 'Donut', is: { drag: 2.2, hole: 0.3 } },
+];
 /** Above 1: bumpers give back more than they take, which is what sends buddies flying. */
 const BOUNCE = 1.25;
 /** A touch slower than this is a nudge, not a bump. */
@@ -86,6 +99,9 @@ interface Float {
   decidedAt: number | null;
   /** How many buddies left the room during play; they still count as outlasted. */
   gone: number;
+  /** The level's float, for the TV to draw. A round begun before floats had levels has neither: it is the first one. */
+  ice?: boolean;
+  hole?: number;
   /** Who knocked whom off, newest last. */
   kos: Array<{ at: number; by: string | null; who: string }>;
   bumps: Bump[];
@@ -111,9 +127,9 @@ function launch(b: Buddy, at: number): void {
 
 const standing = ({ bodies }: Arena) => Object.entries(bodies).filter(([, b]) => b.out === null);
 
-function move(arena: Arena, now: number): void {
+function move(arena: Arena, now: number, drag: number): void {
   const live = standing(arena);
-  const slow = Math.exp(-DRAG * DT);
+  const slow = Math.exp(-drag * DT);
   for (const [, b] of live) {
     b.x += b.vx * DT;
     b.y += b.vy * DT;
@@ -166,18 +182,21 @@ function settle(arena: Arena, now: number, fell: string[]): void {
   }
 }
 
-function step(arena: Arena, t: number): void {
+function step(arena: Arena, t: number, rink: Rink): void {
   const { map, bodies } = arena;
   // The float holds still for the winner's lap of honour.
   if (map.decidedAt !== null) return;
   const now = t + STEP_MS;
   for (const [, b] of standing(arena)) if (b.charge !== null && now - b.charge >= HOLD_MAX_MS) launch(b, b.charge + HOLD_MAX_MS);
-  move(arena, now);
+  move(arena, now, rink.drag);
 
   const floor = floorAt(now);
   const live = standing(arena);
   const before = Object.keys(bodies).length + map.gone - live.length;
-  const fell = live.filter(([, b]) => Math.hypot(b.x, b.y) > floor);
+  const fell = live.filter(([, b]) => {
+    const far = Math.hypot(b.x, b.y);
+    return far > floor || far < floor * rink.hole;
+  });
   for (const [id, b] of fell) {
     b.out = now;
     b.charge = null;
@@ -199,7 +218,8 @@ export const bumperBuddies = game({
   blurb: 'Your arrow never stops turning. Hold to charge, let go to ram. Last one on the float wins.',
   players: [2, 8],
 })
-  .world({
+  .levels(LEVELS)
+  .world((rink) => ({
     map: (rng): Float => ({
       turn: rng() * 2 * Math.PI,
       aims: Array.from({ length: 8 }, () => rng() * 2 * Math.PI),
@@ -207,6 +227,8 @@ export const bumperBuddies = game({
       tie: false,
       decidedAt: null,
       gone: 0,
+      ice: rink.drag < LEVELS[0]!.is.drag,
+      hole: rink.hole,
       kos: [],
       bumps: [],
     }),
@@ -237,8 +259,8 @@ export const bumperBuddies = game({
       // During the countdown the round is decided on its first step.
       if (t >= 0) settle(arena, t, []);
     },
-    physics: { stepMs: STEP_MS, viewMs: TICK_MS, step },
-  })
+    physics: { stepMs: STEP_MS, viewMs: TICK_MS, step: (arena, t) => step(arena, t, rink) },
+  }))
   .round({ count: ROUNDS, readyMs: READY_MS, playMs: CAP_MS, outroMs: OVER_MS, score: (b) => b.score, over: ({ map }) => map.decidedAt !== null })
   .control('charge', hold('Hold to charge', 'Let go to ram', { fullMs: CHARGE_MS, mostMs: HOLD_MAX_MS }), (b, held, { map }, { t, madeAt }) => {
     if (b.out !== null || map.decidedAt !== null) return;
@@ -268,6 +290,9 @@ export const bumperBuddies = game({
           ]),
         ),
         scores,
+        ice: map.ice ?? false,
+        /** The radius of the hole in the float, as a share of the float's. */
+        hole: map.hole ?? 0,
         winners: map.winners,
         tie: map.tie,
         kos: map.kos.map((ko) => ({ ...ko, at: startsAt + ko.at })),
