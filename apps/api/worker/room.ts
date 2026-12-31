@@ -30,6 +30,12 @@ const attached = (ws: WebSocket) => ws.deserializeAttachment() as Attachment | n
 /** Who a screen is in its room, whichever socket it comes back on. */
 const screenOf = (binding: Binding) => (binding.role === 'tv' ? 'tv' : binding.seatId);
 
+/** The game a start message names; the message is as the phone sent it, so it may name none. */
+const gameOf = (raw: unknown) => {
+  const gameId = (raw as { d?: { gameId?: unknown } } | null)?.d?.gameId;
+  return typeof gameId === 'string' ? gameId : null;
+};
+
 /** A start the room is holding back while screens move to its build. */
 interface HeldStart {
   /** The start the room's host asked for last, and the seat that asked. */
@@ -184,12 +190,14 @@ export class RoomObject extends DurableObject<Env> {
       // The host went on to something else, another game or the lobby: the start is not wanted any more.
       if (this.held) clearTimeout(this.held.timer);
       this.held = undefined;
+      this.hub.setStarting(this.code, null);
       return false;
     }
     if (this.held) {
       // The host may be another player by now, or have picked another game.
       this.held.raw = raw;
       this.held.by = host.seatId;
+      this.hub.setStarting(this.code, gameOf(raw));
       return true;
     }
     if (this.build === undefined) return false;
@@ -200,6 +208,7 @@ export class RoomObject extends DurableObject<Env> {
       return false;
     }
     this.held = { raw, by: host.seatId, waits: MAX_WAITS, timer: setTimeout(() => this.startHeld(), UPDATE_MS) };
+    this.hub.setStarting(this.code, gameOf(raw));
     return true;
   }
 
@@ -274,6 +283,7 @@ export class RoomObject extends DurableObject<Env> {
       this.keepToFirstLevels(held.raw);
       this.hub.handle(this.connFor(host), held.raw);
     }
+    this.hub.setStarting(this.code, null);
     this.settle();
   }
 

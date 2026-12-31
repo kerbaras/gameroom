@@ -7,7 +7,7 @@ import { AvatarSprite, showAway } from '@tapup/engine/client/avatar';
 import { serverNow } from '@tapup/engine/client/clock';
 import { useGameUi, useLoadedReport, usePreloadedGameUi } from '../games';
 import { Logo } from '../Logo';
-import { pickedLevel } from '../pad/Remote';
+import { pickedLevel, useStarting } from '../pad/Remote';
 import { storage } from '../storage';
 import { useRoom } from '../useRoom';
 import { Join, Lobby } from './Lobby';
@@ -79,6 +79,7 @@ export function Tv() {
   const { idle, fullscreen } = useTvScreen();
 
   const playing = room?.phase === 'playing';
+  const starting = useStarting(room);
   // A game draws its players itself, so the console marks the ones whose phones are away on their avatars.
   useEffect(() => {
     showAway(playing ? players.filter((p) => !p.connected).map((p) => p.avatar) : []);
@@ -151,6 +152,19 @@ export function Tv() {
         </div>
       )}
       {!busy && !replaced && room?.phase !== 'playing' && room?.phase !== 'results' && <Lobby room={room} />}
+      {starting && !lost && !replaced && (
+        // The same card as a game being launched, so the start the room is holding reads as one launch.
+        <div className="launch" role="status" data-testid="starting">
+          <p className="label launch__label">Starting</p>
+          <p className="launch__title">{starting.name}</p>
+          <p className="tv__lost-sub">Updating the room. One moment.</p>
+          <p className="launch__wait">
+            <i />
+            <i />
+            <i />
+          </p>
+        </div>
+      )}
       {replaced && (
         <div className="tv__lost" role="alert" data-testid="replaced">
           <p className="tv__lost-title">Open in another tab</p>

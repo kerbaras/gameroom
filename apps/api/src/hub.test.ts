@@ -542,6 +542,34 @@ describe('Hub', () => {
       hub.handle(host.conn, start);
       expect(hub.canStart(code, start)).toBe(false);
     });
+
+    it('tells every screen of a start that waits to begin, and when it waits no more', () => {
+      const hub = new Hub(new RoomStore());
+      const tv = fakeConn();
+      const host = fakeConn();
+      hub.handle(tv.conn, { t: 'tv.hello', d: {} });
+      const code = tv.last('welcome')!.d.code;
+      hub.handle(host.conn, { t: 'pad.hello', d: { code, name: 'Ann' } });
+      expect(tv.last('room')!.d.starting).toBeNull();
+
+      hub.setStarting(code, 'count-up');
+      expect(tv.last('room')!.d).toMatchObject({ phase: 'lobby', starting: 'count-up' });
+      expect(host.last('room')!.d.starting).toBe('count-up');
+
+      // Saying the same again sends nothing.
+      const sent = tv.sent.length;
+      hub.setStarting(code, 'count-up');
+      expect(tv.sent.length).toBe(sent);
+
+      hub.setStarting(code, null);
+      expect(tv.last('room')!.d.starting).toBeNull();
+      expect(host.last('room')!.d.starting).toBeNull();
+
+      // A game that does not exist is not passed on.
+      hub.setStarting(code, 'count-up');
+      hub.setStarting(code, 'no-such-game');
+      expect(tv.last('room')!.d.starting).toBeNull();
+    });
   });
 
   describe('a room everyone has left', () => {

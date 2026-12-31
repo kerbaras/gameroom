@@ -15,7 +15,7 @@ import type { PhoneView } from '@tapup/engine';
 import { useZoomLock } from '../viewport';
 import { EnterCode } from './EnterCode';
 import { HoldButton } from './HoldButton';
-import { Remote, focusedGame, whyNot } from './Remote';
+import { Remote, focusedGame, useStarting, whyNot } from './Remote';
 import { Wardrobe, storeAvatar, storedAvatar } from './Wardrobe';
 
 const NAME = 'gameroom.name';
@@ -75,6 +75,7 @@ export function Pad({ code }: { code: string }) {
   usePreloadedGameUi(needsUi(room?.focus));
   const launched = room?.phase === 'playing' ? room.gameId : null;
   useLoadedReport(link, status, launched, !needsUi(launched) || ui !== undefined);
+  const starting = useStarting(room);
 
   if (error === 'replaced') {
     return (
@@ -268,10 +269,10 @@ export function Pad({ code }: { code: string }) {
             <HoldButton
               className="action"
               data-testid="action"
-              disabled={offline || locked !== null}
+              disabled={offline || locked !== null || !!starting}
               onHeld={() => menu({ action: 'start', gameId: focusedGame(room!).id })}
             >
-              {locked ?? 'Play again'}
+              {starting ? `Starting ${starting.name}…` : (locked ?? 'Play again')}
             </HoldButton>
             <HoldButton className="action action--quiet" data-testid="action" onHeld={() => menu({ action: 'lobby' })}>
               Home
@@ -298,6 +299,7 @@ export function Pad({ code }: { code: string }) {
           <Remote
             room={room!}
             disabled={offline}
+            starting={starting}
             onFocus={(gameId, level) => menu({ action: 'focus', gameId, level })}
             onStart={(gameId, level) => menu({ action: 'start', gameId, level })}
           />

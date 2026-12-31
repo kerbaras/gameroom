@@ -19,6 +19,21 @@ export function whyNot(room: RoomState, game: { minPlayers: number; maxPlayers: 
   return room.players.length > game.maxPlayers ? `Up to ${game.maxPlayers} players only` : null;
 }
 
+/** How long a screen believes a start is waiting: longer than a room holds one, so a room that forgot it cannot leave a screen saying so. */
+const STARTING_MS = 20_000;
+
+/** The game the host started that the room has yet to begin, while its screens load a new build; undefined when there is none. */
+export function useStarting(room: RoomState | null | undefined): GameCard | undefined {
+  const starting = room?.phase === 'playing' ? null : (room?.starting ?? null);
+  const [stale, setStale] = useState<string | null>(null);
+  useEffect(() => {
+    if (starting === null) return setStale(null);
+    const timer = setTimeout(() => setStale(starting), STARTING_MS);
+    return () => clearTimeout(timer);
+  }, [starting]);
+  return starting === null || starting === stale ? undefined : GAMES.find((g) => g.id === starting);
+}
+
 /** What the remote has selected: a game, and its level when it has them. */
 interface Choice {
   gameId: string;
@@ -34,11 +49,14 @@ const SETTLE_MS = 2000;
 export function Remote({
   room,
   disabled,
+  starting,
   onFocus,
   onStart,
 }: {
   room: RoomState;
   disabled: boolean;
+  /** The game whose start the room is holding: a tap starts nothing more meanwhile, a swipe to another game calls it off. */
+  starting?: GameCard;
   onFocus: (gameId: string, level?: string) => void;
   onStart: (gameId: string, level?: string) => void;
 }) {
@@ -106,7 +124,7 @@ export function Remote({
         else level(dir === 'up' ? 1 : -1);
       }}
       onTap={() => {
-        if (!locked) onStart(game.id, focus.level);
+        if (!locked && !starting) onStart(game.id, focus.level);
       }}
     >
       <img className="remote__cover" src={thumbnailOf(game.id)} alt="" />
@@ -117,8 +135,12 @@ export function Remote({
         {game.name}
       </span>
       <span className="remote__blurb">{game.blurb}</span>
-      <span className="gesture__hint">
-        {locked ? `${locked}. Swipe for another game.` : 'Swipe to choose. Tap to start.'}
+      <span className="gesture__hint" data-testid="remote-hint">
+        {starting
+          ? `Starting ${starting.name}…`
+          : locked
+            ? `${locked}. Swipe for another game.`
+            : 'Swipe to choose. Tap to start.'}
       </span>
     </GestureSurface>
   );
