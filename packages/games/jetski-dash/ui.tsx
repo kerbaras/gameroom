@@ -2,7 +2,7 @@ import { useEffect, useRef, type CSSProperties } from 'react';
 import type { GameUi } from '@tapup/engine/game-sdk';
 import { AvatarSprite } from '@tapup/engine/client/avatar';
 import { useTicker } from '@tapup/engine/client/clock';
-import { METRES_PER_MS } from './logic';
+import { bayOf, metres as metresOf } from './logic';
 import { createScene, type SceneView } from './scene';
 import './jetski-dash.css';
 
@@ -27,13 +27,13 @@ export const jetskiDashUi: GameUi<never, SceneView> = {
 
     const t = now();
     // Once the line is crossed the chips hold the scores the results will show, though everyone rides on for the photo.
-    const metres = (id: string) => view.final?.[id] ?? Math.round(Math.min(view.riders[id]!.d, view.runMs) * METRES_PER_MS);
+    const metres = (id: string) => view.final?.[id] ?? metresOf(view.riders[id]!.d, bayOf(view.bay));
     const board = players.filter((p) => p.id in view.riders).sort((a, b) => metres(b.id) - metres(a.id));
     const ridden = Math.min(1, Math.max(0, ...board.map((p) => view.riders[p.id]!.d)) / view.runMs);
     const banner = view.final ? 'Finish!' : t < view.startsAt ? `${secondsLeft(view.startsAt, t)}` : t < view.startsAt + 900 ? 'Go!' : '';
     return (
       <div className="jd">
-        <canvas ref={canvas} className="jd__bay" data-testid="jd-bay" />
+        <canvas ref={canvas} className="jd__bay" data-testid="jd-bay" data-bay={view.bay ?? 'lagoon'} />
         <ol className="jd__board">
           {board.map((p) => (
             <li key={p.id} className="jd__rider" data-testid="jd-rider" style={{ '--player': p.color } as CSSProperties}>

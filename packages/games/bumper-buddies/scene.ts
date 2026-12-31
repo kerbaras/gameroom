@@ -40,6 +40,8 @@ export interface SceneView {
   buddies: Record<string, BuddyView>;
   winners: string[];
   bumps: Bump[];
+  ice: boolean;
+  hole: number;
 }
 /** One snapshot from the server and when this screen got it (`performance.now()`). */
 export interface Snap {
@@ -159,7 +161,19 @@ const FLOOR = {
   rimB: rgb('#ff4f7b'),
   warn: rgb('#ffffff'),
   ink: rgb(INK),
+  walls: ['#7c2f33', '#a3472d', '#c9642f'],
 };
+/** The floe of the ice level: the same deck frozen over, with a rim of the lagoon's own blues. */
+const ICE = {
+  ...FLOOR,
+  plank: rgb('#c4ecff'),
+  rimA: rgb('#ffffff'),
+  rimB: rgb('#49b8f2'),
+  warn: rgb('#ffdf4d'),
+  walls: ['#2f6fa8', '#4a93cc', '#7cc0e6'],
+};
+/** The water seen through a float's hole, in the float's shade. */
+const DEEP = '#178ad0';
 
 export interface Scene {
   draw(snaps: { prev: Snap | null; cur: Snap }, players: Array<{ id: string; avatar: Avatar }>, serverNow: number): void;
@@ -206,28 +220,50 @@ export function createScene(canvas: HTMLCanvasElement): Scene {
     }
   }
 
-  function floor(radius: number, shrinking: boolean, t: number): void {
+  function floor(radius: number, shrinking: boolean, t: number, ice: boolean, hole: number): void {
+    const look = ice ? ICE : FLOOR;
+    const inner = radius * hole;
     const rx = radius * S;
     const ry = rx * Q;
     disc(g, CX, CY + WALL + 9, rx + 8, ry + 5, 'rgba(27, 13, 60, 0.45)');
     disc(g, CX, CY + WALL + 2, rx + 2, ry + 2, INK);
-    disc(g, CX, CY + WALL, rx, ry, '#7c2f33');
-    disc(g, CX, CY + WALL - 5, rx, ry, '#a3472d');
-    disc(g, CX, CY + WALL - 10, rx, ry, '#c9642f');
+    disc(g, CX, CY + WALL, rx, ry, look.walls[0]!);
+    disc(g, CX, CY + WALL - 5, rx, ry, look.walls[1]!);
+    disc(g, CX, CY + WALL - 10, rx, ry, look.walls[2]!);
     disc(g, CX, CY, rx + 2, ry + 2, INK);
+    // Through the hole: the far side of the float's wall, and the water at its foot.
+    if (inner > 0) {
+      disc(g, CX, CY, inner * S, inner * S * Q, look.walls[1]!);
+      g.save();
+      g.beginPath();
+      g.ellipse(CX, CY, inner * S, inner * S * Q, 0, 0, 2 * Math.PI);
+      g.clip();
+      disc(g, CX, CY + WALL, inner * S, inner * S * Q, DEEP);
+      g.restore();
+    }
     const px = floorPixels.data;
     const blink = shrinking && Math.floor(t / 180) % 2 === 0;
     for (let i = 0; i < floorDist.length; i++) {
       const d = floorDist[i]!;
-      if (d > radius) {
+      if (d > radius || d < inner) {
         px[i * 4 + 3] = 0;
         continue;
       }
       const turn = floorTurn[i]!;
-      const rim = d > radius - 0.07 ? (Math.floor(turn * 32) % 2 ? (blink ? FLOOR.warn : FLOOR.rimA) : FLOOR.rimB) : d > radius - 0.085 ? FLOOR.ink : null;
+      const rim =
+        d > radius - 0.07 ? (Math.floor(turn * 32) % 2 ? (blink ? look.warn : look.rimA) : look.rimB)
+        : d > radius - 0.085 || (inner > 0 && d < inner + 0.015) ? look.ink
+        : inner > 0 && d < inner + 0.045 ? look.rimA
+        : null;
       // The centre ring is the deck itself, a shade darker.
       const shade = d > 0.4 && d < 0.43 ? 0.78 : 1;
-      const c = rim ?? (planks ? ([planks[i * 4]! * shade, planks[i * 4 + 1]! * shade, planks[i * 4 + 2]! * shade] as const) : FLOOR.plank);
+      // Ice keeps the grain of the planks under it, as light and shadow.
+      const grain = planks && ice ? 0.8 + (planks[i * 4 + 1]! / 255) * 0.45 : 1;
+      const c =
+        rim ??
+        (ice ? ([look.plank[0] * shade * grain, look.plank[1] * shade * grain, look.plank[2] * shade * grain] as const)
+        : planks ? ([planks[i * 4]! * shade, planks[i * 4 + 1]! * shade, planks[i * 4 + 2]! * shade] as const)
+        : look.plank);
       px[i * 4] = c[0];
       px[i * 4 + 1] = c[1];
       px[i * 4 + 2] = c[2];
@@ -323,9 +359,12 @@ export function createScene(canvas: HTMLCanvasElement): Scene {
           // Off the edge: keep sliding outwards and drop into the lagoon.
           const age = Math.min(t - b.out, FALL_MS);
           const far = Math.hypot(b.x, b.y) || 1;
-          sx = Math.min(W - 20, Math.max(20, sx + Math.round((b.x / far) * age * 0.05)));
-          sy = Math.min(H - DROP - 12, sy + Math.round((b.y / far) * age * 0.05 * Q)) + Math.round(GRAVITY * age * age);
-          if (b.y < 0) {
+          // Into the hole: straight down into the water in the middle.
+          const sunk = far < floorAt(b.out - view.startsAt) * view.hole + 0.02;
+          const slide = sunk ? 0 : age * 0.05;
+          sx = Math.min(W - 20, Math.max(20, sx + Math.round((b.x / far) * slide)));
+          sy = Math.min(H - DROP - 12, sy + Math.round((b.y / far) * slide * Q)) + Math.round(GRAVITY * age * age);
+          if (b.y < 0 && !sunk) {
             // The far side has no room to drop: land clear of the rim, so the float never hides a swimmer.
             const rx = floorAt(b.out - view.startsAt) * S + 2;
             const across = Math.min(1, Math.abs(sx - CX) / rx);
@@ -369,7 +408,7 @@ export function createScene(canvas: HTMLCanvasElement): Scene {
 
       // Whoever falls off the far side drops behind the float.
       for (const one of cast) if (one.b.out !== null && one.y < 0) body(one);
-      floor(radius, shrinking, t);
+      floor(radius, shrinking, t, view.ice, view.hole);
       for (const [x, y] of BUOYS) if (y >= CY) fixture(g, 'buoy', x, y, t + x * 9);
       for (const one of cast) if (one.b.out === null) body(one);
       for (const one of cast) if (one.b.out !== null && one.y >= 0) body(one);
