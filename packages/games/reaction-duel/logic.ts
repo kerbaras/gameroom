@@ -14,8 +14,56 @@ const MIN_REACTION_MS = 80;
 /** How far a phone's idea of the server clock may be off. */
 const CLOCK_SLACK_MS = 400;
 
-/** A tap is timed by the phone, from the moment its own screen turned green. */
-export type Result = { ms: number } | { early: true };
+export const COLOURS = ['blue', 'purple', 'pink', 'yellow'] as const;
+export type Colour = (typeof COLOURS)[number];
+
+/** A light that is not green, for a moment. */
+export interface Decoy {
+  at: number;
+  until: number;
+  colour: Colour;
+}
+
+/** What a level changes. */
+interface Rules {
+  /** What comes before green: nothing, other colours that say which they are, or colours that call for a tap as green does. */
+  trick: 'none' | 'colours' | 'lies';
+  windowMs: number;
+}
+
+export const LEVELS: Array<{ id: string; name: string; is: Rules }> = [
+  { id: 'green-light', name: 'Green Light', is: { trick: 'none', windowMs: WINDOW_MS } },
+  { id: 'decoys', name: 'Decoys', is: { trick: 'colours', windowMs: WINDOW_MS } },
+  { id: 'quick-draw', name: 'Quick Draw', is: { trick: 'lies', windowMs: 750 } },
+];
+
+/** Long enough that whoever falls for a decoy has tapped before anything else lights up. */
+const DECOY_MS = [650, 1_000] as const;
+/** A tap this soon after a decoy went out was still meant for it. */
+const FOOLED_MS = 400;
+
+/**
+ * The colours before a green, the first at `from`, and when the green comes. One round in five has none, so nobody can
+ * count on them; a lie is followed by the green at once every third time or so.
+ */
+export function trickFor(trick: 'colours' | 'lies', from: number, rng: () => number): { decoys: Decoy[]; goAt: number } {
+  const between = (least: number, most: number) => Math.round(least + rng() * (most - least));
+  const colours = [...COLOURS];
+  const decoys: Decoy[] = [];
+  let t = from + between(1_500, 2_800);
+  for (let left = rng() < 0.2 ? 0 : between(1, 3); left > 0; left--) {
+    const until = t + between(...DECOY_MS);
+    decoys.push({ at: t, until, colour: colours.splice(Math.floor(rng() * colours.length), 1)[0]! });
+    t = until + (left === 1 && trick === 'lies' && rng() < 0.35 ? 0 : between(500, 1_600));
+  }
+  return { decoys, goAt: decoys.length ? t : from + between(MIN_WAIT_MS, MAX_WAIT_MS) };
+}
+
+/**
+ * A tap is timed by the phone, from the moment its own screen turned green, or on a level with decoys from the moment the
+ * TV did. `fooled` is the decoy it fell for.
+ */
+export type Result = { ms: number } | { early: true; fooled?: Colour } | { late: true };
 
 interface Table {
   round: number;
@@ -25,7 +73,15 @@ interface Table {
   /** Points won in the round being revealed. */
   points: Record<string, number>;
   totals: Record<string, number>;
+  /** Of the level. A game saved before there were levels has neither of them, nor any decoys. */
+  trick?: Rules['trick'];
+  windowMs?: number;
+  decoys?: Decoy[];
 }
+
+const windowOf = ({ windowMs = WINDOW_MS }: Table) => windowMs;
+/** The phones know nothing of the light: red until green would tell a decoy from the real thing. */
+const blind = ({ trick = 'none' }: Table) => trick !== 'none';
 
 const time = (r: Result | undefined): number | null => (r && 'ms' in r ? r.ms : null);
 
@@ -46,7 +102,8 @@ export const reactionDuel = game({
   blurb: 'Tap the moment it turns green. Fastest thumb wins.',
   players: [2, 8],
 })
-  .table({
+  .levels(LEVELS)
+  .table((rules) => ({
     deal: (players): Table => ({
       round: 0,
       goAt: 0,
@@ -54,6 +111,7 @@ export const reactionDuel = game({
       results: {},
       points: {},
       totals: Object.fromEntries(players.map((p) => [p.id, 0])),
+      ...rules,
     }),
     score: ({ totals }, playerId) => totals[playerId] ?? 0,
     leave(table, playerId) {
@@ -62,18 +120,19 @@ export const reactionDuel = game({
       delete table.points[playerId];
       delete table.totals[playerId];
     },
-  })
-  .phases({
+  }))
+  .phases((rules) => ({
     wait: {
-      ms: ({ goAt }, now) => goAt - now + WINDOW_MS + GRACE_MS,
-      lateMs: WINDOW_MS + GRACE_MS,
+      ms: ({ goAt }, now) => goAt - now + rules.windowMs + GRACE_MS,
+      lateMs: rules.windowMs + GRACE_MS,
       controls: ['tap'],
       acts: ({ results }, players) => players.filter((id) => !(id in results)),
       start(table, { now, rng }) {
         table.round += 1;
         table.results = {};
         table.points = {};
-        table.goAt = now() + MIN_WAIT_MS + Math.floor(rng() * (MAX_WAIT_MS - MIN_WAIT_MS));
+        if (rules.trick === 'none') table.goAt = now() + MIN_WAIT_MS + Math.floor(rng() * (MAX_WAIT_MS - MIN_WAIT_MS));
+        else Object.assign(table, trickFor(rules.trick, now(), rng));
       },
       next: () => 'reveal',
     },
@@ -85,30 +144,47 @@ export const reactionDuel = game({
       },
       next: ({ round }) => (round < ROUNDS ? 'wait' : 'results'),
     },
-  })
-  .control('tap', tap('Tap on green'), ({ goAt, results }, playerId, _, { madeAt, now }) => {
+  }))
+  .control('tap', tap('Tap on green'), (table, playerId, _, { madeAt, now }) => {
+    const { goAt, results, decoys = [] } = table;
     const ms = Math.round(madeAt - goAt);
-    if (ms > WINDOW_MS) return;
-    results[playerId] = ms < MIN_REACTION_MS || now() < goAt - CLOCK_SLACK_MS ? { early: true } : { ms };
+    if (ms > windowOf(table)) {
+      // A phone that knows when green was has said so and stopped taking taps; a blind one hears it from here.
+      if (blind(table)) results[playerId] = { late: true };
+      return;
+    }
+    if (ms >= MIN_REACTION_MS && now() >= goAt - CLOCK_SLACK_MS) results[playerId] = { ms };
+    else {
+      const fooled = decoys.find(({ at, until }) => madeAt >= at + MIN_REACTION_MS && madeAt <= until + FOOLED_MS)?.colour;
+      results[playerId] = { early: true, ...(fooled && { fooled }) };
+    }
   })
   .build({
-    tv: ({ round, goAt, results, points, totals }, { phase, deadline }) => ({
-      round,
-      rounds: ROUNDS,
-      phase,
-      goAt,
-      nextAt: deadline,
-      results,
-      points,
-      totals,
-    }),
-    phone({ goAt, players, results, points }, playerId, { phase }) {
+    tv: (table, { phase, deadline }) => {
+      const { round, goAt, results, points, totals, decoys = [], trick = 'none' } = table;
+      return {
+        round,
+        rounds: ROUNDS,
+        phase,
+        goAt,
+        nextAt: deadline,
+        results,
+        points,
+        totals,
+        windowMs: windowOf(table),
+        trick,
+        decoys,
+      };
+    },
+    phone(table, playerId, { phase }) {
+      const { goAt, players, results, points } = table;
       const mine = results[playerId];
       const ms = time(mine);
       if (phase === 'wait' && !mine) {
-        return { note: 'Wait for green…', signal: { at: goAt, until: goAt + WINDOW_MS, note: 'Tap!', missed: 'Too slow' } };
+        if (blind(table)) return { note: 'Watch the TV' };
+        return { note: 'Wait for green…', signal: { at: goAt, until: goAt + windowOf(table), note: 'Tap!', missed: 'Too slow' } };
       }
-      if (ms === null) return { note: mine ? 'Too soon!' : 'Too slow' };
+      if (ms === null) return { note: !mine || 'late' in mine ? 'Too slow' : 'fooled' in mine ? 'Fooled!' : 'Too soon!' };
       if (phase === 'wait') return { big: `${ms} ms`, note: 'Locked in' };
       const place = 1 + players.filter((id) => (time(results[id]) ?? Infinity) < ms).length;
       const gain = points[playerId] ?? 0;
