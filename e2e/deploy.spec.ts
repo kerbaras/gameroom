@@ -21,10 +21,10 @@ let server: ChildProcess | undefined;
 // Each test runs the one server on the one port.
 test.describe.configure({ mode: 'serial' });
 
-async function serve(assets = BUILT) {
+async function serve(assets = BUILT, script = 'apps/api/worker/index.ts') {
   server = spawn(
     'node_modules/.bin/wrangler',
-    ['dev', '-c', 'apps/api/wrangler.jsonc', '--assets', assets, '--port', String(PORT), '--inspector-port', String(PORT + 6000), '--persist-to', STATE],
+    ['dev', script, '-c', 'apps/api/wrangler.jsonc', '--assets', assets, '--port', String(PORT), '--inspector-port', String(PORT + 6000), '--persist-to', STATE],
     // wrangler runs the server in a child of its own: a group of its own lets both be stopped.
     { stdio: 'ignore', detached: true },
   );
@@ -627,3 +627,40 @@ test('deploy: a game in play goes on after the server restarts, with its score a
   expect(Number(await tv.locator('.results__score').first().innerText())).toBeGreaterThan(3);
   expect(reloads).toEqual([]);
 });
+
+for (const game of ['Daydream', 'Toybox Tussle', 'Bluff It']) {
+  test(`deploy: a match of ${game} the new build cannot go on with ends in the lobby, where every screen moves and the host starts again`, async ({ browser }) => {
+    test.skip(process.env.E2E_SERVER !== 'worker', 'the Node server keeps its rooms in memory only');
+    test.setTimeout(120_000);
+    rmSync(STATE, { recursive: true, force: true });
+    await serve(BUILT, 'apps/api/worker/before.e2e.ts');
+    const { tv, ann, bob, code } = await openRoom(browser);
+    const cy = await openPhone(browser, `${base}/j/${code}`, 'Cy');
+    await expectSeats(tv, ['Ann', 'Bob', 'Cy']);
+    const phones = [ann, bob, cy];
+    const start = async () => {
+      await chooseGame(ann, game);
+      await gesture(ann.getByTestId('gesture'));
+      // The match itself, not the screen that names it before it begins: there is nothing to save until then.
+      await expect(tv.locator('.launch--out')).toBeAttached({ timeout: 20_000 });
+      for (const phone of phones) await expect(phone.locator('.pad__game')).toBeVisible({ timeout: 15_000 });
+    };
+    await start();
+    // The room saves a game that changed within a second.
+    await tv.waitForTimeout(1_500);
+
+    const next = nextBuild();
+    await stop();
+    await serve(NEXT_BUILD);
+
+    for (const screen of [tv, ...phones]) await expect.poll(() => buildOf(screen), { timeout: 30_000 }).toContain(next);
+    // The same room, seats and host, and nobody typed anything.
+    await expect(tv.getByTestId('code')).toHaveText(new RegExp(`^\\s*${[...code].join('\\s*')}\\s*$`));
+    await expectSeats(tv, ['Ann', 'Bob', 'Cy']);
+    for (const [i, name] of ['Ann', 'Bob', 'Cy'].entries()) {
+      await expect(phones[i]!.getByRole('heading', { name: `You're in, ${name}!` })).toBeVisible();
+    }
+
+    await start();
+  });
+}
