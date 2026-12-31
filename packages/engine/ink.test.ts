@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyInk, encodePoint, inkOps, MAX_INK, MAX_POINTS, pointCount, svgPoints, type Stroke } from './ink';
+import { applyInk, drag, encodePoint, GRID, MAX_STROKES, inkOps, MAX_INK, MAX_POINTS, pointCount, svgPoints, type Stroke } from './ink';
 
 const line = (points: number, from = 0) =>
   Array.from({ length: points }, (_, i) => encodePoint((from + i) % 256, 7)).join('');
@@ -62,5 +62,36 @@ describe('ink', () => {
   it('draws a single point as a dot', () => {
     expect(svgPoints(encodePoint(10, 255))).toBe('10,255 10,255');
     expect(svgPoints(encodePoint(0, 1) + encodePoint(2, 3))).toBe('0,1 2,3');
+  });
+});
+
+describe('drag', () => {
+  const line: readonly Stroke[] = [{ c: 2, p: encodePoint(100, 100) }];
+
+  it('adds to the stroke while the finger stays on the paper', () => {
+    expect(drag(line, 0, [100, 100], [150, 120])).toEqual([{ c: 2, p: encodePoint(100, 100) + encodePoint(150, 120) }]);
+  });
+
+  it('ends the stroke on the edge the finger crosses, not along it', () => {
+    const left = drag(line, 0, [100, 100], [300, 100]);
+    expect(left).toEqual([{ c: 2, p: encodePoint(100, 100) + encodePoint(GRID, 100) }]);
+    expect(drag(left, 0, [300, 100], [300, 200])).toBe(left);
+  });
+
+  it('starts a stroke in the pen in hand where the finger comes back', () => {
+    expect(drag(line, 4, [300, 200], [205, 200])).toEqual([...line, { c: 4, p: encodePoint(GRID, 200) + encodePoint(205, 200) }]);
+  });
+
+  it('inks only the part on the paper of a move from one side to the other', () => {
+    expect(drag([], 1, [-50, 40], [GRID + 50, 40])).toEqual([{ c: 1, p: encodePoint(0, 40) + encodePoint(GRID, 40) }]);
+    expect(drag([], 1, [-10, 15], [15, -10])).toEqual([{ c: 1, p: encodePoint(0, 5) + encodePoint(5, 0) }]);
+    expect(drag([], 1, [-10, 2], [2, -10])).toEqual([]);
+  });
+
+  it('stays within the points and the strokes a drawing may hold', () => {
+    const full = [{ c: 0, p: encodePoint(1, 1).repeat(MAX_POINTS) }];
+    expect(drag(full, 0, [1, 1], [9, 9])).toBe(full);
+    const many = Array.from({ length: MAX_STROKES }, () => ({ c: 0, p: encodePoint(1, 1) }));
+    expect(drag(many, 0, [-9, 9], [9, 9])).toBe(many);
   });
 });
