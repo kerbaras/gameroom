@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ControlInput, PhoneView, SwipeDir } from '@tapup/engine';
 import { playGame, type Played } from '@tapup/engine/testing';
-import { BALL_MS, BREAK_MS, CRACKS, HOP_MS, LAG_MS, ROUNDS, rinkFor, spawns, STAND_MS, STOMP_MS, THAW_AFTER_MS, thinIce } from './logic';
+import { BALL_MS, BREAK_MS, CRACKS, HOP_MS, holesFor, LAG_MS, LEVELS, ROUNDS, rinkFor, spawns, STAND_MS, STOMP_MS, THAW_AFTER_MS, thinIce } from './logic';
 
 type Go = SwipeDir | 'tap';
 type Game = Played<ControlInput, ReturnType<typeof thinIce.tvView>, PhoneView>;
@@ -284,6 +284,170 @@ describe('thin ice', () => {
       g.rawInput(0, { control: 'hop', value: 'fly', at: g.now() });
       g.rawInput(0, { control: 'hop', value: 'left', at: null });
       expect(JSON.stringify(g.tv())).toBe(before);
+    });
+  });
+
+  describe('levels', () => {
+    const holesOf = (g: Game) => g.tv().tiles.flatMap(([, goneAt], i) => (goneAt ? [i] : []));
+
+    it('offers Open Rink, Fishing Holes and Spring Melt, and a game that names none is on the Open Rink', () => {
+      expect(thinIce.levels).toEqual([
+        { id: 'open-rink', name: 'Open Rink' },
+        { id: 'fishing-holes', name: 'Fishing Holes' },
+        { id: 'spring-melt', name: 'Spring Melt' },
+      ]);
+      const whole = (level?: string) => {
+        let seen = '';
+        playGame(
+          thinIce,
+          3,
+          (g) => {
+            start(g);
+            for (let i = 0; i < 400 && !g.tv().overAt; i++) {
+              if (i % 7 === 0) go(g, i % 3, (['left', 'tap', 'down', 'right', 'up'] as const)[i % 5]!);
+              g.advance(100);
+              seen += JSON.stringify(g.tv());
+            }
+          },
+          { seed: 5, level },
+        );
+        return seen;
+      };
+      expect(whole()).toBe(whole('open-rink'));
+      expect(whole('nowhere')).toBe(whole('open-rink'));
+    });
+
+    it('the Open Rink is the rink it always was: whole ice, three cracks a tile, the thaw at 20 s', () => {
+      expect(LEVELS[0]!.is).toEqual({ cracks: 3, holes: 0, thawAfterMs: 20_000, thawGapMs: [650, 260] });
+      playGame(
+        thinIce,
+        2,
+        (g) => {
+          expect(g.tv()).toMatchObject({ cracks: 3, thawAt: g.tv().startsAt + 20_000 });
+          expect(holesOf(g)).toEqual([]);
+          start(g);
+          // The first skater to stand still is in the water exactly when they always were.
+          for (; !skater(g, 0).fellAt; g.advance(10));
+          expect(skater(g, 0).fellAt).toBe(g.tv().startsAt + 3 * STAND_MS + BREAK_MS + LAG_MS);
+        },
+        { level: 'open-rink' },
+      );
+    });
+
+    it('Fishing Holes cuts about a seventh of the rink before the start: nobody starts in or cut off by one, none are side by side, and each round has its own', () => {
+      for (let n = 2; n <= 8; n++) {
+        const { cols, rows } = rinkFor(n);
+        const rinks = new Set<string>();
+        playGame(
+          thinIce,
+          n,
+          (g) => {
+            for (let round = 1; round <= ROUNDS; round++) {
+              const holes = holesOf(g);
+              rinks.add(holes.join());
+              expect(holes).toHaveLength(Math.round((cols * rows) / 7));
+              // Open water since before the countdown: nothing breaks on screen.
+              for (const i of holes) expect(g.tv().tiles[i]![1]).toBeLessThan(g.tv().startsAt - 3_000);
+              for (const i of holes) {
+                const [x, y] = [i % cols, Math.floor(i / cols)];
+                expect(Object.values(g.tv().skaters).some((k) => k.x === x && k.y === y)).toBe(false);
+                if (x + 1 < cols) expect(holes).not.toContain(i + 1);
+                if (y + 1 < rows) expect(holes).not.toContain(i + cols);
+              }
+              start(g);
+              for (; !g.tv().overAt; g.advance(100));
+              g.advance(4_000);
+            }
+          },
+          { seed: n, level: 'fishing-holes' },
+        );
+        expect(rinks.size).toBe(ROUNDS);
+      }
+    });
+
+    it('a hole cut before the start is leapt like any other, and never starts beside a skater', () => {
+      playGame(
+        thinIce,
+        2,
+        (g) => {
+          start(g);
+          // Seed 6 cuts a hole two tiles to the left of the first skater.
+          const { x, y } = skater(g, 0);
+          expect(tile(g, x - 1, y)[1]).toBe(0);
+          expect(tile(g, x - 2, y)[1]).not.toBe(0);
+          walk(g, 0, 'left');
+          go(g, 0, 'left');
+          expect(skater(g, 0)).toMatchObject({ x: x - 3, y, fellAt: 0, move: { kind: 'leap' } });
+        },
+        { seed: 6, level: 'fishing-holes' },
+      );
+      for (let n = 2; n <= 8; n++) {
+        const { cols, rows } = rinkFor(n);
+        for (let seed = 0; seed < 50; seed++) {
+          let s = seed + 1;
+          const holes = holesFor(1 / 7, cols, rows, n, () => (s = (s * 16807) % 2147483647) / 2147483647);
+          for (const i of holes) {
+            for (const k of spawns(n, cols, rows)) expect(Math.abs(k.x - (i % cols)) + Math.abs(k.y - Math.floor(i / cols))).toBeGreaterThan(1);
+            // A corner hole has no ice past it either way, so it could not be leapt.
+            expect([0, cols - 1].includes(i % cols) && [0, rows - 1].includes(Math.floor(i / cols))).toBe(false);
+          }
+        }
+      }
+      expect(holesFor(0, 7, 5, 2, () => 0.5).size).toBe(0);
+    });
+
+    it('Spring Melt breaks a tile at its second crack and thaws from 10 s, faster', () => {
+      const melt = (level: string) => {
+        let [stoodFor, thawed, overAt] = [0, 0, 0];
+        playGame(
+          thinIce,
+          2,
+          (g) => {
+            start(g);
+            expect(g.tv().thawAt - g.tv().startsAt).toBe(level === 'spring-melt' ? 10_000 : 20_000);
+            expect(g.tv().cracks).toBe(level === 'spring-melt' ? 2 : 3);
+            dance(g, [1], () => g.tv().overAt > 0);
+            stoodFor = skater(g, 0).fellAt - g.tv().startsAt;
+          },
+          { level },
+        );
+        playGame(
+          thinIce,
+          2,
+          (g) => {
+            start(g);
+            dance(g, [0, 1], () => g.tv().overAt > 0 || g.now() > g.tv().thawAt + 4_000);
+            thawed = g.tv().tiles.filter(([, goneAt]) => goneAt).length;
+            dance(g, [0, 1], () => g.tv().overAt > 0);
+            overAt = g.tv().overAt - g.tv().startsAt;
+          },
+          { level },
+        );
+        return { stoodFor, thawed, overAt };
+      };
+      const [open, spring] = [melt('open-rink'), melt('spring-melt')];
+      expect(spring.stoodFor).toBe(2 * STAND_MS + BREAK_MS + LAG_MS);
+      expect(open.stoodFor).toBe(3 * STAND_MS + BREAK_MS + LAG_MS);
+      expect(spring.overAt).toBeLessThan(open.overAt);
+    });
+
+    it('every level ends every round, and whoever keeps moving outlasts whoever stands still', () => {
+      for (const { id } of LEVELS) {
+        const { scores } = playGame(
+          thinIce,
+          4,
+          (g) => {
+            for (let round = 1; round <= ROUNDS; round++) {
+              start(g);
+              dance(g, [0], () => g.tv().overAt > 0);
+              expect(g.tv().overAt - g.tv().startsAt).toBeLessThan(60_000);
+              g.advance(4_000);
+            }
+          },
+          { seed: 11, level: id },
+        );
+        expect(scores!.p1).toBeGreaterThan(Math.max(scores!.p2!, scores!.p3!, scores!.p4!));
+      }
     });
   });
 });

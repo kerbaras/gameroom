@@ -46,7 +46,7 @@ export const heistUi: GameUi<TvView> = {
             ? 'Guards jammed!'
             : '';
     return (
-      <div className={`hst hst--${view.phase}${jammed ? ' hst--jammed' : ''}`} data-testid="hst" data-phase={view.phase} data-round={view.round}>
+      <div className={`hst hst--${view.phase}${jammed ? ' hst--jammed' : ''}`} data-testid="hst" data-phase={view.phase} data-round={view.round} data-look={view.look}>
         <header className="hst__hud">
           <span className="hst__chip" data-testid="hst-round">
             Vault {view.round + 1}/{ROUNDS}
@@ -73,7 +73,7 @@ export const heistUi: GameUi<TvView> = {
           )}
         </header>
 
-        <div className="hst__vault" style={{ '--tick': `${view.tickMs}ms` } as CSSProperties}>
+        <div className={`hst__vault hst__vault--${view.look}`} style={{ '--tick': `${view.tickMs}ms` } as CSSProperties}>
           <Floor plan={view.plan} />
           <i className="hst__stairs" style={at(view.plan.join('').indexOf('S'))} />
           <i
@@ -137,7 +137,7 @@ export const heistUi: GameUi<TvView> = {
   Scene({ scene }: { scene: GuardMap }) {
     return (
       <div className="hst-pad">
-        <div className="hst__vault hst-pad__map" data-testid="hst-map" style={{ '--tick': `${scene.tickMs}ms` } as CSSProperties}>
+        <div className={`hst__vault hst__vault--${scene.look} hst-pad__map`} data-testid="hst-map" style={{ '--tick': `${scene.tickMs}ms` } as CSSProperties}>
           <Floor plan={scene.plan} />
           {scene.guards.flatMap((g, i) => g.route.map((c) => <i key={`${i}.${c}`} className="hst__route" style={at(c)} />))}
           {scene.guards.flatMap((g, i) => g.sight.map((c) => <i key={`${i}.${c}`} className="hst__sight" style={at(c)} />))}

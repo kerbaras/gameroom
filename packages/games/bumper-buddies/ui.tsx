@@ -70,7 +70,7 @@ export const bumperBuddiesUi: GameUi<TvView> = {
             : null;
 
     return (
-      <div className="bump" data-testid="bump" data-phase={view.phase} data-round={view.round}>
+      <div className="bump" data-testid="bump" data-phase={view.phase} data-round={view.round} data-float={view.ice ? 'ice-floe' : view.hole ? 'donut' : 'float'}>
         <canvas ref={canvas} className="bump__stage" />
         <header className="bump__hud">
           <ul className="bump__scores" data-crowd={buddies.length > ROW || undefined}>

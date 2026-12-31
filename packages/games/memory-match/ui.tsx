@@ -4,7 +4,7 @@ import { AvatarSprite } from '@tapup/engine/client/avatar';
 import { useTicker } from '@tapup/engine/client/clock';
 import { useFit } from '@tapup/engine/client/fit';
 import { EffectSprite, PropSprite } from '@tapup/engine/client/sprites';
-import { ROWS, type memoryMatch } from './logic';
+import type { memoryMatch } from './logic';
 import { Face } from './face';
 import './memory-match.css';
 
@@ -96,12 +96,12 @@ export const memoryMatchUi: GameUi<TvView> = {
     const seated = players.filter((p) => p.id in view.scores);
     const best = Math.max(...seated.map((p) => view.scores[p.id]!));
     const winners = seated.filter((p) => view.scores[p.id] === best);
-    const columns = view.cards.length / ROWS;
+    const columns = view.cards.length / view.rows;
     return (
       <div className="mm" style={{ '--player': current?.color } as CSSProperties}>
         <ol
           className={`mm__board${view.phase === 'miss' ? ' mm__board--miss' : ''}`}
-          style={{ '--columns': columns } as CSSProperties}
+          style={{ '--columns': columns, '--rows': view.rows } as CSSProperties}
         >
           {view.cards.map((card, i) => (
             <TvCard key={i} number={i + 1} face={card.face} won={card.owner !== null} owner={card.owner ? byId.get(card.owner) : undefined}

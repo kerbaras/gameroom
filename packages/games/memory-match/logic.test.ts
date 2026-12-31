@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ControlInput, PhoneView, SwipeDir } from '@tapup/engine';
 import { playGame, type Played } from '@tapup/engine/testing';
-import { DONE_MS, LATE_MS, MISS_MS, TURN_MS, memoryMatch, pairsFor, step } from './logic';
+import { DONE_MS, FACES, LATE_MS, LEVELS, MISS_MS, TURN_MS, TWIN, memoryMatch, pairsFor, step } from './logic';
 
 type TvView = ReturnType<typeof memoryMatch.tvView>;
 type Game = Played<ControlInput, TvView, PhoneView>;
@@ -19,7 +19,7 @@ function flip(g: Game, player: number, card: number): void {
 const turn = (g: Game) => g.players.findIndex((p) => p.id === g.tv().turn);
 
 /** Peeks at every face by flipping cards two at a time and letting each miss time out. Returns face by card index. */
-function solve(seed: number, players: number): string[] {
+function solve(seed: number, players: number, level?: string): string[] {
   const faces: string[] = [];
   playGame(
     memoryMatch,
@@ -36,7 +36,7 @@ function solve(seed: number, players: number): string[] {
         if (g.tv().phase === 'miss') g.advance(MISS_MS);
       }
     },
-    { seed },
+    { seed, level },
   );
   return faces;
 }
@@ -437,5 +437,113 @@ describe('Memory Match', () => {
       },
       { seed: 7 },
     );
+  });
+
+  describe('levels', () => {
+    it('offers the board as it always was first, then a larger one and one of look-alikes', () => {
+      expect(memoryMatch.levels).toEqual([
+        { id: 'classic', name: 'Classic' },
+        { id: 'big-board', name: 'Big Board' },
+        { id: 'look-alikes', name: 'Look-alikes' },
+      ]);
+      expect(LEVELS.map((level) => level.id)).toEqual(memoryMatch.levels!.map((level) => level.id));
+    });
+
+    it('deals the first level card for card as a game with no level picked, in four rows of the first creatures', () => {
+      for (const players of [2, 4, 8]) {
+        const faces = solve(3, players);
+        expect(solve(3, players, 'classic')).toEqual(faces);
+        expect(new Set(faces)).toEqual(new Set(FACES.slice(0, pairsFor(players))));
+        playGame(memoryMatch, players, (g) => expect(g.tv().rows).toBe(4), { seed: 3, level: 'classic' });
+      }
+      // The very deal of the game before it had levels.
+      expect(solve(1, 2)).toEqual([
+        'bluebird', 'turtle', 'shark', 'koi', 'chick', 'tabby', 'turtle', 'corgi', 'bluebird', 'bee', 'tabby', 'shark', 'bee', 'chick', 'koi', 'corgi',
+      ]);
+      expect(solve(1, 5)).toEqual([
+        'tabby', 'bat', 'bee', 'bluebird', 'jelly', 'shark', 'tabby', 'chick', 'jelly', 'koi',
+        'bee', 'bluebird', 'koi', 'shark', 'turtle', 'corgi', 'chick', 'turtle', 'bat', 'corgi',
+      ]);
+    });
+
+    it('lays a big board in five rows of six, or six rows of six from four players on, with every creature at most once', () => {
+      for (const [players, rows, pairs] of [[2, 5, 15], [3, 5, 15], [4, 6, 18], [8, 6, 18]] as const) {
+        playGame(
+          memoryMatch,
+          players,
+          (g) => {
+            expect(g.tv().rows).toBe(rows);
+            expect(g.tv().cards).toHaveLength(rows * 6);
+          },
+          { level: 'big-board' },
+        );
+        const counts = new Map<string, number>();
+        for (const face of solve(1, players, 'big-board')) counts.set(face, (counts.get(face) ?? 0) + 1);
+        expect(counts.size).toBe(pairs);
+        expect([...counts.values()].every((n) => n === 2)).toBe(true);
+        expect([...counts.keys()].every((face) => (FACES as readonly string[]).includes(face))).toBe(true);
+      }
+    });
+
+    it('moves the cursor up and down a column of a big board', () => {
+      playGame(
+        memoryMatch,
+        2,
+        (g) => {
+          const p = turn(g);
+          for (const row of [1, 2, 3, 4]) {
+            move(g, p, 'down');
+            expect(g.tv().cursor).toBe(row * 6);
+          }
+          move(g, p, 'down');
+          expect(g.tv().cursor).toBe(24);
+          move(g, p, 'right');
+          move(g, p, 'up');
+          expect(g.tv().cursor).toBe(19);
+        },
+        { level: 'big-board' },
+      );
+    });
+
+    it('deals look-alikes as the first level\'s board, with every creature beside its twin in other colours', () => {
+      for (const players of [2, 4, 8]) {
+        const faces = solve(1, players, 'look-alikes');
+        expect(faces).toHaveLength(pairsFor(players) * 2);
+        playGame(memoryMatch, players, (g) => expect(g.tv().rows).toBe(4), { level: 'look-alikes' });
+        const counts = new Map<string, number>();
+        for (const face of faces) counts.set(face, (counts.get(face) ?? 0) + 1);
+        expect(counts.size).toBe(pairsFor(players));
+        expect([...counts.values()].every((n) => n === 2)).toBe(true);
+        const plain = [...counts.keys()].filter((face) => !face.endsWith(TWIN));
+        expect(plain).toHaveLength(pairsFor(players) / 2);
+        for (const face of plain) expect(counts.has(face + TWIN)).toBe(true);
+      }
+      expect(new Set(solve(1, 2, 'look-alikes'))).not.toEqual(new Set(solve(2, 2, 'look-alikes')));
+    });
+
+    it('does not pair a creature with its twin', () => {
+      const seed = seedFor(2);
+      const faces = solve(seed, 2, 'look-alikes');
+      playGame(
+        memoryMatch,
+        2,
+        (g) => {
+          const p = turn(g);
+          const a = faces.findIndex((face) => !face.endsWith(TWIN));
+          const twin = faces.indexOf(faces[a]! + TWIN);
+          flip(g, p, a);
+          flip(g, p, twin);
+          expect(g.tv().phase).toBe('miss');
+          expect(g.tv().scores[g.players[p]!.id]).toBe(0);
+          g.advance(MISS_MS);
+          const q = turn(g);
+          expect(q).not.toBe(p);
+          flip(g, q, a);
+          flip(g, q, faces.lastIndexOf(faces[a]!));
+          expect(g.tv().scores[g.players[q]!.id]).toBe(1);
+        },
+        { seed, level: 'look-alikes' },
+      );
+    });
   });
 });
