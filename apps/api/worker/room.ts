@@ -14,6 +14,7 @@ const TICK_MS = 1_000;
 const ACTIVE_SLACK_MS = 5 * 60_000;
 /** How long a game waits for the screens that were sent for the new build: one that cannot move must not hold the room. */
 const UPDATE_MS = 5_000;
+const MAX_WAITS = 2;
 
 /** What a socket carries through hibernation: the room it reached and what it holds there. */
 interface Attachment {
@@ -35,6 +36,8 @@ interface HeldStart {
   raw: unknown;
   /** The screens sent for the new build. */
   moving: string[];
+  /** How many more times it waits for a screen that is still away when its time is up. */
+  waits: number;
   timer: ReturnType<typeof setTimeout>;
 }
 
@@ -151,7 +154,11 @@ export class RoomObject extends DurableObject<Env> {
       const build = attached(ws)?.build;
       ws.serializeAttachment({ code: this.code, binding, ...(build && { build }) } satisfies Attachment);
     }
-    if (this.held?.moving.every((screen) => this.onBuild(screen))) this.startHeld();
+    if (this.held) {
+      // A phone on the page before that took a seat meanwhile moves too.
+      this.held.moving.push(...this.sendBehind());
+      if (this.held.moving.every((screen) => this.onBuild(screen))) this.startHeld();
+    }
     this.settle();
   }
 
@@ -170,20 +177,33 @@ export class RoomObject extends DurableObject<Env> {
     if (!room || room.phase === 'playing' || host?.role !== 'pad' || host.seatId !== room.hostId) return false;
     if (this.held) return true;
     if (this.build === undefined) return false;
+    const moving = this.sendBehind();
+    if (moving.length === 0) return false;
+    this.held = { hostId: host.seatId, raw, moving, waits: MAX_WAITS, timer: setTimeout(() => this.startHeld(), UPDATE_MS) };
+    return true;
+  }
+
+  /** Closes the socket of every screen behind this server's build that was not sent before, and names those screens. */
+  private sendBehind(): string[] {
     const behind = this.ctx.getWebSockets().filter((ws) => {
       const { binding, build } = attached(ws) ?? {};
       return binding && build !== this.build && !this.sent.has(screenOf(binding));
     });
-    if (behind.length === 0) return false;
-    const moving = behind.map((ws) => screenOf(attached(ws)!.binding!));
-    this.held = { hostId: host.seatId, raw, moving, timer: setTimeout(() => this.startHeld(), UPDATE_MS) };
-    for (const ws of behind) {
-      this.sent.add(screenOf(attached(ws)!.binding!));
+    const screens = behind.map((ws) => screenOf(attached(ws)!.binding!));
+    for (const [i, ws] of behind.entries()) {
+      this.sent.add(screens[i]!);
       // What it held is its page's to take back on the next socket.
       ws.serializeAttachment(null);
       this.gone(ws);
     }
-    return true;
+    return screens;
+  }
+
+  private connected(screen: string): boolean {
+    return this.ctx.getWebSockets().some((ws) => {
+      const binding = attached(ws)?.binding;
+      return binding && screenOf(binding) === screen;
+    });
   }
 
   private onBuild(screen: string): boolean {
@@ -193,17 +213,25 @@ export class RoomObject extends DurableObject<Env> {
     });
   }
 
-  /** Starts the game the host asked for, on the socket the host has now; a host who is not back starts it again. */
+  /**
+   * Starts the game the host asked for, on the socket the host has now. A start the room turns down while a screen is
+   * still loading its new page (the host's own, or a player the game cannot do without) waits for it a little longer.
+   */
   private startHeld(): void {
     if (!this.held) return;
-    const { hostId, raw, timer } = this.held;
-    clearTimeout(timer);
+    const held = this.held;
+    clearTimeout(held.timer);
     this.held = undefined;
     const host = this.ctx.getWebSockets().find((ws) => {
       const binding = attached(ws)?.binding;
-      return binding?.role === 'pad' && binding.seatId === hostId;
+      return binding?.role === 'pad' && binding.seatId === held.hostId;
     });
-    if (host) this.hub.handle(this.connFor(host), raw);
+    const away = held.moving.some((screen) => !this.connected(screen));
+    if (away && held.waits > 0 && (!host || !this.hub.canStart(this.code, held.raw))) {
+      this.held = { ...held, waits: held.waits - 1, timer: setTimeout(() => this.startHeld(), UPDATE_MS) };
+      return;
+    }
+    if (host) this.hub.handle(this.connFor(host), held.raw);
     this.settle();
   }
 

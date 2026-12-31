@@ -116,6 +116,13 @@ export class Hub {
     this.toLobby(room);
   }
 
+  /** True when the room would take this start from its host now: it rests, and enough of its players are here for the game. */
+  canStart(code: string, raw: unknown): boolean {
+    const room = this.store.get(code);
+    const def = gameById((raw as { d?: { gameId?: string } } | null)?.d?.gameId ?? '');
+    return !!room && !!def && room.phase !== 'playing' && !!this.dealtIn(room, def);
+  }
+
   /** Remembers the level the host picked for a game; one the game does not have, or the TV cannot draw, changes nothing. */
   private pickLevel(room: Room, def: GameDef, level?: string): void {
     if (room.tvLevels && def.levels?.some(({ id }) => id === level)) room.levels[def.id] = level!;
