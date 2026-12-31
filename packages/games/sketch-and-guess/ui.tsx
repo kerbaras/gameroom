@@ -1,21 +1,40 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type CSSProperties } from 'react';
 import type { GameUi } from '@tapup/engine/game-sdk';
 import type { Action } from '@tapup/engine/avatar';
 import { AvatarSprite } from '@tapup/engine/client/avatar';
 import { Drawing } from '@tapup/engine/client/drawing';
 import { useTicker } from '@tapup/engine/client/clock';
+import { useFit } from '@tapup/engine/client/fit';
 import { EffectSprite, PropSprite, useEffects } from '@tapup/engine/client/sprites';
-import type { sketchAndGuess } from './logic';
+import { CHOOSE_MS, DRAW_MS, type sketchAndGuess } from './logic';
 import './sketch-and-guess.css';
 
 type TvView = ReturnType<typeof sketchAndGuess.tvView>;
 
-/** The kit fixtures that stand in the grass, each with where its foot is across the screen, in percent. */
+/** The low kit fixtures around the players and the trees at the screen's edges, each with where its foot is across it, in percent. */
 const SCENERY = [
-  ['spruce', 1], ['oak', 49.5], ['flower', 56], ['bush', 62], ['flower', 71], ['flower', 80], ['bush', 87], ['oak', 94], ['spruce', 99.5],
+  ['spruce', 1], ['flower', 56], ['bush', 62], ['flower', 71], ['flower', 80], ['bush', 87], ['spruce', 99.5],
 ] as const;
 
-const secondsLeft = (until: number, now: number) => Math.max(0, Math.ceil((until - now) / 1000));
+/** This screen's clock can run a little behind the server's, so a phase that has just begun is held to its own length. */
+const secondsLeft = (until: number, now: number, atMost: number) => Math.max(0, Math.ceil(Math.min(until - now, atMost) / 1000));
+
+function Status({ name, color, does }: { name: string; color?: string; does: string }) {
+  return (
+    <p className="sg__status" data-testid="sg-status" ref={useFit<HTMLParagraphElement>(name + does)}>
+      {name && <b style={{ color }}>{name}</b>}
+      {does}
+    </p>
+  );
+}
+
+function Name({ name, color }: { name: string; color: string }) {
+  return (
+    <span className="sg__name" style={{ color }} ref={useFit<HTMLSpanElement>(name)}>
+      {name}
+    </span>
+  );
+}
 
 function Word({ mask }: { mask: string }) {
   return (
@@ -34,7 +53,8 @@ export const sketchAndGuessUi: GameUi<TvView> = {
     useTicker(250);
     const byId = new Map(players.map((p) => [p.id, p]));
     const drawer = byId.get(view.drawer);
-    const left = secondsLeft(view.deadline, now());
+    const left = secondsLeft(view.deadline, now(), view.phase === 'choose' ? CHOOSE_MS : DRAW_MS);
+    const cast = players.filter((p) => p.id in view.scores);
 
     // Confetti goes off over a guesser the moment their guess is right.
     const bursts = useEffects<string>();
@@ -53,6 +73,7 @@ export const sketchAndGuessUi: GameUi<TvView> = {
           {SCENERY.map(([name, left]) => (
             <i key={left} className={`sg__fixture sg__fixture--${name}`} style={{ left: `${left}%` }} />
           ))}
+          <i className="sg__fixture sg__fixture--oak" />
           <i className="sg__ground" />
         </div>
         <div className="sg__board">
@@ -71,16 +92,11 @@ export const sketchAndGuessUi: GameUi<TvView> = {
               <p className={left <= 10 && view.phase === 'draw' ? 'sg__clock sg__clock--late' : 'sg__clock'}>{left}</p>
             )}
           </header>
-          <p className="sg__status" data-testid="sg-status">
-            {view.phase === 'reveal' ? (
-              'The word was'
-            ) : (
-              <>
-                <b style={{ color: drawer?.color }}>{view.drawerName}</b>
-                {view.phase === 'choose' ? ' is picking a word' : ' is drawing'}
-              </>
-            )}
-          </p>
+          {view.phase === 'reveal' ? (
+            <Status name="" does="The word was" />
+          ) : (
+            <Status name={view.drawerName} color={drawer?.color} does={view.phase === 'choose' ? ' is picking a word' : ' is drawing'} />
+          )}
           <p className={view.phase === 'reveal' ? 'sg__word sg__word--shown' : 'sg__word'} data-testid="sg-word">
             {view.phase === 'choose' ? 'Guessers, get your thumbs ready!' : <Word mask={view.mask} />}
           </p>
@@ -88,7 +104,7 @@ export const sketchAndGuessUi: GameUi<TvView> = {
             {view.feed.map((item) => {
               const by = byId.get(item.by);
               return (
-                <li key={item.n} className={`sg__guess sg__guess--${item.kind}`}>
+                <li key={item.n} className={`sg__guess sg__guess--${item.kind}`} style={{ order: -item.n }}>
                   {by && <AvatarSprite className="sg__speaker" avatar={by.avatar} action={item.kind === 'solved' ? 'cheer' : 'idle'} frame={1} />}
                   <span className="sg__bubble">
                     <b style={{ color: by?.color }}>{by?.name}</b>
@@ -98,34 +114,33 @@ export const sketchAndGuessUi: GameUi<TvView> = {
               );
             })}
           </ol>
-          <ul className="sg__cast">
-            {players
-              .filter((p) => p.id in view.scores)
-              .map((p) => {
-                const drawing = p.id === view.drawer;
-                const scored = (view.gained[p.id] ?? 0) > 0;
-                const role = drawing ? ' sg__actor--drawer' : scored ? ' sg__actor--solved' : '';
-                const action: Action =
-                  view.phase === 'reveal' ? (scored ? 'win' : 'lose')
-                  : drawing ? (view.phase === 'choose' ? 'look' : 'ready')
-                  : scored ? 'cheer' : 'idle';
-                return (
-                  <li key={p.id} className={`sg__actor${role}`} data-testid="sg-actor" data-action={action}>
-                    {view.gained[p.id] !== undefined && <i className="sg__gain">+{view.gained[p.id]}</i>}
-                    {scored && !drawing && <PropSprite name="heart" play className="sg__heart" />}
-                    {bursts.live
-                      .filter((burst) => burst.at === p.id)
-                      .map(({ id, name }) => (
-                        <EffectSprite key={id} name={name} className="sg__burst" onDone={() => bursts.end(id)} />
-                      ))}
-                    <AvatarSprite className="sg__body" avatar={p.avatar} action={action} play label={p.name} />
-                    <span className="sg__name" style={{ color: p.color }}>
-                      {p.name}
-                    </span>
+          <ul className={cast.length > 4 ? 'sg__cast sg__cast--crowd' : 'sg__cast'} style={{ '--players': cast.length } as CSSProperties}>
+            {cast.map((p, at) => {
+              const drawing = p.id === view.drawer;
+              const gained = view.gained[p.id] ?? 0;
+              const solved = gained > 0 && !drawing;
+              const action: Action =
+                view.phase === 'reveal' ? (gained ? 'win' : 'lose')
+                : drawing ? (view.phase === 'choose' ? 'look' : 'ready')
+                : solved ? 'cheer' : 'idle';
+              return (
+                <li key={p.id} className="sg__actor" style={{ '--at': at } as CSSProperties} data-testid="sg-actor" data-action={action}>
+                  {gained > 0 && <i className={solved ? 'sg__gain sg__gain--solved' : 'sg__gain'}>+{gained}</i>}
+                  {solved && <PropSprite name="heart" play className="sg__heart" />}
+                  {drawing && view.phase === 'draw' && p.connected && <i className="sg__pencil" />}
+                  {bursts.live
+                    .filter((burst) => burst.at === p.id)
+                    .map(({ id, name }) => (
+                      <EffectSprite key={id} name={name} className="sg__burst" onDone={() => bursts.end(id)} />
+                    ))}
+                  <AvatarSprite className="sg__body" avatar={p.avatar} action={action} play label={p.name} />
+                  <div className="sg__label">
                     <b className="sg__points">{view.scores[p.id]}</b>
-                  </li>
-                );
-              })}
+                    <Name name={p.name} color={p.color} />
+                  </div>
+                </li>
+              );
+            })}
           </ul>
         </div>
       </div>
