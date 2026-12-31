@@ -29,7 +29,8 @@ let dictionary: ReadonlySet<string> | null = null;
 let loading: Promise<void> | undefined;
 /**
  * Loads the dictionary. It is a dynamic import so that the 1.7 MB word list stays out of the bundle phones download
- * (the client imports every game's logic for the menu). The server starts loading it when the first game starts.
+ * (the client imports every game's logic for the menu). The server starts loading it when the first game starts, or
+ * with the first word of a game it resumed.
  */
 export const loadWords = (): Promise<void> =>
   (loading ??= import('./words').then((m) => {
@@ -96,7 +97,10 @@ function pass(t: Table, rng: () => number): void {
 }
 
 function judge(t: Table, word: string): Reason | null {
-  if (!dictionary) return 'again';
+  if (!dictionary) {
+    void loadWords();
+    return 'again';
+  }
   if (word.length < MIN_WORD) return 'short';
   if (!word.includes(t.prompt)) return 'missing';
   if (!dictionary.has(word)) return 'unknown';
