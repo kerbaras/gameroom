@@ -75,8 +75,9 @@ export function drag(strokes: readonly Stroke[], color: number, from: Spot, to: 
     if (strokes.length >= MAX_STROKES) return strokes;
     return [...strokes, { c: color, p: start === end || room === 1 ? start : start + end }];
   }
+  // Only a stroke that ends where the finger was is the one it is drawing: a stroke there was no room to start is not.
   const line = strokes.at(-1);
-  if (!line || line.p.endsWith(end)) return strokes;
+  if (!line?.p.endsWith(encodePoint(...from)) || line.p.endsWith(end)) return strokes;
   return [...strokes.slice(0, -1), { c: line.c, p: line.p + end }];
 }
 

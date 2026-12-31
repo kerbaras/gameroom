@@ -93,5 +93,7 @@ describe('drag', () => {
     expect(drag(full, 0, [1, 1], [9, 9])).toBe(full);
     const many = Array.from({ length: MAX_STROKES }, () => ({ c: 0, p: encodePoint(1, 1) }));
     expect(drag(many, 0, [-9, 9], [9, 9])).toBe(many);
+    // The stroke that could not start is not drawn on from the last one's end either.
+    expect(drag(many, 0, [9, 9], [40, 9])).toBe(many);
   });
 });

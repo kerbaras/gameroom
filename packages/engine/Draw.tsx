@@ -110,7 +110,7 @@ export function DrawSurface({ label, drawing, disabled, send }: {
             if (Math.abs(by) >= SWIPE_PX) return setPen((at) => (at + (by < 0 ? 1 : -1) + PENS.length) % PENS.length);
             // A tap picks the pen it is nearest to: the pens are small, and a thumb is not.
             const pens = [...e.currentTarget.querySelectorAll('i')].map((el) => el.getBoundingClientRect());
-            const off = pens.map(({ left, width }) => Math.abs(left + width / 2 - e.clientX));
+            const off = pens.map(({ left, top, width, height }) => Math.hypot(left + width / 2 - e.clientX, top + height / 2 - e.clientY));
             setPen(off.indexOf(Math.min(...off)));
           }}
         >
@@ -124,7 +124,8 @@ export function DrawSurface({ label, drawing, disabled, send }: {
         <button
           className="controller__undo"
           disabled={disabled || !strokes.length}
-          onPointerDown={() => {
+          onPointerDown={(e) => {
+            if (e.button !== 0) return;
             pressed.current = true;
             held.current = window.setTimeout(() => {
               pressed.current = false;
