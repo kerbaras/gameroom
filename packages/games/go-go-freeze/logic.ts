@@ -18,7 +18,7 @@ export interface Course {
   /** The warning before red. Screens are told when it ends, so every one turns together whatever its lag. */
   amberMs: Span;
   redMs: Span;
-  /** The share of ambers that go back to green instead of red. */
+  /** The chance that an amber after a real one goes back to green instead of red. Two never bluff in a row. */
   fakes: number;
   /** The hour the TV paints it at. */
   sky: Sky;
@@ -29,7 +29,7 @@ export const LEVELS: Array<{ id: string; name: string; is: Course }> = [
   { id: 'classic', name: 'Classic', is: { goal: GOAL, greenMs: [1_800, 4_200], amberMs: [600, 1_100], redMs: [2_200, 3_800], fakes: 0, sky: 'dusk' } },
   // Half the green and less warning: more reds to be caught on, and less time to bank ground between them.
   { id: 'quick-lights', name: 'Quick Lights', is: { goal: GOAL, greenMs: [900, 2_200], amberMs: [450, 800], redMs: [1_400, 2_600], fakes: 0, sky: 'sundown' } },
-  // A longer run where two ambers in five are a bluff: letting go on every one loses the race, holding through the wrong one loses 20 m.
+  // A longer run where about two ambers in seven are a bluff: letting go on every one loses the race, holding through the wrong one loses 20 m.
   { id: 'fake-out', name: 'Fake Out', is: { goal: 130, greenMs: [1_400, 3_200], amberMs: [600, 1_000], redMs: [2_000, 3_200], fakes: 0.4, sky: 'night' } },
 ];
 /** A thumb that lifts this soon after red is still in time. */
@@ -99,6 +99,13 @@ const goalOf = (map: Track) => map.goal ?? GOAL;
 
 /** Red until the race starts. */
 const litAt = ({ lights }: Track, t: number): Lit => lights.find((lit) => lit.from <= t && t < lit.next) ?? { light: 'red', from: -READY_MS, next: 0 };
+
+/** When running was last allowed again before this green: its own start, or that of the green before a bluff. */
+function goFrom({ lights }: Track, green: Lit): number {
+  let i = lights.indexOf(green);
+  while (i > 0 && lights[i - 1]!.light !== 'red') i--;
+  return lights[i]?.from ?? green.from;
+}
 
 /** A run that began on this red; one queued for the next green has not moved yet. */
 const onRed = (lit: Lit, since: number) => lit.light === 'red' && since < lit.next;
@@ -223,7 +230,7 @@ export const goGoFreeze = game({
     }
     // A press is judged by the light at the time it was made, which may not be the light it arrives under.
     // A thumb that is down before the race runs on the first green; on red a press may be only just early.
-    if (lit.light !== 'red') r.since = Math.max(madeAt, lit.light === 'green' ? lit.from : 0);
+    if (lit.light !== 'red') r.since = Math.max(madeAt, lit.light === 'green' ? goFrom(map, lit) : 0);
     else if (t < 0 || madeAt >= lit.next - EARLY_MS) r.since = lit.next;
     else if (madeAt <= lit.from) r.since = madeAt;
     else if (madeAt > lit.from + GRACE_MS) bust(r, goal, lit, true);

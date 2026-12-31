@@ -559,6 +559,24 @@ describe('Go Go Freeze', () => {
       );
     });
 
+    it('a press made during a bluff that arrives on the green after it has run since it was made', () => {
+      playGame(
+        goGoFreeze,
+        2,
+        (g) => {
+          g.advance(READY);
+          // To the first bluff, then just into the green after it.
+          for (let was: Light = 'green'; !(was === 'amber' && g.tv().light === 'green'); g.advance(10)) was = g.tv().light;
+          const pressedAt = g.now() - 150;
+          press(g, 0, pressedAt);
+          expect(runner(g, 0).since).toBe(pressedAt);
+          lift(g, 0);
+          expect(runner(g, 0).pos).toBeCloseTo((SPEED * (g.now() - pressedAt)) / 1000, 1);
+        },
+        { seed: 7, level: 'fake-out' },
+      );
+    });
+
     it('a runner who stops for every amber gets home on every level, and the phone fills to that level\u2019s flag', () => {
       for (const { id, is } of LEVELS) {
         const game = playGame(
