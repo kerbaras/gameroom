@@ -100,8 +100,8 @@
 .rd[data-colour='blue'] { --rd-decoy: #4d8dff; --rd-lane: #4376e0; --rd-lane-2: #3560c4; --rd-hue: 235deg; }
 .rd[data-colour='purple'] { --rd-decoy: #b980ff; --rd-lane: #8a4fd6; --rd-lane-2: #743fbb; --rd-hue: 285deg; }
 .rd[data-colour='pink'] { --rd-decoy: #ff8fd0; --rd-lane: #e55fae; --rd-lane-2: #cb4c98; --rd-hue: 330deg; }
-.rd[data-colour='yellow'] { --rd-decoy: #ffd83d; --rd-lane: #d9a422; --rd-lane-2: #c08d18; --rd-hue: 60deg; }
-.rd__sign[data-state='decoy'] .rd__lamp { filter: hue-rotate(var(--rd-hue)) drop-shadow(0 calc(0.4 * var(--u)) 0 var(--rd-ink)); }
+.rd[data-colour='yellow'] { --rd-decoy: #ffd83d; --rd-lane: #d9a422; --rd-lane-2: #c08d18; --rd-hue: 60deg; --rd-glow: 1.8; }
+.rd__sign[data-state='decoy'] .rd__lamp { filter: hue-rotate(var(--rd-hue)) brightness(var(--rd-glow, 1)) drop-shadow(0 calc(0.4 * var(--u)) 0 var(--rd-ink)); }
 .rd__sign[data-state='decoy'] .rd__call { --rd-type: 7.5; color: var(--rd-decoy); }
 .rd[data-crowded] .rd__sign[data-state='decoy'] .rd__call { --rd-type: 5.4; }
 .rd__track li {
