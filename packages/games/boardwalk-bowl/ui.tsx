@@ -40,6 +40,28 @@ function callOf(shot: Shot): string {
   return fell === 0 ? 'Miss' : String(fell);
 }
 
+/** The game is final once it is over and the last ball on every lane has come to rest. */
+export const isFinal = (view: TvView, t: number) => view.phase === 'over' && Object.values(view.bowlers).every((b) => t >= b.readyAt);
+
+/** The line over the lanes. */
+export function headlineOf(view: TvView, t: number): string {
+  if (view.phase === 'ready') return `Bowlers ready… ${secondsLeft(view.until, t)}`;
+  return view.phase === 'over' ? 'Final scores!' : `Frame ${view.frame + 1} of ${view.frames}`;
+}
+
+/** What a bowler's character is doing at `t`; `best` is the highest score on any lane. */
+export function actionOf(view: TvView, bowler: Bowler, best: number, t: number): 'bowl' | 'win' | 'lose' | 'ready' | 'idle' {
+  const { shot } = bowler;
+  const done = frameDone(bowler.frames[view.frame] ?? [], view.frame === view.frames - 1);
+  const landed = shot !== null && t >= shot.at + RELEASE_MS + shot.ms;
+  if (shot && t < shot.at + BOWL_MS) return 'bowl';
+  if (shot && landed && t < bowler.readyAt) return shot.after === 0 ? 'win' : shot.after === shot.before ? 'lose' : 'idle';
+  if (view.phase === 'over') return scoreOf(bowler.frames) === best ? 'win' : 'idle';
+  return view.phase === 'bowling' && !done ? 'ready' : 'idle';
+}
+
+/** How long the character's throw plays for. */
+const BOWL_MS = 620;
 /** How long a bumper stays lit once a ball has hit it. */
 const LIT_MS = 260;
 const SPOTS = Array.from({ length: PIN_COUNT }, (_, spot) => spot);
@@ -222,22 +244,7 @@ function Lane({ player, bowler, view, best, final, now }: { player: Player; bowl
   const settled = t >= bowler.readyAt;
   const open = view.phase === 'bowling' && !done;
   const landed = shot !== null && t >= shot.at + RELEASE_MS + shot.ms;
-  const action =
-    shot && t < shot.at + 620
-      ? 'bowl'
-      : shot && landed && !settled
-        ? shot.after === 0
-          ? 'win'
-          : shot.after === shot.before
-            ? 'lose'
-            : 'idle'
-        : view.phase === 'over'
-          ? score === best
-            ? 'win'
-            : 'idle'
-          : open
-            ? 'ready'
-            : 'idle';
+  const action = actionOf(view, bowler, best, t);
   const champion = final && score === best && score > 0;
   const dust = useEffects<{ x: number; y: number }>();
   // The sheet only shows a ball once it has been seen to land.
@@ -301,13 +308,7 @@ export const boardwalkBowlUi: GameUi<TvView> = {
     const bowling = players.filter((p) => p.id in view.bowlers);
     const best = Math.max(0, ...Object.values(view.bowlers).map((b) => scoreOf(b.frames)));
     // The prize waits for the last ball on every lane to come to rest.
-    const final = view.phase === 'over' && Object.values(view.bowlers).every((b) => t >= b.readyAt);
-    const headline =
-      view.phase === 'ready'
-        ? `Bowlers ready… ${secondsLeft(view.until, t)}`
-        : view.phase === 'over'
-          ? 'Final scores!'
-          : `Frame ${view.frame + 1} of ${view.frames}`;
+    const final = isFinal(view, t);
     return (
       <div className={`bwl${view.lane ? ` bwl--${view.lane}` : ''}`} data-testid="bwl">
         <div className="bwl__sky">
@@ -316,7 +317,7 @@ export const boardwalkBowlUi: GameUi<TvView> = {
             <span key={fixture} className={`bwl__fixture bwl__fixture--${fixture}`} />
           ))}
           <p className="bwl__headline">
-            {headline}
+            {headlineOf(view, t)}
             {view.lane === 'racks' && view.phase !== 'over' && <small className="bwl__rack">{RACKS[view.frame]!.name}</small>}
           </p>
           {view.phase === 'bowling' && (
