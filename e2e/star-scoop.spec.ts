@@ -267,3 +267,70 @@ test('Star Scoop: on slow phones the TV shows only catches that score, where the
   const rises = seen.frames.slice(1).flatMap(([, ships], k) => ships.map(([, up], i) => Math.abs(up! - seen.frames[k]![1][i]![1]!)));
   expect(Math.max(...rises)).toBeLessThan(15);
 });
+
+/** Where the run leaves its pictures of the TV, when asked for them. */
+const SHOTS = process.env.LEVEL_SHOTS;
+const shot = async (tv: Page, name: string) => {
+  if (SHOTS) await tv.screenshot({ path: `${SHOTS}/${name}.png` });
+};
+
+for (const [swipesUp, night, name] of [[0, 'clear', 'Clear Night'], [1, 'meteors', 'Meteor Night'], [2, 'rockfall', 'Rock Showers']] as const) {
+  test(`Star Scoop: the ${name} is flown from the level the host picked, with the same controls`, async ({ browser }) => {
+    test.setTimeout(120_000);
+    const { tv, joinUrl } = await openTv(browser);
+    const ann = await openPhone(browser, joinUrl, 'Ann', undefined, true);
+    const bob = await openPhone(browser, joinUrl, 'Bob', undefined, true);
+    await expectSeats(tv, ['Ann', 'Bob']);
+    const remote = ann.getByTestId('gesture');
+    await chooseGame(ann, 'Star Scoop');
+    for (let i = 0; i < swipesUp; i++) await gesture(remote, 'up');
+    if (swipesUp) await shot(tv, `star-scoop-pick-${swipesUp}`);
+    await gesture(remote);
+    await expect(tv.getByTestId('stage')).toHaveAttribute('data-game', 'star-scoop');
+    await expect(tv.getByTestId('ss-night')).toHaveAttribute('data-night', night);
+    // The phones are what they are on every night.
+    for (const phone of [ann, bob]) await expect(phone.getByTestId('gesture')).toContainText('Hold a side to steer');
+    await expect(ann.getByTestId('controller-big')).toHaveCount(0);
+    await tv.waitForTimeout(1_200);
+    await shot(tv, `star-scoop-${night}-start`);
+    await expect(tv.locator('.ss__count')).toBeHidden({ timeout: 10_000 });
+    // A shower is a wall of rock across the screen, all but a gap: only the Rock Showers has one.
+    const wall = () =>
+      tv.locator('.ss__drop--rock').evaluateAll((rocks) => {
+        const field = document.querySelector('.ss__field')?.getBoundingClientRect();
+        if (!field) return 0;
+        const rows = new Map<number, number>();
+        for (const rock of rocks) {
+          const { top, height } = rock.getBoundingClientRect();
+          const middle = top + height / 2;
+          if (middle < field.top + field.height * 0.25 || middle > field.top + field.height * 0.6) continue;
+          const row = Math.round(middle / 8);
+          rows.set(row, (rows.get(row) ?? 0) + 1);
+        }
+        return Math.max(0, ...rows.values());
+      });
+    let widest = 0;
+    const watching = (async () => {
+      while (!(await tv.getByTestId('results').isVisible())) {
+        const rocks = await wall();
+        if (rocks >= 5 && rocks > widest) await shot(tv, `star-scoop-${night}-shower`);
+        widest = Math.max(widest, rocks);
+        await tv.waitForTimeout(40);
+      }
+    })();
+
+    // Ann flies across and back while Bob stays put: the same thumbs on every night.
+    const moments = [[8_000, 'early'], [14_000, 'middle'], [14_000, 'late'], [6_000, 'end']] as const;
+    for (const [after, part] of moments) {
+      for (let waited = 0; waited < after; waited += 2_000) {
+        await hold(ann, (waited / 2_000) % 2 ? 'left' : 'right');
+        await tv.waitForTimeout(2_000);
+      }
+      await shot(tv, `star-scoop-${night}-${part}`);
+    }
+    await expect(tv.getByTestId('results')).toBeVisible({ timeout: 30_000 });
+    await watching;
+    if (night === 'rockfall') expect(widest).toBe(5);
+    else expect(widest).toBeLessThan(4);
+  });
+}

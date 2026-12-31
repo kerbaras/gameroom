@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { playGame, type Played } from '@tapup/engine/testing';
 import type { ControlInput, PhoneView } from '@tapup/engine';
-import { FALL_MS, FALL_PX, FIELD, GRACE_MS, GROUND_PX, LANES, ROW_PX, SPEED, STALE_MS, TOP_PX, drawnX, dropX, starScoop, touches, type Drop } from './logic';
+import { FALL_MS, FALL_PX, FIELD, GRACE_MS, GROUND_PX, LANES, LEVELS, NIGHTS, ROW_PX, SPEED, STALE_MS, TOP_PX, drawnX, dropX, dropY, starScoop, touches, type Drop, type NightId } from './logic';
 
 type Game = Played<ControlInput, ReturnType<typeof starScoop.tvView>, PhoneView>;
 
@@ -449,5 +449,161 @@ describe('star scoop', () => {
       expect(Math.max(...xs)).toBe(FIELD - HULL);
       expect(new Set(xs).size).toBe(8);
     });
+  });
+});
+
+/** Per seed: how many drops, how many rocks, a checksum of the sky, and the chaser's and the idle ship's scores, on main before there were nights. */
+const CLEAR_BEFORE = [
+  [114, 54, 47724, 22, 0],
+  [112, 52, 84573, 27, 0],
+  [109, 49, 803532, 15, 0],
+  [105, 45, 260168, 19, 0],
+  [113, 53, 173413, 34, 0],
+  [118, 58, 834235, 9, 3],
+];
+
+describe('the nights', () => {
+  const SEEDS = [1, 2, 3, 4, 5, 6];
+  const HARDER: NightId[] = ['meteors', 'rockfall'];
+  /** Flies player one at the next star it can see land, looking only every 150 ms, the way a thumb does; player two never steers. */
+  const chase = (night: NightId | undefined, seed: number) =>
+    playGame(
+      starScoop,
+      2,
+      (g) => {
+        const { drops, startsAt } = g.tv();
+        g.advance(READY_MS);
+        for (let i = 0; i < 2_000 && !g.scores; i++) {
+          const star = drops.find((d) => d[1] !== ROCK && d[2] > g.now() - startsAt - 150);
+          const x = ship(g, 0).x;
+          const to = star ? dropX(star) : x;
+          steer(g, 0, Math.abs(to - x) < 30 ? 0 : to < x ? -1 : 1);
+          g.advance(150);
+        }
+      },
+      { seed, level: night },
+    );
+  const skyOf = (night: NightId, seed: number) => chase(night, seed).tv().drops;
+  const waves = (drops: Drop[]) => [...new Set(drops.map((d) => d[2]))].map((at) => drops.filter((d) => d[2] === at));
+  /** The length, the rocks and a checksum of a sky, and what the chaser and the idle ship scored under it. */
+  const print = (g: ReturnType<typeof chase>) => {
+    const { drops } = g.tv();
+    const sum = drops.reduce((a, d, i) => (a + (i + 1) * (d[0] * 7 + d[1] * 3 + d[2])) % 1000003, 0);
+    return [drops.length, drops.filter((d) => d[1] === ROCK).length, sum, g.scores!.p1, g.scores!.p2];
+  };
+
+  it('are the Clear Night, the Meteor Night and the Rock Showers, in that order', () => {
+    expect(starScoop.levels).toEqual([
+      { id: 'clear', name: 'Clear Night' },
+      { id: 'meteors', name: 'Meteor Night' },
+      { id: 'rockfall', name: 'Rock Showers' },
+    ]);
+    expect(LEVELS.map((l) => l.is)).toEqual(Object.keys(NIGHTS));
+  });
+
+  it('fly the Clear Night when no night, or one that is not known, was picked', () => {
+    for (const seed of SEEDS) {
+      const picked = chase('clear', seed);
+      for (const other of [undefined, 'nowhere' as NightId]) {
+        const g = chase(other, seed);
+        expect(g.scores).toEqual(picked.scores);
+        expect(g.tv()).toEqual(picked.tv());
+      }
+    }
+  });
+
+  it('keep the Clear Night as the game was: these skies fell, and were scooped, before there were nights', () => {
+    expect(SEEDS.map((seed) => print(chase(undefined, seed)))).toEqual(CLEAR_BEFORE);
+    expect(NIGHTS.clear.fallMs).toBe(FALL_MS);
+  });
+
+  it('drop more rock for every star, faster, the harder the night', () => {
+    const rocks = (night: NightId) => SEEDS.reduce((sum, seed) => sum + skyOf(night, seed).filter((d) => d[1] === ROCK).length, 0);
+    const stars = (night: NightId) => SEEDS.reduce((sum, seed) => sum + skyOf(night, seed).filter((d) => d[1] !== ROCK).length, 0);
+    expect(new Set(['clear', ...HARDER].map((night) => stars(night as NightId))).size).toBe(1);
+    expect(rocks('meteors')).toBeGreaterThan(rocks('clear') * 1.5);
+    expect(rocks('rockfall')).toBeGreaterThan(rocks('meteors') * 1.2);
+    expect(NIGHTS.meteors.fallMs).toBeLessThan(NIGHTS.clear.fallMs);
+    expect(NIGHTS.rockfall.fallMs).toBeLessThan(NIGHTS.meteors.fallMs);
+  });
+
+  it('keep every sky reachable: a star in each wave within reach of the last, and never a full row', () => {
+    for (const night of HARDER) {
+      for (const seed of SEEDS) {
+        const drops = skyOf(night, seed);
+        const stars = drops.filter((d) => d[1] !== ROCK);
+        stars.forEach((star, i) => {
+          if (i > 0) expect(Math.abs(star[0] - stars[i - 1]![0])).toBeLessThanOrEqual(3);
+        });
+        for (const wave of waves(drops)) {
+          expect(wave.filter((d) => d[1] !== ROCK)).toHaveLength(1);
+          expect(new Set(wave.map((d) => d[0])).size).toBe(wave.length);
+          expect(wave.length).toBeLessThan(LANES);
+        }
+        expect(drops[0]![2]).toBeLessThan(NIGHTS[night].fallMs);
+      }
+    }
+  });
+
+  it('send a shower every sixth wave of the Rock Showers only: a wall of rock with the star in a gap two lanes wide', () => {
+    for (const seed of SEEDS) {
+      for (const night of ['clear', 'meteors'] as const) expect(Math.max(...waves(skyOf(night, seed)).map((w) => w.length))).toBeLessThanOrEqual(4);
+      const all = waves(skyOf('rockfall', seed));
+      let last = Math.floor(LANES / 2);
+      all.forEach((wave, i) => {
+        const star = wave.find((d) => d[1] !== ROCK)![0];
+        if ((i + 1) % 6 === 0) {
+          expect(wave).toHaveLength(LANES - 1);
+          const [gap] = Array.from({ length: LANES }, (_, lane) => lane).filter((lane) => wave.every((d) => d[0] !== lane));
+          expect(Math.abs(gap! - star)).toBe(1);
+          // The gap opens towards where the ships were, unless they were already under the star.
+          if (last !== star) expect(Math.sign(gap! - star)).toBe(Math.sign(last - star));
+        } else expect(wave.length).toBeLessThanOrEqual(4);
+        last = star;
+      });
+    }
+  });
+
+  it('touch a ship where the faster drop is, not where a clear night would have it', () => {
+    const drop: Drop = [3, ROCK, 1_000];
+    const { fallMs } = NIGHTS.rockfall;
+    expect(dropY(drop, 1_000 - fallMs, fallMs)).toBe(-FALL_PX);
+    expect(dropY(drop, 1_000, fallMs)).toBe(0);
+    // 600 ms out a clear night's rock is down on the pilot's head; the Rock Showers' is still well above it, and falls the rest faster.
+    expect(touches(350, 0, drop, 400)).toBe(true);
+    expect(touches(350, 0, drop, 400, fallMs)).toBe(false);
+    playGame(
+      starScoop,
+      1,
+      (g) => {
+        const rock = next(g, ROCK);
+        fly(g, 0, dropX(rock.drop));
+        g.advance(rock.at - g.now());
+        const { last } = ship(g, 0);
+        expect(last?.kind).toBe('rock');
+        // It reached the pilot's head when a drop falling this fast gets there.
+        expect(Math.abs(last!.at - (rock.drop[2] - ((58 + 22) * fallMs) / FALL_PX))).toBeLessThanOrEqual(20);
+      },
+      { level: 'rockfall' },
+    );
+  });
+
+  it('are harder: a thumb that chases the stars scores less under them, and still scores', () => {
+    const total = (night: NightId) => SEEDS.reduce((sum, seed) => sum + chase(night, seed).scores!.p1!, 0);
+    const clear = total('clear');
+    for (const night of HARDER) {
+      expect(total(night)).toBeLessThan(clear * 0.8);
+      expect(total(night)).toBeGreaterThan(SEEDS.length * 4);
+    }
+  });
+
+  it('tell the phone the same thing on every night', () => {
+    const pads = LEVELS.map(({ id }) => {
+      let pad: unknown;
+      playGame(starScoop, 1, (g) => void (g.advance(READY_MS + 100), (pad = { ...g.pad(0), startsAt: 0, finishAt: 0 })), { level: id });
+      return pad;
+    });
+    expect(pads[1]).toEqual(pads[0]);
+    expect(pads[2]).toEqual(pads[0]);
   });
 });
