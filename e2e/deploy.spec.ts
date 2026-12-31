@@ -1,5 +1,8 @@
 import { spawn, type ChildProcess } from 'node:child_process';
-import { cpSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer, request, type Server } from 'node:http';
+import { connect } from 'node:net';
+import { extname } from 'node:path';
 import { expect } from '@playwright/test';
 import type { Browser, Page } from '@playwright/test';
 import { chooseGame, expectSeats, gesture, openPhone, test } from './harness';
@@ -103,6 +106,216 @@ test('deploy: a TV and phones in the lobby move to the new build by themselves, 
   await gesture(bob.getByTestId('gesture'));
   await expect(tv.getByTestId('cu-racer').nth(1).locator('.cu__count')).toHaveText('1');
   expect(reloads).toEqual([]);
+});
+
+/**
+ * A deploy as Cloudflare does it leaves the open connections as they are, which a restart cannot show. So here the
+ * server is on the next build from the start, and the pages are kept on the one before: they reach the server through
+ * `front`, which hands a `pinned` page the old files, until `deployed` lets it have what the server serves. Everything
+ * else, the sockets too, goes through untouched, so nothing reaches a page but what it asks for.
+ */
+const FRONT_PORT = 3186;
+const front = `http://localhost:${FRONT_PORT}`;
+const OLD = 'x-build-before';
+const TYPES: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml' };
+let proxy: Server | undefined;
+
+async function serveFront() {
+  proxy = createServer((req, res) => {
+    const { pathname } = new URL(req.url!, front);
+    const file = pathname.startsWith('/assets/') ? pathname : pathname === '/' || pathname.startsWith('/j/') ? '/index.html' : undefined;
+    if (req.headers[OLD] && file && existsSync(`${BUILT}${file}`)) {
+      res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'cache-control': 'no-store' });
+      res.end(readFileSync(`${BUILT}${file}`));
+      return;
+    }
+    const to = request({ port: PORT, path: req.url, method: req.method, headers: req.headers }, (from) => {
+      res.writeHead(from.statusCode!, from.headers);
+      from.pipe(res);
+    });
+    to.on('error', () => res.destroy());
+    req.pipe(to);
+  });
+  proxy.on('upgrade', (req, socket, head) => {
+    const to = connect(PORT, 'localhost', () => {
+      const headers = req.rawHeaders.reduce((all, part, i) => all + part + (i % 2 ? '\r\n' : ': '), '');
+      to.write(`GET ${req.url} HTTP/1.1\r\n${headers}\r\n`);
+      to.write(head);
+      socket.pipe(to).pipe(socket);
+    });
+    to.on('error', () => socket.destroy());
+    socket.on('error', () => to.destroy());
+  });
+  await new Promise<void>((resolve) => proxy!.listen(FRONT_PORT, resolve));
+}
+test.afterEach(async () => {
+  proxy?.closeAllConnections();
+  await new Promise((resolve) => (proxy ? proxy.close(resolve) : resolve(undefined)));
+  proxy = undefined;
+});
+const pinned = (page: Page) => page.setExtraHTTPHeaders({ [OLD]: '1' });
+const deployed = (...pages: Page[]) => Promise.all(pages.map((page) => page.setExtraHTTPHeaders({})));
+
+/** A room whose server is already on the next build, named `next`, with its screens still on the one before. */
+async function openOldRoom(browser: Browser) {
+  rmSync(STATE, { recursive: true, force: true });
+  const next = nextBuild();
+  await serve(NEXT_BUILD);
+  await serveFront();
+  const tv = await (await browser.newContext({ viewport: { width: 1280, height: 720 } })).newPage();
+  await pinned(tv);
+  await tv.goto(front);
+  await expect(tv.getByTestId('code')).toHaveText(/^\s*([A-Z]\s*){4}$/);
+  const code = (await tv.getByTestId('code').innerText()).replace(/\s/g, '');
+  const ann = await openPhone(browser, `${front}/j/${code}`, 'Ann', undefined, false, pinned);
+  const bob = await openPhone(browser, `${front}/j/${code}`, 'Bob', undefined, false, pinned);
+  await expectSeats(tv, ['Ann', 'Bob']);
+  const screens = [tv, ann, bob];
+  for (const screen of screens) expect(await buildOf(screen)).not.toContain(next);
+  return { tv, ann, bob, code, screens, next };
+}
+
+/** The connections each screen opens on the page it has now: none, when nothing closed the ones it had. */
+function reconnectsOf(screens: Page[]): string[] {
+  const reconnects: string[] = [];
+  for (const screen of screens) {
+    let reloaded = false;
+    screen.on('framenavigated', () => (reloaded = true));
+    screen.on('websocket', (socket) => reloaded || reconnects.push(socket.url()));
+  }
+  return reconnects;
+}
+
+/** A phone still on the join screen: it has no seat to keep, and is not to be loaded again under the player's thumbs. */
+async function openJoinScreen(browser: Browser, code: string) {
+  const phone = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage();
+  await pinned(phone);
+  await phone.goto(`${front}/j/${code}`);
+  await expect(phone.getByLabel('Your name')).toBeVisible();
+  const loads: string[] = [];
+  phone.on('load', () => loads.push(phone.url()));
+  return { phone, loads };
+}
+
+async function startCountUp(tv: Page, ann: Page, bob: Page) {
+  await chooseGame(ann, 'Count Up');
+  await gesture(ann.getByTestId('gesture'));
+  await expect(tv.getByText(/^Tap!/)).toBeVisible({ timeout: 10_000 });
+  for (let i = 0; i < 3; i++) await gesture(bob.getByTestId('gesture'));
+  await expect(tv.getByTestId('cu-racer').nth(1).locator('.cu__count')).toHaveText('3');
+}
+
+test('deploy: a room resting in the lobby moves to the new build though its connections stay open', async ({ browser }) => {
+  test.skip(process.env.E2E_SERVER !== 'worker', 'the Node server keeps its rooms in memory only');
+  test.setTimeout(90_000);
+  const { tv, bob, code, screens, next } = await openOldRoom(browser);
+  const joining = await openJoinScreen(browser, code);
+  const reconnects = reconnectsOf(screens);
+
+  await deployed(...screens, joining.phone);
+
+  // Nobody touches anything: the screens ask again while the room rests.
+  for (const screen of screens) await expect.poll(() => buildOf(screen), { timeout: 20_000 }).toContain(next);
+  expect(reconnects).toEqual([]);
+  await expect(tv.getByTestId('code')).toHaveText(new RegExp(`^\\s*${[...code].join('\\s*')}\\s*$`));
+  await expectSeats(tv, ['Ann', 'Bob']);
+  await expect(bob.getByRole('heading', { name: "You're in, Bob!" })).toBeVisible();
+  expect(joining.loads).toEqual([]);
+  expect(await buildOf(joining.phone)).not.toContain(next);
+});
+
+test('deploy: a room resting on the results moves to the new build though its connections stay open', async ({ browser }) => {
+  test.skip(process.env.E2E_SERVER !== 'worker', 'the Node server keeps its rooms in memory only');
+  test.setTimeout(120_000);
+  const { tv, ann, bob, screens, next } = await openOldRoom(browser);
+  // The server sends each screen for the new build once; these come back on the old one, as before a deploy.
+  await startCountUp(tv, ann, bob);
+  await expect(tv.getByTestId('results')).toBeVisible({ timeout: 40_000 });
+  for (const screen of screens) expect(await buildOf(screen)).not.toContain(next);
+  const reconnects = reconnectsOf(screens);
+
+  await deployed(...screens);
+
+  for (const screen of screens) await expect.poll(() => buildOf(screen), { timeout: 20_000 }).toContain(next);
+  expect(reconnects).toEqual([]);
+  await expect(tv.getByTestId('results')).toBeVisible();
+  await expect(tv.locator('.results__name')).toHaveText(['Bob', 'Ann']);
+  await expect(bob.getByText('You won!')).toBeVisible();
+});
+
+test('deploy: a game in play with its connections left open is left alone, and its screens move once it is over', async ({ browser }) => {
+  test.skip(process.env.E2E_SERVER !== 'worker', 'the Node server keeps its rooms in memory only');
+  test.setTimeout(120_000);
+  const { tv, ann, bob, screens, next } = await openOldRoom(browser);
+  await startCountUp(tv, ann, bob);
+  let playing = true;
+  const reloadsInPlay: string[] = [];
+  for (const screen of screens) screen.on('load', () => playing && reloadsInPlay.push(screen.url()));
+  const reconnects = reconnectsOf(screens);
+
+  await deployed(...screens);
+
+  // Longer than a resting room waits before it asks again.
+  await tv.waitForTimeout(12_000);
+  await expect(tv.getByText(/^Tap!/)).toBeVisible();
+  await gesture(bob.getByTestId('gesture'));
+  await expect(tv.getByTestId('cu-racer').nth(1).locator('.cu__count')).toHaveText('4');
+  expect(reloadsInPlay).toEqual([]);
+  playing = false;
+
+  await expect(tv.getByTestId('results')).toBeVisible({ timeout: 30_000 });
+  for (const screen of screens) await expect.poll(() => buildOf(screen), { timeout: 20_000 }).toContain(next);
+  expect(reconnects).toEqual([]);
+  await expect(tv.locator('.results__name')).toHaveText(['Bob', 'Ann']);
+});
+
+test('deploy: a game the host starts before the screens have moved waits for them, and starts by itself on the new build', async ({ browser }) => {
+  test.skip(process.env.E2E_SERVER !== 'worker', 'the Node server keeps its rooms in memory only');
+  test.setTimeout(90_000);
+  const { tv, ann, bob, code, screens, next } = await openOldRoom(browser);
+  const joining = await openJoinScreen(browser, code);
+  await chooseGame(ann, 'Count Up');
+  // No game ever shows on a page of the build before.
+  const behind: string[] = [];
+  for (const screen of screens) {
+    await screen.exposeFunction('sawGame', () => behind.push(screen.url()));
+    await screen.evaluate(() => {
+      new MutationObserver(() => {
+        if (document.querySelector('.pad__game, [data-testid="stage"]')) void (window as unknown as { sawGame(): void }).sawGame();
+      }).observe(document, { childList: true, subtree: true });
+    });
+  }
+
+  await deployed(...screens, joining.phone);
+  // One press, at once: well inside the time a resting screen waits before it asks again.
+  await gesture(ann.getByTestId('gesture'));
+
+  await expect(tv.getByText(/^Tap!/)).toBeVisible({ timeout: 15_000 });
+  for (const screen of screens) expect(await buildOf(screen)).toContain(next);
+  await gesture(bob.getByTestId('gesture'));
+  await expect(tv.getByTestId('cu-racer').nth(1).locator('.cu__count')).toHaveText('1');
+  // Both kept their seats: the game has them both.
+  await expect(tv.getByTestId('cu-racer')).toHaveCount(2);
+  expect(behind).toEqual([]);
+  expect(joining.loads).toEqual([]);
+});
+
+test('deploy: a screen that cannot move to the new build does not hold the game for long', async ({ browser }) => {
+  test.skip(process.env.E2E_SERVER !== 'worker', 'the Node server keeps its rooms in memory only');
+  test.setTimeout(90_000);
+  const { tv, ann, bob, next } = await openOldRoom(browser);
+  await chooseGame(ann, 'Count Up');
+
+  // Bob's phone keeps getting the old page, as behind a cache that will not let go.
+  await deployed(tv, ann);
+  await gesture(ann.getByTestId('gesture'));
+
+  await expect(tv.getByText(/^Tap!/)).toBeVisible({ timeout: 20_000 });
+  expect(await buildOf(tv)).toContain(next);
+  expect(await buildOf(ann)).toContain(next);
+  expect(await buildOf(bob)).not.toContain(next);
+  await gesture(bob.getByTestId('gesture'));
+  await expect(tv.getByTestId('cu-racer').nth(1).locator('.cu__count')).toHaveText('1');
 });
 
 test('deploy: a game in play is left alone, and its screens move to the new build once it is over', async ({ browser }) => {
