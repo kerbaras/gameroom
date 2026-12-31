@@ -1,5 +1,6 @@
 import { DurableObject } from 'cloudflare:workers';
 import type { SavedGame } from '@tapup/engine/runtime';
+import { buildOf } from '../src/build';
 import { Hub, type Binding, type Conn } from '../src/hub';
 import { RoomStore, type Room } from '../src/rooms';
 import type { Env } from './index';
@@ -11,6 +12,9 @@ const MAX_MESSAGE = 16 * 1024;
 const TICK_MS = 1_000;
 /** How stale the saved "last used" time may get before it is written again. */
 const ACTIVE_SLACK_MS = 5 * 60_000;
+/** How long a game waits for the screens that were sent for the new build: one that cannot move must not hold the room. */
+const UPDATE_MS = 5_000;
+const MAX_WAITS = 2;
 
 /** What a socket carries through hibernation: the room it reached and what it holds there. */
 interface Attachment {
@@ -18,6 +22,22 @@ interface Attachment {
   binding?: Binding;
   /** Set on a TV's socket that was given this code to open a room with and has not said hello yet. */
   opening?: boolean;
+  /** The build of the page behind the socket; none for a page from before pages said so. */
+  build?: string;
+}
+
+const attached = (ws: WebSocket) => ws.deserializeAttachment() as Attachment | null;
+/** Who a screen is in its room, whichever socket it comes back on. */
+const screenOf = (binding: Binding) => (binding.role === 'tv' ? 'tv' : binding.seatId);
+
+/** A start the room is holding back while screens move to its build. */
+interface HeldStart {
+  /** The start the room's host asked for last, and the seat that asked. */
+  raw: unknown;
+  by: string;
+  /** How many more times it waits for a screen that is still away when its time is up. */
+  waits: number;
+  timer: ReturnType<typeof setTimeout>;
 }
 
 /**
@@ -42,6 +62,13 @@ export class RoomObject extends DurableObject<Env> {
   private savedSteps: number | null = null;
   private alarmAt: number | null = null;
   private tick: ReturnType<typeof setInterval> | undefined;
+  /** The build of the pages this server hands out; unknown when it could not be read, and then no start is held. */
+  private build: string | undefined;
+  /** The screens already sent for this build: one that came back without it is not sent again. */
+  private readonly sent = new Set<string>();
+  /** The screens sent for this build that a start still waits for. */
+  private readonly moving = new Set<string>();
+  private held: HeldStart | undefined;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -53,12 +80,14 @@ export class RoomObject extends DurableObject<Env> {
     });
     this.hub = new Hub(this.store, (msg, extra) => (extra === undefined ? console.log(msg) : console.log(msg, extra)));
     void ctx.blockConcurrencyWhile(async () => {
-      const [room, game, alarmAt] = await Promise.all([
+      const [room, game, alarmAt, build] = await Promise.all([
         ctx.storage.get<Room>(SAVED),
         ctx.storage.get<SavedGame>(SAVED_GAME),
         ctx.storage.getAlarm(),
+        servedBuild(env.ASSETS),
       ]);
       this.alarmAt = alarmAt;
+      this.build = build;
       if (room) this.restore(room, game);
       else if (game) void ctx.storage.delete(SAVED_GAME);
     });
@@ -74,7 +103,7 @@ export class RoomObject extends DurableObject<Env> {
     let tv = false;
     const seated = new Set<string>();
     for (const ws of this.ctx.getWebSockets()) {
-      const binding = (ws.deserializeAttachment() as Attachment | null)?.binding;
+      const binding = attached(ws)?.binding;
       if (!binding) continue;
       this.hub.adopt(this.connFor(ws), binding);
       if (binding.role === 'tv') tv = true;
@@ -94,11 +123,12 @@ export class RoomObject extends DurableObject<Env> {
     // A TV opening a new room is turned away from a code that is taken or about to be.
     // Only a room or another TV opening one holds the code: a socket that merely named it does not.
     const opening = url.searchParams.has('open');
-    const held = () => this.ctx.getWebSockets().some((ws) => (ws.deserializeAttachment() as Attachment | null)?.opening);
+    const held = () => this.ctx.getWebSockets().some((ws) => attached(ws)?.opening);
     if (opening && (this.store.size > 0 || held())) return new Response(null, { status: 409 });
     const [client, server] = Object.values(new WebSocketPair()) as [WebSocket, WebSocket];
     this.ctx.acceptWebSocket(server);
-    server.serializeAttachment({ code: this.code, ...(opening && { opening }) } satisfies Attachment);
+    const build = url.searchParams.get('build') ?? undefined;
+    server.serializeAttachment({ code: this.code, ...(opening && { opening }), ...(build && { build }) } satisfies Attachment);
     return new Response(null, { status: 101, webSocket: client });
   }
 
@@ -110,7 +140,7 @@ export class RoomObject extends DurableObject<Env> {
     } catch {
       return;
     }
-    this.code ||= (ws.deserializeAttachment() as Attachment | null)?.code ?? '';
+    this.code ||= attached(ws)?.code ?? '';
     const conn = this.connFor(ws);
     if (this.fromAnotherTv(conn, raw)) {
       // Its own room is gone and the code now belongs to someone else: it starts over with a new one.
@@ -119,9 +149,110 @@ export class RoomObject extends DurableObject<Env> {
       return;
     }
     const before = this.hub.bindingOf(conn);
-    this.hub.handle(conn, raw);
+    if (!this.holdsStart(conn, raw)) this.hub.handle(conn, raw);
     const binding = this.hub.bindingOf(conn);
-    if (binding !== before) ws.serializeAttachment({ code: this.code, binding } satisfies Attachment);
+    if (binding !== before) {
+      const build = attached(ws)?.build;
+      ws.serializeAttachment({ code: this.code, binding, ...(build && { build }) } satisfies Attachment);
+    }
+    if (this.held) {
+      // A phone on the page before that took a seat meanwhile moves too.
+      this.sendBehind();
+      if (this.moved()) this.startHeld();
+    }
+    this.settle();
+  }
+
+  /**
+   * A deploy leaves the sockets open, so a room can wake on this server with screens still on the pages before it,
+   * and a game whose server side changed sends those a view they cannot draw. When the host starts a game, every
+   * such screen is sent for the new page first, by closing its socket: a page asks for the build whenever it
+   * connects, loads itself again and takes its seat back. The start is held meanwhile and goes ahead by itself once
+   * they are back, or after `UPDATE_MS` for a screen that could not move. True when the message is a start it holds.
+   */
+  private holdsStart(conn: Conn, raw: unknown): boolean {
+    const host = this.hub.bindingOf(conn);
+    const room = this.store.get(this.code);
+    const msg = raw as { t?: unknown; d?: { action?: unknown } } | null;
+    if (msg?.t !== 'menu') return false;
+    if (!room || room.phase === 'playing' || host?.role !== 'pad' || host.seatId !== room.hostId) return false;
+    if (msg.d?.action !== 'start') {
+      // The host went on to something else, another game or the lobby: the start is not wanted any more.
+      if (this.held) clearTimeout(this.held.timer);
+      this.held = undefined;
+      return false;
+    }
+    if (this.held) {
+      // The host may be another player by now, or have picked another game.
+      this.held.raw = raw;
+      this.held.by = host.seatId;
+      return true;
+    }
+    if (this.build === undefined) return false;
+    this.sendBehind();
+    // Screens sent for a start the host has dropped since are waited for by this one.
+    if (this.moved()) return false;
+    this.held = { raw, by: host.seatId, waits: MAX_WAITS, timer: setTimeout(() => this.startHeld(), UPDATE_MS) };
+    return true;
+  }
+
+  /** Closes the socket of every screen behind this server's build that was not sent before; a start waits for those. */
+  private sendBehind(): void {
+    for (const ws of this.ctx.getWebSockets()) {
+      const { binding, build } = attached(ws) ?? {};
+      if (!binding || build === this.build || this.sent.has(screenOf(binding))) continue;
+      this.sent.add(screenOf(binding));
+      this.moving.add(screenOf(binding));
+      // What it held is its page's to take back on the next socket.
+      ws.serializeAttachment(null);
+      this.gone(ws);
+    }
+  }
+
+  /** True once every screen a start waits for is back on this server's build. */
+  private moved(): boolean {
+    return [...this.moving].every((screen) => this.onBuild(screen));
+  }
+
+  private connected(screen: string): boolean {
+    return this.ctx.getWebSockets().some((ws) => {
+      const binding = attached(ws)?.binding;
+      return binding && screenOf(binding) === screen;
+    });
+  }
+
+  private onBuild(screen: string): boolean {
+    return this.ctx.getWebSockets().some((ws) => {
+      const { binding, build } = attached(ws) ?? {};
+      return binding && screenOf(binding) === screen && build === this.build;
+    });
+  }
+
+  /**
+   * Starts the game the host asked for, on the socket the room's host has now. A start the room turns down while a screen is
+   * still loading its new page (the host's own, the TV, or a player the game cannot do without) waits for it a little longer.
+   */
+  private startHeld(): void {
+    if (!this.held) return;
+    const held = this.held;
+    clearTimeout(held.timer);
+    this.held = undefined;
+    const pad = (seatId: string | null | undefined) =>
+      this.ctx.getWebSockets().find((ws) => {
+        const binding = attached(ws)?.binding;
+        return binding?.role === 'pad' && binding.seatId === seatId;
+      });
+    const away = [...this.moving].some((screen) => !this.connected(screen));
+    const ready = pad(held.by) && this.connected('tv') && this.hub.canStart(this.code, held.raw);
+    if (away && held.waits > 0 && !ready) {
+      this.held = { ...held, waits: held.waits - 1, timer: setTimeout(() => this.startHeld(), UPDATE_MS) };
+      return;
+    }
+    // A screen that has not moved by now is not waited for again.
+    this.moving.clear();
+    // The one who asked may have handed the room over meanwhile; a start nobody here asked for is dropped.
+    const host = pad(this.store.get(this.code)?.hostId);
+    if (host && pad(held.by)) this.hub.handle(this.connFor(host), held.raw);
     this.settle();
   }
 
@@ -228,5 +359,15 @@ export class RoomObject extends DurableObject<Env> {
       // A game whose state cannot be stored still plays; it is the one a restart ends.
       this.ctx.storage.put(SAVED_GAME, saved).catch((err: unknown) => console.log(`${saved.gameId}: not saved`, err));
     }
+  }
+}
+
+/** The build of the page these files hand out; `undefined` when it cannot be read. */
+async function servedBuild(assets: Fetcher): Promise<string | undefined> {
+  try {
+    const page = await assets.fetch('https://tapup.tv/');
+    return page.ok ? buildOf(await page.text()) : undefined;
+  } catch {
+    return undefined;
   }
 }

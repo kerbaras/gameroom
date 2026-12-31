@@ -5,6 +5,8 @@ import { BASE } from './site';
 
 const MOVED_TO = 'gameroom.build';
 const RETRY_MS = 5_000;
+/** How long a resting room can be on the build before without knowing: a deploy leaves its connections open. */
+const ASK_AGAIN_MS = 10_000;
 
 /** The build a page belongs to: the script its HTML starts, which every build names by its content. */
 export function buildOf(doc: Document): string | undefined {
@@ -46,8 +48,8 @@ export function moveTo(
 /**
  * A deploy leaves every open TV and phone on the code before it, talking to a server that has moved on: a game whose
  * server side changed sends them a view they cannot draw. So a page asks the site which build it serves, on every
- * connection (a deploy closes them all) and whenever the room comes to rest, and loads itself again when that is not
- * its own. `rest` is the phase the room rests in, or null while the page must stay as it is: a game is never
+ * connection, whenever the room comes to rest and again and again while it rests (a deploy on Cloudflare leaves the
+ * connections open, so nothing tells a resting room of it), and loads itself again when that is not its own. `rest` is the phase the room rests in, or null while the page must stay as it is: a game is never
  * interrupted, and the room and the seat are kept by their tokens, so nobody has to do anything.
  */
 export function useLiveBuild(status: Status, rest: RoomPhase | null): void {
@@ -55,17 +57,17 @@ export function useLiveBuild(status: Status, rest: RoomPhase | null): void {
   useEffect(() => {
     if (status !== 'open' || rest === null) return;
     let wanted = true;
-    let retry: number | undefined;
+    let next: number | undefined;
     const ask = async () => {
       const build = await liveBuild();
       if (!wanted) return;
       if (build) setLive(build);
-      else retry = window.setTimeout(ask, RETRY_MS);
+      next = window.setTimeout(ask, build ? ASK_AGAIN_MS : RETRY_MS);
     };
     void ask();
     return () => {
       wanted = false;
-      clearTimeout(retry);
+      clearTimeout(next);
     };
   }, [status, rest]);
 

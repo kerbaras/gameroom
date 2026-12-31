@@ -497,6 +497,27 @@ describe('Hub', () => {
       expect(host.last('error')!.d.code).toBe('cannot_start');
       expect(tv.last('room')!.d.phase).toBe('lobby');
     });
+
+    it('says beforehand whether it would take a start, without starting anything', () => {
+      const { hub, tv, code } = setup();
+      const host = fakeConn();
+      const away = fakeConn();
+      hub.handle(host.conn, { t: 'pad.hello', d: { code, name: 'Ann' } });
+      hub.handle(away.conn, { t: 'pad.hello', d: { code, name: 'Bob' } });
+      const start = { t: 'menu', d: { action: 'start', gameId: 'tap-derby' } };
+      expect(hub.canStart(code, start)).toBe(true);
+      expect(hub.canStart(code, { t: 'menu', d: { action: 'start', gameId: 'no-such-game' } })).toBe(false);
+      expect(hub.canStart('NONE', start)).toBe(false);
+
+      hub.disconnected(away.conn);
+      expect(hub.canStart(code, start)).toBe(false);
+      expect(tv.last('room')!.d.phase).toBe('lobby');
+
+      const back = fakeConn();
+      hub.handle(back.conn, { t: 'pad.hello', d: { code, playerToken: (away.last('welcome')!.d as { token: string }).token } });
+      hub.handle(host.conn, start);
+      expect(hub.canStart(code, start)).toBe(false);
+    });
   });
 
   describe('a room everyone has left', () => {

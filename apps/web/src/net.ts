@@ -1,4 +1,5 @@
 import { ServerMsg, type ClientMsg } from '@tapup/shared/protocol';
+import { buildOf } from './build';
 import { remoteServer, serverUrl } from './site';
 
 export type Status = 'connecting' | 'open';
@@ -17,7 +18,12 @@ interface TransportEvents {
 }
 
 function openWebSocket(ev: TransportEvents, room?: string): Transport {
-  const ws = new WebSocket(serverUrl(room ? `/ws?room=${room}` : '/ws', 'ws'));
+  const at = new URL(serverUrl('/ws', 'ws'));
+  if (room) at.searchParams.set('room', room);
+  // The room does not start a game on a page behind its own build: it sends the page for the new one first.
+  const build = buildOf(document);
+  if (build) at.searchParams.set('build', build);
+  const ws = new WebSocket(at);
   ws.onopen = ev.onOpen;
   ws.onmessage = (e) => ev.onMessage(String(e.data));
   ws.onclose = ev.onClose;

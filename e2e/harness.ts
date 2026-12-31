@@ -36,6 +36,7 @@ export async function openPhone(
   name: string,
   transport?: Transport,
   denyMotion = false,
+  prepare?: (phone: Page) => Promise<void>,
 ): Promise<Page> {
   const context = await browser.newContext(PHONE);
   // Motion is asked for once, on the Join tap, the way an iPhone requires; the test decides the answer.
@@ -43,6 +44,7 @@ export async function openPhone(
     Object.assign(DeviceMotionEvent, { requestPermission: () => Promise.resolve(answer) });
   }, denyMotion ? 'denied' : 'granted');
   const phone = await context.newPage();
+  await prepare?.(phone);
   await phone.goto(joinUrl + query(transport));
   await phone.getByLabel('Your name').fill(name);
   await phone.getByRole('button', { name: 'Join' }).tap();
