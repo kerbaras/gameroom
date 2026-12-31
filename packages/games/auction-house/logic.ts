@@ -119,7 +119,7 @@ export const auctionHouse = game({
     bid: {
       ms: BID_MS,
       controls: ['bid'],
-      acts: ({ bids }, players) => players.filter((id) => !bids[id]!.locked),
+      acts: ({ bids }, players, away) => players.filter((id) => !bids[id]!.locked && !away.includes(id)),
       start(table, ctx) {
         table.round += 1;
         table.sale = null;

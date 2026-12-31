@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { AWAY_MS } from '@tapup/engine';
 import type { ControlInput, PhoneView } from '@tapup/engine';
 import { playGame, type Played } from '@tapup/engine/testing';
-import { LEVELS, ROUNDS, WINDOW_MS, reactionDuel, roundPoints, trickFor } from './logic';
+import { LEVELS, REVEAL_MS, ROUNDS, WINDOW_MS, reactionDuel, roundPoints, trickFor } from './logic';
 
 type TvView = ReturnType<typeof reactionDuel.tvView>;
 type Game = Played<ControlInput, TvView, PhoneView>;

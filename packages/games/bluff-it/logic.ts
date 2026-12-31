@@ -149,7 +149,7 @@ export const bluffIt = game({
       ms: WRITE_MS,
       controls: ['lie'],
       start: (t) => void Object.assign(t, { round: t.round + 1, lies: {}, drafts: {}, tooTrue: {}, options: [], votes: {}, gains: {} }),
-      acts: (t) => without(t, t.lies),
+      acts: (t, _, away) => without(t, t.lies).filter((id) => !away.includes(id)),
       // Time ran out on whoever was still typing: what they had is their lie.
       end(t) {
         for (const id of without(t, t.lies)) {
@@ -163,7 +163,7 @@ export const bluffIt = game({
       ms: VOTE_MS,
       controls: ['vote'],
       start: (t, { rng }) => void (t.options = board(t, rng)),
-      acts: (t) => without(t, t.votes),
+      acts: (t, _, away) => without(t, t.votes).filter((id) => !away.includes(id)),
       next: () => 'reveal',
     },
     reveal: {
