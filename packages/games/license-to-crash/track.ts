@@ -35,7 +35,7 @@ interface Plan {
   crateRows: Pt[];
   /** The square of the lagoon, for a circuit with a jump: the dirt runs up the screen over it, from the square below to the one above. */
   lagoon?: Pt;
-  /** Passed in order; the first is the finish line. Every way round goes through every one, and the road from one heads for the next wherever it can: the places on the TV go by how near a car is to its next one. */
+  /** Passed in order; the first is the finish line. Every way round goes through every one. */
   checkpoints: Pt[];
   /** Where each slow vehicle starts, as a share of the lap. */
   traffic: number[];
@@ -140,7 +140,56 @@ function lay(plan: Plan) {
     return { x: a[0] + (b[0] - a[0]) * t, y: a[1] + (b[1] - a[1]) * t, a: Math.atan2(b[1] - a[1], b[0] - a[0]) };
   }
 
+  const starts = lengths.map((_, i) => lengths.slice(0, i).reduce((sum, l) => sum + l, 0));
+  const lap = (dist: number) => ((dist % length) + length) % length;
+  /** The pieces of the road's middle on the stretch `stretch` long from `from` along it, each with how far down the stretch it starts. */
+  function piecesOf(from = 0, stretch = length) {
+    return loop.flatMap((a, i) => {
+      const b = loop[(i + 1) % loop.length]!;
+      const l = lengths[i]!;
+      // A piece of road over the first corner is on the stretch at either end.
+      return [lap(starts[i]! - from), lap(starts[i]! - from) - length]
+        .map((start) => ({ ax: a[0], ay: a[1], dx: b[0] - a[0], dy: b[1] - a[1], l, start, lo: Math.max(-start / l, 0), hi: Math.min((stretch - start) / l, 1) }))
+        .filter(({ lo, hi }) => l && lo <= hi);
+    });
+  }
+  /** The point of `pieces` nearest to (`x`, `y`): how far off it is, and how far down the stretch. */
+  function nearest(pieces: ReturnType<typeof piecesOf>, x: number, y: number): { off: number; at: number } {
+    const best = { off: Infinity, at: 0 };
+    for (const { ax, ay, dx, dy, l, start, lo, hi } of pieces) {
+      const t = Math.max(lo, Math.min(hi, ((x - ax) * dx + (y - ay) * dy) / (l * l)));
+      const off = Math.hypot(x - ax - t * dx, y - ay - t * dy);
+      if (off < best.off) [best.off, best.at] = [off, start + t * l];
+    }
+    return best;
+  }
+  const road = piecesOf();
+  const marks = plan.checkpoints.map(([x, y]) => nearest(road, x, y).at);
+  /** The road up to each checkpoint from the one before, and the dirt runs that cut it, with where along it each leaves the road and joins it again. */
+  const legs = marks.map((to, next) => {
+    const from = marks[(next + marks.length - 1) % marks.length]!;
+    const stretch = lap(to - from) || length;
+    const cuts = [crateRun, ...(jump ? [jump.run] : [])]
+      .map(([a, b]) => ({ a, b, into: lap(nearest(road, ...a).at - from), out: lap(nearest(road, ...b).at - from) }))
+      .filter(({ into, out }) => into <= out && out <= stretch + 1e-6);
+    return { stretch, pieces: piecesOf(from, stretch), cuts };
+  });
+
   return {
+    /** How far a car at (`x`, `y`) still has to drive to checkpoint `next`: along the road, or down a dirt run and along the road from its end. */
+    toGo(x: number, y: number, next: number): number {
+      const { stretch, pieces, cuts } = legs[next]!;
+      const road = nearest(pieces, x, y);
+      let left = stretch - road.at;
+      for (const { a, b, out } of cuts) {
+        // A car is on a run once it is off the tarmac and nearer the run than the road.
+        if (road.off <= ROAD_HALF || distToSegment(x, y, a, b) >= road.off) continue;
+        const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
+        const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy)));
+        left = (1 - t) * Math.hypot(dx, dy) + stretch - out;
+      }
+      return left;
+    },
     id: plan.id,
     name: plan.name,
     road: plan.road,

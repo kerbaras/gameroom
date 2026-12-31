@@ -275,11 +275,11 @@ function set(driver: Driver, control: 'steer' | 'gas' | 'brake', v: number, race
 
 /** Cars in race order: over the line first, then furthest round. */
 function order({ cars, track }: Race): Car[] {
-  const { checkpoints } = trackOf(track);
-  const toNext = (m: Motion) => Math.hypot(m.x - checkpoints[m.next]![0], m.y - checkpoints[m.next]![1]);
+  const { toGo } = trackOf(track);
+  const left = new Map(cars.map((car) => [car, toGo(car.m.x, car.m.y, car.m.next)]));
   return [...cars].sort(
     (a, b) =>
-      (a.m.finishedAt || Infinity) - (b.m.finishedAt || Infinity) || b.m.passed - a.m.passed || toNext(a.m) - toNext(b.m),
+      (a.m.finishedAt || Infinity) - (b.m.finishedAt || Infinity) || b.m.passed - a.m.passed || left.get(a)! - left.get(b)!,
   );
 }
 
