@@ -226,6 +226,19 @@ describe('Tug of War', () => {
     expect(g.scores).toEqual({ p1: ROUNDS, p3: ROUNDS });
   });
 
+  it('gives a team whose rivals let go the match, not more rounds than there are', () => {
+    const g = playGame(tugOfWar, 2, (g) => {
+      countIn(g);
+      pullUntilWon(g, [0]);
+      g.advance(SETTLE_MS + SHOW_MS);
+      countIn(g);
+      g.leave(1);
+      g.advance(SETTLE_MS + SHOW_MS);
+    });
+    expect(g.left).toEqual({ p2: 0 });
+    expect(g.scores).toEqual({ p1: ROUNDS });
+  });
+
   it('keeps a round won on time for a puller who leaves once the rope has come to rest', () => {
     const g = playGame(tugOfWar, 4, (g) => {
       countIn(g);

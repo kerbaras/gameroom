@@ -121,6 +121,7 @@ export class Hub {
     room.focus = def.id;
     room.results = null;
     room.leavers = [];
+    room.quit = [];
     this.broadcast(room);
     this.launch(room, def);
     return true;
@@ -225,6 +226,7 @@ export class Hub {
           this.games.delete(code);
           room.phase = 'results';
           room.results = { ...left, ...scores };
+          room.quit = def.outlast ? Object.keys(left) : [];
           this.log(`${def.id} ended in room ${code}`);
           this.broadcast(room);
         },
@@ -247,6 +249,7 @@ export class Hub {
     room.gameId = null;
     room.results = null;
     room.leavers = [];
+    room.quit = [];
     this.broadcast(room);
   }
 
