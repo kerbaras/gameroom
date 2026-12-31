@@ -1,5 +1,6 @@
 import { defineGame, type Ctx, type GameDef, type Player } from './game-sdk';
 import { controlInput, MAX_BATCH, MAX_CONTROLS, type Control, type ControlInput, type Controls, type Aim, type ControlValues, type PickOption } from './controls';
+import type { Stroke } from './ink';
 import { TableBuilder, type PhaseDef, type TableDef } from './table';
 
 /** How often the TV and the phones get a new view while the world moves. */
@@ -122,7 +123,9 @@ export interface PhoneView extends PhoneText {
   hand?: HandDie[];
   secret?: Secret;
   signal?: Signal;
+  timer?: Timer;
   back?: Returned;
+  drawing?: Stroke[];
   /** What the game's `Scene` draws on this phone. */
   scene?: unknown;
 }
@@ -135,6 +138,12 @@ export interface Signal {
   /** What takes the note's place at the signal, and once it is too late. */
   note: string;
   missed: string;
+}
+
+/** Time running out, for a phone its player looks at instead of the TV. */
+export interface Timer {
+  from: number;
+  until: number;
 }
 
 /** A text the game would not take, handed back to be changed. */

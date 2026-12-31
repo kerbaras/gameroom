@@ -685,6 +685,11 @@ h1, h2, p, ul { margin: 0; padding: 0; }
   .brand--pad, .card .room-tag { display: none; }
 }
 
+/* A game's controls sit side by side up to this height (`controller.css`), so they get the width for it. */
+@container phone (max-height: 30rem) and (min-width: 30rem) {
+  .pad--game { --measure: 44rem; }
+}
+
 /* On its side: the field and its button share a row, and the badge sits beside the text. */
 @container phone (max-height: 26rem) and (min-width: 30rem) {
   .pad { --measure: 44rem; }
