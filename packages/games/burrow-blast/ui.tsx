@@ -6,7 +6,7 @@ import { EffectSprite } from '@tapup/engine/client/sprites';
 import type { Action } from '@tapup/engine/avatar';
 import type { Effect } from '@tapup/engine/sprites';
 import { HEIGHT, MAX_HP, SAMPLE_MS, STEP, WIDTH, type burrowBlast } from './logic';
-import { FIXTURES, FIXTURE_FRAME_MS, GEAR_FRAME_MS, PIXEL, TILE, TILES, TURF, gearOf, type Gear, type Sheet } from './sprites';
+import { FIXTURES, FIXTURE_FRAME_MS, GEAR_FRAME_MS, PIXEL, SCENERY, TILE, TILES, TURF, gearOf, type Gear, type Sheet } from './sprites';
 import './burrow-blast.css';
 
 type TvView = ReturnType<typeof burrowBlast.tvView>;
@@ -105,11 +105,6 @@ function muzzle(m: { seat: number; x: number; y: number }, aim: number): { x: nu
   return { x: grip + Math.cos(rad(aim)) * BARREL, y: top - Math.sin(rad(aim)) * BARREL };
 }
 
-/** Where the scenery stands, in world units from the left. It rides the ground down as craters open under it. */
-const SCENERY: readonly (readonly [keyof typeof FIXTURES, number])[] = [
-  ['oak', 22], ['flower', 50], ['bush', 78], ['mushroom', 104], ['spruce', 132], ['rock', 160],
-  ['flower', 186], ['sign', 210], ['bush', 238], ['oak', 268], ['mushroom', 296],
-];
 /** The drop across a fixture's footing, in world units, past which it is gone. */
 const CLIFF = 9;
 const CLOUDS = [
@@ -117,8 +112,8 @@ const CLOUDS = [
   { x: 214, y: 78, drift: 96 },
 ] as const;
 
-/** The ground: the kit's meadow dirt under a cap of its grass, cut column by column to the heightmap. */
-const Ground = memo(function Ground({ terrain }: { terrain: readonly number[] }) {
+/** The ground: the kit's dirt under a cap of whatever grows on it, cut column by column to the heightmap. */
+const Ground = memo(function Ground({ terrain, turf }: { terrain: readonly number[]; turf: string }) {
   const top = (i: number) => Math.round((HEIGHT - terrain[i]!) / PIXEL) * PIXEL;
   const outline = terrain.map((_, i) => `${i * STEP - STEP / 2},${top(i)} ${i * STEP + STEP / 2},${top(i)}`).join(' ');
   return (
@@ -134,8 +129,20 @@ const Ground = memo(function Ground({ terrain }: { terrain: readonly number[] })
           height={TURF.height * PIXEL}
           viewBox={`${((i * STEP) / PIXEL) % TURF.width} 0 ${STEP / PIXEL} ${TURF.height}`}
         >
-          <image className="bb__pixels" href={TILES.turf} width={TURF.width} height={TURF.height} />
+          <image className="bb__pixels" href={turf} width={TURF.width} height={TURF.height} />
         </svg>
+      ))}
+    </g>
+  );
+});
+
+/** Streaks across the sky with the wind: the harder it blows, the faster they go and the longer they are. */
+const Gusts = memo(function Gusts({ wind }: { wind: number }) {
+  const force = Math.abs(wind);
+  return (
+    <g transform={wind < 0 ? `translate(${WIDTH} 0) scale(-1 1)` : undefined} data-testid="bb-gusts">
+      {[44, 57, 71, 86, 98, 112].map((y, i) => (
+        <rect key={y} className="bb__gust" x={-60} y={y} width={12 + force * 16} height={i % 2 ? 1 : 1.5} style={{ animationDuration: `${3.4 / (0.4 + force)}s`, animationDelay: `${-i * 1.37}s` }} />
       ))}
     </g>
   );
@@ -143,6 +150,7 @@ const Ground = memo(function Ground({ terrain }: { terrain: readonly number[] })
 
 function Scene({ view, players, now }: { view: TvView; players: Map<string, Player>; now: number }) {
   // The server only shows the barrel while aiming; the launcher keeps that angle through its own shot and blast.
+  const land = SCENERY[view.look];
   const lastAim = useRef<{ id: string; angle: number } | null>(null);
   if (view.aim && view.turn) lastAim.current = { id: view.turn, angle: view.aim.angle };
   const flown = view.shot ? now - view.shot.t0 : -1;
@@ -153,19 +161,19 @@ function Scene({ view, players, now }: { view: TvView; players: Map<string, Play
   const sway = now / FIXTURE_FRAME_MS;
   const col = (x: number) => clamp(Math.round(x / STEP), 0, view.terrain.length - 1);
   return (
-    <svg className="bb__scene" viewBox={`0 0 ${WIDTH} ${HEIGHT}`} data-testid="bb-scene">
+    <svg className="bb__scene" data-look={view.look} viewBox={`0 0 ${WIDTH} ${HEIGHT}`} data-testid="bb-scene">
       <defs>
         <linearGradient id="bb-deep" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0.45" stopColor="#2a1245" stopOpacity="0" />
-          <stop offset="1" stopColor="#2a1245" stopOpacity="0.55" />
+          <stop offset="0.45" stopColor={land.deep} stopOpacity="0" />
+          <stop offset="1" stopColor={land.deep} stopOpacity="0.55" />
         </linearGradient>
         {(['dirt', 'sea', 'surf'] as const).map((id) => (
           <pattern key={id} id={`bb-${id}`} width={TILE} height={TILE} patternUnits="userSpaceOnUse">
-            <image className="bb__pixels" href={{ dirt: TILES.ground, sea: TILES.water, surf: TILES.surf }[id]} width={TILE} height={TILE} />
+            <image className="bb__pixels" href={{ dirt: land.ground, sea: TILES.water, surf: TILES.surf }[id]} width={TILE} height={TILE} />
           </pattern>
         ))}
       </defs>
-      <image className="bb__pixels" href={TILES.background} width={WIDTH} height={HEIGHT} preserveAspectRatio="xMidYMid slice" />
+      <image className="bb__pixels" href={land.background} width={WIDTH} height={HEIGHT} preserveAspectRatio="xMidYMid slice" />
       {CLOUDS.map((c) => (
         <g key={c.x} className="bb__cloud" style={{ animationDuration: `${c.drift}s` }}>
           <g transform={`translate(${c.x} ${c.y})`}>
@@ -174,12 +182,14 @@ function Scene({ view, players, now }: { view: TvView; players: Map<string, Play
         </g>
       ))}
 
+      {view.look !== 'hills' && view.wind !== 0 && <Gusts wind={view.wind} />}
+
       <g key={`world-${view.blast?.n}`} className={shake}>
-        {SCENERY.map(([name, x]) => {
+        {land.growth.map(([name, x]) => {
           const under = [view.terrain[col(x - 3)]!, view.terrain[col(x)]!, view.terrain[col(x + 3)]!];
           const base = Math.min(...under);
           // Nothing grows under the sea, where somebody is standing, or on ground a blast has left too broken to stand on.
-          const room = FIXTURES[name] === FIXTURES.oak || FIXTURES[name] === FIXTURES.spruce ? 26 : 14;
+          const room = name === 'oak' || name === 'spruce' || name === 'palm' ? 26 : 14;
           if (base <= view.water + 2 || Math.max(...under) - base > CLIFF || view.moles.some((m) => Math.abs(m.x - x) < room)) return null;
           return (
             <g key={x} transform={`translate(${x} ${HEIGHT - base + 1})`}>
@@ -187,7 +197,7 @@ function Scene({ view, players, now }: { view: TvView; players: Map<string, Play
             </g>
           );
         })}
-        <Ground terrain={view.terrain} />
+        <Ground terrain={view.terrain} turf={land.turf} />
 
         {view.moles.map((m) => {
           const player = players.get(m.id);
@@ -308,7 +318,7 @@ function tvStatus(view: TvView, players: Map<string, Player>, now: number) {
   const out = view.blast?.hits.filter((h) => view.moles.find((m) => m.id === h.id)?.out).map((h) => name(h.id)?.name) ?? [];
   if (out.length) return `${out.join(' and ')} ${out.length > 1 ? 'are' : 'is'} out!`;
   if (view.blast?.kind === 'splash') return 'Splash!';
-  if (view.blast?.kind === 'gone') return 'Lost in the night sky.';
+  if (view.blast?.kind === 'gone') return SCENERY[view.look].lost;
   return view.blast?.hits.length ? 'Direct hit!' : 'Just dirt.';
 }
 
@@ -326,7 +336,7 @@ export const burrowBlastUi: GameUi<never, TvView> = {
               {tvStatus(view, byId, t)}
             </p>
             {view.phase !== 'done' && (
-              <p className={view.flood ? 'bb__wind bb__wind--flood' : 'bb__wind'} data-testid="bb-wind">
+              <p className={`bb__wind${view.flood ? ' bb__wind--flood' : Math.abs(view.wind) > 1 ? ' bb__wind--strong' : ''}`} data-testid="bb-wind">
                 {view.flood ? 'Flood! · ' : ''}
                 {windLabel(view.wind)}
               </p>
