@@ -9,8 +9,8 @@ export interface RuntimeHost {
   sendTv(view: unknown, rev: number): void;
   sendPad(playerId: string, view: unknown, rev: number): void;
   fx(to: 'tv' | 'all' | string, name: string, d: unknown): void;
-  /** `left` is the score each player who left during the game had when they did. */
-  ended(scores: Record<string, number>, left: Record<string, number>): void;
+  /** `left` is the score each player who left during the game had when they did; `teams` the team of every player, for a game played in teams. */
+  ended(scores: Record<string, number>, left: Record<string, number>, teams?: Record<string, number>): void;
   log?(msg: string): void;
 }
 
@@ -47,6 +47,8 @@ export interface SavedGame<S = unknown> {
   away: string[];
   taken: string[];
   left: Record<string, number>;
+  /** The team each player who left was on. A game saved before teams were kept has none. */
+  leftTeams?: Record<string, number>;
   rev: number;
 }
 
@@ -68,6 +70,8 @@ export class GameRuntime<S = unknown, In = unknown> {
   private readonly taken = new Set<string>();
   /** The score each player who left had when they did. */
   private readonly left: Record<string, number> = {};
+  /** The team each player who left was on, in a game played in teams. */
+  private readonly leftTeams: Record<string, number> = {};
   private rev = 0;
   private over = false;
   /** Counts what the game has been through, so a server that stores it can tell when there is something new to store. */
@@ -113,7 +117,11 @@ export class GameRuntime<S = unknown, In = unknown> {
       end: (scores) => this.finish(scores),
     };
     if (!saved) {
-      for (const p of from as Player[]) this.players.add(p.id);
+      for (const p of from as Player[]) {
+        this.players.add(p.id);
+        // Dealt in while offline inside its seat grace: the game hears of it only when it is back.
+        if (!p.connected) this.away.add(p.id);
+      }
       this.state = def.init(this.ctx, from as Player[], level);
       this.flush();
       return;
@@ -123,6 +131,7 @@ export class GameRuntime<S = unknown, In = unknown> {
     for (const id of saved.away) this.away.add(id);
     for (const key of saved.taken) this.taken.add(key);
     Object.assign(this.left, saved.left);
+    Object.assign(this.leftTeams, saved.leftTeams);
     this.rev = saved.rev;
     // In the order they are due, so those that are late fire in that order.
     for (const [name, at] of Object.entries(saved.timers).sort((a, b) => a[1] - b[1])) setTimer(name, at);
@@ -141,6 +150,7 @@ export class GameRuntime<S = unknown, In = unknown> {
       away: [...this.away],
       taken: [...this.taken],
       left: { ...this.left },
+      leftTeams: { ...this.leftTeams },
       rev: this.rev,
     };
   }
@@ -181,6 +191,8 @@ export class GameRuntime<S = unknown, In = unknown> {
     this.sent.delete(playerId);
     const score = this.def.scores?.(this.state, this.ctx)[playerId];
     if (score !== undefined) this.left[playerId] = score;
+    const team = this.def.teams?.(this.state)[playerId];
+    if (team !== undefined) this.leftTeams[playerId] = team;
     this.step(() => this.def.onLeave?.(this.state, this.ctx, playerId));
   }
 
@@ -218,7 +230,7 @@ export class GameRuntime<S = unknown, In = unknown> {
   private finish(scores: Record<string, number>): void {
     if (this.over) return;
     this.stop();
-    this.host.ended(scores, this.left);
+    this.host.ended(scores, this.left, this.def.teams && { ...this.leftTeams, ...this.def.teams(this.state) });
   }
 
   private flush(): void {

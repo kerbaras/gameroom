@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { ControlInput, PhoneView } from '@tapup/engine';
+import { AWAY_MS, type ControlInput, type PhoneView } from '@tapup/engine';
 import { playGame } from '@tapup/engine/testing';
-import { CANYON, HILLS, ISLANDS } from './lands';
+import { APART, CANYON, HILLS, ISLANDS } from './lands';
 import {
   BLAST_RADIUS,
   BOOM_MS,
@@ -10,13 +10,16 @@ import {
   DONE_MS,
   FLOOD_AFTER_ROUNDS,
   FLOOD_RISE,
+  HEAD_LIFT,
   LAUNCH_MS,
   LEVELS,
   MAX_DAMAGE,
   MAX_HP,
   MOLE_LIFT,
   MOLE_RADIUS,
+  OUTLAST,
   STEP,
+  THROW_LIFT,
   TURN_MS,
   WIDTH,
   burrowBlast,
@@ -24,6 +27,7 @@ import {
   heightAt,
   makeTerrain,
   simulateShot,
+  verdict,
   type Shot,
   type World,
 } from './logic';
@@ -117,6 +121,49 @@ describe('Burrow Blast physics', () => {
     expect(splash.end.y).toBeLessThanOrEqual(10);
 
     expect(simulateShot(duel, 'a', 150, 100).end.kind).toBe('gone');
+  });
+
+  it('hits a mole anywhere on its body, head included', () => {
+    // A flat shot at head height: 13 above the feet of a mole 200 away, where the old low circle let it through.
+    const head = { ...duel, targets: [duel.targets[0]!, { id: 'b', x: 160, y: 50 + MOLE_LIFT }] };
+    let crossed = 0;
+    for (let power = 60; power <= 100; power++) {
+      for (let angle = 5; angle <= 40; angle++) {
+        const free = simulateShot({ ...head, targets: [head.targets[0]!] }, 'a', angle, power);
+        const through = free.path.some((x, i) => i % 2 === 0 && Math.abs(x - 160) < 2 && free.path[i + 1]! > 60 && free.path[i + 1]! < 68);
+        if (!through) continue;
+        crossed++;
+        const shot = simulateShot(head, 'a', angle, power);
+        expect(shot.end.kind, `${angle}/${power}`).toBe('boom');
+        expect(Math.abs(shot.end.x - 160), `${angle}/${power}`).toBeLessThan(MOLE_RADIUS + 3);
+      }
+    }
+    expect(crossed).toBeGreaterThan(5);
+  });
+
+  it('leaves the barrel at the height the TV aims from, clear of a bank beside the thrower', () => {
+    // A bank that starts past the thrower's ledge and is as high as its hand: a shot over it used to blow up at once.
+    const bank = flat(50);
+    for (let i = 34; i <= 40; i++) bank[i] = 56;
+    const shot = simulateShot({ ...duel, terrain: bank }, 'a', 20, 100);
+    expect(shot.ms).toBeGreaterThan(500);
+    expect(shot.end.x).toBeGreaterThan(150);
+    expect(shot.path[1]).toBeGreaterThan(50 + THROW_LIFT);
+  });
+
+  it('is lost, not a splash or a blast, when it comes down outside the picture', () => {
+    const edge = { ...duel, targets: [duel.targets[0]!, { id: 'b', x: 316, y: 50 + MOLE_LIFT }] };
+    let justOutside = 0;
+    for (let power = 20; power <= 100; power += 2) {
+      for (let angle = 0; angle <= 80; angle += 2) {
+        const { end } = simulateShot(edge, 'b', angle, power);
+        if (end.x <= WIDTH) continue;
+        expect(end.kind, `${angle}/${power}`).toBe('gone');
+        // The ones that came down in the sea just past the edge used to be a splash off the screen.
+        if (end.x < WIDTH + 20 && end.y <= duel.water + 3) justOutside++;
+      }
+    }
+    expect(justOutside).toBeGreaterThan(0);
   });
 
   it('records the flight as one point per 50 ms, ending at the impact', () => {
@@ -258,6 +305,95 @@ describe('Burrow Blast', () => {
     });
   });
 
+  it('hurts a mole whose head the blast reaches, as far as the blast is drawn', () => {
+    let tried = 0;
+    for (let seed = 1; seed <= 20; seed++) {
+      playGame(burrowBlast, 2, (g) => {
+        const me = turn(g);
+        const foe = 1 - me;
+        const at = mole(g, foe);
+        const world = worldOf(g.tv());
+        // The blast nearest the head that the old rule, measured to the feet alone, left harmless.
+        let best: Input | null = null;
+        let near = BLAST_RADIUS - 2;
+        for (let angle = 0; angle <= 180; angle += 2) {
+          for (let power = 10; power <= 100; power += 2) {
+            const { end } = simulateShot(world, g.players[me]!.id, angle, power);
+            if (end.kind !== 'boom' || Math.hypot(end.x - at.x, end.y - (at.y + MOLE_LIFT)) < BLAST_RADIUS) continue;
+            const toHead = Math.hypot(end.x - at.x, end.y - (at.y + HEAD_LIFT));
+            if (toHead < near) [near, best] = [toHead, { angle, power, fire: true }];
+          }
+        }
+        if (!best) return;
+        tried++;
+        fire(g, me, best);
+        expect(mole(g, foe).hp, `seed ${seed}`).toBeLessThan(MAX_HP);
+      }, { seed });
+    }
+    expect(tried).toBeGreaterThan(3);
+  });
+
+  it('only calls a hit direct when the turnip landed on somebody else', () => {
+    const hit = (id: string, damage: number) => ({ id, damage });
+    expect(verdict({ hits: [] }, 'a')).toBe('dirt');
+    expect(verdict({ hits: [hit('a', MAX_DAMAGE)] }, 'a')).toBe('own');
+    expect(verdict({ hits: [hit('b', 1)] }, 'a')).toBe('caught');
+    expect(verdict({ hits: [hit('a', 50), hit('b', 10)] }, 'a')).toBe('caught');
+    expect(verdict({ hits: [hit('b', MAX_DAMAGE)] }, 'a')).toBe('direct');
+
+    // In a game: a turnip dropped on a foe is direct, one dropped on the thrower is their own.
+    playGame(burrowBlast, 2, (g) => {
+      const me = turn(g);
+      fire(g, me, aimAt(g, me, 1 - me));
+      expect(verdict(g.tv().blast!, g.tv().turn)).toBe('direct');
+    });
+    playGame(burrowBlast, 2, (g) => {
+      const me = turn(g);
+      fire(g, me, { angle: 90, power: 10, fire: true });
+      expect(g.tv().blast!.hits.map((h) => h.id)).toEqual([g.players[me]!.id]);
+      expect(verdict(g.tv().blast!, g.tv().turn)).toBe('own');
+    });
+  });
+
+  it('ranks the moles that went out by how long they lasted', () => {
+    const game = playGame(burrowBlast, 4, (g) => {
+      // Nobody fires: the flood takes them one at a time.
+      for (let i = 0; i < 80 && !g.scores; i++) g.advance(TURN_MS);
+      const order = g.tv();
+      expect(order.phase).toBeDefined();
+    });
+    const scores = Object.values(game.scores!).sort((a, b) => a - b);
+    // Nobody dealt damage, yet no two share a place unless the same rise of the water took them.
+    expect(scores[0]).toBe(0);
+    expect(scores[3]).toBe(MAX_HP * 3 + OUTLAST * 3);
+    expect(scores[2]).toBeGreaterThan(scores[0]!);
+    expect(scores[2]).toBeLessThanOrEqual(OUTLAST * 2);
+  });
+
+  it('goes on with a game saved before moles kept the order they went out in', () => {
+    playGame(burrowBlast, 3, (g) => {
+      for (let i = 0; i < 80 && g.tv().moles.every((m) => !m.out); i++) g.advance(TURN_MS);
+      expect(g.scores).toBeNull();
+      const saved = JSON.parse(JSON.stringify(g.save()), (key, value) => (key === 'outlasted' ? undefined : value));
+      const old = playGame(burrowBlast, saved, (o) => {
+        for (let i = 0; i < 80 && !o.scores; i++) o.advance(TURN_MS);
+      });
+      const scores = Object.values(old.scores!).sort((a, b) => a - b);
+      expect(scores).toEqual([0, OUTLAST, MAX_HP * 2 + OUTLAST * 2]);
+    });
+  });
+
+  it('never stands two moles close enough for their characters to overlap', () => {
+    for (const { id } of LEVELS) {
+      for (let seed = 1; seed <= 60; seed++) {
+        playGame(burrowBlast, 8, (g) => {
+          const xs = g.tv().moles.map((m) => m.x).sort((a, b) => a - b);
+          for (let i = 1; i < xs.length; i++) expect(xs[i]! - xs[i - 1]!, `${id} seed ${seed}`).toBeGreaterThanOrEqual(APART);
+        }, { seed, level: id });
+      }
+    }
+  });
+
   it('skips a player who does not fire in time', () => {
     playGame(burrowBlast, 3, (g) => {
       const first = turn(g);
@@ -304,8 +440,9 @@ describe('Burrow Blast', () => {
     );
     const [first, ...rest] = Object.entries(game.scores!).sort((a, b) => b[1] - a[1]);
     // 200 health taken from the two others, plus the 200 bonus for surviving.
-    expect(first![1]).toBe(MAX_HP * 2 + MAX_HP * 2);
-    expect(rest.map(([, score]) => score)).toEqual([0, 0]);
+    expect(first![1]).toBe(MAX_HP * 2 + MAX_HP * 2 + OUTLAST * 2);
+    // The second one out lasted longer than the first.
+    expect(rest.map(([, score]) => score)).toEqual([OUTLAST, 0]);
   });
 
   it('does not credit damage a mole does to itself', () => {
@@ -320,7 +457,7 @@ describe('Burrow Blast', () => {
       expect(g.tv().winner).toBe(g.players[1 - clumsy]!.id);
       g.advance(DONE_MS);
       expect(g.scores![g.players[clumsy]!.id]).toBe(0);
-      expect(g.scores![g.players[1 - clumsy]!.id]).toBe(MAX_HP);
+      expect(g.scores![g.players[1 - clumsy]!.id]).toBe(MAX_HP + OUTLAST);
     });
     expect(game.scores).not.toBeNull();
   });
@@ -360,8 +497,8 @@ describe('Burrow Blast', () => {
       expect(lowest.every((m) => m.y <= view.water)).toBe(true);
       g.advance(DONE_MS);
     });
-    // Nobody dealt damage: only the survivor, if there is one, scores.
-    expect(Object.values(game.scores!).filter((s) => s > 0).length).toBeLessThanOrEqual(1);
+    // Nobody dealt damage: the survivor, if there is one, is the only one with more than the points for lasting.
+    expect(Object.values(game.scores!).filter((s) => s > OUTLAST * 3).length).toBeLessThanOrEqual(1);
   });
 
   it('passes the turn when the aiming player leaves and ends when one mole is left', () => {
@@ -390,7 +527,7 @@ describe('Burrow Blast', () => {
       fire(g, me, aimAt(g, me, me));
       g.advance(BOOM_MS + TURN_MS);
       expect(turn(g)).toBe(me);
-      expect(mole(g, me).hp).toBeLessThan(MAX_DAMAGE * 0.9);
+      expect(mole(g, me).hp).toBeLessThan(MAX_HP * 0.65);
 
       send(g, me, aimAt(g, me, me));
       g.leave(foe);
@@ -399,7 +536,7 @@ describe('Burrow Blast', () => {
       expect(mole(g, me).out).toBeNull();
       g.advance(DONE_MS);
     });
-    expect(Object.values(game.scores!)).toEqual([MAX_HP]);
+    expect(Object.values(game.scores!)).toEqual([MAX_HP + OUTLAST]);
   });
 
   it('ranks a mole who left with the damage they dealt', () => {
@@ -413,7 +550,8 @@ describe('Burrow Blast', () => {
       g.leave(me);
       g.leave(foe);
       g.advance(BOOM_MS + DONE_MS);
-      expect(g.left).toEqual({ [g.players[me]!.id]: dealt, [g.players[foe]!.id]: 0 });
+      // The second to leave lasted longer than the first.
+      expect(g.left).toEqual({ [g.players[me]!.id]: dealt, [g.players[foe]!.id]: OUTLAST });
     });
     expect(game.scores).not.toBeNull();
   });
@@ -526,5 +664,25 @@ describe('Burrow Blast levels', () => {
       }, { level: id });
       expect(Object.keys(game.scores ?? {}), id).toHaveLength(5);
     }
+  });
+});
+
+describe('Burrow Blast with a phone that is gone', () => {
+  it('moves the turn on from a mole whose phone is gone, and back to it once it has returned', () => {
+    playGame(burrowBlast, 3, (g) => {
+      const gone = turn(g);
+      g.connection(gone, false);
+      g.advance(AWAY_MS);
+      const next = turn(g);
+      expect(next).not.toBe(gone);
+      expect(g.tv().phase).toBe('aim');
+      // The turn after goes around the phone that is gone.
+      g.advance(TURN_MS);
+      expect([gone, next]).not.toContain(turn(g));
+      g.connection(gone, true);
+      g.advance(TURN_MS);
+      expect(turn(g)).toBe(gone);
+      expect(g.pad(gone).aim).toBeDefined();
+    });
   });
 });

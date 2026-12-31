@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import type { SavedGame } from '@tapup/engine/runtime';
 import { playGame } from '@tapup/engine/testing';
-import { AIM_MAX, BOSS, BOSS_HIT, BOSS_HP, BOUNDS, LEVELS, PLAY_MS, POINTS, RADIUS, SECTORS, SHIP_SPEED, SWAP_MS, WAVES, WAVE_MS, crewSizes, moveFoe, passedWithin, starCrew, stationOf, timeline, type SectorId, type Station } from './logic';
+import { AIM_MAX, AWAY_MS, BOSS, BOSS_HIT, BOSS_HP, BOUNDS, LEVELS, PIVOT, PLAY_MS, POINTS, RADIUS, SECTORS, SHIP_SPEED, SWAP_MS, TURN_SPEED, WAVES, WAVE_MS, crewSizes, moveFoe, passedWithin, starCrew, stationOf, timeline, type SectorId, type Station } from './logic';
 
 type Input = Parameters<typeof starCrew.onInput>[3];
 type Game = Parameters<Parameters<typeof playGame<unknown, Input, ReturnType<typeof starCrew.tvView>, ReturnType<typeof starCrew.padView>>>[2]>[0];
@@ -67,21 +68,33 @@ describe('Star Crew', () => {
     });
   });
 
-  it('stops the ship where the thumb lifted, however late the lift arrives', () => {
-    const stopAt = (lag: number) => {
-      let x = 0;
-      play(4, (g) => {
-        g.advance(READY + 200);
-        send(g, 'strafe', 'x', 1);
-        g.advance(600 + lag);
-        send(g, 'strafe', 'x', 0, lag);
-        g.advance(500);
-        x = g.tv().ships[0]!.x;
-      });
-      return x;
-    };
-    expect(stopAt(0)).toBeCloseTo(3.2 + SHIP_SPEED * 0.6, 1);
-    expect(stopAt(250)).toBeCloseTo(stopAt(0), 1);
+  it('never moves the ship or the cannon by a jump, forward or back, however late a press or a release arrives', () => {
+    for (const [station, way, of, speed] of [['strafe', 'x', 'x', SHIP_SPEED], ['aim', 'rot', 'a', TURN_SPEED]] as const) {
+      for (const press of [0, 150, 1_000]) {
+        for (const release of [0, 150, 1_000]) {
+          play(4, (g) => {
+            g.advance(READY + 500);
+            const [i, pressed] = [at(g, station), g.now()];
+            let was = g.tv().ships[0]![of];
+            const watch = (until: number) => {
+              while (g.now() < until) {
+                g.advance(50);
+                const is = g.tv().ships[0]![of];
+                expect(is - was).toBeGreaterThanOrEqual(0);
+                expect(is - was).toBeLessThan(speed * 0.1 + 0.011);
+                was = is;
+              }
+            };
+            watch(pressed + press);
+            g.input(i, input(way, 1, pressed));
+            watch(Math.max(g.now(), pressed + 300 + release));
+            g.input(i, input(way, 0, pressed + 300));
+            watch(g.now() + 1_000);
+            expect(g.tv().ships[0]).toMatchObject({ dx: 0, rot: 0 });
+          });
+        }
+      }
+    }
   });
 
   it('drops a press that arrives after its own release, and lets go for a phone that drops out', () => {
@@ -164,6 +177,19 @@ describe('Star Crew', () => {
     return pressed;
   }
 
+  it('tells the results which ship each player crewed, those who left included', () => {
+    const one = play(3, (g) => {
+      while (g.scores === null) g.advance(500);
+    });
+    expect(one.teams).toEqual({ p1: 0, p2: 0, p3: 0 });
+    const two = play(6, (g) => {
+      g.advance(5_000);
+      g.leave(5);
+      while (g.scores === null) g.advance(500);
+    });
+    expect(two.teams).toEqual({ p1: 0, p2: 0, p3: 0, p4: 1, p5: 1, p6: 1 });
+  });
+
   it.each([2, 3, 4])('a crew of %i that works together scores, and everyone aboard gets the ship\'s score', (players) => {
     const game = play(players, (g) => void crew(g));
     const scores = Object.values(game.scores!);
@@ -184,6 +210,8 @@ describe('Star Crew', () => {
   });
 
   it('the same presses score about the same when the internet delivers them late', () => {
+    const lags = [100, 200, 300];
+    const all = { onTime: 0, late: lags.map(() => 0) };
     for (const seed of [1, 2, 3, 4, 5, 6]) {
       let pressed: ReturnType<typeof crew> = [];
       const onTime = Object.values(play(4, (g) => void (pressed = crew(g)), seed).scores!)[0]!;
@@ -196,9 +224,11 @@ describe('Star Crew', () => {
       }, seed).scores!)[0]!;
       // Shorter than one step of the sky costs nothing at all.
       expect(late(40)).toBe(onTime);
-      // Longer, and the ship is briefly somewhere it should not be before the server hears: that costs some bumps.
-      for (const lag of [100, 200, 300]) expect(late(lag)).toBeGreaterThan(onTime * 0.7);
+      all.onTime += onTime;
+      lags.forEach((lag, i) => (all.late[i]! += late(lag)));
     }
+    // Longer, and this crew, which does not look at the TV, dodges where it no longer is: that costs some bumps.
+    for (const score of all.late) expect(score).toBeGreaterThan(all.onTime * 0.7);
   });
 
   it('a ship nobody flies gets hit, loses points but never goes below zero, and the game still ends on time', () => {
@@ -245,6 +275,278 @@ describe('Star Crew', () => {
       }, seed);
       expect(game.scores).toEqual({});
     }
+  });
+
+  it('counts every tap and the whole of a hold that a stall on the wifi delivered a second late', () => {
+    play(3, (g) => {
+      g.advance(READY + 500);
+      const saved = g.save()! as SavedGame<{ world: { map: { foes: unknown[]; nextSpawn: number; ships: Array<{ y: number }> } } }>;
+      const sky = saved.state.world.map;
+      sky.nextSpawn = Infinity;
+      // It stands in the way of the cannon, and takes all four shots.
+      sky.foes = [{ id: 99, k: 1, x: 8, y: sky.ships[0]!.y + PIVOT.y, vx: 0, vy: 0, hp: 4 }];
+      playGame(starCrew, saved, (later) => {
+        const [gun, tapped] = [at(g, 'gun'), later.now()];
+        later.advance(1_000);
+        for (const after of [0, 220, 440, 660]) later.input(gun, input('fire', 1, tapped + after));
+        later.advance(200);
+        expect(later.tv().foes).toEqual([]);
+      }, { startAt: g.now() });
+    });
+    /** How far the ship flew on a hold of 300 ms, when the press and the release each arrive this late. */
+    const flown = (press: number, release: number) => {
+      let far = 0;
+      play(4, (g) => {
+        g.advance(READY + 500);
+        const [strafe, from, pressed] = [at(g, 'strafe'), g.tv().ships[0]!.x, g.now()];
+        g.advance(press);
+        g.input(strafe, input('x', 1, pressed));
+        g.advance(300 + release - press);
+        g.input(strafe, input('x', 0, pressed + 300));
+        g.advance(100);
+        far = g.tv().ships[0]!.x - from;
+      });
+      return far;
+    };
+    expect(flown(0, 0)).toBeCloseTo(0.3 * SHIP_SPEED, 1);
+    expect(flown(1_000, 1_000)).toBeCloseTo(0.3 * SHIP_SPEED, 1);
+    expect(flown(150, 150)).toBeCloseTo(0.3 * SHIP_SPEED, 1);
+    // Only the release is late: everyone has seen the ship fly on, so it stops where it is and is not pulled back.
+    expect(flown(0, 1_000)).toBeCloseTo(1.3 * SHIP_SPEED, 1);
+  });
+
+  it('flies a stalled hold in full when the thumb lifts before anyone could have seen it begin', () => {
+    play(4, (g) => {
+      g.advance(READY + 500);
+      const [strafe, from, pressed] = [at(g, 'strafe'), g.tv().ships[0]!.x, g.now()];
+      g.advance(1_000);
+      g.input(strafe, input('x', 1, pressed));
+      g.advance(20);
+      g.input(strafe, input('x', 0, g.now()));
+      g.advance(1_500);
+      expect(g.tv().ships[0]!.x - from).toBeCloseTo(1.02 * SHIP_SPEED, 0);
+    });
+  });
+
+  describe('taps that a stall delivered with the aim they were made during', () => {
+    /** Which way the bolts went that the TV saw, in seconds of turning the cannon, for what a gunner did. */
+    const angles = (stall: number, moves: Array<[Way, number, number]>, before: Array<[Way, number]> = []) => {
+      const seen = new Map<number, number>();
+      play(3, (g) => {
+        g.advance(READY + 500);
+        const [gun, began] = [at(g, 'gun'), g.now()];
+        for (const [way, v] of before) g.input(gun, input(way, v, began));
+        g.advance(stall);
+        for (const [way, v, after] of moves) g.input(gun, input(way, v, began + after));
+        for (let i = 0; i < 16; i++) {
+          for (const [id, , , vx, vy] of g.tv().bolts) seen.set(id!, Math.atan2(vy!, vx!));
+          g.advance(50);
+        }
+      });
+      return [...seen.values()].map((a) => Math.round((a / TURN_SPEED) * 10) / 10);
+    };
+
+    it('go the way the cannon had turned by then, whatever order they arrive in', () => {
+      // The first was made before the cannon turned, and has long left the sky.
+      expect(angles(1_000, [['fire', 1, -50], ['rot', 1, 0], ['fire', 1, 200], ['rot', 0, 400], ['fire', 1, 500]])).toEqual([0.2, 0.4]);
+      expect(angles(1_000, [['rot', 1, 0], ['rot', 0, 400], ['fire', 1, 500], ['fire', 1, 200]])).toEqual([0.2, 0.4]);
+    });
+
+    it('go the way the TV showed when only the lift of the aim was stalled', () => {
+      expect(angles(600, [['rot', 0, 250], ['fire', 1, 300]], [['rot', 1]])).toEqual([0.3]);
+    });
+
+    it('are fired before the wave ends', () => {
+      play(3, (g) => {
+        g.advance(READY + WAVE_MS - 500);
+        const [gun, began] = [at(g, 'gun'), g.now()];
+        g.advance(400);
+        g.input(gun, input('rot', 1, began));
+        g.input(gun, input('fire', 1, began + 200));
+        g.advance(WAVE_MS / 2);
+        expect(g.tv().ships[0]!.firedAt).toBe(WAVE_MS - 100);
+      });
+    });
+  });
+
+  it('flies two holds that a stall delivered at once one after the other, until a thumb moves again', () => {
+    const flown = (then?: number) => {
+      let far = 0;
+      play(4, (g) => {
+        g.advance(READY + 500);
+        const [strafe, from, pressed] = [at(g, 'strafe'), g.tv().ships[0]!.x, g.now()];
+        g.advance(1_000);
+        for (const [v, after] of [[1, 0], [0, 300], [1, 500], [0, 800]] as const) g.input(strafe, input('x', v, pressed + after));
+        // A phone keeps saying where its thumb is: that is no new move.
+        g.advance(100);
+        send(g, 'strafe', 'x', 0);
+        if (then !== undefined) {
+          g.advance(300);
+          send(g, 'strafe', 'x', then);
+        }
+        g.advance(then === undefined ? 1_000 : 200);
+        far = g.tv().ships[0]!.x - from;
+      });
+      return far;
+    };
+    expect(flown()).toBeCloseTo(0.6 * SHIP_SPEED, 1);
+    expect(flown(-1)).toBeCloseTo((0.4 - 0.2) * SHIP_SPEED, 1);
+  });
+
+  it('charges a ship once for each rock it bumps into, however long it stays in it', () => {
+    play(2, (g) => {
+      g.advance(READY + 500);
+      const saved = g.save()! as SavedGame<{ world: { map: { foes: unknown[]; nextSpawn: number; ships: Array<{ x: number; y: number; score: number }> } } }>;
+      const sky = saved.state.world.map;
+      const [ship] = sky.ships;
+      ship!.score = 100;
+      // One rock alone in the sky, so slow that the shield is long gone while it is still on the ship.
+      sky.nextSpawn = Infinity;
+      sky.foes = [{ id: 99, k: 3, x: ship!.x, y: ship!.y, vx: -0.1, vy: 0, hp: 1e9 }];
+      playGame(starCrew, saved, (later) => {
+        later.advance(6_000);
+        expect(later.tv().foes).toHaveLength(1);
+        expect(later.tv().ships[0]!.score).toBe(80);
+      }, { startAt: g.now() });
+    });
+  });
+
+  it('hands on the station of a phone that stays away, and gives it back', () => {
+    play(3, (g) => {
+      const seats = () => [0, 1, 2].map((i) => g.pad(i).seat);
+      g.advance(READY + 500);
+      g.connection(0, false);
+      g.advance(AWAY_MS - 500);
+      expect([g.pad(1).seat, g.pad(2).seat]).toEqual(['strafe', 'gun']);
+      g.advance(600);
+      expect(g.tv().ships[0]).toMatchObject({ crew: ['p2', 'p3'], away: ['p1'] });
+      expect([g.pad(1).seat, g.pad(2).seat]).toEqual(['steer', 'gun']);
+      g.input(1, input('y', 1, g.now()));
+      g.advance(300);
+      expect(g.tv().ships[0]!.dy).toBe(1);
+      g.connection(0, true);
+      g.advance(100);
+      expect(seats()).toEqual(['lift', 'strafe', 'gun']);
+      expect(g.tv().ships[0]).toMatchObject({ crew: ['p1', 'p2', 'p3'], away: [], dy: 0 });
+      // With every phone away nobody can take over, and the seats stay as they are.
+      for (const i of [0, 1, 2]) g.connection(i, false);
+      g.advance(WAVE_MS + SWAP_MS);
+      expect(g.tv().ships[0]).toMatchObject({ crew: ['p1', 'p2', 'p3'], away: [] });
+    });
+  });
+
+  it('hands on the station of a phone that was away before lift-off as soon as it has been away long enough', () => {
+    play(3, (g) => {
+      g.connection(0, false);
+      g.advance(READY + 100);
+      expect(g.tv().ships[0]).toMatchObject({ crew: ['p2', 'p3'], away: ['p1'] });
+    });
+    play(3, (g) => {
+      g.advance(READY - 1_000);
+      g.connection(0, false);
+      g.advance(AWAY_MS - 500);
+      expect(g.tv().ships[0]!.away).toEqual([]);
+      g.advance(600);
+      expect(g.tv().ships[0]!.away).toEqual(['p1']);
+    });
+    // Already away as the game begins, which no connection event tells it.
+    const begun: typeof starCrew = {
+      ...starCrew,
+      init: (ctx, players, level) => starCrew.init(ctx, players.map((p, i) => ({ ...p, connected: i > 0 })), level),
+    };
+    playGame(begun, 3, (g) => {
+      g.advance(READY + 100);
+      expect(g.tv().ships[0]).toMatchObject({ crew: ['p2', 'p3'], away: ['p1'] });
+      g.connection(0, true);
+      g.advance(100);
+      expect(g.tv().ships[0]).toMatchObject({ crew: ['p1', 'p2', 'p3'], away: [] });
+    });
+  });
+
+  it('keeps a hold when a player who was away leaves for good, since no station changes hands', () => {
+    play(3, (g) => {
+      g.advance(READY + 500);
+      g.connection(0, false);
+      g.advance(AWAY_MS + 100);
+      send(g, 'steer', 'y', 1);
+      g.advance(100);
+      g.leave(0);
+      g.advance(100);
+      expect(g.tv().ships[0]!.dy).toBe(1);
+      // The next one to leave had a station, so the one left takes over with nothing held.
+      g.leave(2);
+      g.advance(50);
+      expect(g.tv().ships[0]!.dy).toBe(0);
+    });
+  });
+
+  it('goes on with a flight saved before ships kept their turns, and lets go of what was held in it', () => {
+    play(2, (g) => {
+      g.advance(READY + 500);
+      send(g, 'steer', 'x', 1);
+      g.advance(200);
+      const saved = g.save()! as SavedGame<{ world: { map: { ships: Array<{ turns?: unknown }> } } }>;
+      delete saved.state.world.map.ships[0]!.turns;
+      const [steer, from] = [at(g, 'steer'), g.tv().ships[0]!.x];
+      playGame(starCrew, saved, (later) => {
+        later.advance(200);
+        expect(later.tv().ships[0]!.x).toBeGreaterThan(from);
+        later.input(steer, input('x', 0, later.now()));
+        expect(later.tv().ships[0]!.dx).toBe(0);
+      }, { startAt: g.now() });
+    });
+  });
+
+  it('lets a late shot hit nothing that the same shot in time would have missed', () => {
+    play(2, (g) => {
+      g.advance(READY + 2_000);
+      const saved = g.save()! as SavedGame<{ world: { map: { foes: unknown[]; nextSpawn: number; ships: Array<{ x: number; y: number }> } } }>;
+      const sky = saved.state.world.map;
+      sky.nextSpawn = Infinity;
+      const shots = (foe: { k?: number; x: number; vx: number }, late: number) => {
+        sky.foes = [{ id: 99, k: 0, y: sky.ships[0]!.y + PIVOT.y, vy: 0, hp: 1, ...foe }];
+        let score = 0;
+        playGame(starCrew, structuredClone(saved), (later) => {
+          later.input(at(g, 'gun'), input('fire', 1, later.now() - late));
+          later.advance(200);
+          score = later.tv().ships[0]!.score;
+        }, { startAt: g.now() });
+        return score;
+      };
+      // Come into the sky just now, long after the bolt had left it, or while the bolt was at its edge.
+      expect(shots({ x: 17, vx: -2 }, 1_400)).toBe(0);
+      expect(shots({ k: 1, x: 17, vx: -1 }, 850)).toBe(0);
+      // In the bolt's way all along.
+      expect(shots({ x: 10, vx: -2 }, 1_400)).toBeGreaterThan(0);
+    });
+  });
+
+  it('keeps each ship itself when the other is gone, which goes up in smoke', () => {
+    play(5, (g) => {
+      g.advance(READY + 500);
+      const [first, second] = g.tv().ships;
+      for (const i of [0, 1, 2]) g.leave(i);
+      g.advance(50);
+      expect(g.tv().ships.map((ship) => ship.id)).toEqual([second!.id]);
+      expect(g.tv().flashes.filter((f) => f.k === 'pop' && f.y === first!.y)).toHaveLength(3);
+      g.input(at(g, 'gun'), input('fire', 1, g.now()));
+      g.advance(50);
+      expect(g.tv().bolts.map((bolt) => bolt[5])).toEqual([second!.id]);
+    });
+  });
+
+  it('shows where the stars went when a wave ends', () => {
+    let stars = 0;
+    for (let seed = 1; seed <= 10; seed++) {
+      play(2, (g) => {
+        g.advance(READY + WAVE_MS - 50);
+        const left = g.tv().foes.filter(([, k, x]) => k === 4 && x! < 15.9);
+        g.advance(150);
+        for (const [, , , y] of left) expect(g.tv().flashes.some((f) => f.k === 'spark' && f.y === y)).toBe(true);
+        stars += left.length;
+      }, seed);
+    }
+    expect(stars).toBeGreaterThan(0);
   });
 
   it('keeps the views small', () => {
@@ -320,8 +622,9 @@ describe('Star Crew', () => {
         const { scores } = play(6, (g) => void crew(g), seed);
         return [scores!.p1, scores!.p4];
       });
-      expect(two).toEqual([805, 965, 1010, 960, 770, 785]);
-      expect(six).toEqual([[855, 0], [800, 0], [1175, 5], [1240, 25], [1120, 0], [1125, 0]]);
+      // Five of these were charged twice for one rock then, so they have moved: a rock charges a ship once.
+      expect(two).toEqual([825, 965, 1010, 960, 770, 805]);
+      expect(six).toEqual([[855, 0], [800, 0], [1195, 5], [1240, 25], [1080, 0], [1145, 0]]);
     });
 
     it('send more at the ship in the Raider Belt, more of it tanks and darts, and its tanks take five bolts', () => {

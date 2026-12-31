@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { avatarFor } from '@tapup/engine/avatar';
 import type { Ctx } from '@tapup/engine/game-sdk';
+import { AWAY_MS } from '@tapup/engine';
 import { playGame } from '@tapup/engine/testing';
 import { DONE_MS, DOUBLE_TAP_MS, HAND_MAX, HAND_START, STARS_TO_WIN, TOYS, TURN_MS, toyboxTussle, type ToyHand } from './logic';
 import { MAPS } from './maps';
-import { toyboxTussleUi } from './ui';
+import { standing, toyboxTussleUi } from './ui';
 
 type Input = Parameters<typeof toyboxTussle.onInput>[3];
 type Tv = ReturnType<typeof toyboxTussle.tvView>;
@@ -154,6 +155,10 @@ describe('Toybox Tussle', () => {
       tap(g, 0, old);
       expect(g.tv()).toEqual(before);
     });
+  });
+
+  it('tells the results that sharing first place is a draw', () => {
+    expect(toyboxTussle.draws).toBe(true);
   });
 
   it('draws two toys, up to a full hand, and passes the turn', () => {
@@ -326,6 +331,53 @@ describe('Toybox Tussle', () => {
     }
   });
 
+  it('never counts more gems than it takes to win', () => {
+    let over = 0;
+    for (let seed = 1; seed <= 20; seed++) {
+      const game = play(seed % 3 + 2, (g) => {
+        const { homes } = MAPS[g.players.length]!;
+        for (let i = 0; i < 400 && g.tv().phase === 'play'; i++) {
+          const before = Math.max(...g.tv().stars);
+          step(g, (_t, node) => !homes.includes(node));
+          // A patch worth more than the gems still missing is what used to push the count past the goal.
+          const { last } = g.tv();
+          if (before + (last?.stars ?? 0) > STARS_TO_WIN) over++;
+        }
+        expect(Math.max(...g.tv().stars)).toBeLessThanOrEqual(STARS_TO_WIN);
+        g.advance(DONE_MS);
+      }, seed);
+      expect(Math.max(...Object.values(game.scores!))).toBeLessThanOrEqual(STARS_TO_WIN);
+    }
+    expect(over).toBeGreaterThan(0);
+  });
+
+  it('stands the winner on the mat where their last toy landed, whichever way they won', () => {
+    // On gems.
+    play(['Ann', 'Bob'], (g) => {
+      const { homes } = MAPS[2]!;
+      for (let i = 0; i < 400 && g.tv().phase === 'play'; i++) step(g, (_t, node) => !homes.includes(node));
+      const { ending, last } = g.tv();
+      expect(ending).toBe('stars');
+      expect(standing(g.tv())).toEqual({ by: last!.by, node: last!.node, held: null });
+    }, 2);
+    // By storming a toy box: the toy that got there is still in their hands.
+    play(['Ann', 'Bob'], (g) => {
+      const march = [3, 6, 9, HOME[1]];
+      let toy = 0;
+      while (g.tv().phase === 'play') {
+        if (turn(g) === 0) toy = step(g, (_t, node) => node === march.find((n) => n === HOME[1] || g.tv().spots[n]?.side !== 0))?.toy ?? toy;
+        else draw(g);
+      }
+      expect(standing(g.tv())).toEqual({ by: 'p1', node: HOME[1], held: toy });
+    });
+    // Nobody stands on the mat of a game that ended any other way.
+    play(['Ann', 'Bob'], (g) => {
+      g.leave(1);
+      expect(g.tv().ending).toBe('left');
+      expect(standing(g.tv())).toBeNull();
+    });
+  });
+
   it('lets a player storm the toy box of any rival', () => {
     for (const rival of [1, 2, 3]) {
       play(4, (g) => {
@@ -421,5 +473,27 @@ describe('Toybox Tussle', () => {
     });
     expect(game.left).toEqual({ p1: 1 });
     expect(game.scores).toEqual({ p2: STARS_TO_WIN });
+  });
+});
+
+describe('Toybox Tussle with a phone that is gone', () => {
+  it('plays the turn of a player whose phone is gone the way one that ran out is, until they are back', () => {
+    play(2, (g) => {
+      const gone = turn(g);
+      g.connection(gone, false);
+      g.advance(AWAY_MS);
+      expect(turn(g)).toBe(1 - gone);
+      expect(g.tv().last).toMatchObject({ by: g.players[gone]!.id });
+      // Their next turn is not waited for either.
+      // A Tabby would move again.
+      const slow = (toy: number) => toy !== 3;
+      step(g, slow);
+      expect(turn(g)).toBe(1 - gone);
+      g.connection(gone, true);
+      step(g, slow);
+      expect(turn(g)).toBe(gone);
+      g.advance(TURN_MS - 1);
+      expect(turn(g)).toBe(gone);
+    });
   });
 });

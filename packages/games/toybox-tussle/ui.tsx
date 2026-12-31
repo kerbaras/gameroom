@@ -1,6 +1,7 @@
-import { useState, type CSSProperties } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { ControlInput, SwipeDir } from '@tapup/engine';
 import type { GameUi, SceneProps } from '@tapup/engine/game-sdk';
+import type { Action, Avatar } from '@tapup/engine/avatar';
 import { AvatarSprite } from '@tapup/engine/client/avatar';
 import { useTicker } from '@tapup/engine/client/clock';
 import { CueSprite, EffectSprite, PropSprite } from '@tapup/engine/client/sprites';
@@ -36,6 +37,38 @@ function Toy({ toy, side, flip, covered, mood }: { toy: number; side: number; fl
       <EffectSprite className="tt-toy__fx" name={covered === undefined ? 'landing' : toy === 1 ? 'slash' : 'impact'} />
       <b className="tt-toy__rank">{toy}</b>
     </span>
+  );
+}
+
+/** How long the mover takes to walk to the next spot; the stylesheet's transition is as long. */
+const WALK_MS = 250;
+
+/** The player on the mat, feet just behind their spot. They walk to the next one facing the way they go, and cheer once they have won. */
+function Walker({ avatar, name, node, at, on, cheer, children }: { avatar: Avatar; name: string; node: number; at: readonly [number, number]; on: 'box' | 'toy' | null; cheer: boolean; children?: ReactNode }) {
+  const [x, y] = at;
+  const from = useRef(at);
+  const [walk, setWalk] = useState<Action | null>(null);
+  useEffect(() => {
+    const [fromX, fromY] = from.current;
+    from.current = [x, y];
+    if (fromX === x && fromY === y) return;
+    const across = Math.abs(x - fromX) >= Math.abs(y - fromY);
+    setWalk(across ? (x > fromX ? 'walkRight' : 'walkLeft') : y > fromY ? 'walkFront' : 'walkBack');
+    const arrived = setTimeout(() => setWalk(null), WALK_MS);
+    return () => clearTimeout(arrived);
+  }, [x, y]);
+  const action = cheer ? 'win' : (walk ?? 'idle');
+  return (
+    <div
+      className={`tt__walker${on ? ` tt__walker--${on}` : ''}${x > MAT_W / 2 ? ' tt__walker--right' : ''}`}
+      style={{ left: `${x}%`, top: `${(y / MAT_H) * 100}%` }}
+      data-testid="tt-walker"
+      data-node={node}
+      data-action={action}
+    >
+      <AvatarSprite avatar={avatar} label={name} action={action} play />
+      {children}
+    </div>
   );
 }
 
@@ -82,6 +115,18 @@ function ending(view: TvView, nameOf: (side: number) => string): string {
   return `No moves left: ${name} wins on gems`;
 }
 
+/**
+ * Who stands on the mat, where, and what they hold up. The player choosing a spot stands behind it, or at their own
+ * toy box while they point at the bag or at a toy with nowhere to go. Whoever wins by a move ends the game on the
+ * spot that won it: with the gems they took, or on the toy box they stormed, still holding the toy that got there.
+ */
+export function standing(view: TvView): { by: string; node: number; held: number | typeof BAG | null } | null {
+  if (view.phase === 'play') return view.turn === null ? null : { by: view.turn, node: view.cursor ?? MAPS[view.sides.length]!.homes[view.turnSide]!, held: view.held };
+  const { ending, last } = view;
+  if ((ending !== 'box' && ending !== 'stars') || last?.node === undefined) return null;
+  return { by: last.by, node: last.node, held: ending === 'box' ? last.toy! : null };
+}
+
 export const toyboxTussleUi: GameUi<TvView> = {
   Tv({ view, players, now }) {
     useTicker(250);
@@ -108,12 +153,11 @@ export const toyboxTussleUi: GameUi<TvView> = {
             ? `${mover?.name ?? 'Someone'}'s ${toyName(view.last.toy)} squashed ${aToy(view.last.covered)}`
             : `${mover?.name ?? 'Someone'} placed ${aToy(view.last.toy)}`;
 
-    // The player choosing a spot stands behind it; whoever storms a toy box ends the game standing on it.
-    const stormed = view.phase === 'done' && view.ending === 'box' && view.last?.node !== undefined;
-    const walker = byId.get(stormed ? view.last!.by : (view.turn ?? ''));
-    // Null while the player points at the bag, which leaves them standing at their own toy box.
+    const stand = standing(view);
+    const walker = byId.get(stand?.by ?? '');
     const aimed = view.cursor;
-    const walkerNode = stormed ? view.last!.node! : (aimed ?? homes[view.turnSide]!);
+    const walkerNode = stand?.node ?? homes[view.turnSide]!;
+    const held = stand?.held ?? null;
 
     return (
       <div className={`tt tt--turn${view.turnSide}${onRight(view.turnSide) ? ' tt--flip' : ''}`} data-phase={view.phase} data-map={view.sides.length}>
@@ -218,32 +262,33 @@ export const toyboxTussleUi: GameUi<TvView> = {
             );
           })}
           {walker && (
-            <div
+            <Walker
               key={walker.id}
-              className={`tt__walker${homes.includes(walkerNode) ? ' tt__walker--box' : view.spots[walkerNode] ? ' tt__walker--toy' : ''}${nodes[walkerNode]![0] > MAT_W / 2 ? ' tt__walker--right' : ''}`}
-              style={at(walkerNode)}
-              data-testid="tt-walker"
-              data-node={walkerNode}
+              avatar={walker.avatar}
+              name={walker.name}
+              node={walkerNode}
+              at={nodes[walkerNode]!}
+              on={homes.includes(walkerNode) ? 'box' : view.spots[walkerNode] ? 'toy' : null}
+              cheer={view.phase === 'done'}
             >
-              <AvatarSprite avatar={walker.avatar} label={walker.name} action={view.phase === 'done' ? 'win' : 'idle'} play />
-              {view.held !== null && (
+              {held !== null && (
                 <span
-                  key={view.held}
-                  className={`tt__held${view.held !== 'bag' && view.cursor === null ? ' tt__held--stuck' : ''}`}
+                  key={held}
+                  className={`tt__held${view.phase === 'play' && held !== BAG && aimed === null ? ' tt__held--stuck' : ''}`}
                   data-testid="tt-held"
-                  data-toy={view.held}
+                  data-toy={held}
                 >
-                  {view.held === 'bag' ? (
+                  {held === BAG ? (
                     <b className="tt__held-bag">+{DRAW}</b>
                   ) : (
                     <>
-                      <Unit toy={view.held} label />
-                      <b className="tt-toy__rank">{view.held}</b>
+                      <Unit toy={held} label />
+                      <b className="tt-toy__rank">{held}</b>
                     </>
                   )}
                 </span>
               )}
-            </div>
+            </Walker>
           )}
         </div>
 

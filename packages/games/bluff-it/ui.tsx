@@ -5,7 +5,7 @@ import { AvatarSprite } from '@tapup/engine/client/avatar';
 import { useTicker } from '@tapup/engine/client/clock';
 import { EffectSprite, PropSprite } from '@tapup/engine/client/sprites';
 import type { Effect } from '@tapup/engine/sprites';
-import { REVEAL_STEP_MS, type bluffIt } from './logic';
+import { REVEAL_STEP_MS, VOTE_MS, WRITE_MS, type bluffIt } from './logic';
 import './bluff-it.css';
 
 type TvView = ReturnType<typeof bluffIt.tvView>;
@@ -20,8 +20,9 @@ const FIXTURES: Array<[string, number]> = [
   ['flower', 74], ['lantern', 81], ['bush', 88], ['lamp', 96],
 ];
 
-function Clock({ deadline, now }: { deadline: number; now: () => number }) {
-  const left = secondsLeft(deadline, now());
+/** `ms` is how long the phase lasts: a TV whose clock runs a moment behind the server's never shows more than that. */
+function Clock({ deadline, ms, now }: { deadline: number; ms: number; now: () => number }) {
+  const left = Math.min(secondsLeft(deadline, now()), ms / 1000);
   return <span className={left <= LOW_SECONDS ? 'bi-clock bi-clock--low' : 'bi-clock'}>{left}</span>;
 }
 
@@ -89,6 +90,41 @@ function OptionCard({ className, crowd, children }: { className: string; crowd: 
   );
 }
 
+/** The smallest the name plates get before a name is cut short: 1vw of text on a full stage, to stay readable from the couch. */
+const PLATE_MIN_SCALE = 0.72;
+
+/**
+ * The stage's name plates stand side by side. When the names are too long for that, the scores move under the names;
+ * if that is not enough the plates all shrink together, and only then is a name cut short.
+ */
+function useFittedPlates(plates: string) {
+  const ref = useRef<HTMLUListElement>(null);
+  useLayoutEffect(() => {
+    const stage = ref.current;
+    if (!stage) return;
+    const names = [...stage.querySelectorAll<HTMLElement>('.bi-seat__name')];
+    const cut = () => names.some((name) => name.scrollWidth > name.clientWidth);
+    const fit = () => {
+      let scale = 1;
+      stage.style.setProperty('--bi-plate', '1');
+      stage.classList.remove('bi__stage--stacked');
+      if (cut()) stage.classList.add('bi__stage--stacked');
+      while (scale > PLATE_MIN_SCALE && cut()) {
+        scale = Math.max(PLATE_MIN_SCALE, scale * CARD_STEP);
+        stage.style.setProperty('--bi-plate', String(scale));
+      }
+    };
+    const watcher = new ResizeObserver(fit);
+    watcher.observe(stage);
+    document.fonts.addEventListener('loadingdone', fit);
+    return () => {
+      watcher.disconnect();
+      document.fonts.removeEventListener('loadingdone', fit);
+    };
+  }, [plates]);
+  return ref;
+}
+
 export const bluffItUi: GameUi<TvView> = {
   Tv({ view, players, now }) {
     useTicker(250);
@@ -103,6 +139,8 @@ export const bluffItUi: GameUi<TvView> = {
     const dense = view.options.length > 6;
     const packed = dense || playing.length > 6;
     const late = !revealing && secondsLeft(view.deadline, now()) <= LOW_SECONDS;
+    const shownScore = (id: string) => (view.scores[id] ?? 0) - (allOut ? 0 : (view.gains[id] ?? 0));
+    const stage = useFittedPlates(playing.map((p) => (revealing ? `${p.name} ${shownScore(p.id)}` : p.name)).join());
 
     return (
       <div className={`bi bi--${view.phase}${dense ? ' bi--dense' : ''}${packed ? ' bi--packed' : ''}`}>
@@ -114,7 +152,7 @@ export const bluffItUi: GameUi<TvView> = {
           {!revealing && (
             <span className="bi__timer">
               <PropSprite name="bell" play={late} className="bi__bell" />
-              <Clock deadline={view.deadline} now={now} />
+              <Clock deadline={view.deadline} ms={view.phase === 'write' ? WRITE_MS : VOTE_MS} now={now} />
             </span>
           )}
         </p>
@@ -128,11 +166,13 @@ export const bluffItUi: GameUi<TvView> = {
           <ol className="bi__options" style={{ '--columns': view.options.length > 4 ? 3 : 2 } as CSSProperties}>
             {view.options.map((option, i) => {
               const open = revealing && order.indexOf(i) < uncovered;
+              // A liar who has left since keeps the credit, without a character to stand beside it.
+              const liars = [...option.authors.map((id) => byId.get(id)?.name ?? '?'), ...option.gone];
               return (
                 <OptionCard
                   key={i}
                   className={`bi-option${open ? (option.truth ? ' bi-option--truth' : ' bi-option--lie') : ''}`}
-                  crowd={open ? [option.text, ...option.authors, ...option.voters].map((id) => byId.get(id)?.name ?? id).join() : option.text}
+                  crowd={open ? [option.text, ...liars, ...option.voters.map((id) => byId.get(id)?.name ?? id)].join() : option.text}
                 >
                   {open && option.truth && <PropSprite name="trophy" play className="bi-option__trophy" />}
                   <span className="bi-option__text">{option.text}</span>
@@ -146,13 +186,7 @@ export const bluffItUi: GameUi<TvView> = {
                           })}
                         </span>
                       )}
-                      {!option.truth && (
-                        <b>
-                          {option.authors.length
-                            ? `${list(option.authors.map((id) => byId.get(id)?.name ?? '?'))}'s lie`
-                            : 'Our lie'}
-                        </b>
-                      )}
+                      {!option.truth && <b>{liars.length ? `${list(liars)}'s lie` : 'Our lie'}</b>}
                       {option.voters.map((id) => (
                         <Chip key={id} player={byId.get(id)} />
                       ))}
@@ -166,7 +200,7 @@ export const bluffItUi: GameUi<TvView> = {
         )}
         {view.phase === 'vote' && <p className="bi__hint">Which one is true? Vote on your phone.</p>}
 
-        <ul className="bi__stage">
+        <ul ref={stage} className="bi__stage">
           {FIXTURES.map(([name, at]) => (
             <li key={at} className={`bi-fixture bi-fixture--${name}`} style={{ left: `${at}%` }} aria-hidden />
           ))}
@@ -192,7 +226,7 @@ export const bluffItUi: GameUi<TvView> = {
                 <AvatarSprite avatar={p.avatar} action={mood} play label={p.name} className="bi-seat__body" />
                 <span className="bi-seat__podium">
                   <span className="bi-seat__name">{p.name}</span>
-                  {revealing && <b>{(view.scores[p.id] ?? 0) - (allOut ? 0 : (view.gains[p.id] ?? 0))}</b>}
+                  {revealing && <b>{shownScore(p.id)}</b>}
                 </span>
               </li>
             );

@@ -23,6 +23,19 @@
 .sc__who { display: flex; flex-direction: column; min-width: 0; line-height: 1.05; }
 .sc__name { font-size: calc(1.5 * var(--u)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: calc(9 * var(--u)); }
 .sc__job { font-size: calc(1.9 * var(--u)); white-space: nowrap; }
+.sc__seat--away { background: #8d86a3; }
+/* Two ships share the width, so a seat stands its face on its name and station: both strips fit in one row with every station whole. */
+.sc__crews--fleet .sc__crew { gap: calc(0.8 * var(--u)); padding: calc(0.5 * var(--u)) calc(0.9 * var(--u)) calc(0.5 * var(--u)) calc(1.1 * var(--u)); }
+.sc__crews--fleet .sc__score { font-size: calc(3.4 * var(--u)); }
+.sc__crews--fleet .sc__seats { gap: calc(0.6 * var(--u)); }
+/* Nothing gets narrower than its stations: in a room of long names it is the names that give way. */
+.sc__crews--fleet :is(.sc__crew, .sc__seats, .sc__seat) { min-width: auto; }
+.sc__crews--fleet .sc__seat { flex-direction: column; gap: 0; padding: 0 calc(0.7 * var(--u)) calc(0.3 * var(--u)); border-radius: calc(1.4 * var(--u)); }
+.sc__crews--fleet .sc__face { height: calc(4.2 * var(--u)); margin: calc(-3 * var(--u)) 0 0; }
+.sc__crews--fleet .sc__who { align-items: center; max-width: 100%; }
+/* One line that may break anywhere and is cut after the first: unlike `nowrap`, it lets the seat shrink past the name. */
+.sc__crews--fleet .sc__name { font-size: calc(1.4 * var(--u)); max-width: 100%; white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; line-clamp: 1; }
+.sc__crews--fleet .sc__job { font-size: calc(1.7 * var(--u)); }
 .sc__banner {
   position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; text-align: center;
   font-size: calc(22 * var(--u)); line-height: 1; color: #fff36b; -webkit-text-stroke: calc(1.2 * var(--u)) #1b0d3c; paint-order: stroke fill;
@@ -32,7 +45,7 @@
 .sc__banner--high { place-items: start center; padding-top: calc(8 * var(--u)); }
 .sc__banner--low { place-items: end center; padding-bottom: calc(15.5 * var(--u)); }
 .sc__how {
-  position: absolute; left: 0; right: 0; top: calc(9 * var(--u)); text-align: center;
+  position: absolute; left: 0; right: 0; bottom: calc(11.5 * var(--u)); text-align: center;
   font-size: calc(3 * var(--u)); -webkit-text-stroke: calc(0.6 * var(--u)) #1b0d3c; paint-order: stroke fill;
 }
 @keyframes sc-pop {

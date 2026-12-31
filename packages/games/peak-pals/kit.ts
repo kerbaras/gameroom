@@ -51,12 +51,16 @@ export interface Theme {
   /** Sits by the door. */
   local: Life;
 }
-export const THEMES: Theme[] = [
-  { material: 'meadow', backdrop: 'morning', tree: 'oak', shrub: 'bush', bloom: 'flower', gate: 'barricade', flyer: 'bluebird', local: 'tabby' },
-  { material: 'dunes', backdrop: 'sunset', tree: 'palm', shrub: 'cactus', bloom: 'rock', gate: 'barricade', flyer: 'gull', local: 'chick' },
-  { material: 'moon', backdrop: 'night', tree: 'lamp', shrub: 'mushroom', bloom: 'reed', gate: 'barricade', flyer: 'wisp', local: 'crystal' },
-  { material: 'frost', backdrop: 'winter', tree: 'snowPine', shrub: 'rock', bloom: 'lantern', gate: 'iceBlock', flyer: 'bluebird', local: 'crystal' },
-];
+const MEADOW: Theme = { material: 'meadow', backdrop: 'morning', tree: 'oak', shrub: 'bush', bloom: 'flower', gate: 'barricade', flyer: 'bluebird', local: 'tabby' };
+const DUNES: Theme = { material: 'dunes', backdrop: 'sunset', tree: 'palm', shrub: 'cactus', bloom: 'rock', gate: 'barricade', flyer: 'gull', local: 'chick' };
+const MOON: Theme = { material: 'moon', backdrop: 'night', tree: 'lamp', shrub: 'mushroom', bloom: 'reed', gate: 'barricade', flyer: 'wisp', local: 'crystal' };
+const FROST: Theme = { material: 'frost', backdrop: 'winter', tree: 'snowPine', shrub: 'rock', bloom: 'lantern', gate: 'iceBlock', flyer: 'bluebird', local: 'crystal' };
+/** The pine woods above the meadow, at dusk. */
+const PINES: Theme = { material: 'meadow', backdrop: 'sunset', tree: 'spruce', shrub: 'bush', bloom: 'mushroom', gate: 'barricade', flyer: 'gull', local: 'tabby' };
+/** The ice near the top, after dark. */
+const GLACIER: Theme = { material: 'frost', backdrop: 'night', tree: 'snowPine', shrub: 'rock', bloom: 'lantern', gate: 'iceBlock', flyer: 'wisp', local: 'crystal' };
+/** One for each of `LEVELS`: the foothills, the cliffs, the summit. */
+export const THEMES: Theme[] = [MEADOW, DUNES, MOON, FROST, PINES, DUNES, MOON, GLACIER, FROST, GLACIER, MOON, FROST];
 
 /**
  * The level is painted this many tiles past each side wall, so that what stands against a wall and is drawn wider than

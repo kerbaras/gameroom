@@ -56,13 +56,15 @@
   font-size: calc(3.4 * var(--u)); line-height: 1; color: #ffdf4d; -webkit-text-stroke: calc(0.9 * var(--u)) var(--ink); paint-order: stroke fill;
   animation: ltc-pop 0.6s ease-out both;
 }
+/* On the circuit, not on the car: over the blast, and at a place that is always on the screen. */
+.ltc__bang { left: calc(var(--x) * var(--u)); top: calc(var(--y) * var(--u)); z-index: 160; transition: left 70ms linear, top 70ms linear; }
 .ltc__splash { color: #9fe6ff; animation-duration: 1.6s; }
 .ltc__whee { color: #fff; }
 
-/* The logo and the clock stand on the grass inside the lagoon bend, the places beside the crowd under the top straight. */
+/* The logo and the clock stand on the grass inside the lagoon bend, the places beside the crowd under the top straight; a circuit with no grass there says where. */
 .ltc__board { position: absolute; inset: 0; pointer-events: none; }
 .ltc__logo {
-  position: absolute; left: calc(43 * var(--u)); top: calc(40 * var(--u)); width: calc(28 * var(--u)); align-items: center;
+  position: absolute; left: calc(var(--logo-x, 43) * var(--u)); top: calc(var(--logo-y, 40) * var(--u)); width: calc(28 * var(--u)); align-items: center;
   margin: 0; font-size: calc(5.2 * var(--u)); line-height: 0.9; font-weight: 400; color: #ffdf4d; rotate: -4deg;
   -webkit-text-stroke: calc(1.1 * var(--u)) var(--ink); paint-order: stroke fill; text-shadow: 0 calc(0.6 * var(--u)) 0 var(--ink);
   display: flex; flex-direction: column;
@@ -70,7 +72,7 @@
 .ltc__logo span { font-size: 0.55em; color: #fff; align-self: center; }
 .ltc__logo::after { content: ''; }
 .ltc__places {
-  position: absolute; left: calc(100 * var(--u)); top: calc(21 * var(--u)); width: calc(34 * var(--u)); height: calc(17 * var(--u)); margin: 0;
+  position: absolute; left: calc(var(--places-x, 100) * var(--u)); top: calc(var(--places-y, 21) * var(--u)); width: calc(34 * var(--u)); height: calc(17 * var(--u)); margin: 0;
   padding: 0; list-style: none; display: grid; gap: calc(0.7 * var(--u)); align-content: center;
 }
 .ltc__places li {
@@ -83,7 +85,7 @@
 .ltc__names { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--player); }
 .ltc__lap { color: #fff; font-variant-numeric: tabular-nums; }
 .ltc__clock {
-  position: absolute; left: calc(57 * var(--u)); top: calc(61 * var(--u)); translate: -50% 0; margin: 0; padding: 0 calc(1.4 * var(--u)); font-size: calc(2.6 * var(--u)); font-variant-numeric: tabular-nums;
+  position: absolute; left: calc(var(--clock-x, 57) * var(--u)); top: calc(var(--clock-y, 61) * var(--u)); translate: -50% 0; margin: 0; padding: 0 calc(1.4 * var(--u)); font-size: calc(2.6 * var(--u)); font-variant-numeric: tabular-nums;
   color: var(--ink); background: #ffdf4d; border: calc(0.4 * var(--u)) solid var(--ink); border-radius: 99vw; box-shadow: 0 calc(0.4 * var(--u)) 0 var(--ink);
 }
 

@@ -1,7 +1,7 @@
 import { avatarCanvas } from '@tapup/engine/client/avatar';
 import { CELL, clips, frameAt, type Action, type Avatar } from '@tapup/engine/avatar';
 import type { Player } from '@tapup/shared/protocol';
-import { buildCourse, CEILING, climbOf, isRock, RING_R, skyOf, STALL_SPEED, STEP_MS, STORM_R, stepPlane, type Mark, type Plane, type SkyId } from './logic';
+import { buildCourse, CEILING, climbOf, isRock, RING_R, skyOf, STALL_SPEED, STEP_MS, STORM_R, stepPlane, type Mark, type Plane, type Sky, type SkyId } from './logic';
 import { sprite } from './sprites';
 
 export interface SceneView {
@@ -35,6 +35,16 @@ const QUEUE_MS = 1_200;
 /** Planes closer together than this, in metres, are drawn spread out: each this far back and up from the one before. */
 const OVERLAP = 9;
 const SPREAD = { back: 17, up: 5 };
+/** How far a pilot's head stands above its plane, in metres. */
+const HEAD = 14;
+/**
+ * Where the plane `wing` places back in a formation is drawn, in metres back and up from where it flies at `height`.
+ * Under a rock roof it rises only as far as its pilot stays in the open: at the roof the formation is a level line.
+ */
+export function spreadOf(wing: number, height: number, sky: Sky): { back: number; up: number } {
+  const room = isRock(sky) ? Math.max(0, sky.roof - HEAD - height) : Infinity;
+  return { back: wing * SPREAD.back, up: Math.min(wing * SPREAD.up, room) };
+}
 const POP_MS = 900;
 /** A plane sliding along the roof says so this often. */
 const SCRAPE_EVERY_MS = 1_100;
@@ -384,8 +394,9 @@ export function createScene(canvas: HTMLCanvasElement) {
         // Planes on the very same path fly in formation, each a little back and up, so nobody hides behind anybody.
         const wing = t < QUEUE_MS ? 0 : drawn.filter((d) => Math.abs(d.x - x) < OVERLAP * m && Math.abs(d.y - y) < OVERLAP * m).length;
         drawn.push({ x, y });
-        x -= wing * SPREAD.back * m;
-        if (!down) y -= wing * SPREAD.up * m;
+        const spread = spreadOf(wing, p.y, sky);
+        x -= spread.back * m;
+        if (!down) y -= spread.up * m;
         if (x < (down ? 14 : 5) * m) {
           pinned.push({ text: down ? `${player.name} ${Math.round(p.x)} m` : player.name, color: player.color, y: Math.min(y, h * (WATER - 0.03)) });
           continue;

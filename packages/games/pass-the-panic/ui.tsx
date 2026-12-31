@@ -1,4 +1,4 @@
-import { Fragment, type CSSProperties } from 'react';
+import { Fragment, useLayoutEffect, useRef, type CSSProperties } from 'react';
 import type { GameUi, Player } from '@tapup/engine/game-sdk';
 import type { Action } from '@tapup/engine/avatar';
 import { AvatarSprite } from '@tapup/engine/client/avatar';
@@ -115,6 +115,54 @@ function call(view: TvView, name: (id: string | null) => string, t: number): str
   return callOne(view, live[0] ?? view, name, t);
 }
 
+/** A name as the whole characters the player sees, so an emoji or an accented letter is never split across two lines;
+ *  by code point on the few browsers without `Intl.Segmenter`, as the shared name rules do. */
+const characters: (text: string) => string[] =
+  typeof Intl.Segmenter === 'function'
+    ? ((graphemes) => (text: string) => Array.from(graphemes.segment(text), (g) => g.segment))(
+        new Intl.Segmenter(undefined, { granularity: 'grapheme' }),
+      )
+    : (text) => Array.from(text);
+
+/** Below this share of its full size a name breaks in the middle instead of shrinking further on one line. */
+const NAME_MIN_SCALE = 0.75;
+
+/** A name on its tag, fitted to the room the tag has: the more players, the narrower the tags. */
+function Name({ name }: { name: string }) {
+  const ref = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    // Glyph widths round to whole pixels, so text does not shrink exactly with its size: measure again.
+    const shrink = (from: number, floor: number) => {
+      let scale = from;
+      for (let pass = 0; pass < 4; pass++) {
+        el.style.setProperty('--ptp-fit', String(Math.max(scale, floor)));
+        if (el.scrollWidth <= el.clientWidth || scale < floor) break;
+        scale *= (el.clientWidth - 1) / el.scrollWidth;
+      }
+      return scale;
+    };
+    const fit = () => {
+      el.removeAttribute('data-wrap');
+      if (shrink(1, NAME_MIN_SCALE) >= NAME_MIN_SCALE) return;
+      el.setAttribute('data-wrap', '');
+      shrink(NAME_MIN_SCALE, 0);
+    };
+    const watcher = new ResizeObserver(fit);
+    watcher.observe(el);
+    return () => watcher.disconnect();
+  }, [name]);
+  const letters = characters(name);
+  const half = Math.ceil(letters.length / 2);
+  return (
+    <b ref={ref}>
+      <span>{letters.slice(0, half).join('')}</span>
+      <span>{letters.slice(half).join('')}</span>
+    </b>
+  );
+}
+
 export const passThePanicUi: GameUi<TvView> = {
   Tv({ view, players, now }) {
     useTicker(33);
@@ -124,7 +172,8 @@ export const passThePanicUi: GameUi<TvView> = {
     const name = (id: string | null) => byId.get(id ?? '')?.name ?? 'Someone';
     const bombs = bombsOf(view);
     const live = bombs.filter(({ boom }) => !boom);
-    const heat = Math.max(...(live.length ? live : bombs).map((bomb) => bomb.heat));
+    // The last bomb's glow lasts through its blast, and is gone by the time the winner is called.
+    const heat = view.phase === 'done' ? 0 : Math.max(...(live.length ? live : bombs).map((bomb) => bomb.heat));
     const swell = live.some((bomb) => bomb.swell);
     const said = call(view, name, t);
     const left = view.startsAt - t;
@@ -161,7 +210,7 @@ export const passThePanicUi: GameUi<TvView> = {
                 </span>
                 <span className="ptp__name">
                   {standing && <Badge className="ptp__badge" ready={view.shields[p.id] ?? false} />}
-                  <b>{p.name}</b>
+                  <Name name={p.name} />
                 </span>
               </div>
             );

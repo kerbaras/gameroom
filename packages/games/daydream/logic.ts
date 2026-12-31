@@ -50,6 +50,8 @@ interface Table {
   votes: Record<string, number>;
   /** Points won in the round being revealed. */
   gained: Record<string, number>;
+  /** How many guessers found the story card out of how many, once the round is scored. */
+  found: { count: number; of: number } | null;
   skipped: 'timeout' | 'left' | null;
 }
 
@@ -87,7 +89,8 @@ function score(t: Table): void {
   const correct = players.filter((id) => t.votes[id] === t.storyCard);
   const gained: Record<string, number> = Object.fromEntries(t.order.map((id) => [id, 0]));
   if (correct.length === 0 || correct.length === players.length) {
-    for (const id of players) gained[id]! += CONSOLATION_POINTS;
+    // Only for a guess: a phone left in a pocket earns nothing.
+    for (const id of players) if (id in t.votes) gained[id]! += CONSOLATION_POINTS;
   } else {
     for (const id of [t.teller, ...correct]) gained[id]! += STORY_POINTS;
   }
@@ -97,6 +100,7 @@ function score(t: Table): void {
   }
   for (const id of t.order) t.scores[id]! += gained[id]!;
   t.gained = gained;
+  t.found = { count: correct.length, of: players.length };
 }
 
 const handOf = (t: Table, id: string): PickOption[] => {
@@ -133,6 +137,7 @@ export const daydream = game({
         lineup: [],
         votes: {},
         gained: {},
+        found: null,
         skipped: null,
       };
     },
@@ -153,7 +158,7 @@ export const daydream = game({
       start(t, { rng }) {
         Object.assign(t, {
           round: t.round + 1, teller: t.queue.shift()!, said: '', typing: '', storyCard: null,
-          plays: {}, lineup: [], votes: {}, gained: {}, skipped: null,
+          plays: {}, lineup: [], votes: {}, gained: {}, found: null, skipped: null,
         } satisfies Partial<Table>);
         for (const id of t.order) {
           const hand = t.hands[id]!;
@@ -231,6 +236,8 @@ export const daydream = game({
           voters: shown ? players.filter((id) => t.votes[id] === card) : [],
         })),
         storyCard: shown ? t.storyCard : null,
+        /** How many of the guessers found the story card, as counted when the round was scored. */
+        found: shown ? t.found : null,
         skipped: t.skipped,
         scores: t.scores,
         gained: t.gained,

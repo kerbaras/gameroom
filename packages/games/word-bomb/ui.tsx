@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 import type { GameUi } from '@tapup/engine/game-sdk';
 import { AvatarSprite } from '@tapup/engine/client/avatar';
 import { useTicker } from '@tapup/engine/client/clock';
+import { useFit } from '@tapup/engine/client/fit';
 import { EffectSprite, PropSprite, useEffects } from '@tapup/engine/client/sprites';
 import type { Action } from '@tapup/engine/avatar';
 import type { Effect } from '@tapup/engine/sprites';
@@ -62,6 +63,15 @@ function Lit({ word, prompt }: { word: string; prompt: string }): ReactNode {
   );
 }
 
+/** A player's name under their avatar, whole however long it is. */
+function Name({ name }: { name: string }) {
+  return (
+    <span className="wb__name" ref={useFit<HTMLSpanElement>(name)}>
+      {name}
+    </span>
+  );
+}
+
 export const wordBombUi: GameUi<TvView> = {
   Tv({ view, players, now }) {
     useTicker(100);
@@ -82,6 +92,9 @@ export const wordBombUi: GameUi<TvView> = {
       seen.current = lastWord;
       if (view.last) pops.start('pop', view.last.playerId);
     }, [lastWord, view.last, pops]);
+    const typed = view.typing || (view.reject ? `${view.reject.word} ${view.reject.reason}` : '');
+    const typing = useFit<HTMLParagraphElement>(typed);
+    const call = useFit<HTMLParagraphElement>(`${view.phase} ${(winner ?? holder)?.name} ${view.boom?.out}`);
     const who = (p: typeof holder) =>
       p && (
         <span className="wb__who" style={{ '--player': p.color } as CSSProperties}>
@@ -102,7 +115,7 @@ export const wordBombUi: GameUi<TvView> = {
         </p>
 
         <div className="wb__stage">
-          <p className="wb__call" data-testid="wb-call">
+          <p className="wb__call" data-testid="wb-call" ref={call}>
             {view.phase === 'done' ? (
               winner ? (
                 <>{who(winner)} is the last one standing!</>
@@ -150,12 +163,7 @@ export const wordBombUi: GameUi<TvView> = {
             </div>
           )}
 
-          <p
-            className="wb__typing"
-            data-testid="wb-typing"
-            data-empty={view.phase !== 'turn'}
-            style={{ '--n': view.typing.length || (view.reject ? view.reject.word.length + WHY[view.reject.reason].length + 2 : 1) } as CSSProperties}
-          >
+          <p className="wb__typing" data-testid="wb-typing" data-empty={view.phase !== 'turn'} ref={typing}>
             {view.phase !== 'turn' ? (
               ' '
             ) : view.typing ? (
@@ -170,12 +178,14 @@ export const wordBombUi: GameUi<TvView> = {
           </p>
 
           <p className="wb__last" data-testid="wb-last">
-            {view.last && lastBy ? (
+            {view.last ? (
               <>
-                Last word: <b>{view.last.word}</b> by {lastBy.name}
+                Last word: <b>{view.last.word}</b>
+                {/* Whoever played it may have left the room since. */}
+                {lastBy && <> by {lastBy.name}</>}
               </>
             ) : (
-              'Any real word of 3 letters or more. No repeats.'
+              view.phase !== 'done' && 'Any real word of 3 letters or more. No repeats.'
             )}
           </p>
         </div>
@@ -205,7 +215,7 @@ export const wordBombUi: GameUi<TvView> = {
                   {pose === 'hit' && <EffectSprite name="stun" className="wb__over" />}
                   {pops.live.map(({ id, name, at }) => at === seat.id && <EffectSprite key={id} name={name} className="wb__over" onDone={() => pops.end(id)} />)}
                 </span>
-                <span className="wb__name">{p.name}</span>
+                <Name name={p.name} />
                 <span className="wb__stats">
                   <Hearts lives={seat.lives} max={view.maxLives} />
                   <span className="wb__words">

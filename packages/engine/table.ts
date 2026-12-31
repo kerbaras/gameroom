@@ -2,6 +2,7 @@ import { defineGame, type Ctx, type GameDef, type Player } from './game-sdk';
 import { areasOf, controlInput, MAX_CONTROLS, type Aim, type Control, type ControlInput, type Controls, type ControlValues, type PickOption, type Written } from './controls';
 import type { Stroke } from './ink';
 import { forLevel, leveled, type LevelDef, type PerLevel } from './levels';
+import { AWAY_MS, awayOf, awayPlayer, awayTimer, goneWith } from './away';
 import { LATE_MS, type GameInfo, type HandDie, type PhoneText, type PhoneView, type Returned, type Secret, type Signal, type Timer } from './game';
 
 /** What a game may ask of the engine. The clock and the results are the phases' business. */
@@ -12,6 +13,11 @@ export interface TableCtx extends Pick<Ctx, 'now' | 'rng' | 'fx'> {
   again(): void;
   /** The id of the option a player has on show in this phase's `pick`, of those they can choose from now. Only a pick that shares tells, and only once the player has swiped to one. */
   shown(playerId: string): string | undefined;
+  /**
+   * The players whose phone has been gone for `AWAY_MS`: they are still in the game and may be back, but nothing should
+   * wait for them. Empty when every phone is gone.
+   */
+  away: string[];
 }
 
 export interface TableDef<Table> {
@@ -23,6 +29,8 @@ export interface TableDef<Table> {
    * lives left in a game won by the last one standing. Their `score` without it.
    */
   kept?(table: Table, playerId: string): number;
+  /** Sharing first place is a draw: the results then say so, where another game's would tell each of them they won. */
+  draws?: boolean;
   /** The game ends with fewer players left than this. Two without it. */
   fewest?: number;
   /** A player left for good: take them out of whatever the table still waits for. */
@@ -41,9 +49,10 @@ export interface PhaseDef<Table, Phase extends string> {
   cues?(table: Table): Cue<Table>[];
   /**
    * Who still has something to do, of the players in the game. Only their controls work, and the phase ends as soon as
-   * there is nobody left. Without it nobody acts and the phase lasts its `ms`.
+   * there is nobody left. Without it nobody acts and the phase lasts its `ms`. `away` are those of `players` whose phone
+   * is gone (see `TableCtx.away`): leave out the ones the phase can do without, and it is checked again as one goes or is back.
    */
-  acts?(table: Table, players: string[]): string[];
+  acts?(table: Table, players: string[], away: string[]): string[];
   /** Runs before the phase's `ms` is read. */
   start?(table: Table, ctx: TableCtx): void;
   end?(table: Table, ctx: TableCtx): void;
@@ -102,6 +111,8 @@ interface State<Table, Phase extends string> extends TableClock<Phase> {
   heard: Record<string, number>;
   /** By player: the option their pick has on show in this phase, for a pick that shares. Missing in a game saved before picks could share, until its next phase. */
   shown?: Record<string, string>;
+  /** Whose phone has been gone for `AWAY_MS`. A game saved before games were told has none. */
+  gone?: string[];
 }
 
 type Handler<Table> = (table: Table, playerId: string, value: never, ctx: TableCtx) => void;
@@ -169,7 +180,10 @@ export class TableBuilder<Table, Phase extends string, Is = undefined> {
     const clockOf = ({ phase, since, deadline }: S): TableClock<Phase> => ({ phase, since, deadline });
     const scoresBy = (score: TableDef<Table>['score']) => (s: S) => Object.fromEntries(s.players.map((p) => [p, score(s.table, p)]));
     const scoresOf = scoresBy(tableDef.score);
-    const acting = (s: S) => phases[s.phase].acts?.(s.table, s.players);
+    const awayIn = (s: S) => awayOf(s.gone ?? [], s.players);
+    const acting = (s: S) => phases[s.phase].acts?.(s.table, s.players, awayIn(s));
+    /** Whose phone is gone for good, for a game saved before that was kept: whoever is away as it goes on. */
+    const goneIn = (s: S, ctx: Ctx) => (s.gone ??= s.players.filter((p) => !ctx.connected(p)));
 
     const cuesOf = (s: S) => phases[s.phase].cues?.(s.table) ?? [];
 
@@ -186,6 +200,7 @@ export class TableBuilder<Table, Phase extends string, Is = undefined> {
       madeAt: Math.max(at, ctx.now() - (phases[s.phase].lateMs ?? LATE_MS)),
       again: () => begin(s, ctx),
       shown: (playerId) => optionsOf(s, playerId)?.find((option) => option.id === s.shown?.[playerId])?.id,
+      away: awayIn(s),
     });
     const optionsOf = (s: S, playerId: string) => views.phone(s.table, playerId, clockOf(s)).options;
 
@@ -219,12 +234,15 @@ export class TableBuilder<Table, Phase extends string, Is = undefined> {
 
       init(ctx, players) {
         const phase = Object.keys(phases)[0] as Phase;
-        const s: S = { table: tableDef.deal(players, ctx.rng), players: players.map((p) => p.id), phase, turn: 0, since: 0, deadline: 0, wrote: {}, heard: {}, shown: {} };
+        const s: S = { table: tableDef.deal(players, ctx.rng), players: players.map((p) => p.id), phase, turn: 0, since: 0, deadline: 0, wrote: {}, heard: {}, shown: {}, gone: [] };
+        // A phone that is gone as the game starts gets as long to be back as one that goes later.
+        for (const p of players) if (!p.connected) ctx.setTimer(awayTimer(p.id), AWAY_MS);
         enter(s, ctx, phase);
         return s;
       },
 
       onInput(s, ctx, playerId, { control, value, turn, at, shown }) {
+        goneIn(s, ctx);
         if (turn !== s.turn || !phases[s.phase].controls?.includes(control) || !acting(s)?.includes(playerId)) return;
         s.heard[playerId] = Math.max(at, s.heard[playerId] ?? 0);
         if (controls[control]!.kind === 'pick') {
@@ -242,13 +260,32 @@ export class TableBuilder<Table, Phase extends string, Is = undefined> {
       },
 
       onTimer(s, ctx, timer) {
-        if (timer === 'phase') finish(s, ctx);
+        goneIn(s, ctx);
+        const gone = awayPlayer(timer);
+        if (gone !== undefined) {
+          if (!s.players.includes(gone) || ctx.connected(gone)) return;
+          s.gone = goneWith(goneIn(s, ctx), gone, s.players, ctx.connected);
+          finishIfDone(s, ctx);
+        } else if (timer === 'phase') finish(s, ctx);
         else cuesOf(s)[Number(timer.slice('cue '.length))]?.run(s.table);
+      },
+
+      onConnection(s, ctx, playerId, connected) {
+        if (!s.players.includes(playerId)) return;
+        const gone = goneIn(s, ctx);
+        if (connected) {
+          ctx.clearTimer(awayTimer(playerId));
+          s.gone = gone.filter((p) => p !== playerId);
+        } else if (!gone.includes(playerId)) ctx.setTimer(awayTimer(playerId), AWAY_MS);
+        // Who the phase waits for can change either way: with one phone back, the others may be away again.
+        finishIfDone(s, ctx);
       },
 
       onLeave(s, ctx, playerId) {
         if (!s.players.includes(playerId)) return;
         s.players = s.players.filter((p) => p !== playerId);
+        ctx.clearTimer(awayTimer(playerId));
+        s.gone = goneIn(s, ctx).filter((p) => p !== playerId);
         tableDef.leave?.(s.table, playerId, s.phase, tableCtx(s, ctx));
         if (s.players.length < (tableDef.fewest ?? Math.min(2, minPlayers))) ctx.end(scoresOf(s));
         else finishIfDone(s, ctx);
@@ -256,6 +293,7 @@ export class TableBuilder<Table, Phase extends string, Is = undefined> {
 
       scores: scoresBy(tableDef.kept ?? tableDef.score),
       outlast: !!tableDef.kept,
+      draws: tableDef.draws,
       tvView: (s) => views.tv(s.table, clockOf(s)),
       padView: (s, playerId) => {
         const phone = views.phone(s.table, playerId, clockOf(s));

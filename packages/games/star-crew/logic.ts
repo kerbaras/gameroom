@@ -23,8 +23,12 @@ const CYCLE_MS = WAVE_MS + SWAP_MS;
 export const PLAY_MS = (WAVES - 1) * CYCLE_MS + WAVE_MS;
 const OUTRO_MS = 2_500;
 
-/** A press may be dated this far back, so one made in time counts even when the internet delivers it late. */
-export const GRACE_MS = 350;
+/** A press may be dated this far back, so one made in time counts even when a stall on the wifi delivers it late. */
+export const GRACE_MS = 1_500;
+/** The rest of the crew takes over the station of a player whose phone has been away this long. */
+export const AWAY_MS = 3_000;
+/** Nobody can have seen something on the TV and moved a thumb for it sooner than this. */
+const REACT_MS = 200;
 const TRAIL = Math.ceil(GRACE_MS / STEP_MS) + 1;
 
 export const SHIP_SPEED = 4.2; // per second, each axis
@@ -37,7 +41,7 @@ const AUTO_FIRE_MS = 450;
 export const SHIELD_MS = 1_500;
 const HIT_COST = 20;
 /** Where a ship may fly: clear of the edges and of the crew strip along the bottom. */
-export const BOUNDS = { x0: 1.6, x1: 10, y0: 1.5, y1: 7.1 };
+export const BOUNDS = { x0: 1.9, x1: 10, y0: 1.5, y1: 7.1 };
 /** Half the hull, for bumping into things. */
 const HULL = { x: 1.25, y: 0.5 };
 /** The cannon's pivot, from the ship's middle. */
@@ -123,13 +127,25 @@ export const BOSS_HP = 30;
 const BOSS_LULL = 1.6;
 
 /** Something in the sky that is not a ship: `k` indexes KINDS. */
-export interface Foe { id: number; k: number; x: number; y: number; vx: number; vy: number; hp: number }
+export interface Foe {
+  id: number;
+  k: number;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  hp: number;
+  /** The ships a rock has bumped into: it flies on through them, and costs each of them once. */
+  bumped?: number[];
+}
 export interface Bolt { id: number; x: number; y: number; vx: number; vy: number; s: number }
 /** Something that just happened, for the TV to flash: a foe popped, a ship was hit, a bolt sparked, a star was caught. */
 export interface Flash { id: number; k: 'pop' | 'hit' | 'spark' | 'star'; x: number; y: number; pts: number; t: number }
 
 interface Pose { x: number; y: number; a: number }
 type Way = keyof Pose;
+/** A thumb pressing or lifting: the way it wants, when it moved, when the server heard, and when the ship does it. */
+interface Turn { v: number; made: number; got: number; at: number }
 export interface Ship {
   id: number;
   x: number;
@@ -138,6 +154,10 @@ export interface Ship {
   a: number;
   /** The way its crew is moving it: -1, 0 or 1 along or around each. */
   hold: Record<Way, number>;
+  /** Along each way, the last thing a thumb did that the ship is flying, and after it those still to be flown. Absent on a flight from before it was kept. */
+  turns?: Partial<Record<Way, Turn[]>>;
+  /** When to fire the taps of a gunner whose aim is still to be flown. */
+  shots?: number[];
   /** Where the ship was at the end of each recent step, newest first: far enough back to cover the grace window. */
   trail: Pose[];
   score: number;
@@ -164,7 +184,11 @@ interface Sky {
   flashes: Flash[];
 }
 /** Which ship a player is aboard. Their seat is their place among its crew. */
-interface Pilot { ship: number }
+interface Pilot {
+  ship: number;
+  /** The lift-off ms their phone went away at, below zero in the countdown, until it is back. */
+  awayAt?: number;
+}
 type Flight = World<Sky, Pilot>;
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
@@ -209,6 +233,8 @@ export function moveFoe(foe: { y: number; x: number; vx: number; vy: number; k?:
   if (boss && foe.vx < 0 && foe.x <= BOSS.x) [foe.x, foe.vx] = [BOSS.x, 0];
 }
 
+const inSky = (b: Bolt) => b.x < SKY_W + 0.5 && b.x > -0.5 && b.y > -0.5 && b.y < SKY_H + 0.5;
+
 function flash(s: Sky, k: Flash['k'], x: number, y: number, pts = 0): void {
   s.flashes.push({ id: s.nextId++, k, x: round(x), y: round(y), pts, t: s.t });
 }
@@ -236,7 +262,8 @@ function strike(s: Sky, bolt: Bolt, flownMs: number, agoMs = 0): boolean {
   const [ago, flown] = [agoMs / 1000, flownMs / 1000];
   let [foe, first] = [undefined as Foe | undefined, -1];
   for (const f of s.foes) {
-    if (f.k === STAR || f.hp <= 0) continue;
+    // One further out than where they all come from had not come yet.
+    if (f.k === STAR || f.hp <= 0 || f.x - f.vx * ago > SKY_W + Math.max(1, RADIUS[f.k]!)) continue;
     // The bolt as the foe sees it: where it is now, and how far it has just come.
     const back = passedWithin(bolt.x - (f.x - f.vx * ago), bolt.y - (f.y - f.vy * ago), (bolt.vx - f.vx) * flown, (bolt.vy - f.vy) * flown, RADIUS[f.k]! + 0.2);
     if (back > first) [foe, first] = [f, back];
@@ -277,7 +304,7 @@ function shoot(s: Sky, ship: Ship, lateMs = 0): void {
     const ms = Math.min(STEP_MS, ago);
     bolt.x += (bolt.vx * ms) / 1000;
     bolt.y += (bolt.vy * ms) / 1000;
-    if (strike(s, bolt, ms, ago - ms)) return;
+    if (strike(s, bolt, ms, ago - ms) || !inSky(bolt)) return;
   }
   s.bolts.push(bolt);
 }
@@ -324,7 +351,13 @@ function spawn(s: Sky, rng: () => number): void {
 }
 
 /** The players aboard a ship, in seat order. */
-const crewOf = ({ bodies }: Flight, ship: Ship) => Object.keys(bodies).filter((id) => bodies[id]!.ship === ship.id);
+const aboard = ({ bodies }: Flight, ship: Ship) => Object.keys(bodies).filter((id) => bodies[id]!.ship === ship.id);
+/** Those of them who work its stations: not one whose phone has been away for a while, unless they all have. */
+const crewOf = (world: Flight, ship: Ship) => {
+  const all = aboard(world, ship);
+  const here = all.filter((id) => world.map.t - (world.bodies[id]!.awayAt ?? Infinity) < AWAY_MS);
+  return here.length ? here : all;
+};
 
 function step(world: Flight, rng: () => number): void {
   const s = world.map;
@@ -333,15 +366,20 @@ function step(world: Flight, rng: () => number): void {
   const { wave, phase } = timeline(s.t);
   if (wave !== s.wave || phase === 'over') {
     // The wave is over: the sky clears and nobody is holding anything in their new seat. One alone keeps theirs.
-    for (const foe of s.foes) if (foe.k !== STAR && foe.x < SKY_W) flash(s, 'pop', foe.x, foe.y);
+    for (const foe of s.foes) if (foe.x < SKY_W) flash(s, foe.k === STAR ? 'spark' : 'pop', foe.x, foe.y);
     s.foes = [];
     s.bolts = [];
-    for (const ship of s.ships) if (phase === 'over' || crewOf(world, ship).length > 1) ship.hold = { x: 0, y: 0, a: 0 };
+    for (const ship of s.ships) if (phase === 'over' || crewOf(world, ship).length > 1) letGo(ship);
     s.wave = wave;
     s.nextSpawn = s.t + SWAP_MS + 600;
     if (sectorOf(s.sector).boss && wave === WAVES - 1 && phase !== 'over') s.boss = { due: s.t + SWAP_MS + BOSS.afterMs };
   }
   for (const ship of s.ships) {
+    fly(ship, s.t);
+    while (ship.shots?.length && ship.shots[0]! <= s.t) {
+      ship.shots.shift();
+      shoot(s, ship);
+    }
     moveShip(ship, ship.hold.x, ship.hold.y, ship.hold.a, STEP_MS);
     if (crewOf(world, ship).length === 1 && phase === 'play') {
       ship.a = 0;
@@ -371,8 +409,9 @@ function step(world: Flight, rng: () => number): void {
         foe.hp = 0;
         ship.score += POINTS[STAR]!;
         flash(s, 'star', foe.x, foe.y, POINTS[STAR]);
-      } else if (ship.hitAt < 0 || s.t - ship.hitAt >= SHIELD_MS) {
-        if (foe.k !== ROCK) foe.hp = 0;
+      } else if (!foe.bumped?.includes(ship.id) && (ship.hitAt < 0 || s.t - ship.hitAt >= SHIELD_MS)) {
+        if (foe.k === ROCK) (foe.bumped ??= []).push(ship.id);
+        else foe.hp = 0;
         ship.hitAt = s.t;
         ship.hits++;
         const cost = Math.min(HIT_COST, ship.score);
@@ -382,14 +421,17 @@ function step(world: Flight, rng: () => number): void {
     }
   }
   s.foes = s.foes.filter((f) => f.hp > 0 && f.x > -1.5 && f.x < SKY_W + 2);
-  s.bolts = s.bolts.filter((b) => b.x < SKY_W + 0.5 && b.x > -0.5 && b.y > -0.5 && b.y < SKY_H + 0.5);
+  s.bolts = s.bolts.filter(inSky);
   s.flashes = s.flashes.filter((f) => s.t - f.t < 1_200);
   s.t += STEP_MS;
 }
 
 const shipOf = (world: Flight, pilot: Pilot) => world.map.ships.find(({ id }) => id === pilot.ship)!;
 const jobOf = (world: Flight, pilot: Pilot, wave: number) => {
-  const crew = crewOf(world, shipOf(world, pilot));
+  const ship = shipOf(world, pilot);
+  let crew = crewOf(world, ship);
+  // Somebody else has their station: their phone, which nobody is looking at, keeps the one they would come back to.
+  if (!crew.some((id) => world.bodies[id] === pilot)) crew = aboard(world, ship);
   return stationOf(crew.length, crew.findIndex((id) => world.bodies[id] === pilot), wave);
 };
 /** The sky is simulated in whole steps, so only the part of an input's delay it has already flown needs making up. */
@@ -398,23 +440,39 @@ const lateBy = (sky: Sky, { madeAt }: EngineCtx) => Math.max(0, sky.t - madeAt);
 /** The part of the game a thumb moved in. One that moved just as a wave ended was still playing that wave. */
 const waveOf = (ctx: EngineCtx) => timeline(ctx.madeAt - 1);
 
-/** Moves a ship along or around `way`. It has already flown on the old way since the thumb moved: those steps are flown again. */
+/** Lets go of everything a ship's crew was holding. */
+function letGo(ship: Ship): void {
+  ship.hold = { x: 0, y: 0, a: 0 };
+  ship.turns = {};
+  ship.shots = [];
+}
+
+/**
+ * Moves a ship along or around `way`, from where the TV shows it: it never makes up for the internet with a jump.
+ * What a thumb did before anyone could have seen its last move is flown after that one, for as long as it was held, so
+ * a stall delays a hold and does not shorten it. Anything later was done watching the ship, and counts at once.
+ */
 function turn(world: Flight, pilot: Pilot, way: Way, v: number, ctx: EngineCtx): void {
   const ship = shipOf(world, pilot);
   const { t } = world.map;
   const { phase, until } = waveOf(ctx);
-  /** The wave ended while this was on its way: it counts up to then, and the seat is somebody else's now. */
-  const ended = phase === 'play' && t >= until;
-  if (!ended) {
-    if (ship.hold[way] === v) return;
-    ship.hold[way] = v;
-  }
-  const { trail } = ship;
-  for (let i = Math.min(trail.length - 1, Math.round(lateBy(world.map, ctx) / STEP_MS)) - 1; i >= 0; i--) {
-    const pose = { ...trail[i + 1]! };
-    const held = ended && t - (i + 1) * STEP_MS >= until ? 0 : v;
-    moveShip(pose, way === 'x' ? held : 0, way === 'y' ? held : 0, way === 'a' ? held : 0, STEP_MS);
-    trail[i]![way] = ship[way] = pose[way];
+  // The wave ended while this was on its way, and the seat is somebody else's now.
+  if (phase === 'play' && t >= until && crewOf(world, ship).length > 1) return;
+  const turns = ((ship.turns ??= {})[way] ??= []);
+  const before = turns.at(-1);
+  // A phone says again and again what its thumb is doing: that is not another move.
+  if ((before?.v ?? ship.hold[way]) === v) return;
+  const blind = !!before && ctx.madeAt < before.got + REACT_MS;
+  if (!blind) turns.length = 0;
+  turns.push({ v, made: ctx.madeAt, got: ctx.t, at: blind ? Math.max(t, before.at + (before.v ? ctx.madeAt - before.made : 0)) : t });
+  fly(ship, t);
+}
+
+/** Has a ship do what its crew's thumbs did, as far as that is due. */
+function fly(ship: Ship, t: number): void {
+  for (const [way, turns] of Object.entries(ship.turns ?? {}) as Array<[Way, Turn[]]>) {
+    while (turns.length > 1 && turns[1]!.at <= t) turns.shift();
+    if (turns[0]) ship.hold[way] = turns[0].v;
   }
 }
 
@@ -452,16 +510,27 @@ export const starCrew = game({
         flashes: [],
       };
     },
-    spawn: (index, count): Pilot => ({ ship: index < crewSizes(count)[0]! ? 0 : 1 }),
+    spawn: (index, count, _sky, _before, { connected }): Pilot => ({
+      ship: index < crewSizes(count)[0]! ? 0 : 1,
+      ...(connected ? {} : { awayAt: -READY_MS }),
+    }),
     leave(world, playerId) {
       const ship = shipOf(world, world.bodies[playerId]!);
+      const working = crewOf(world, ship).includes(playerId);
       delete world.bodies[playerId];
       // The seats close up, so whatever the crew was holding no longer belongs to the same hands.
-      ship.hold = { x: 0, y: 0, a: 0 };
-      if (crewOf(world, ship).length) return;
+      if (working) letGo(ship);
+      if (aboard(world, ship).length) return;
       const sky = world.map;
+      for (const dx of [-0.9, 0.1, 1]) flash(sky, 'pop', ship.x + dx, ship.y);
       sky.ships = sky.ships.filter((other) => other !== ship);
       sky.bolts = sky.bolts.filter((bolt) => bolt.s !== ship.id);
+    },
+    away(pilot, _world, { t }) {
+      pilot.awayAt = t;
+    },
+    back(pilot) {
+      delete pilot.awayAt;
     },
     physics: { stepMs: STEP_MS, step: (world, _t, rng) => step(world, rng) },
   }))
@@ -471,6 +540,7 @@ export const starCrew = game({
     outroMs: OUTRO_MS,
     lateMs: GRACE_MS,
     score: (pilot, world) => shipOf(world, pilot).score,
+    team: (pilot) => pilot.ship,
     over: ({ map }) => !map.ships.length,
   })
   // Up on the phone is up in the sky, where y runs down and the cannon turns down.
@@ -483,7 +553,12 @@ export const starCrew = game({
     // Taps can overtake each other; each one still counts, as long as the cannon had cooled between the two thumbs.
     if (phase !== 'play' || world.map.t >= until || (ship.triggerAt >= 0 && Math.abs(ctx.madeAt - ship.triggerAt) < FIRE_GAP_MS)) return;
     ship.triggerAt = ctx.madeAt;
-    shoot(world.map, ship, lateBy(world.map, ctx));
+    // A gunner who turned the cannon in the same stall fires once it has turned as far as it had for them.
+    const aim = jobOf(world, pilot, world.map.wave) === 'gun' ? ship.turns?.a?.filter(({ made }) => made <= ctx.madeAt).at(-1) : undefined;
+    const turning = aim && (aim.v || aim.at > world.map.t) && ctx.madeAt < aim.got + REACT_MS;
+    const due = turning ? aim.at + ctx.madeAt - aim.made : 0;
+    if (due > world.map.t && due < until) ship.shots = [...(ship.shots ?? []), due].sort((a, b) => a - b);
+    else shoot(world.map, ship, lateBy(world.map, ctx));
   })
   .seats({
     lift: ['climb'],
@@ -502,19 +577,24 @@ export const starCrew = game({
         endsAt,
         t,
         ships: ships.map((ship) => ({
+          id: ship.id,
           x: round(ship.x),
           y: round(ship.y),
           a: round(ship.a),
           dx: ship.hold.x,
           dy: ship.hold.y,
           rot: ship.hold.a,
+          /** When a hold that a stall delivered late is over, or the next one begins: no view leaves at that moment. */
+          till: Object.values(ship.turns ?? {}).reduce<number | undefined>((soonest, [, next]) => (next && next.at < (soonest ?? Infinity) ? next.at : soonest), undefined),
           score: ship.score,
           hitAt: ship.hitAt,
           firedAt: ship.firedAt,
           crew: crewOf(world, ship),
+          /** Aboard, but with their station in other hands until their phone is back. */
+          away: aboard(world, ship).filter((id) => !crewOf(world, ship).includes(id)),
         })),
         foes: foes.map((f) => [f.id, f.k, round(f.x), round(f.y), round(f.vx), round(f.vy), f.hp === Infinity ? 0 : f.hp]),
-        bolts: bolts.map((b) => [b.id, round(b.x), round(b.y), round(b.vx), round(b.vy), ships.findIndex(({ id }) => id === b.s)]),
+        bolts: bolts.map((b) => [b.id, round(b.x), round(b.y), round(b.vx), round(b.vy), b.s]),
         flashes,
       };
     },

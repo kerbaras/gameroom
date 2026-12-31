@@ -86,10 +86,22 @@ export function scoreOf(frames: number[][]): number {
 
 const finished = ({ frame }: Alley, { frames }: Bowler) => frameDone(frames[frame] ?? [], isLast(frame));
 
-/** Once every lane has finished the frame, the game moves on when the last ball has come to rest. */
-function closeFrameIfDone({ map, bodies }: Lanes, t: number): void {
+/** Bowls gutter balls for whatever a lane has left of the frame. */
+function forfeit({ frame }: Alley, { frames }: Bowler): void {
+  const balls = frames[frame]!;
+  while (!frameDone(balls, isLast(frame))) balls.push(0);
+}
+
+/**
+ * Once every lane has finished the frame, the game moves on when the last ball has come to rest. A lane whose phone is
+ * gone is not waited for: it may bowl while the others still do, and forfeits what it has left of the frame.
+ */
+function closeFrameIfDone({ map, bodies, away }: Lanes, t: number): void {
+  if (map.phase !== 'bowling') return;
   const bowlers = Object.values(bodies);
-  if (map.phase !== 'bowling' || !bowlers.every((b) => finished(map, b))) return;
+  const gone = away.map((id) => bodies[id]!);
+  if (!bowlers.every((b) => finished(map, b) || gone.includes(b))) return;
+  for (const bowler of gone) forfeit(map, bowler);
   const settled = Math.max(t, ...bowlers.map((b) => b.readyAt));
   map.phase = isLast(map.frame) ? 'over' : 'pause';
   map.until = settled + (isLast(map.frame) ? 0 : PAUSE_MS);
@@ -122,14 +134,13 @@ export const boardwalkBowl = game({
       stepMs: STEP_MS,
       step(world, t) {
         const { map, bodies } = world;
+        // A phone can be gone for good at any time.
+        if (!map.done && t < map.until) closeFrameIfDone(world, t);
         if (map.done || t < map.until) return;
         if (map.phase === 'over') map.done = true;
         else if (map.phase !== 'bowling') startFrame(world, map.phase === 'ready' ? 0 : map.frame + 1, t);
         else {
-          for (const { frames } of Object.values(bodies)) {
-            const balls = frames[map.frame]!;
-            while (!frameDone(balls, isLast(map.frame))) balls.push(0);
-          }
+          for (const bowler of Object.values(bodies)) forfeit(map, bowler);
           closeFrameIfDone(world, t);
         }
       },
@@ -155,8 +166,8 @@ export const boardwalkBowl = game({
     balls.push(pinsIn(before) - pinsIn(after));
     bowler.shot = { n: (bowler.shot?.n ?? 0) + 1, at: t, power, aim, before, after, fresh, ms };
     bowler.readyAt = t + RELEASE_MS + ms + SWEEP_MS;
-    // A cleared deck in the last frame is set again for the bonus ball.
-    bowler.standing = after === 0 ? ALL_PINS : after;
+    // A cleared deck is set again only for a bonus ball in the last frame: a lane with no ball left stays empty.
+    bowler.standing = after === 0 && !finished(map, bowler) ? ALL_PINS : after;
     closeFrameIfDone(world, t);
   })
   .seats({ bowl: ['bowl'], watch: [] })

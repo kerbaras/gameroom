@@ -62,6 +62,8 @@ export interface Room {
   leavers: Seat[];
   /** Ids of the players in `results` who left a game won by staying to the end. */
   quit: string[];
+  /** The team of each player in `results`, for a game played in teams. */
+  teams: Record<string, number> | null;
   tvConnected: boolean;
   tvDisconnectedAt: number | null;
   lastActiveAt: number;
@@ -159,6 +161,7 @@ export class RoomStore {
       results: null,
       leavers: [],
       quit: [],
+      teams: null,
       tvConnected: false,
       tvDisconnectedAt: null,
       lastActiveAt: this.now(),
@@ -173,6 +176,7 @@ export class RoomStore {
     // A room saved before leavers were kept has none.
     room.leavers ??= [];
     room.quit ??= [];
+    room.teams ??= null;
     this.rooms.set(room.code, room);
     this.byTvToken.set(room.tvToken, room.code);
   }
@@ -330,6 +334,7 @@ export class RoomStore {
       results: room.results,
       leavers: room.leavers.filter((s) => room.results && s.id in room.results).map(player),
       quit: room.quit,
+      teams: room.teams,
       maxPlayers: MAX_PLAYERS,
     };
   }

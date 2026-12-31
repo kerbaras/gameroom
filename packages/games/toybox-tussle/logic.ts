@@ -172,7 +172,8 @@ function claimPatches(s: Table, side: number): number {
       won += patch.stars;
     }
   });
-  s.stars[side]! += won;
+  // The count stops at the goal: a last patch worth more than the gems still missing does not read "10 / 8".
+  s.stars[side] = Math.min(STARS_TO_WIN, s.stars[side]! + won);
   return won;
 }
 
@@ -271,6 +272,7 @@ export const toyboxTussle = game({
       return table;
     },
     score: (s, playerId) => s.stars[sideOf(s, playerId)]!,
+    draws: true,
     leave(s, playerId, phase) {
       const side = sideOf(s, playerId);
       s.sides[side] = null;
@@ -300,7 +302,8 @@ export const toyboxTussle = game({
         const choices = choicesOf(s, current(s));
         s.aim = holding(choices.find(({ card, spots }) => card === 'bag' || spots.length) ?? choices[0]!);
       },
-      acts: (s) => (s.moved || s.ending ? [] : [current(s)]),
+      // A player whose phone is gone is not waited for: their turn is played the way one that ran out of time is.
+      acts: (s, _, away) => (s.moved || s.ending || away.includes(current(s)) ? [] : [current(s)]),
       end(s, { rng }) {
         if (s.ending) return;
         if (!s.moved) {

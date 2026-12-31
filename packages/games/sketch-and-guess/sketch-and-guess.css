@@ -14,6 +14,8 @@
   --u: min(1vw, 1.78vh);
   /* One kit pixel, the size of a pixel of the avatars in the grass. */
   --px: calc(14vh / 44);
+  /* The drawing board's side. */
+  --board: min(76vh, 44vw);
   --ink: #201439; --sun: #ffd93d; --pink: #ff4f8b; --mint: #5ff2a0; --ground: calc(41 * var(--px));
   --line: calc(0.38 * var(--u)); --drop: 0 calc(0.5 * var(--u)) 0 var(--ink);
   position: fixed; inset: 0; z-index: 1; overflow: hidden;
@@ -33,13 +35,14 @@
   animation: sg-sway 1.04s steps(8) infinite;
 }
 @keyframes sg-sway { to { background-position-x: calc(-640 * var(--px)); } }
-.sg__fixture--oak { --row: 0; }
+/* The oak grows behind the board's right edge, clear of the players on a screen of any shape. */
+.sg__fixture--oak { --row: 0; left: calc(var(--board) + 2.5 * var(--u)); }
 .sg__fixture--spruce { --row: 1; }
 .sg__fixture--bush { --row: 2; }
 .sg__fixture--flower { --row: 3; }
 .sg__fixture--cloud { --row: 4; left: 0; translate: none; animation: sg-sway 1.04s steps(8) infinite, sg-drift 70s linear infinite; }
-.sg__fixture--cloud:nth-of-type(1) { bottom: 78vh; animation-delay: 0s, -50s; }
-.sg__fixture--cloud:nth-of-type(2) { bottom: 58vh; animation-duration: 1.04s, 95s; animation-delay: 0s, -20s; }
+.sg__fixture--cloud:nth-of-type(1) { bottom: 88vh; animation-delay: 0s, -50s; }
+.sg__fixture--cloud:nth-of-type(2) { bottom: 84vh; animation-duration: 1.04s, 95s; animation-delay: 0s, -20s; }
 @keyframes sg-drift { from { transform: translateX(-20vw); } to { transform: translateX(102vw); } }
 .sg__ground {
   left: 0; right: 0; bottom: 0; height: var(--ground);
@@ -47,7 +50,7 @@
 }
 
 /* The drawing board stands on two legs in the grass. */
-.sg__board { position: relative; z-index: 1; align-self: start; height: min(76vh, 44vw); aspect-ratio: 1; }
+.sg__board { position: relative; z-index: 1; align-self: start; height: var(--board); aspect-ratio: 1; }
 .sg__board::before, .sg__board::after {
   content: ''; position: absolute; z-index: -1; top: 90%; width: calc(5 * var(--px)); height: 30vh;
   background: #a8562f; border: calc(2 * var(--px)) solid var(--ink);
@@ -64,8 +67,8 @@
 }
 @keyframes sg-wobble { from { transform: rotate(-7deg); } to { transform: rotate(7deg); } }
 
-.sg__side { position: relative; z-index: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: calc(1.2 * var(--u)); }
-.sg__side p, .sg__name, .sg__points, .sg__gain { -webkit-text-stroke: calc(0.5 * var(--u)) var(--ink); paint-order: stroke fill; }
+.sg__side { position: relative; z-index: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: calc(1.1 * var(--u)); }
+.sg__side p, .sg__label, .sg__gain { -webkit-text-stroke: calc(0.5 * var(--u)) var(--ink); paint-order: stroke fill; }
 .sg__head { display: flex; align-items: center; justify-content: space-between; min-height: calc(6.4 * var(--u)); }
 .sg__turn {
   display: flex; align-items: center; gap: calc(0.6 * var(--u));
@@ -80,9 +83,13 @@
 .sg__side .sg__clock--late { background: var(--pink); color: #fff; animation: sg-tick 1s steps(2, jump-none) infinite; }
 @keyframes sg-tick { 50% { transform: rotate(-6deg) scale(1.08); } }
 
-.sg__status { font-size: calc(3.6 * var(--u)); line-height: 1.05; }
+/* `--fit` shrinks a line whose name is too long for it; the line keeps its height. */
+.sg__side .sg__status {
+  margin: calc(-0.4 * var(--u)); padding: calc(0.4 * var(--u)); overflow: hidden; white-space: nowrap;
+  font-size: calc(3.6 * var(--u) * var(--fit, 1)); line-height: calc(3.8 * var(--u));
+}
 .sg__status b { font-weight: 400; }
-.sg__word { font-size: calc(3.4 * var(--u)); min-height: 1.6em; line-height: 1.1; }
+.sg__word { font-size: calc(3.4 * var(--u)); min-height: 1.5em; line-height: 1.1; }
 .sg__word .sg-word { justify-content: flex-start; gap: 0.14em; }
 .sg__word .sg-word__slot {
   width: 1.15em; height: 1.4em; font-weight: 400; color: var(--ink); -webkit-text-stroke: 0;
@@ -97,19 +104,21 @@
 }
 @keyframes sg-pop { from { transform: scale(0.4) rotate(-12deg); } }
 
+/* The latest guess is at the bottom. One with no room left above the others goes into a second column, out of sight. */
 .sg__feed {
-  list-style: none; margin: 0; padding: 0 calc(0.8 * var(--u)) calc(0.8 * var(--u)) 0; flex: 1; min-height: 0; overflow: hidden;
-  display: flex; flex-direction: column; justify-content: flex-end; align-items: flex-start; gap: calc(0.8 * var(--u));
-  /* Older guesses fade out at the top instead of being cut mid-bubble. */
-  -webkit-mask-image: linear-gradient(transparent, #000 calc(5 * var(--u))); mask-image: linear-gradient(transparent, #000 calc(5 * var(--u)));
+  list-style: none; margin: 0; padding: 0 0 calc(0.4 * var(--u)); flex: 1; min-height: 0; overflow: hidden;
+  display: flex; flex-flow: column-reverse wrap; align-content: flex-start; gap: calc(0.6 * var(--u));
 }
-.sg__guess { max-width: 100%; display: flex; align-items: flex-end; gap: calc(0.5 * var(--u)); flex-shrink: 0; animation: sg-pop 0.25s ease-out backwards; }
+.sg__guess {
+  box-sizing: border-box; width: 100%; padding-right: calc(0.8 * var(--u)); flex-shrink: 0;
+  display: flex; align-items: flex-end; gap: calc(0.5 * var(--u)); animation: sg-pop 0.25s ease-out backwards;
+}
 /* Whoever said it stands beside their speech bubble. */
 .sg__speaker { flex-shrink: 0; width: calc(4 * var(--u)); }
 .sg__bubble {
-  min-width: 0; font-size: calc(2.2 * var(--u)); padding: calc(0.3 * var(--u)) calc(1.3 * var(--u)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  min-width: 0; font-size: calc(2.2 * var(--u)); padding: calc(0.3 * var(--u)) calc(1.3 * var(--u)); overflow: hidden; overflow-wrap: anywhere;
   color: var(--ink); background: #fff; border: var(--line) solid var(--ink); border-radius: calc(1.5 * var(--u)) calc(1.3 * var(--u)) calc(1.6 * var(--u)) calc(0.2 * var(--u));
-  box-shadow: 0 calc(0.3 * var(--u)) 0 var(--ink); font-family: var(--font); font-weight: 800;
+  box-shadow: 0 calc(0.3 * var(--u)) 0 var(--ink); font-family: var(--font); font-weight: 800; line-height: 1.2;
 }
 .sg__bubble b {
   font-family: var(--font-display); font-weight: 400; -webkit-text-stroke: calc(0.32 * var(--u)) var(--ink); paint-order: stroke fill;
@@ -117,28 +126,40 @@
 .sg__guess--solved .sg__bubble { background: var(--mint); }
 .sg__guess--close .sg__bubble { background: var(--sun); }
 
-/* The players stand in the grass as the avatars they built: the drawer holds the pencil, whoever got the word cheers. */
-.sg__cast {
-  list-style: none; margin: 0; padding: 8vh 0 0; box-sizing: border-box; height: calc(var(--ground) + 22vh); flex-shrink: 0;
-  display: flex; justify-content: space-around; align-items: flex-start;
+/*
+ * The players stand on the grass as the avatars they built, their points and names in the earth below. The drawer
+ * holds the pencil; whoever got the word cheers under a heart, with a burst of confetti the moment they get it.
+ */
+.sg__cast { position: relative; list-style: none; margin: 0; padding: 0; height: calc(var(--ground) + 26vh); flex-shrink: 0; }
+.sg__actor {
+  position: absolute; bottom: 0; left: calc(100% / var(--players) * var(--at)); width: calc(100% / var(--players)); container-type: inline-size;
+  display: flex; flex-direction: column; align-items: center; text-align: center; transition: left 0.4s ease-out, width 0.4s ease-out;
 }
-.sg__actor { position: relative; container-type: inline-size; flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; text-align: center; }
-.sg__body { width: min(100%, 14vh); margin-bottom: 0.4vh; }
-.sg__actor--drawer::after {
-  content: ''; position: absolute; z-index: 1; top: 3vh; left: calc(50% + min(5.4vh, 36cqw)); height: min(calc(22 * var(--px)), 50cqw); aspect-ratio: 7 / 22;
+/* An avatar is as big as its place allows, and what it holds and wears is sized by it. */
+.sg__actor > * { --body: min(14vh, 100cqw); }
+.sg__body { width: var(--body); }
+.sg__heart { position: absolute; z-index: 1; top: calc(-0.92 * var(--body)); left: 50%; translate: -50% 0; width: var(--body); }
+.sg__burst { position: absolute; z-index: 2; top: calc(-1 * var(--body)); left: 50%; translate: -50% 0; width: calc(1.5 * var(--body)); pointer-events: none; }
+.sg__pencil {
+  position: absolute; z-index: 1; top: calc(0.2 * var(--body)); left: calc(50% + 0.33 * var(--body)); height: calc(0.5 * var(--body)); aspect-ratio: 7 / 22;
   background: url('./art/pencil.png') center / contain no-repeat; transform-origin: bottom; animation: sg-scribble 0.5s steps(3) infinite alternate;
 }
-/* Whoever got the word has a heart over their head, and a burst of confetti the moment they get it. */
-.sg__heart { position: absolute; z-index: 1; top: -9vh; left: 50%; translate: -50% 0; width: min(14vh, 100%); }
-.sg__burst { position: absolute; z-index: 2; top: -14vh; left: 50%; translate: -50% 0; width: min(21vh, 150%); pointer-events: none; }
-@keyframes sg-scribble { from { transform: rotate(8deg); } to { transform: rotate(28deg); } }
-.sg__name { max-width: 100%; font-size: min(calc(2.2 * var(--u)), 26cqw); line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.sg__points { font-size: calc(2.2 * var(--u)); line-height: 1.1; font-weight: 400; font-variant-numeric: tabular-nums; }
+@keyframes sg-scribble { from { transform: rotate(-6deg); } to { transform: rotate(12deg); } }
 .sg__gain {
-  position: absolute; z-index: 1; top: -5vh; right: 8%; font-size: calc(2.2 * var(--u)); font-style: normal; color: var(--mint);
-  animation: sg-pop 0.3s ease-out backwards;
+  position: absolute; z-index: 1; bottom: calc(var(--ground) + 1.2 * var(--body)); left: 50%; translate: -50% 0;
+  font-size: calc(2.2 * var(--u)); line-height: 1.1; font-style: normal; color: var(--mint); animation: sg-pop 0.3s ease-out backwards;
 }
+.sg__gain--solved { bottom: calc(var(--ground) + 1.66 * var(--body)); }
+.sg__label { height: var(--ground); width: 100%; font-size: calc(2.2 * var(--u)); line-height: 1.1; }
+.sg__points { display: block; font-weight: 400; font-variant-numeric: tabular-nums; }
+/* `--fit` shrinks a name too long to show whole. In a crowd names are twice as wide as a place, in two rows. */
+.sg__name {
+  display: block; box-sizing: border-box; width: 100cqw; padding: 0 0.3em; overflow: hidden; white-space: nowrap;
+  font-size: calc(1em * var(--fit, 1)); line-height: calc(2.6 * var(--u));
+}
+.sg__cast--crowd .sg__name { width: 200cqw; margin-left: -50cqw; font-size: calc(0.9em * var(--fit, 1)); line-height: calc(2.3 * var(--u)); }
+.sg__cast--crowd .sg__actor:nth-child(even) .sg__name { margin-top: calc(2.1 * var(--u)); }
 
 @media (prefers-reduced-motion: reduce) {
-  .sg *, .sg *::after { animation: none !important; }
+  .sg *, .sg *::after { animation: none !important; transition: none !important; }
 }

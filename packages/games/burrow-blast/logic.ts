@@ -18,8 +18,14 @@ export const MAX_DAMAGE = 55;
 export const BLAST_RADIUS = 26;
 export const CRATER_RADIUS = 15;
 export const MOLE_RADIUS = 5;
-/** A mole's centre sits this far above the ground under it. */
+/** A mole is solid from this far above the ground under it, */
 export const MOLE_LIFT = 4;
+/** to this far, the middle of its head: a turnip within `MOLE_RADIUS` of that line hits it, as it is drawn. */
+export const HEAD_LIFT = 16;
+/** A turnip leaves its thrower this far above the ground, where the TV draws the hand and the barrel. */
+export const THROW_LIFT = 8;
+/** Points for each mole that went out before this one, so those who dealt nothing still finish in the order they lasted. */
+export const OUTLAST = 10;
 
 const GRAVITY = 120;
 const SPEED_PER_POWER = 1.9;
@@ -48,6 +54,8 @@ interface Mole extends Aim {
   out: Out | null;
   /** Health taken from other moles. */
   dealt: number;
+  /** How many moles were already out when this one went. A game saved before this was kept has none for those already out. */
+  outlasted?: number;
 }
 
 export interface Shot {
@@ -85,7 +93,16 @@ interface Hills {
 }
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
+/** What a blast did, for the TV to say: it only calls a hit direct when the turnip landed on somebody else. */
+export function verdict(blast: Pick<Blast, 'hits'>, shooterId: string | null): 'dirt' | 'own' | 'caught' | 'direct' {
+  const others = blast.hits.filter((h) => h.id !== shooterId);
+  if (!others.length) return blast.hits.length ? 'own' : 'dirt';
+  const touching = Math.round(MAX_DAMAGE * (1 - MOLE_RADIUS / BLAST_RADIUS));
+  return others.some((h) => h.damage >= touching) ? 'direct' : 'caught';
+}
+
 const active = (s: Hills) => s.moles.filter((m) => m.out === null);
+const out = (s: Hills) => s.moles.length - active(s).length;
 
 /** Ground height at any x, 0 outside the world. */
 export function heightAt(terrain: readonly number[], x: number): number {
@@ -111,18 +128,22 @@ export interface World {
   terrain: readonly number[];
   water: number;
   wind: number;
-  /** Centres of the moles a turnip can hit. */
+  /** The moles a turnip can hit, each at the foot of its body: `MOLE_LIFT` above its ground. */
   targets: ReadonlyArray<{ id: string; x: number; y: number }>;
 }
 
-/** Flies one turnip from a mole's centre. The whole flight is decided here, on the server, before anyone sees it. */
+/** How far (x, y) is from a mole's body, the line from its foot up to its head. */
+const apart = (m: { x: number; y: number }, x: number, y: number) =>
+  Math.hypot(m.x - x, Math.min(Math.max(y, m.y), m.y + HEAD_LIFT - MOLE_LIFT) - y);
+
+/** Flies one turnip from a mole's hand. The whole flight is decided here, on the server, before anyone sees it. */
 export function simulateShot(world: World, shooterId: string, angle: number, power: number): Shot {
   const shooter = world.targets.find((t) => t.id === shooterId);
   if (!shooter) throw new Error(`no mole ${shooterId}`);
   const rad = (angle * Math.PI) / 180;
   const dt = 1 / SIM_HZ;
   let x = shooter.x + Math.cos(rad) * MUZZLE;
-  let y = shooter.y + Math.sin(rad) * MUZZLE;
+  let y = shooter.y + THROW_LIFT - MOLE_LIFT + Math.sin(rad) * MUZZLE;
   let vx = Math.cos(rad) * power * SPEED_PER_POWER;
   let vy = Math.sin(rad) * power * SPEED_PER_POWER;
   const path = [round1(x), round1(y)];
@@ -133,9 +154,10 @@ export function simulateShot(world: World, shooterId: string, angle: number, pow
 
   for (let step = 0; ; step++) {
     const ground = heightAt(world.terrain, x);
-    if (y <= Math.max(ground, world.water)) return done(step, ground > world.water ? 'boom' : 'splash');
+    // Past the edge of the picture there is nothing to hit: what comes down there is lost, not a splash nobody sees.
+    if (y <= Math.max(ground, world.water)) return done(step, x < 0 || x > WIDTH ? 'gone' : ground > world.water ? 'boom' : 'splash');
     const t = step * dt;
-    if (world.targets.some((m) => (m.id !== shooterId || t > SAFE_S) && Math.hypot(m.x - x, m.y - y) < MOLE_RADIUS)) {
+    if (world.targets.some((m) => (m.id !== shooterId || t > SAFE_S) && apart(m, x, y) < MOLE_RADIUS)) {
       return done(step, 'boom');
     }
     if (x < -20 || x > WIDTH + 20 || t >= MAX_FLIGHT_S) return done(step, 'gone');
@@ -157,19 +179,19 @@ const world = (s: Hills): World => ({
 });
 
 /** Takes health from a mole and credits whoever caused it. Returns the health actually lost. */
-function hurt(mole: Mole, amount: number, by: Mole | undefined, out: Out): number {
+function hurt(mole: Mole, amount: number, by: Mole | undefined, out: Out, outlasted: number): number {
   const lost = Math.min(mole.hp, amount);
   mole.hp -= lost;
-  if (mole.hp === 0) mole.out = out;
+  if (mole.hp === 0) Object.assign(mole, { out, outlasted });
   if (by && by !== mole) by.dealt += lost;
   return lost;
 }
 
 /** Moles whose ground is under water are out. Returns them with the health they lost. */
-function drown(s: Hills, by: Mole): Blast['hits'] {
+function drown(s: Hills, by: Mole, gone: number): Blast['hits'] {
   return active(s)
     .filter((m) => s.terrain[m.col]! <= s.water)
-    .map((m) => ({ id: m.id, damage: hurt(m, m.hp, by, 'drowned') }));
+    .map((m) => ({ id: m.id, damage: hurt(m, m.hp, by, 'drowned', gone) }));
 }
 
 /** Raises the water. It takes the lowest moles first and always spares the highest, so a flood names a winner. */
@@ -178,31 +200,38 @@ function flood(s: Hills): void {
   const standing = active(s);
   const sunk = standing.filter((m) => s.terrain[m.col]! <= s.water).sort((a, b) => s.terrain[a.col]! - s.terrain[b.col]!);
   if (sunk.length === standing.length) sunk.pop();
-  for (const m of sunk) hurt(m, m.hp, undefined, 'drowned');
+  const gone = out(s);
+  for (const m of sunk) hurt(m, m.hp, undefined, 'drowned', gone);
 }
 
 function explode(s: Hills, end: Shot['end']): void {
   const by = s.moles[s.turn]!;
   const hits = new Map<string, number>();
   if (end.kind === 'boom') {
+    // Everyone one blast takes went out together.
+    const gone = out(s);
     for (const m of active(s)) {
-      const at = centre(s, m);
-      const reach = 1 - Math.hypot(at.x - end.x, at.y - end.y) / BLAST_RADIUS;
-      if (reach > 0) hits.set(m.id, hurt(m, Math.max(1, Math.round(MAX_DAMAGE * reach)), by, 'ko'));
+      const reach = 1 - apart(centre(s, m), end.x, end.y) / BLAST_RADIUS;
+      if (reach > 0) hits.set(m.id, hurt(m, Math.max(1, Math.round(MAX_DAMAGE * reach)), by, 'ko', gone));
     }
     carve(s.terrain, end.x, end.y, CRATER_RADIUS);
-    for (const hit of drown(s, by)) hits.set(hit.id, (hits.get(hit.id) ?? 0) + hit.damage);
+    for (const hit of drown(s, by, gone)) hits.set(hit.id, (hits.get(hit.id) ?? 0) + hit.damage);
   }
   s.blast = { n: s.turnsTaken, ...end, hits: [...hits].map(([id, damage]) => ({ id, damage })) };
 }
 
-/** Hands the turn to the next mole still in, once the water has risen. */
-function nextTurn(s: Hills, rng: () => number): void {
+/** Who the turn skips: the moles whose phone is `away`, unless no mole still in is here to take it. */
+const skipped = (s: Hills, away: string[]): string[] => (active(s).some((m) => !away.includes(m.id)) ? away : []);
+
+/** Hands the turn to the next mole still in that it does not skip, once the water has risen. */
+function nextTurn(s: Hills, rng: () => number, away: string[]): void {
   s.blast = null;
   if (active(s).length > 1 && flooding(s)) flood(s);
   if (active(s).length < 2) return;
+  const skip = skipped(s, away);
+  const takes = (m: Mole) => m.out === null && !skip.includes(m.id);
   do s.turn = (s.turn + 1) % s.moles.length;
-  while (s.moles[s.turn]!.out !== null);
+  while (!takes(s.moles[s.turn]!));
   s.wind = Math.round((rng() * 2 - 1) * 10 * (s.gust ?? 1)) / 10;
 }
 
@@ -238,7 +267,7 @@ export const burrowBlast = game({
         wind: 0,
         moles: players.map(({ id, name }) => {
           const col = cols.get(id)!;
-          return { id, name, col, hp: MAX_HP, out: null, angle: col * STEP < WIDTH / 2 ? 60 : 120, power: 60, dealt: 0 };
+          return { id, name, col, hp: MAX_HP, out: null, angle: col * STEP < WIDTH / 2 ? 60 : 120, power: 60, dealt: 0, outlasted: 0 };
         }),
         turn: players.length - 1,
         turnsTaken: 0,
@@ -248,19 +277,26 @@ export const burrowBlast = game({
       };
     },
     // The winner's bonus is the most anyone else can have dealt, so the last mole standing always tops the table.
-    score: (s, playerId) => s.moles.find((m) => m.id === playerId)!.dealt + (winner(s)?.id === playerId ? MAX_HP * (s.players - 1) : 0),
+    score(s, playerId) {
+      const mole = s.moles.find((m) => m.id === playerId)!;
+      return mole.dealt + OUTLAST * (mole.out ? (mole.outlasted ?? 0) : out(s)) + (winner(s)?.id === playerId ? MAX_HP * (s.players - 1) : 0);
+    },
     // The last one standing is shown before the results.
     fewest: 1,
     leave(s, playerId) {
-      s.moles.find((m) => m.id === playerId)!.out = 'left';
+      const mole = s.moles.find((m) => m.id === playerId)!;
+      if (mole.out === null) Object.assign(mole, { out: 'left', outlasted: out(s) });
+      else mole.out = 'left';
     },
   }))
   .phases({
     aim: {
       ms: TURN_MS,
       controls: ['aim'],
-      acts: (s) => (s.shot || active(s).length < 2 || s.moles[s.turn]!.out !== null ? [] : [s.moles[s.turn]!.id]),
-      start: (s, ctx) => nextTurn(s, ctx.rng),
+      // A mole whose phone is gone is not waited for: the turn moves on.
+      acts: (s, _, away) =>
+        s.shot || active(s).length < 2 || s.moles[s.turn]!.out !== null || skipped(s, away).includes(s.moles[s.turn]!.id) ? [] : [s.moles[s.turn]!.id],
+      start: (s, ctx) => nextTurn(s, ctx.rng, ctx.away),
       end: (s) => void s.turnsTaken++,
       next: (s) => (s.shot ? 'flight' : goOn(s)),
     },

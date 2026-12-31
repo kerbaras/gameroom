@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { ControlInput, Fling, PhoneView } from '@tapup/engine';
+import { AWAY_MS, type ControlInput, type Fling, type PhoneView } from '@tapup/engine';
 import { playGame, type Played } from '@tapup/engine/testing';
-import { marks } from './ui';
+import { actionOf, headlineOf, marks } from './ui';
 import { FRAMES, LEVELS, RELEASE_MS, boardwalkBowl, frameDone, scoreOf } from './logic';
 import { ALL_PINS, BALL_RADIUS, PIN_COUNT, PIN_RADIUS, bumperY, pinsIn, roll } from './physics';
 import { BUMPERS, RACKS, setupOf } from './racks';
@@ -197,6 +197,70 @@ describe('Boardwalk Bowl', () => {
   });
 });
 
+describe('Boardwalk Bowl on the TV', () => {
+  /** How long a character's throw plays for, and a little more. */
+  const THROWN = 700;
+  const best = (g: Game) => Math.max(0, ...Object.values(g.tv().bowlers).map((b) => scoreOf(b.frames)));
+  const doing = (g: Game, id: string) => actionOf(g.tv(), g.tv().bowlers[id]!, best(g), g.now());
+  /** Bowls `player` up to their last ball of the game, which `last` then is. */
+  const toLastBall = (g: Game, player: number, ball: Fling) => {
+    g.advance(READY);
+    for (let n = 0; n < 2 * FRAMES - 1; n++) {
+      bowl(g, player, ball);
+      g.advance(SETTLE);
+    }
+  };
+
+  it('leaves a lane that has bowled its frame empty until the next frame, not set with ten new pins', () => {
+    playGame(boardwalkBowl, 2, (g) => {
+      g.advance(READY);
+      bowl(g, 0, STRIKE);
+      g.advance(SETTLE);
+      // The other lane has not bowled: the frame is still on, and the strike's lane has nothing left to bowl at.
+      expect(g.tv().phase).toBe('bowling');
+      expect(g.tv().bowlers.p1!.standing).toBe(0);
+    });
+  });
+
+  it('stands a bowler at ease, not ready to throw, while their own ball is rolling', () => {
+    playGame(boardwalkBowl, 1, (g) => {
+      g.advance(READY);
+      expect(doing(g, 'p1')).toBe('ready');
+      bowl(g, 0, { power: 0, aim: 1 });
+      expect(doing(g, 'p1')).toBe('bowl');
+      g.advance(THROWN);
+      expect(doing(g, 'p1')).toBe('idle');
+      g.advance(SETTLE);
+      expect(doing(g, 'p1')).toBe('ready');
+    });
+  });
+
+  it('calls the final scores, and cheers the winner, only once the last ball has come to rest', () => {
+    playGame(boardwalkBowl, 1, (g) => {
+      toLastBall(g, 0, { power: 0, aim: 0.3 });
+      bowl(g, 0, { power: 0, aim: 0.3 });
+      g.advance(THROWN);
+      // The game is over in the rules, and the ball is still on its way down the lane.
+      expect(g.tv().phase).toBe('over');
+      expect(headlineOf(g.tv(), g.now())).toBe(`Frame ${FRAMES} of ${FRAMES}`);
+      expect(doing(g, 'p1')).toBe('idle');
+      g.advance(g.tv().bowlers.p1!.readyAt - g.now());
+      expect(headlineOf(g.tv(), g.now())).toBe('Final scores!');
+      expect(doing(g, 'p1')).toBe('win');
+    });
+  });
+
+  it('does not cheer a bowler who scored nothing', () => {
+    playGame(boardwalkBowl, 1, (g) => {
+      toLastBall(g, 0, GUTTER);
+      bowl(g, 0, GUTTER);
+      g.advance(SETTLE);
+      expect(headlineOf(g.tv(), g.now())).toBe('Final scores!');
+      expect(doing(g, 'p1')).toBe('idle');
+    });
+  });
+});
+
 describe('Boardwalk Bowl levels', () => {
   const AIMS = Array.from({ length: 41 }, (_, i) => (i - 20) / 50);
   const POWERS = [0.3, 0.5, 0.7, 0.9];
@@ -301,5 +365,48 @@ describe('Boardwalk Bowl levels', () => {
         g.advance(SETTLE);
       }
     }, { level: 'bumpers' });
+  });
+});
+
+describe('Boardwalk Bowl with a phone that is gone', () => {
+  it('does not hold the frame for a lane whose phone is gone, which forfeits its balls', () => {
+    playGame(boardwalkBowl, 2, (g: Game) => {
+      g.advance(READY);
+      g.connection(1, false);
+      bowl(g, 0, STRIKE);
+      g.advance(SETTLE);
+      expect(g.tv()).toMatchObject({ frame: 1, bowlers: { p1: { frames: [[10], []] }, p2: { frames: [[0, 0], []] } } });
+    });
+  });
+
+  it('lets a lane that is back in time bowl its frame, and holds the frame when every phone is gone', () => {
+    playGame(boardwalkBowl, 2, (g: Game) => {
+      g.advance(READY);
+      g.connection(1, false);
+      g.advance(AWAY_MS + 1_000);
+      g.connection(1, true);
+      bowl(g, 0, STRIKE);
+      bowl(g, 1, STRIKE);
+      g.advance(SETTLE);
+      expect(g.tv()).toMatchObject({ frame: 1, bowlers: { p1: { frames: [[10], []] }, p2: { frames: [[10], []] } } });
+      g.connection(0, false);
+      g.connection(1, false);
+      g.advance(SETTLE);
+      expect(g.tv()).toMatchObject({ frame: 1, phase: 'bowling' });
+    });
+  });
+
+  it('lets a player leave a game saved before lanes were told whose phone is gone', () => {
+    let saved: ReturnType<Game['save']> = null;
+    playGame(boardwalkBowl, 3, (g: Game) => {
+      g.advance(READY);
+      bowl(g, 0, STRIKE);
+      saved = structuredClone(g.save());
+    });
+    const { gone: _, world: { away: __, ...world }, ...state } = saved!.state as { gone: string[]; world: { away: string[] } };
+    playGame(boardwalkBowl, { ...saved!, state: { ...state, world } }, (g: Game) => {
+      g.leave(2);
+      expect(g.tv()).toMatchObject({ frame: 0, phase: 'bowling' });
+    });
   });
 });

@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import type { ControlInput, InkOp, PhoneView } from '@tapup/engine';
+import { AWAY_MS, type ControlInput, type InkOp, type PhoneView } from '@tapup/engine';
 import { playGame, type Played } from '@tapup/engine/testing';
 import {
   CHOOSE_MS,
   DRAW_MS,
   REVEAL_MS,
   drawerPoints,
+  givesAway,
   guessPoints,
   hintsFor,
   isClose,
@@ -56,6 +57,27 @@ describe('guess matching', () => {
     expect(isClose('pizxa', 'pizza')).toBe(true);
     expect(isClose('pasta', 'pizza')).toBe(false);
     expect(isClose('cat', 'bat')).toBe(false);
+  });
+
+  it('finds the word among others, but not inside another word', () => {
+    expect(givesAway('the skull', 'skull')).toBe(true);
+    expect(givesAway('skul!', 'skull')).toBe(true);
+    expect(givesAway('Big ice-cream cone', 'icecream')).toBe(true);
+    expect(givesAway('my cat', 'cat')).toBe(true);
+    expect(givesAway('scatter', 'cat')).toBe(false);
+    expect(givesAway('ice', 'icecream')).toBe(false);
+    expect(givesAway('1234', 'skull')).toBe(false);
+  });
+
+  it('finds a near miss among other words, as it does alone', () => {
+    expect(givesAway('is it a rings maybe', 'ring')).toBe(true);
+    expect(givesAway('is it a doors maybe', 'door')).toBe(true);
+    expect(givesAway('is it a lightnings maybe', 'lightning')).toBe(true);
+    expect(givesAway('a lightnin bolt?', 'lightning')).toBe(true);
+    expect(givesAway('some ice creams', 'icecream')).toBe(true);
+    expect(givesAway('can’t tell, a dog?', 'bell')).toBe(true);
+    expect(givesAway('is it a bees maybe', 'bee')).toBe(false);
+    expect(givesAway('a wedding maybe', 'ring')).toBe(false);
   });
 });
 
@@ -173,6 +195,16 @@ describe('Sketch and Guess', () => {
     });
   });
 
+  it('keeps a guess with the word in it off the TV', () => {
+    playGame(sketchAndGuess, 3, (g) => {
+      const word = pick(g);
+      guess(g, 1, `is it a ${word}?`);
+      expect(g.pad(1).note).toBe(`“is it a ${word}?” is so close!`);
+      expect(g.tv().feed).toMatchObject([{ by: 'p2', text: null, kind: 'close' }]);
+      expect(JSON.stringify(g.tv())).not.toContain(word);
+    });
+  });
+
   it('ends the turn as soon as every guesser has it, and pays the drawer', () => {
     playGame(sketchAndGuess, ['Ann', 'Bob', 'Cy'], (g) => {
       const word = pick(g);
@@ -235,8 +267,17 @@ describe('Sketch and Guess', () => {
       expect(g.tv().feed).toEqual([]);
       guess(g, 2, '');
       g.rawInput(2, { control: 'guess', value: { text: 'x'.repeat(41), done: true }, at: g.now(), turn: g.pad(2).turn });
-      guess(g, 2, ' ?! ');
+      guess(g, 2, '   ');
       expect(g.tv().feed).toEqual([]);
+    });
+  });
+
+  it('answers a guess with no letters in it like any wrong one', () => {
+    playGame(sketchAndGuess, 3, (g) => {
+      pick(g);
+      guess(g, 1, '1234');
+      expect(g.pad(1).note).toBe('Not “1234”. Keep going!');
+      expect(g.tv().feed).toMatchObject([{ by: 'p2', text: '1234', kind: 'wrong' }]);
     });
   });
 
@@ -274,7 +315,8 @@ describe('Sketch and Guess', () => {
     it('moves on if the drawer leaves while choosing, and skips their later turns', () => {
       playGame(sketchAndGuess, 3, (g) => {
         g.leave(0);
-        expect(g.tv()).toMatchObject({ phase: 'choose', drawer: 'p2', turnsLeft: 3 });
+        // Nobody drew, so the next player's turn is still the first.
+        expect(g.tv()).toMatchObject({ phase: 'choose', drawer: 'p2', turn: 1, turnsLeft: 3 });
         expect(g.tv().scores).toEqual({ p2: 0, p3: 0 });
       });
     });
@@ -316,6 +358,41 @@ describe('Sketch and Guess', () => {
         g.leave(0);
       });
       expect(game.scores).toEqual({ p2: 75 });
+    });
+  });
+});
+
+describe('Sketch and Guess with a phone that is gone', () => {
+  it('gives the turn of a drawer whose phone is gone to the next one, and keeps it for when they are back', () => {
+    playGame(sketchAndGuess, 3, (g: Game) => {
+      const gone = drawerSeat(g);
+      const { turn, turnsLeft } = g.tv();
+      g.connection(gone, false);
+      g.advance(AWAY_MS);
+      // The turn that was put off is not one of the game's: the count on the TV stays as it was.
+      expect(g.tv()).toMatchObject({ phase: 'choose', turn, turnsLeft });
+      expect(drawerSeat(g)).not.toBe(gone);
+    });
+  });
+
+  it('ends a drawing whose drawer is gone, and one whose guessers still guessing are', () => {
+    playGame(sketchAndGuess, 3, (g: Game) => {
+      const drawer = drawerSeat(g);
+      const [first, second] = guesserSeats(g) as [number, number];
+      const word = pick(g);
+      g.connection(second, false);
+      g.advance(AWAY_MS);
+      expect(g.tv().phase).toBe('draw');
+      guess(g, first, word);
+      expect(g.tv().phase).toBe('reveal');
+      g.connection(second, true);
+      g.advance(REVEAL_MS);
+      pick(g);
+      expect(g.tv().phase).toBe('draw');
+      g.connection(drawerSeat(g), false);
+      g.advance(AWAY_MS);
+      expect(g.tv().phase).toBe('reveal');
+      expect(drawerSeat(g)).not.toBe(drawer);
     });
   });
 });

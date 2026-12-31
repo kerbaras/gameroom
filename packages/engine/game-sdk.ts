@@ -62,6 +62,10 @@ export interface GameDef<S = unknown, In = unknown, TvV = unknown, PadV = unknow
   scores?(s: S, ctx: Ctx): Record<string, number>;
   /** Staying to the end is what the game is won by: on the same score, a player who left places after those who stayed. */
   outlast?: boolean;
+  /** The team of each player in the game, for one played in teams: the results then place teams, not players, and a game of one team names no winner. */
+  teams?(s: S): Record<string, number>;
+  /** Sharing first place is a draw: the results then say so, where another game's would tell each of them they won. */
+  draws?: boolean;
   /** Public: shown on the TV. Never put secrets here. */
   tvView(s: S): TvV;
   /** Private to one player. */
@@ -69,7 +73,7 @@ export interface GameDef<S = unknown, In = unknown, TvV = unknown, PadV = unknow
 }
 
 /** What the console shows of a game before it is loaded: its place in the menu and, for an engine game, its phone. */
-export type GameCard = Pick<GameDef, 'id' | 'name' | 'blurb' | 'minPlayers' | 'maxPlayers' | 'controls' | 'scene' | 'ahead' | 'levels'>;
+export type GameCard = Pick<GameDef, 'id' | 'name' | 'blurb' | 'minPlayers' | 'maxPlayers' | 'controls' | 'scene' | 'ahead' | 'levels' | 'draws'>;
 
 /** Keeps a game's types intact while storing it in the registry. */
 export function defineGame<S, In, TvV, PadV>(def: GameDef<S, In, TvV, PadV>): GameDef<S, In, TvV, PadV> {

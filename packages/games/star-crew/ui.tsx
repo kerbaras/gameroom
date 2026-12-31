@@ -2,8 +2,9 @@ import { useEffect, useRef, type CSSProperties } from 'react';
 import type { GameUi } from '@tapup/engine/game-sdk';
 import { AvatarSprite } from '@tapup/engine/client/avatar';
 import { useTicker } from '@tapup/engine/client/clock';
-import { BOSS, JOBS, KINDS, PLAY_MS, SKY_H, WAVES, stationOf, timeline, type starCrew } from './logic';
-import { LIVERY, createScene } from './scene';
+import { wordsAt } from './layout';
+import { BOSS, JOBS, KINDS, PLAY_MS, WAVES, stationOf, timeline, type starCrew } from './logic';
+import { LIVERY, aboard, createScene } from './scene';
 import './star-crew.css';
 
 type TvView = ReturnType<typeof starCrew.tvView>;
@@ -11,8 +12,10 @@ type TvView = ReturnType<typeof starCrew.tvView>;
 const secondsLeft = (until: number, now: number) => Math.max(0, Math.ceil((until - now) / 1000));
 
 export const starCrewUi: GameUi<TvView> = {
-  Tv({ view, players, now }) {
+  Tv({ view: sent, players, now }) {
     useTicker();
+    // For a moment after a deploy a new page can still hear from the server before it, whose ships have neither.
+    const view = { ...sent, ships: sent.ships.map((ship, i) => ({ ...ship, id: ship.id ?? i, away: ship.away ?? [] })) };
     const canvas = useRef<HTMLCanvasElement>(null);
     // The canvas draws every frame from whatever the newest view and player list are.
     const latest = useRef({ view, players, now });
@@ -34,9 +37,6 @@ export const starCrewUi: GameUi<TvView> = {
     const incoming = view.foes.some(([, kind, x]) => KINDS[kind!] === 'boss' && x! > BOSS.x);
     const banner =
       phase === 'ready' ? `${left}` : phase === 'over' ? 'Mission complete!' : phase === 'swap' ? 'Swap seats!' : t - (until - 24_000) < 900 ? 'Go!' : incoming ? 'Boss!' : '';
-    const byId = new Map(players.map((p) => [p.id, p]));
-    /** Words go in whichever half of the sky the ships are not in, so they never cover the crew. */
-    const shipsLow = view.ships.reduce((sum, ship) => sum + ship.y, 0) / Math.max(1, view.ships.length) > SKY_H / 2 - 0.2;
     return (
       <div className="sc" data-phase={phase} data-sector={view.sector ?? 'patrol'} data-boss={view.foes.find(([, kind]) => KINDS[kind!] === 'boss')?.[6]}>
         <canvas ref={canvas} className="sc__sky" data-testid="sc-sky" />
@@ -47,26 +47,24 @@ export const starCrewUi: GameUi<TvView> = {
         <div className="sc__route" role="progressbar" aria-label="Mission flown" aria-valuenow={Math.round(Math.min(1, Math.max(0, t / PLAY_MS)) * 100)}>
           <span className="sc__flown" style={{ width: `${Math.min(1, Math.max(0, t / PLAY_MS)) * 100}%` }} />
         </div>
-        <div className="sc__crews">
-          {view.ships.map((ship, i) => (
-            <section key={ship.crew.join()} className="sc__crew" data-testid="sc-crew" style={{ '--ship': LIVERY[i % LIVERY.length]![0] } as CSSProperties}>
+        <div className={`sc__crews${view.ships.length > 1 ? ' sc__crews--fleet' : ''}`}>
+          {view.ships.map((ship) => (
+            <section key={ship.id} className="sc__crew" data-testid="sc-crew" style={{ '--ship': LIVERY[ship.id % LIVERY.length]![0] } as CSSProperties}>
               <span className="sc__score" data-testid="sc-score">
                 {ship.score}
               </span>
               <ul className="sc__seats">
-                {ship.crew.map((id, seat) => {
-                  const player = byId.get(id);
-                  const station = stationOf(ship.crew.length, seat, wave);
+                {aboard(ship, players).map((player) => {
+                  const seat = ship.crew.indexOf(player.id);
+                  const station = seat < 0 ? undefined : stationOf(ship.crew.length, seat, wave);
                   return (
-                    player && (
-                      <li key={id} className="sc__seat" data-testid="sc-seat" data-station={station} style={{ '--player': player.color } as CSSProperties}>
-                        <AvatarSprite className="sc__face" avatar={player.avatar} label={player.name} />
-                        <span className="sc__who">
-                          <span className="sc__name">{player.name}</span>
-                          <span className="sc__job">{JOBS[station]}</span>
-                        </span>
-                      </li>
-                    )
+                    <li key={player.id} className={`sc__seat${player.connected ? '' : ' sc__seat--away'}`} data-testid="sc-seat" data-station={station} style={{ '--player': player.color } as CSSProperties}>
+                      <AvatarSprite className="sc__face" avatar={player.avatar} label={player.name} />
+                      <span className="sc__who">
+                        <span className="sc__name">{player.name}</span>
+                        <span className="sc__job">{station && player.connected ? JOBS[station] : 'Away'}</span>
+                      </span>
+                    </li>
                   );
                 })}
               </ul>
@@ -74,7 +72,7 @@ export const starCrewUi: GameUi<TvView> = {
           ))}
         </div>
         {banner && (
-          <p key={banner} className={`sc__banner${banner.length > 3 ? ` sc__banner--words sc__banner--${shipsLow ? 'high' : 'low'}` : ''}`} data-testid="sc-banner">
+          <p key={banner} className={`sc__banner${banner.length > 3 ? ` sc__banner--words sc__banner--${wordsAt(view.ships)}` : ''}`} data-testid="sc-banner">
             {banner}
           </p>
         )}

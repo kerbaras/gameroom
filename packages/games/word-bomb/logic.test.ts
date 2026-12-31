@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import type { ControlInput, PhoneView } from '@tapup/engine';
+import { AWAY_MS, type ControlInput, type PhoneView } from '@tapup/engine';
 import { playGame } from '@tapup/engine/testing';
 import {
   BOOM_MS,
@@ -332,6 +332,16 @@ describe('Word Bomb', () => {
     expect(game.left).toEqual({ p2: 0, p3: 0 });
   });
 
+  it('keeps the last word on the TV when whoever played it leaves', () => {
+    playGame(wordBomb, 3, (g) => {
+      const word = land(g);
+      g.leave(0);
+      expect(g.tv().last).toEqual({ playerId: 'p1', word });
+      g.leave(1);
+      expect(g.tv()).toMatchObject({ phase: 'done', winner: 'p3', last: { word } });
+    });
+  });
+
   it('ranks a player who left with the words they had', () => {
     const game = playGame(wordBomb, 3, (g) => {
       land(g);
@@ -341,5 +351,68 @@ describe('Word Bomb', () => {
     });
     expect(game.scores).toEqual({ p3: WIN_BONUS });
     expect(game.left).toEqual({ p1: 1, p2: 0 });
+  });
+});
+
+describe('Word Bomb with a phone that is gone', () => {
+  const lives = (g: Game) => g.tv().players.map((p) => p.lives);
+
+  it('moves the bomb on from a holder whose phone is gone, who keeps their lives', () => {
+    playGame(wordBomb, 3, (g) => {
+      const gone = holder(g);
+      g.connection(gone, false);
+      g.advance(AWAY_MS - 1);
+      expect(holder(g)).toBe(gone);
+      g.advance(1);
+      expect(g.tv()).toMatchObject({ phase: 'turn', boom: null });
+      expect(holder(g)).toBe((gone + 1) % 3);
+      expect(lives(g)).toEqual([3, 3, 3]);
+    });
+  });
+
+  it('passes the bomb around a phone that is gone, and back to it once it has returned', () => {
+    playGame(wordBomb, 3, (g) => {
+      const first = holder(g);
+      const gone = (first + 1) % 3;
+      const last = (first + 2) % 3;
+      g.connection(gone, false);
+      g.advance(AWAY_MS);
+      land(g);
+      expect(holder(g)).toBe(last);
+      g.connection(gone, true);
+      land(g);
+      land(g);
+      expect(holder(g)).toBe(gone);
+      expect(lives(g)).toEqual([3, 3, 3]);
+    });
+  });
+
+  it('keeps the bomb with its holder when only a player who is out has a phone here', () => {
+    playGame(wordBomb, 3, (g) => {
+      const out = holder(g);
+      for (let life = 0; life < 3; life++) {
+        while (holder(g) !== out) land(g);
+        explode(g);
+      }
+      expect(lives(g)[out]).toBe(0);
+      g.connection((out + 1) % 3, false);
+      g.connection((out + 2) % 3, false);
+      g.advance(AWAY_MS);
+      const held = holder(g);
+      g.advance(1_000);
+      expect(g.tv()).toMatchObject({ phase: 'turn', boom: null });
+      expect(holder(g)).toBe(held);
+      expect(lives(g).filter((left) => left === 3)).toHaveLength(2);
+    });
+  });
+
+  it('goes on as before when every phone is gone', () => {
+    playGame(wordBomb, 2, (g) => {
+      const first = holder(g);
+      g.connection(0, false);
+      g.connection(1, false);
+      g.advance(fuseFor(0) + GRACE_MS);
+      expect(g.tv()).toMatchObject({ phase: 'boom', boom: { playerId: g.players[first]!.id } });
+    });
   });
 });

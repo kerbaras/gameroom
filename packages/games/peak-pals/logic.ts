@@ -1,5 +1,5 @@
 import { game, tap, walk, type World } from '@tapup/engine';
-import { COLS, LEVELS, PARSED, ROWS, type Parsed } from './levels';
+import { CHAPTERS, COLS, PARSED, ROWS, chapterOf, type Parsed } from './levels';
 
 /**
  * Peak Pals: a co-op platformer. Every level has one key and one door; the level is cleared when
@@ -390,7 +390,8 @@ function checkCleared({ map, bodies }: State, t: number): void {
   if (map.phase !== 'play' || !pals.length || !pals.every((p) => p.inside)) return;
   map.phase = 'clear';
   map.cleared++;
-  map.summit = map.level + 1 === LEVELS.length;
+  const { from, count } = chapterOf(map.level);
+  map.summit = map.level + 1 === from + count;
   map.until = t + CLEAR_MS;
 }
 
@@ -417,9 +418,10 @@ export const peakPals = game({
   blurb: 'Climb together: one key, one door, and nobody gets there alone.',
   players: [2, 8],
 })
-  .world({
-    map: (): Climb => ({ ...fresh(0), until: 0, summit: false, cleared: 0 }),
-    spawn: (index): Pal => ({ ...arrive(0, index, 0), dir: 0, coins: 0, away: false }),
+  .levels(CHAPTERS)
+  .world(({ from }) => ({
+    map: (): Climb => ({ ...fresh(from), until: 0, summit: false, cleared: 0 }),
+    spawn: (index): Pal => ({ ...arrive(from, index, 0), dir: 0, coins: 0, away: false }),
     leave(s, playerId, { t }) {
       const { map, bodies } = s;
       delete bodies[playerId];
@@ -433,7 +435,7 @@ export const peakPals = game({
       p.away = true;
     },
     physics: { stepMs: STEP_MS, viewMs: TICK_MS, step },
-  })
+  }))
   .round({
     readyMs: 0,
     playMs: GAME_MS,
