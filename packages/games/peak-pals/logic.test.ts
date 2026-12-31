@@ -136,7 +136,7 @@ const solve: Array<(g: Game, p: ReturnType<typeof pilot>) => void> = [
   // Cliffs.
   (g, p) => {
     // The crate holds the plate down for good.
-    p.walkTo(1, 8.6, [0]);
+    p.walkTo(1, 9.6, [0]);
     p.hold(0, 1);
     p.hold(1, 1);
     p.wait(2_000);
@@ -149,8 +149,8 @@ const solve: Array<(g: Game, p: ReturnType<typeof pilot>) => void> = [
       expect(p.pal(i).y).toBe(10);
     }
     p.climbOn(0, 1);
-    p.hop(0, 1, 300, 250);
-    p.walkTo(0, 18.5);
+    p.hop(0, 1, 400, 250);
+    p.walkTo(0, 19.5);
     expect(g.tv().holder).toBe('p1');
     p.walkTo(0, 22.5);
     p.walkTo(1, 22.5);
@@ -203,13 +203,17 @@ const solve: Array<(g: Game, p: ReturnType<typeof pilot>) => void> = [
     p.walkTo(1, 7.5);
     p.walkTo(0, 5.5);
     expect(g.tv().gateOpen).toBe(true);
-    p.walkTo(1, 12.5);
-    p.walkTo(0, 11.5);
-    p.walkTo(1, 13.6, [0]);
+    p.walkTo(1, 10.4);
+    p.hop(1, 1, 600);
+    p.wait(300);
+    p.walkTo(1, 14.5);
+    p.walkTo(0, 10.4);
+    p.hop(0, 1, 500);
+    p.wait(300);
     p.hold(0, 1);
     p.hold(1, 1);
-    p.wait(2_000);
-    expect(g.tv().crate![0]).toBeCloseTo(17.5, 1);
+    p.wait(2_500);
+    expect(g.tv().crate![0]).toBeCloseTo(18.5, 1);
     for (const i of [1, 0]) {
       p.hold(i, 0);
       p.hop(i, 1, 600);
@@ -265,7 +269,7 @@ const solve: Array<(g: Game, p: ReturnType<typeof pilot>) => void> = [
     p.walkTo(0, 15.5);
   },
   (g, p) => {
-    p.walkTo(1, 7.6, [0]);
+    p.walkTo(1, 9.6, [0]);
     p.hold(0, 1);
     p.hold(1, 1);
     for (let n = 0; n < 100 && g.tv().crate![0] < 12.3; n++) p.wait(TICK_MS);
@@ -298,15 +302,20 @@ const solve: Array<(g: Game, p: ReturnType<typeof pilot>) => void> = [
     p.hop(0, 1, 300, 250);
     p.walkTo(0, 7.5);
     expect(g.tv().gateOpen).toBe(true);
-    p.walkTo(1, 11.5);
+    p.walkTo(1, 10.4);
+    p.hop(1, 1, 600);
+    p.wait(300);
+    p.walkTo(1, 14.5);
     p.walkTo(0, 4);
     p.wait(600);
-    p.walkTo(0, 10.5);
+    p.walkTo(0, 10.4);
+    p.hop(0, 1, 500);
+    p.wait(300);
     // The crate holds the last gate: a player on that plate would be left behind.
     p.hold(0, 1);
     p.hold(1, 1);
     p.wait(2_500);
-    expect(g.tv().crate![0]).toBeCloseTo(16.5, 1);
+    expect(g.tv().crate![0]).toBeCloseTo(18.5, 1);
     expect(g.tv().gateOpen).toBe(true);
     for (const i of [1, 0]) {
       p.hold(i, 0);
@@ -828,6 +837,17 @@ describe('Peak Pals', () => {
       p.wait(GAME_MS);
     });
     expect(game.scores!.p1).toBeGreaterThanOrEqual(LEVEL_POINTS);
+  });
+
+  it('brings back a crate pushed the wrong way, on every level with one: the way back ends in water', () => {
+    for (const [level, map] of PARSED.entries()) {
+      if (!map.crate) continue;
+      const [x, y] = map.crate;
+      // Left along the ground the crate stands on, until the ground ends or something stands in the way.
+      let end = x;
+      while (end > 0 && map.solid[y + 1]![end - 1] && !map.solid[y]![end - 1] && !map.gates.some(([gx, gy]) => gx === end - 1 && gy === y)) end--;
+      expect(end > 0 && !map.solid[y]![end - 1] && map.water.some(([wx]) => wx === end - 1), LEVELS[level]!.name).toBe(true);
+    }
   });
 
   it('fits eight players on every level without anyone starting inside anything', () => {
