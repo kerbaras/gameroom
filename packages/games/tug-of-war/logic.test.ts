@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { playGame, type Played } from '@tapup/engine/testing';
 import type { ControlInput, PhoneView } from '@tapup/engine';
-import { BEAT_MS, COUNT_IN, ROUNDS, ROUND_MS, SETTLE_MS, beatAt, judge, tugOfWar } from './logic';
+import { BEAT_MS, COUNT_IN, LEVELS, ROUNDS, ROUND_MS, SETTLE_MS, SPELL_BEATS, SPELL_MS, beatAt, judge, spellAt, tugOfWar } from './logic';
 
 type Tug = Played<ControlInput, ReturnType<typeof tugOfWar.tvView>, PhoneView>;
 
@@ -267,5 +267,118 @@ describe('Tug of War', () => {
     });
     expect(g.left).toEqual({ p3: 0, p1: 0 });
     expect(g.scores).toEqual({ p2: ROUNDS });
+  });
+});
+
+describe('Tug of War levels', () => {
+  it('plays the lagoon when no level is picked: the beats and the reach it always had', () => {
+    expect(tugOfWar.levels).toEqual([
+      { id: 'lagoon', name: 'Lagoon' },
+      { id: 'frost', name: 'Frozen Lake' },
+      { id: 'volcano', name: 'Volcano' },
+    ]);
+    playGame(tugOfWar, 2, (g) => {
+      expect(g.tv()).toMatchObject({ look: 'lagoon', beatMs: 720 });
+      expect(g.tv().spells).toBeUndefined();
+      countIn(g);
+      g.advance(BEAT_MS[0] + 149);
+      tapAt(g, 0, 1, 149);
+      expect(g.pad(0).big).toBe('Good!');
+    });
+  });
+
+  it('beats faster on the frozen lake, and asks for a closer tap', () => {
+    playGame(tugOfWar, 2, (g) => {
+      const { beats, close } = LEVELS[1]!.is;
+      for (const [i, beatMs] of (beats as number[]).entries()) {
+        expect(beatMs).toBeLessThan(BEAT_MS[i]!);
+        expect(g.tv()).toMatchObject({ look: 'frost', round: i + 1, beatMs });
+        countIn(g);
+        g.advance(2 * beatMs);
+        tapAt(g, i % 2, 1, close.good + 1);
+        expect(g.pad(i % 2).big).toBe('Slip!');
+        // A slip is a pull the wrong way, so the rounds go one each and the match to a third.
+        tapAt(g, i % 2, 2, close.good);
+        tapAt(g, i % 2, 2, 0);
+        expect(g.pad(i % 2).big).toBe('Slip!');
+        g.advance(ROUND_MS + SETTLE_MS + SHOW_MS - 2 * beatMs);
+      }
+    }, { level: 'frost' });
+  });
+});
+
+describe('Tug of War: the volcano', () => {
+  const erupt = (script: (g: Tug) => void, seed = 1) => playGame(tugOfWar, 2, script, { level: 'volcano', seed });
+  /** A tap on beat `n` of the round, whatever the tempo then is. */
+  const onBeat = (g: Tug, player: number, n: number, off = 0) => {
+    const { spells, startsAt } = g.tv();
+    const { at, beat, beatMs } = [...spells!].reverse().find((spell) => spell.beat <= n)!;
+    g.input(player, { control: 'pull', value: true, at: startsAt + at + (n - beat) * beatMs + off });
+  };
+
+  it('changes its beat every spell, always on a beat of the old tempo and the new, counted from the start', () => {
+    for (let seed = 1; seed <= 50; seed++) {
+      erupt((g) => {
+        const spells = g.tv().spells!;
+        expect(spells[0]).toEqual({ at: 0, beat: 0, beatMs: 720 });
+        expect(spells).toHaveLength(Math.ceil(ROUND_MS / SPELL_MS));
+        for (const [i, { at, beat, beatMs }] of spells.entries()) {
+          expect(at).toBe(i * SPELL_MS);
+          expect(SPELL_BEATS).toContain(beatMs);
+          // The phone's ring is timed from the start of the round, so a change is seamless only where both tempos have a beat.
+          expect(at % beatMs).toBe(0);
+          if (i === 0) continue;
+          const last = spells[i - 1]!;
+          expect(beatMs).not.toBe(last.beatMs);
+          expect(at % last.beatMs).toBe(0);
+          expect(beat).toBe(last.beat + (at - last.at) / last.beatMs);
+        }
+      }, seed);
+    }
+  });
+
+  it('tells the phone of the new beat the moment it comes', () => {
+    erupt((g) => {
+      const { spells } = g.tv();
+      countIn(g);
+      g.advance(SPELL_MS - 1);
+      expect(g.pad(0).beatMs).toBe(720);
+      g.advance(1);
+      expect(g.pad(0).beatMs).toBe(spells![1]!.beatMs);
+    });
+  });
+
+  it('judges every tap by the tempo it was made in, also one that arrives after a change', () => {
+    erupt((g) => {
+      countIn(g);
+      const change = g.tv().spells![1]!;
+      g.advance(SPELL_MS + 300);
+      onBeat(g, 0, change.beat - 1);
+      expect(g.pad(0).big).toBe('Perfect!');
+      expect(g.tv().last.p1!.beat).toBe(change.beat - 1);
+      // A touch before the change is a touch early for the first beat of the new tempo.
+      onBeat(g, 0, change.beat, -40);
+      expect(g.tv().last.p1).toEqual({ beat: change.beat, pull: 'perfect' });
+      onBeat(g, 0, change.beat, 40);
+      expect(g.tv().last.p1).toEqual({ beat: change.beat, pull: 'slip' });
+    });
+  });
+
+  it('is lost by whoever goes on in the old tempo', () => {
+    const g = erupt((g) => {
+      for (let round = 0; round < 2; round++) {
+        countIn(g);
+        const { startsAt } = g.tv();
+        for (let ms = 10; ms <= ROUND_MS && Math.abs(g.tv().rope) < 1; ms += 10) {
+          g.advance(10);
+          const spell = spellAt(g.tv(), ms);
+          if ((ms - spell.at) % spell.beatMs < 10) g.input(0, { control: 'pull', value: true, at: startsAt + ms });
+          if (ms % 720 < 10) g.input(1, { control: 'pull', value: true, at: startsAt + ms });
+        }
+        expect(g.tv().rope).toBe(-1);
+        g.advance(SETTLE_MS + SHOW_MS);
+      }
+    });
+    expect(g.scores).toEqual({ p1: 2, p2: 0 });
   });
 });
