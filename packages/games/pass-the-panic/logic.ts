@@ -211,6 +211,8 @@ function explode(world: Row, bomb: Bomb, id: string, at: number): void {
   Object.assign(world.bodies[id]!, { has: false, out: true });
   Object.assign(bomb, { flight: null, swell: false, boom: id, boomAt: at });
   outlast(world);
+  // This one may have flown on past its fuse, so the gap to the next blast is counted from here.
+  for (const other of liveOf(world.map)) other.blowAt = Math.max(other.blowAt, at + APART_MS);
   // The last bomb gets its moment before the round is called: the winner comes after it.
   world.map.over = !liveOf(world.map).length && alive(world).length > 1;
 }
@@ -227,7 +229,8 @@ function land(world: Row, bomb: Bomb, { from, to }: Flight, at: number): void {
 function burn(world: Row, bomb: Bomb, now: number): void {
   bomb.heat = now >= bomb.heatAt[1] ? 2 : now >= bomb.heatAt[0] ? 1 : 0;
   const holder = holderOf(world, bomb);
-  if (!bomb.swell && now >= bomb.blowAt) {
+  // One spent bomb at a time: the other's turn comes once this one has gone off.
+  if (!bomb.swell && now >= bomb.blowAt && !liveOf(world.map).some(({ swell }) => swell)) {
     bomb.swell = true;
     // A bomb in the air goes off where it comes down; a held one waits for a pass still on its way.
     if (holder) bomb.judgeAt = now + LAG_MS;

@@ -472,7 +472,8 @@ describe('levels', () => {
     }, 1, 'double-trouble');
   });
 
-  it('Double Trouble never gives one player two bombs nor loses one, whatever people do and whoever leaves', () => {
+  it('Double Trouble never gives one player two bombs, loses one or blows both at once, whatever people do and whoever leaves', () => {
+    const apart: number[] = [];
     for (let seed = 1; seed <= 60; seed++) {
       let r = seed * 48271;
       const rnd = () => (r = (r * 16807) % 2147483647) / 2147483647;
@@ -485,7 +486,11 @@ describe('levels', () => {
           if (gone.has(who)) continue;
           if (rnd() < 0.004) { gone.add(who); g.leave(who); }
           else if (rnd() < 0.7) act(g, who, rnd() < 0.6 ? (rnd() < 0.5 ? 'left' : 'right') : 'shield', g.now() - Math.floor(rnd() * LAG_MS));
-          if (g.scores || !['ready', 'play'].includes(g.tv().phase)) continue;
+          if (g.scores) continue;
+          // However late the first goes off, thrown and deflected past its fuse, the second leaves the TV time for it.
+          const { boom, boomAt, second } = g.tv();
+          if (boom && second?.boom) apart.push(Math.abs(second.boomAt - boomAt));
+          if (!['ready', 'play'].includes(g.tv().phase)) continue;
           const had = owners(g);
           const standing = g.tv().seats.length - g.tv().out.length;
           expect(new Set(had).size).toBe(had.length);
@@ -496,5 +501,7 @@ describe('levels', () => {
       }, seed, 'double-trouble');
       expect(g.scores).not.toBeNull();
     }
+    expect(apart.length).toBeGreaterThan(0);
+    expect(Math.min(...apart)).toBeGreaterThanOrEqual(APART_MS);
   });
 });
