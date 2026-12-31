@@ -72,6 +72,8 @@
 .controller--write .controller__status { position: static; padding: 0 0.25rem; }
 .controller__status .controller__bar { display: block; box-sizing: border-box; margin-top: 0.75rem; }
 .controller--write .controller__controls { flex: none; }
+/* With something to choose beside it, the field is a row on top and the choice gets the rest. */
+.controller--write .controller__controls:has(.controller__pick) { flex: 1; grid-auto-flow: row; grid-template-rows: auto minmax(0, 1fr); }
 .controller__write { display: grid; gap: 0.75rem; }
 .controller__field, .controller__send {
   width: 100%; box-sizing: border-box; min-height: 4rem; border: var(--block); border-radius: var(--radius);
@@ -148,6 +150,12 @@
 /* The avatar draws its ears and hat above its box, so the gap above it is theirs. */
 .controller__face { height: min(13rem, 28vh); margin-top: min(3rem, 7vh); }
 .controller__option { max-width: 100%; font-size: 3rem; overflow-wrap: anywhere; }
+.controller__picture { display: block; min-height: 0; border: var(--block); border-radius: var(--radius); overflow: hidden; }
+.controller__picture > svg { display: block; width: auto; height: min(22rem, 42vh); }
+.controller--write .controller__pick .controller__control { gap: 0.3rem; padding: 0.4rem; }
+.controller--write .controller__pick .controller__cue { height: 2.4rem; }
+.controller--write .controller__picture > svg { height: min(20rem, 100vh - 25.5rem); }
+.controller--pictures .controller__option { font-size: 1.6rem; }
 .controller__dots { display: flex; gap: 0.6rem; }
 .controller__dots i { width: 0.8rem; height: 0.8rem; border-radius: 50%; background: currentColor; opacity: 0.3; }
 .controller__dots .on { opacity: 1; transform: scale(1.4); }
@@ -168,6 +176,7 @@
   .controller__pick .controller__control { gap: 0.3rem; padding: 0.4rem; }
   .controller__pick .controller__cue { height: 2.4rem; }
   .controller__lock { width: 2.4rem; height: 2.4rem; font-size: 1.6rem; }
+  .controller__picture > svg { height: 48vh; }
   .controller__face { height: 22vh; margin-top: 6vh; }
   .controller__option { font-size: 2rem; }
   .controller--hand:not(.controller--idle) { flex-direction: row; }
@@ -184,6 +193,18 @@
   .controller--write .controller__note { padding: 0; }
   .controller--write .controller__status .controller__bar { width: 100%; margin: 0; }
   .controller__write { grid-template-columns: minmax(0, 1fr) 9rem; }
+  .controller--write .controller__controls:has(.controller__pick) .controller__write { grid-template-columns: minmax(0, 1fr); align-content: start; }
+  /* The picture takes the height, with the words and the dots beside it. */
+  .controller--write.controller--pictures .controller__pick .controller__control { display: grid; grid-template: repeat(3, auto) / auto auto; place-content: center; place-items: center; column-gap: 1rem; }
+  .controller--write .controller__picture { grid-area: 1 / 1 / span 3; }
+  .controller--write .controller__picture > svg { height: min(100vh - 15.5rem, (100cqw - 10rem) * 4 / 3); }
+  .controller--write.controller--pictures .controller__dots { gap: 0.4rem; }
+}
+@media (max-height: 30rem) and (min-width: 30rem) {
+  .controller--write .controller__controls:has(.controller__pick) { grid-template: minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1fr); }
+  /* The field is at its left here, and keeps its own touches. */
+  .controller--write .controller__pick .controller__control::before { left: 0; }
+  .controller--write .controller__picture > svg { height: min(100vh - 9.5rem, (50cqw - 10rem) * 4 / 3); }
 }
 @media (max-height: 30rem) {
   .controller--draw { flex-direction: row; }

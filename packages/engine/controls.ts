@@ -17,7 +17,7 @@ export type Control =
   | ({ kind: 'shake'; label: string } & ShakeOptions)
   | ({ kind: 'blow'; label: string } & BlowOptions)
   | { kind: 'steer'; label: string; axis: SteerAxis; touch: string; thumbOnly?: boolean }
-  | { kind: 'pick'; label: string }
+  | { kind: 'pick'; label: string; pictures?: boolean }
   | { kind: 'peek'; label: string }
   | { kind: 'aim'; label: string }
   | { kind: 'fling'; label: string; flick: string }
@@ -127,8 +127,8 @@ export const steer = (axis: SteerAxis, label: string, touch: string) => ({ kind:
 /** -1, 0 or 1 by holding one half of the phone, for walking: a steer that never listens to a lean. */
 export const walk = (axis: SteerAxis, label: string) => ({ kind: 'steer', axis, label, touch: label, thumbOnly: true }) as const;
 
-/** One of the `options` that `phone` returns: swiping sideways goes round them, and up chooses. For a game with a table. */
-export const pick = (label: string) => ({ kind: 'pick', label }) as const;
+/** One of the `options` that `phone` returns: swiping sideways goes round them, and up chooses. For a game with a table. With `pictures`, the game's own `Option` draws each. */
+export const pick = (label: string, options: { pictures?: boolean } = {}) => ({ kind: 'pick', label, ...options }) as const;
 /** Shows the `secret` that `phone` returns for as long as a finger is down, also to a player with nothing to do. For a game with a table. */
 export const peek = (label: string) => ({ kind: 'peek', label }) as const;
 

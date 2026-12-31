@@ -51,6 +51,8 @@ interface Props {
   now: () => number;
   /** The game's drawing of `view.scene`. */
   Scene?: FC<SceneProps>;
+  /** The game's drawing of an option to pick. */
+  Option?: FC<{ id: string }>;
   /** The view after an input the server has yet to answer. */
   ahead?: GameUi['ahead'];
 }
@@ -68,13 +70,14 @@ export function lookAhead(view: PhoneView, sent: ControlInput[], ahead: GameUi['
  * the whole phone, and so are a swipe and a tap together. Eyes belong on the TV: the countdown and the result are there,
  * and the phone has words only for what cannot be played without them.
  */
-export function Controller({ controls, view: told, send, now, Scene, ahead }: Props) {
+export function Controller({ controls, view: told, send, now, Scene, Option, ahead }: Props) {
   const [sent, setSent] = useState<ControlInput[]>([]);
   const view = lookAhead(told, sent, ahead);
   const { beatMs, signal, timer } = view;
   useTicker(beatMs ? 33 : timer ? 100 : undefined);
   const late = useSignal(signal?.at, now);
   const lastAt = useRef(0);
+  const flush = useRef<(() => void) | null>(null);
   const [shown, show] = useState<string>();
   const [pressed, setPressed] = useState<SceneProps['press']>();
   const t = now();
@@ -93,6 +96,7 @@ export function Controller({ controls, view: told, send, now, Scene, ahead }: Pr
     if (beat !== null && !over) navigator.vibrate?.(12);
   }, [beat]);
   const sendAs = (name: string) => (value: ControlInput['value'], madeAt = performance.now()) => {
+    if (controls[name]!.kind !== 'write') flush.current?.();
     // The server's clock, as this phone knows it, says when each input was made, not when a busy phone got to it; no two share a time.
     // To a player the signal comes when this screen shows it: an answer is timed from there, and anything sooner is too soon.
     const made = now() - Math.max(0, performance.now() - madeAt);
@@ -120,7 +124,7 @@ export function Controller({ controls, view: told, send, now, Scene, ahead }: Pr
   // Two areas with nothing but a cue on each could be told apart only by trying them.
   const labelled = areasOf(all.map(([, control]) => control)) > 1;
   return (
-    <div className={`controller${all.length ? '' : ' controller--idle'}${view.hand ? ' controller--hand' : ''}${all.some(([, { kind }]) => kind === 'write') ? ' controller--write' : ''}${all.some(([, { kind }]) => kind === 'draw') ? ' controller--draw' : ''}${Scene && view.scene ? ' controller--scene' : ''}${signal && !over ? (go ? ' controller--go' : ' controller--wait') : ''}`}>
+    <div className={`controller${all.length ? '' : ' controller--idle'}${view.hand ? ' controller--hand' : ''}${all.some(([, { kind }]) => kind === 'write') ? ' controller--write' : ''}${all.some(([, { kind }]) => kind === 'draw') ? ' controller--draw' : ''}${all.some(([, control]) => control.kind === 'pick' && control.pictures) ? ' controller--pictures' : ''}${Scene && view.scene ? ' controller--scene' : ''}${signal && !over ? (go ? ' controller--go' : ' controller--wait') : ''}`}>
       <div className="controller__status" hidden={pictureOnly}>
         {view.hand && (
           <p className="controller__hand" data-testid="controller-hand" aria-label="Your dice">
@@ -168,13 +172,14 @@ export function Controller({ controls, view: told, send, now, Scene, ahead }: Pr
             turn={view.turn}
             disabled={over}
             send={sendAs(name)}
+            Picture={control.pictures ? Option : undefined}
           />
         ) : control.kind === 'aim' ? (
           <AimSurface key={name} label={control.label} from={view.aim} disabled={over} send={sendAs(name)} />
         ) : control.kind === 'fling' ? (
           <FlingSurface key={name} label={control.label} flick={control.flick} heard={view.made[name] ?? 0} disabled={over || waiting} send={sendAs(name)} />
         ) : control.kind === 'write' ? (
-          <WriteSurface key={name} label={control.label} max={control.max} share={control.share} back={view.back} turn={view.turn} disabled={over} send={sendAs(name)} />
+          <WriteSurface key={name} label={control.label} max={control.max} share={control.share} back={view.back} turn={view.turn} disabled={over} alone={all.length === 1} flush={flush} send={sendAs(name)} />
         ) : control.kind === 'draw' ? (
           <DrawSurface key={name} label={control.label} drawing={view.drawing ?? []} disabled={over} send={sendAs(name)} />
         ) : (

@@ -24,11 +24,10 @@ describe('Daydream art', () => {
 
   it('announces a spoken clue on the phone in plain words', () => {
     playGame(daydream, 3, (g) => {
-      g.input(0, { type: 'clue', card: g.pad(0).hand[0]!, clue: '' });
-      const pad = createElement(daydreamUi.Pad!, { view: g.pad(1), me: g.players[1]!, now: g.now, send: () => {} });
-      const html = renderToStaticMarkup(pad);
-      expect(html).toContain('Listen to P1');
-      expect(html).not.toMatch(SYSTEM_GLYPH);
+      const { options, turn } = g.pad(0);
+      g.input(0, { control: 'story', value: options![0]!.id, at: g.now(), turn });
+      expect(g.pad(1).note).toContain('Listen to P1');
+      expect(renderToStaticMarkup(createElement(daydreamUi.Option!, { id: g.pad(1).options![0]!.id }))).toContain('Dream card with');
     });
   });
 });
