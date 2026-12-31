@@ -363,6 +363,75 @@ describe('Pass the Panic', () => {
       expect(g.tv().flight).toBeNull();
     });
   });
+
+  it('keeps a swipe made while the bomb is flying at the player, and sends it once their hands are free', () => {
+    play(4, (g) => {
+      g.advance(READY + HOLD_MS);
+      const a = holder(g);
+      act(g, a, 'right');
+      const b = (a + 1) % 4;
+      const flight = g.tv().flight!;
+      act(g, b, 'left');
+      act(g, b, 'right'); // the latest swipe wins
+      g.advance(flight.landAt - flight.startAt + TICK);
+      expect(holder(g)).toBe(b);
+      expect(g.pad(b).big).toBe('Passing…');
+      g.advance(HOLD_MS);
+      expect(g.tv().flight).toMatchObject({ from: g.players[b]!.id, to: g.players[(b + 1) % 4]!.id });
+    });
+  });
+
+  it('a swipe made at a bomb in the air is forgotten when a shield turns the bomb around', () => {
+    play(4, (g) => {
+      g.advance(READY + HOLD_MS);
+      const a = holder(g);
+      act(g, a, 'right');
+      const b = (a + 1) % 4;
+      act(g, b, 'right');
+      act(g, b, 'shield');
+      g.advance(WRAP_MS + FLIGHT_MS + TICK);
+      expect(holder(g)).toBe(a);
+      // The bomb comes round to them again later: the old swipe is not waiting for it.
+      g.advance(HOLD_MS);
+      act(g, a, 'right');
+      g.advance(WRAP_MS + HOLD_MS + TICK);
+      expect(holder(g)).toBe(b);
+      expect(g.pad(b).big).toBe('Pass it!');
+    });
+  });
+
+  it('with two players standing, left and right are the same short throw', () => {
+    play(2, (g) => {
+      g.advance(READY + HOLD_MS);
+      const times: number[] = [];
+      for (const dir of ['left', 'right', 'left', 'right'] as const) {
+        act(g, holder(g), dir);
+        const flight = g.tv().flight!;
+        times.push(flight.landAt - flight.startAt);
+        g.advance(FLIGHT_MS + HOLD_MS + TICK);
+        expect(g.tv().flight).toBeNull();
+      }
+      expect(times).toEqual([FLIGHT_MS, FLIGHT_MS, FLIGHT_MS, FLIGHT_MS]);
+    });
+  });
+
+  it('gives whoever takes over a leaver\'s bomb time to pass it on, however little fuse was left', () => {
+    play(4, (g) => {
+      g.advance(READY);
+      const a = holder(g);
+      // Nobody passes: the holder walks out just before the fuse runs out.
+      for (let i = 0; i < 4_000 && !g.tv().swell; i++) g.advance(10);
+      expect(g.tv().swell).toBe(true);
+      g.leave(a);
+      const heir = holder(g);
+      expect(heir).toBeGreaterThanOrEqual(0);
+      expect(g.tv().swell).toBe(false);
+      g.advance(HOLD_MS + TICK);
+      expect(holder(g)).toBe(heir);
+      act(g, heir, 'right');
+      expect(g.tv().flight?.from).toBe(g.players[heir]!.id);
+    });
+  });
 });
 
 /** When each bomb of a round goes live and off, with nobody touching them. */
