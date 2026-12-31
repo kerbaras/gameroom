@@ -61,8 +61,8 @@
 
 .dd__table { list-style: none; margin: 0; padding: 0; min-height: 0; container-type: size; display: flex; justify-content: center; align-items: center; gap: 1.5vw; }
 .dd-slot {
-  /* No taller than the row between the headline and the cast. */
-  --tilt: -2.5deg; flex: 0 1 min(16vw, 29vh, (100cqh - 1vw) * 0.75); min-width: 0; container-type: inline-size; text-align: center; rotate: var(--tilt);
+  /* No taller than the row between the headline and the cast, down to a size whose number still reads from the sofa. */
+  --tilt: -2.5deg; flex: 0 1 max(12vh, min(16vw, 29vh, (100cqh - 1vw) * 0.75)); min-width: 0; container-type: inline-size; text-align: center; rotate: var(--tilt);
   animation: dd-deal 0.5s cubic-bezier(0.2, 1.4, 0.4, 1) backwards, dd-float 3.2s ease-in-out infinite alternate;
   transition: scale 0.4s cubic-bezier(0.2, 1.6, 0.4, 1), opacity 0.4s, rotate 0.4s;
 }
@@ -70,7 +70,7 @@
 .dd-slot:nth-child(3n) { --tilt: -1deg; animation-delay: 0.16s, -2.2s; }
 .dd-slot__card {
   position: relative; aspect-ratio: 3 / 4; border-radius: 1.3vw; overflow: hidden; container-type: inline-size;
-  border: 0.55vw solid var(--paper); outline: 0.28vw solid var(--ink); background: var(--ink);
+  border: min(0.55vw, 4cqw) solid var(--paper); outline: min(0.28vw, 2cqw) solid var(--ink); background: var(--ink);
   box-shadow: 0.5vw 0.7vw 0 var(--ink);
 }
 .dd-art { display: block; width: 100%; height: 100%; }
@@ -81,9 +81,10 @@
 /* The kit's star twinkles on the corner of the storyteller's card. */
 .dd-slot__star { position: absolute; z-index: 2; top: -2.2vw; right: -2.2vw; width: 6vw; }
 .dd-slot__number {
-  position: absolute; top: 0.5vw; left: 0.5vw; width: 3.4vw; height: 3.4vw; display: grid; place-items: center;
-  border-radius: 50%; background: var(--coral); color: var(--ink); border: 0.25vw solid var(--ink);
-  font-size: 2.2vw; font-weight: 900; line-height: 1; font-family: system-ui, sans-serif;
+  /* Never more than its card can hold: on a very wide screen the cards are small. */
+  position: absolute; top: min(0.5vw, 4cqw); left: min(0.5vw, 4cqw); width: min(3.4vw, 40cqw); height: min(3.4vw, 40cqw); display: grid; place-items: center;
+  border-radius: 50%; background: var(--coral); color: var(--ink); border: min(0.25vw, 3cqw) solid var(--ink);
+  font-size: min(2.2vw, 26cqw); font-weight: 900; line-height: 1; font-family: system-ui, sans-serif;
 }
 .dd-slot__votes { position: absolute; left: 0; right: 0; bottom: 0.5vw; display: flex; flex-wrap: wrap; justify-content: center; gap: 0.3vw; }
 .dd__table--reveal .dd-slot__votes { bottom: 2.4vw; }
