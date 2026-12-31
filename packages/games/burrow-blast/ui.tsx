@@ -108,7 +108,7 @@ function muzzle(m: { seat: number; x: number; y: number }, aim: number): { x: nu
 /** The drop across a fixture's footing, in world units, past which it is gone. */
 const CLIFF = 9;
 /** The most name chips that fit one row whole; a fuller room gets smaller ones without the health, which stays over each player. */
-const ROW = 6;
+const ROW = 5;
 /** How far the ground is drawn past each edge: more than a blast shakes the world. */
 const OVER = 4;
 const CLOUDS = [
