@@ -82,6 +82,8 @@ interface Bomb {
   heldAt: number;
   /** The holder's swipe made before their hands were free. */
   queued: Dir | null;
+  /** A swipe made by the player the bomb is flying at: it is theirs to queue once they have caught it. */
+  early?: Dir | null;
   flight: Flight | null;
   /** The player the bomb is flying at has raised their shield. */
   guard: boolean;
@@ -178,7 +180,7 @@ function light(rules: Rules, standing: number[], round: number, rng: () => numbe
 }
 
 function hold({ map, bodies }: Row, bomb: Bomb, id: string, cameFrom: string | null, at: number): void {
-  Object.assign(bomb, { cameFrom, heldAt: at, queued: null, flight: null, guard: false });
+  Object.assign(bomb, { cameFrom, heldAt: at, queued: null, early: null, flight: null, guard: false });
   // A spent fuse waits only for an input already on its way.
   bomb.judgeAt = bomb.swell ? at + LAG_MS : null;
   bodies[id]!.has = markOf(map, bomb);
@@ -186,13 +188,14 @@ function hold({ map, bodies }: Row, bomb: Bomb, id: string, cameFrom: string | n
 
 function fly({ bodies }: Row, bomb: Bomb, from: string, to: string, ms: number, bounced: boolean, at: number): void {
   bodies[from]!.has = false;
-  Object.assign(bomb, { queued: null, guard: false, judgeAt: null, flight: { from, to, startAt: at, landAt: at + ms, bounced } });
+  Object.assign(bomb, { queued: null, early: null, guard: false, judgeAt: null, flight: { from, to, startAt: at, landAt: at + ms, bounced } });
 }
 
 function pass(world: Row, bomb: Bomb, from: string, dir: Dir, at: number): void {
   const { flightMs, wrapMs } = paceOf(world.map);
   const to = neighbour(world.bodies, from, dir, busy(world));
-  if (to) fly(world, bomb, from, to.id, to.wraps ? wrapMs : flightMs, false, at);
+  // With two left standing there is no row to go round: either way is the short throw to the other one.
+  if (to) fly(world, bomb, from, to.id, to.wraps && alive(world).length > 2 ? wrapMs : flightMs, false, at);
 }
 
 /**
@@ -222,7 +225,11 @@ function land(world: Row, bomb: Bomb, { from, to }: Flight, at: number): void {
   if (bomb.guard && back) fly(world, bomb, to, back, paceOf(world.map).flightMs, true, at);
   // Nobody has to wait for a deflection that cannot come.
   else if (bomb.swell && !(world.bodies[to]!.shield && back)) explode(world, bomb, to, at);
-  else hold(world, bomb, to, from, at);
+  else {
+    const early = bomb.early ?? null;
+    hold(world, bomb, to, from, at);
+    bomb.queued = early;
+  }
 }
 
 /** Moves one bomb on by a step that ends at `now`. */
@@ -293,7 +300,12 @@ export const passThePanic = game({
         const holder = holderOf(world, extra);
         if (holder) bodies[holder]!.has = false;
         Object.assign(extra, { gone: true, flight: null, heat: 0, swell: false });
-      } else if (theirs) hold(world, theirs, heir!, null, Math.max(0, t));
+      } else if (theirs) {
+      const at = Math.max(0, t);
+      // Whoever takes it over did nothing to get it: they have time to pass it on, however little fuse was left.
+      Object.assign(theirs, { swell: false, blowAt: Math.max(theirs.blowAt, at + APART_MS) });
+      hold(world, theirs, heir!, null, at);
+    }
     },
     physics: {
       stepMs: STEP_MS,
@@ -318,8 +330,13 @@ export const passThePanic = game({
   })
   .control('pass', swipe('Swipe to pass', ['left', 'right']), (body, dir, world, { t, madeAt }) => {
     const { map } = world;
+    if (!playing(world, t) || (dir !== 'left' && dir !== 'right')) return;
     const bomb = liveOf(map).find((bomb) => body.has === markOf(map, bomb));
-    if (!playing(world, t) || !bomb || (dir !== 'left' && dir !== 'right')) return;
+    if (!bomb) {
+      const coming = liveOf(map).find(({ flight }) => flight && world.bodies[flight.to] === body);
+      if (coming) coming.early = dir;
+      return;
+    }
     const freeAt = bomb.heldAt + paceOf(map).holdMs;
     // Once the fuse is out, only a pass made before that, by a holder who was free to pass, still goes.
     if (bomb.swell && (madeAt > bomb.blowAt || freeAt > bomb.blowAt)) return;
