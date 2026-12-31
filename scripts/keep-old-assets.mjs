@@ -4,8 +4,8 @@
 // A deploy replaces every file of the site, and a build names its scripts, styles and pictures by their content. So a
 // TV or a phone that opened the page before the deploy asks for names the new build no longer has, and gets a 404 for
 // the game it is about to play. This copies the files of the builds before, from the site as it is now, into the new
-// one. `builds.json` lists every file with the time of the last build that made it; one that no build has made for
-// `KEEP_MS` is left behind.
+// one. `builds.json` lists the files of the build it came with, and every file with the time it was last part of the
+// live build (a page can have opened on it until then); a file no live build has had for `KEEP_MS` is left behind.
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -26,10 +26,12 @@ export async function keepOldAssets({ dir, site, now = Date.now(), keepMs = KEEP
 
   const listed = await fetch(new URL(`/${MANIFEST}`, site));
   // A path that is no file is answered with the page itself, so a list is one only if it reads as one.
-  const before = listed.ok ? await listed.json().then((list) => list?.files ?? {}, () => ({})) : {};
-  const old = Object.entries(before).filter(
-    ([name, at]) => NAME.test(name) && !(name in files) && typeof at === 'number' && now - at < keepMs,
-  );
+  const before = listed.ok ? await listed.json().catch(() => null) : null;
+  // The build this one replaces was live until now, whenever it was made.
+  const live = new Set(Array.isArray(before?.built) ? before.built : []);
+  const old = Object.entries(before?.files ?? {})
+    .map(([name, at]) => [name, live.has(name) ? now : at])
+    .filter(([name, at]) => NAME.test(name) && !(name in files) && typeof at === 'number' && now - at < keepMs);
 
   const kept = [];
   await mkdir(assets, { recursive: true });
@@ -44,7 +46,7 @@ export async function keepOldAssets({ dir, site, now = Date.now(), keepMs = KEEP
       kept.push(name);
     }),
   );
-  await writeFile(join(dir, MANIFEST), JSON.stringify({ files }));
+  await writeFile(join(dir, MANIFEST), JSON.stringify({ built, files }));
   return kept.sort();
 }
 

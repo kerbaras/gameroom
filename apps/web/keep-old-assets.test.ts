@@ -39,23 +39,28 @@ test('a deploy keeps the game scripts of the builds before it, so an open page s
   await keepOldAssets({ dir: third, site, now: DAY + 1, fetch: siteOf(second) });
   expect(await assetsOf(third)).toEqual(['count-up-A.js', 'count-up-B.js', 'index-A.js', 'index-B.js', 'index-C.js', 'pic-1.webp']);
   expect(JSON.parse(await readFile(join(third, MANIFEST), 'utf8')).files).toEqual({
-    'count-up-A.js': 0,
-    'index-A.js': 0,
-    'index-B.js': DAY,
+    'count-up-A.js': DAY,
+    'index-A.js': DAY,
+    'index-B.js': DAY + 1,
     'count-up-B.js': DAY + 1,
     'index-C.js': DAY + 1,
     'pic-1.webp': DAY + 1,
   });
 });
 
-test('a file no build has made for two days is left behind', async () => {
+test('a file is left behind two days after the build that replaced it, however long it was live before', async () => {
   const first = await build({ 'count-up-A.js': 'a' });
   await keepOldAssets({ dir: first, site, now: 0, fetch: siteOf(await build({})) });
+  // A week without a deploy: pages opened yesterday still run the first build.
   const second = await build({ 'count-up-B.js': 'b' });
-  await keepOldAssets({ dir: second, site, now: KEEP_MS - 1, fetch: siteOf(first) });
+  await keepOldAssets({ dir: second, site, now: 7 * DAY, fetch: siteOf(first) });
+  expect(await assetsOf(second)).toEqual(['count-up-A.js', 'count-up-B.js']);
   const third = await build({ 'count-up-C.js': 'c' });
-  await keepOldAssets({ dir: third, site, now: KEEP_MS, fetch: siteOf(second) });
-  expect(await assetsOf(third)).toEqual(['count-up-B.js', 'count-up-C.js']);
+  await keepOldAssets({ dir: third, site, now: 7 * DAY + KEEP_MS - 1, fetch: siteOf(second) });
+  expect(await assetsOf(third)).toEqual(['count-up-A.js', 'count-up-B.js', 'count-up-C.js']);
+  const fourth = await build({ 'count-up-D.js': 'd' });
+  await keepOldAssets({ dir: fourth, site, now: 7 * DAY + KEEP_MS, fetch: siteOf(third) });
+  expect(await assetsOf(fourth)).toEqual(['count-up-B.js', 'count-up-C.js', 'count-up-D.js']);
 });
 
 test('a deploy that cannot fetch an old file stops instead of losing it; a name that is no file name is not fetched', async () => {
