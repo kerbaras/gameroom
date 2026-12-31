@@ -41,7 +41,7 @@ const LAGOON: Drum = { look: 'lagoon', beats: BEAT_MS, close: { perfect: PERFECT
 
 export const LEVELS: Array<{ id: string; name: string; is: Drum }> = [
   { id: 'lagoon', name: 'Lagoon', is: LAGOON },
-  { id: 'frost', name: 'Frozen Lake', is: { look: 'frost', beats: [560, 480, 420], close: CLOSE } },
+  { id: 'frost', name: 'Winter Lake', is: { look: 'frost', beats: [560, 480, 420], close: CLOSE } },
   { id: 'volcano', name: 'Volcano', is: { look: 'volcano', beats: 'spells', close: CLOSE } },
 ];
 

@@ -274,7 +274,7 @@ describe('Tug of War levels', () => {
   it('plays the lagoon when no level is picked: the beats and the reach it always had', () => {
     expect(tugOfWar.levels).toEqual([
       { id: 'lagoon', name: 'Lagoon' },
-      { id: 'frost', name: 'Frozen Lake' },
+      { id: 'frost', name: 'Winter Lake' },
       { id: 'volcano', name: 'Volcano' },
     ]);
     playGame(tugOfWar, 2, (g) => {
@@ -287,7 +287,7 @@ describe('Tug of War levels', () => {
     });
   });
 
-  it('beats faster on the frozen lake, and asks for a closer tap', () => {
+  it('beats faster on the winter lake, and asks for a closer tap', () => {
     playGame(tugOfWar, 2, (g) => {
       const { beats, close } = LEVELS[1]!.is;
       for (const [i, beatMs] of (beats as number[]).entries()) {

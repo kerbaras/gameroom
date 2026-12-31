@@ -22,7 +22,7 @@
   --tug-small: url('./art/flower.png');
   background: url('./art/dusk.webp') center bottom 6vw / cover no-repeat, #5b2a8c;
 }
-/* The frozen lake and the volcano: other pictures in the same places. Their skies are 640 pixels across, as the ground is. */
+/* The winter lake and the volcano: other pictures in the same places. Their skies are 640 pixels across, as the ground is. */
 .tug--frost {
   --tug-ground: url('./art/ground-frost.png');
   --tug-tall: url('./art/snow-pine.png');
@@ -50,7 +50,9 @@
 .tug__pip {
   width: 2.6vw; height: 2.6vw; border: 0.5vw solid var(--tug-ink); background: #fff3; box-shadow: 0 0.4vw 0 var(--tug-ink);
 }
-.tug__pip[data-on='true'] { background: currentColor; }
+/* An empty pip is a hole, also over a white cloud. */
+.tug--frost .tug__pip { background: rgb(43 20 64 / 0.35); }
+.tug .tug__pip[data-on='true'] { background: currentColor; }
 
 .tug__beat { position: absolute; left: 50%; top: 0; width: 11vw; height: 11vw; margin-left: -5.5vw; }
 .tug__ring {

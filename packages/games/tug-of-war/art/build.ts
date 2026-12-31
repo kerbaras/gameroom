@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { encodePng } from '../../../../assets/kit/png';
 import { blend, decor, fixture, life, Pic, scenery, tile } from '../../../../assets/kit/worlds/index.js';
 
-// npx tsx packages/games/tug-of-war/art/build.ts: draws the frozen lake and the volcano from the sprite kit's own code.
+// npx tsx packages/games/tug-of-war/art/build.ts: draws the winter lake and the volcano from the sprite kit's own code.
 // The lagoon's pictures were cut from the kit's built sheets (see CREDITS).
 const W = 640;
 /** The gap between the banks, in the middle of the ground. */

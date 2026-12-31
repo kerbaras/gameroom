@@ -148,3 +148,61 @@ test('Tug of War: the ring on the phone stays clear of the words and the bar, up
     await expect.poll(overlaps, { message: `${size.width} x ${size.height}` }).toEqual([]);
   }
 });
+
+/** Where the run leaves its pictures of the TV, when asked for them. */
+const SHOTS = process.env.LEVEL_SHOTS;
+const shot = async (tv: Page, name: string) => {
+  if (SHOTS) await tv.screenshot({ path: `${SHOTS}/${name}.png` });
+};
+
+for (const [ups, { level, look }] of [
+  { level: 'Lagoon', look: 'lagoon' },
+  { level: 'Winter Lake', look: 'frost' },
+  { level: 'Volcano', look: 'volcano' },
+].entries()) {
+  test(`Tug of War: ${level} is pulled to its own beat, from the TV's menu to the results`, async ({ browser }) => {
+    test.setTimeout(150_000);
+    const { tv, joinUrl } = await openTv(browser);
+    const names = ['Ann', 'Bob', 'Cy', 'Dee'];
+    const phones: Page[] = [];
+    for (const name of names) phones.push(await openPhone(browser, joinUrl, name));
+    const [ann, bob, cy, dee] = phones as [Page, Page, Page, Page];
+    await expectSeats(tv, names);
+    await chooseGame(ann, 'Tug of War');
+    for (let i = 0; i < ups; i++) await gesture(ann.getByTestId('gesture'), 'up');
+    await expect(tv.locator('.home__tile--focus [data-testid="home-level"][aria-current="true"]')).toHaveText(level);
+    await shot(tv, `${look}-picked`);
+    await gesture(ann.getByTestId('gesture'));
+    await expect(tv.getByTestId('launch-level')).toHaveText(level);
+    const scene = tv.getByTestId('tug');
+    await expect(scene).toHaveClass(new RegExp(`tug--${look}`));
+    await expect(tv.getByTestId('tug-headline')).toHaveText('Tap on the beat!', { timeout: 10_000 });
+
+    // Both teams in step hold the rope near the middle, on the volcano through a change of beat.
+    const even = phones.map((phone) => tapBeats(phone, look === 'volcano' ? 16 : 6, true));
+    if (look === 'volcano') {
+      await expect(scene).toHaveAttribute('data-turn', /^(faster|slower)$/, { timeout: 10_000 });
+      await shot(tv, `${look}-warned`);
+      await expect(scene).toHaveAttribute('data-turn', /-now$/, { timeout: 5_000 });
+      await tv.waitForTimeout(120);
+      await shot(tv, `${look}-turn`);
+      await expect(scene).not.toHaveAttribute('data-turn', /./, { timeout: 5_000 });
+    } else {
+      await tv.waitForTimeout(3_000);
+    }
+    await shot(tv, `${look}-pulling`);
+    await Promise.all(even);
+    await expect.poll(async () => Math.abs(await rope(tv))).toBeLessThan(0.7);
+
+    // Then Ann and Cy pull alone, to the rings on their phones, and take two rounds.
+    for (const round of [1, 2]) {
+      await expect(tv.getByTestId('tug-headline')).toHaveText(/./, { timeout: 10_000 });
+      while ((await wins(tv, 0)) < round) await Promise.all([tapBeats(ann, 2, true), tapBeats(cy, 2, true)]);
+      await expect(tv.getByTestId('tug-headline')).toHaveText(`Team Sun takes round ${round}!`);
+      await tv.waitForTimeout(250);
+      await shot(tv, `${look}-won-${round}`);
+    }
+    for (const phone of [bob, dee]) expect(await buttonCount(phone)).toBe(0);
+    await expect(tv.getByTestId('results')).toBeVisible({ timeout: 10_000 });
+  });
+}
