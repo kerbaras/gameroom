@@ -9,7 +9,7 @@ import { Logo } from '../Logo';
 import { requestMotion } from '@tapup/engine/client/gestures';
 import { storage } from '../storage';
 import { useRoom } from '../useRoom';
-import { hasWinner, placeOf } from '@tapup/shared/results';
+import { standings } from '@tapup/shared/results';
 import { Controller } from '@tapup/engine/Controller';
 import type { PhoneView } from '@tapup/engine';
 import { useZoomLock } from '../viewport';
@@ -243,18 +243,17 @@ export function Pad({ code }: { code: string }) {
   if (room!.phase === 'results') {
     const scores = room!.results ?? {};
     const locked = whyNot(room!, focusedGame(room!));
-    const rank = placeOf(scores, me.id, room!.quit);
-    const won = hasWinner(scores) && rank === 1;
-    const place = `You came ${rank}${['th', 'st', 'nd', 'rd'][rank] ?? 'th'}`;
+    const game = gameById(room!.gameId ?? '');
+    const mine = standings({ scores, quit: room!.quit, teams: room!.teams, left: room!.leavers.map((p) => p.id), draws: game?.draws }).find((row) => row.players.includes(me.id));
     return (
       <main className="pad pad--in" style={style}>
-        <p className="room-tag">{gameById(room!.gameId ?? '')?.name ?? 'Game'} results</p>
+        <p className="room-tag">{game?.name ?? 'Game'} results</p>
         {notices}
-        {me.id in scores ? (
+        {mine ? (
           <>
-            <AvatarSprite className="badge" avatar={me.avatar} action={won ? 'win' : 'idle'} play />
-            <h1 className="in__title">{won ? 'You won!' : hasWinner(scores) ? place : 'No winner'}</h1>
-            <p className="in__score">{scores[me.id]}</p>
+            <AvatarSprite className="badge" avatar={me.avatar} action={mine.won ? 'win' : 'idle'} play />
+            <h1 className="in__title">{mine.title}</h1>
+            <p className="in__score">{mine.score}</p>
           </>
         ) : (
           <h1 className="in__title">Game over</h1>

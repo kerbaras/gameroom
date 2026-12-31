@@ -126,7 +126,7 @@ test('eight players all fit on the TV results screen, clear of the hint under th
  * read never waits out a game's clock. `looks` are the avatars the phones join with.
  */
 async function showResults(browser: Browser, names: string[], end: (room: RoomState) => Partial<RoomState>, looks: Avatar[] = []) {
-  const screens: Array<{ show(): void }> = [];
+  const screens: Array<{ seated(): boolean; show(): void }> = [];
   const listen = (page: Page) =>
     page.routeWebSocket(/./, (socket) => {
       let room: RoomState | undefined;
@@ -137,6 +137,7 @@ async function showResults(browser: Browser, names: string[], end: (room: RoomSt
         socket.send(message);
       });
       screens.push({
+        seated: () => room?.players.length === names.length,
         show() {
           const msg: ServerMsg = { t: 'room', d: { ...room!, phase: 'results', ...end(room!) } };
           socket.send(JSON.stringify(msg));
@@ -154,7 +155,9 @@ async function showResults(browser: Browser, names: string[], end: (room: RoomSt
     );
   }
   await expectSeats(tv, names);
-  for (const screen of screens) screen.show();
+  // A phone hears of the last seat a moment after the TV draws it.
+  await expect.poll(() => screens.filter((screen) => screen.seated()).length).toBe(names.length + 1);
+  for (const screen of screens.filter((screen) => screen.seated())) screen.show();
   await expect(tv.getByTestId('result').first()).toBeVisible();
   return { tv, phones };
 }

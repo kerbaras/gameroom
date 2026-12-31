@@ -271,6 +271,7 @@ export const toyboxTussle = game({
       return table;
     },
     score: (s, playerId) => s.stars[sideOf(s, playerId)]!,
+    draws: true,
     leave(s, playerId, phase) {
       const side = sideOf(s, playerId);
       s.sides[side] = null;

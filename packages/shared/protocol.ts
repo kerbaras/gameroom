@@ -82,6 +82,8 @@ export const RoomState = z.object({
   leavers: z.array(Player),
   /** Ids of the players in `results` who left a game won by staying to the end: they place after those who stayed on the same score. */
   quit: z.array(z.string()),
+  /** The team of each player in `results`, for a game played in teams: the results then place teams, not players. */
+  teams: z.record(z.string(), z.number()).nullable(),
   maxPlayers: z.number(),
   /** The game the host started that the room has yet to begin, while it waits for screens to load a new build. A room from before this leaves it out. */
   starting: z.string().nullable().optional(),
