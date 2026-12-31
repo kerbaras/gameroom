@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { GameUi } from '@tapup/engine/game-sdk';
+import { liveBuild } from './build';
 import type { Link, Status } from './net';
 
 /**
@@ -44,6 +45,8 @@ const LOADERS: Record<string, () => Promise<GameUi>> = {
 };
 
 const RETRY_MS = 1_000;
+/** How long the site has to answer before a page counts it as out of reach. */
+const ANSWER_MS = 5_000;
 /** How long the cursor rests on a game before it is fetched, so swiping through the menu fetches nothing. */
 const REST_MS = 300;
 const RELOADED = 'gameroom.reloaded';
@@ -57,7 +60,7 @@ const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
  * A deploy replaces every file, so a page from before it asks for one that is gone: only a new page finds the game.
  * Once per failing game, so a server that is really down is not hammered with page loads.
  */
-function reloadOnce(id: string) {
+function reloadOnce(id: string, reload: () => void) {
   try {
     if (sessionStorage.getItem(RELOADED) === id) return;
     sessionStorage.setItem(RELOADED, id);
@@ -65,7 +68,7 @@ function reloadOnce(id: string) {
     // Storage is blocked, so nothing would stop a second reload: keep retrying on this page instead.
     return;
   }
-  location.reload();
+  reload();
 }
 
 /** The game arrived, so the next deploy that strands this page may reload it again. */
@@ -78,15 +81,21 @@ function forgetReload(id: string) {
 }
 
 /** Keeps asking until the game arrives: a phone on a bad connection gets it late, not never. */
-async function fetchUi(id: string, load: () => Promise<GameUi>): Promise<GameUi> {
+export async function fetchUi(
+  id: string,
+  load: () => Promise<GameUi>,
+  site: () => Promise<string | undefined> = liveBuild,
+  reload: () => void = () => location.reload(),
+): Promise<GameUi> {
   for (let failures = 1; ; failures++) {
     try {
       const ui = await load();
       forgetReload(id);
       return ui;
     } catch {
-      // A page that was offline for its second try still reloads once it is back: some browsers never refetch a failed import.
-      if (failures >= 2 && navigator.onLine) reloadOnce(id);
+      // Only a site that answers has a page to load: without one the browser shows its own error page, and nothing brings
+      // the game back. A page that was cut off still reloads once it is back: some browsers never refetch a failed import.
+      if (failures >= 2 && (await Promise.race([site(), pause(ANSWER_MS)]))) reloadOnce(id, reload);
       await pause(RETRY_MS * Math.min(failures, 5));
     }
   }

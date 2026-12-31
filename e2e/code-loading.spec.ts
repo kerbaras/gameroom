@@ -51,3 +51,31 @@ test('a TV that cannot fetch a game asks again, then reloads itself and shows it
   await expect(tv.locator('.stage > *')).not.toHaveCount(0, { timeout: 15_000 });
   expect(reloads).toBe(1);
 });
+
+test('a TV that cannot reach the site while it fetches a game stays on its page, and shows the game once the site is back', async ({ browser }) => {
+  let down = true;
+  let pages = 0;
+  const { tv, joinUrl } = await openTv(browser, undefined, async (page) => {
+    await page.route(/\/assets\/count-up-.*\.js$/, (route) => (down ? route.abort('connectionrefused') : route.continue()));
+  });
+  const phones: Page[] = [];
+  for (const name of ['Ann', 'Bob']) phones.push(await openPhone(browser, joinUrl, name));
+  await expectSeats(tv, ['Ann', 'Bob']);
+  const [ann] = phones as [Page, Page];
+  const home = new URL('/', tv.url()).href;
+  await tv.route(home, (route) => (down ? route.abort('connectionrefused') : route.continue()));
+  tv.on('request', (request) => request.isNavigationRequest() && pages++);
+
+  await chooseGame(ann, 'Count Up');
+  await gesture(ann.getByTestId('gesture'));
+  await expect(tv.locator('.launch')).toBeVisible();
+  // Long enough for more than the two tries after which it loads its page again.
+  await tv.waitForTimeout(4_000);
+  expect(pages).toBe(0);
+  await expect(tv.locator('.launch__title')).toHaveText('Count Up');
+
+  down = false;
+  await expect(tv.getByTestId('stage')).toHaveAttribute('data-game', 'count-up');
+  await expect(tv.locator('.stage > *')).not.toHaveCount(0, { timeout: 20_000 });
+  expect(pages).toBeLessThanOrEqual(1);
+});
