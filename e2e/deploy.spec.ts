@@ -206,7 +206,8 @@ async function openJoinScreen(browser: Browser, code: string) {
 async function startCountUp(tv: Page, ann: Page, bob: Page) {
   await chooseGame(ann, 'Count Up');
   await gesture(ann.getByTestId('gesture'));
-  await expect(tv.getByText(/^Tap!/)).toBeVisible({ timeout: 10_000 });
+  // Screens that stay on the page before hold the start for as long as the room waits at most.
+  await expect(tv.getByText(/^Tap!/)).toBeVisible({ timeout: 25_000 });
   for (let i = 0; i < 3; i++) await gesture(bob.getByTestId('gesture'));
   await expect(tv.getByTestId('cu-racer').nth(1).locator('.cu__count')).toHaveText('3');
 }
@@ -388,10 +389,45 @@ test('deploy: a screen that cannot move to the new build does not hold the game 
   await deployed(tv, ann);
   await gesture(ann.getByTestId('gesture'));
 
-  await expect(tv.getByText(/^Tap!/)).toBeVisible({ timeout: 20_000 });
+  await expect(tv.getByText(/^Tap!/)).toBeVisible({ timeout: 30_000 });
   expect(await buildOf(tv)).toContain(next);
   expect(await buildOf(ann)).toContain(next);
   expect(await buildOf(bob)).not.toContain(next);
+  await gesture(bob.getByTestId('gesture'));
+  await expect(tv.getByTestId('cu-racer').nth(1).locator('.cu__count')).toHaveText('1');
+});
+
+test('deploy: a start waits for a screen that came back on the page before, until it has moved', async ({ browser }) => {
+  test.skip(process.env.E2E_SERVER !== 'worker', 'the Node server keeps its rooms in memory only');
+  test.setTimeout(90_000);
+  const { tv, ann, bob, screens, next } = await openOldRoom(browser);
+  await chooseGame(ann, 'Count Up');
+  // The site is not settled: the first page Bob's phone loads is still the old one, so it is back in the room behind.
+  let stale = 1;
+  await bob.route(/^[^?]*\/(j\/[A-Z]+)?$/, (route) =>
+    route.request().isNavigationRequest() && stale-- > 0
+      ? route.continue({ headers: { ...route.request().headers(), [OLD]: '1' } })
+      : route.fallback(),
+  );
+  // No game ever shows on Bob's old page.
+  const behind: string[] = [];
+  await bob.exposeFunction('sawGame', () => behind.push(bob.url()));
+  await bob.addInitScript((old) => {
+    addEventListener('DOMContentLoaded', () => {
+      if (!document.querySelector(`script[src$="${old}"]`)) return;
+      new MutationObserver(() => {
+        if (document.querySelector('.pad__game')) void (window as unknown as { sawGame(): void }).sawGame();
+      }).observe(document, { childList: true, subtree: true });
+    });
+  }, (await buildOf(bob)).split('/').pop()!);
+
+  await deployed(...screens);
+  await gesture(ann.getByTestId('gesture'));
+
+  // Longer than the room waits for a screen that is away, and within the longest it holds a start.
+  await expect(tv.getByText(/^Tap!/)).toBeVisible({ timeout: 25_000 });
+  for (const screen of screens) expect(await buildOf(screen)).toContain(next);
+  expect(behind).toEqual([]);
   await gesture(bob.getByTestId('gesture'));
   await expect(tv.getByTestId('cu-racer').nth(1).locator('.cu__count')).toHaveText('1');
 });
