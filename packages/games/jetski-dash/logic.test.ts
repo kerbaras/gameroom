@@ -1,12 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import type { ControlInput } from '@tapup/engine';
 import { playGame } from '@tapup/engine/testing';
-import { across, ABREAST_MS, APART, buildCourse, HULL, KINDS, LANE_PX, MAX_BEHIND_MS, jetskiDash, METRES_PER_MS, ROWS, RUN_MS, SLOTS, slotX, SPIN_MS, STALE_MS, STEP_MS, stepRace, type Mark, type Rider } from './logic';
+import { across, ABREAST_MS, APART, BAYS, bayOf, buildCourse, HULL, KINDS, LANE_PX, LEVELS, markX, MAX_BEHIND_MS, jetskiDash, METRES_PER_MS, metres, runMs, SLOTS, slotX, SPIN_MS, STALE_MS, STEP_MS, stepRace, type BayId, type Mark, type Rider } from './logic';
+
+const ROWS = BAYS.lagoon.rows;
+const RUN_MS = runMs(BAYS.lagoon);
 
 interface TvView {
   startsAt: number;
   t: number;
   seed: number;
+  bay?: BayId;
   riders: Record<string, Rider>;
   final: Record<string, number> | null;
 }
@@ -18,14 +22,16 @@ const rowsOf = (course: Mark[]) => [...new Set(course.map((m) => m.at))].map((at
 /** Steers player `i` at the nearest open water in the next row, deciding every `everyMs` and reaching the server `lagMs` late. */
 function autopilot(g: Game, i: number, everyMs: number, lagMs = 0) {
   const id = g.players[i]!.id;
-  const course = buildCourse(g.tv().seed);
+  const course = buildCourse(g.tv().seed, bayOf(g.tv().bay));
   const pending: Array<{ due: number; steer: number; at: number }> = [];
   return () => {
     const f = g.tv().riders[id];
     const next = f && course[f.next];
     if (f && next) {
       const row = course.filter((m) => m.at === next.at);
-      const open = Array.from({ length: SLOTS }, (_, slot) => slotX(slot)).filter((x) => row.every((m) => Math.abs(m.x - x) > m.r + HULL + 0.02));
+      // Where the row will be when the jetski reaches it.
+      const then = g.tv().t + next.at - f.d;
+      const open = Array.from({ length: SLOTS }, (_, slot) => slotX(slot)).filter((x) => row.every((m) => Math.abs(markX(m, then) - x) > m.r + HULL + 0.02));
       const target = open.sort((a, b) => Math.abs(a - f.x) - Math.abs(b - f.x))[0]!;
       // Aim for where the jetski will be once it has straightened, not where it is.
       const steer = Math.max(-1, Math.min(1, (target - (f.x + f.v * 0.12)) * 12));
@@ -39,7 +45,7 @@ function autopilot(g: Game, i: number, everyMs: number, lagMs = 0) {
   };
 }
 
-function raceWith(seed: number, lagMs: number, players = 2) {
+function raceWith(seed: number, lagMs: number, players = 2, level?: BayId) {
   return playGame(
     jetskiDash,
     players,
@@ -48,7 +54,7 @@ function raceWith(seed: number, lagMs: number, players = 2) {
       const pilot = autopilot(g as unknown as Game, 0, 100, lagMs);
       while (g.scores === null && g.now() < 1_000_000 + READY + RUN_MS * 3) pilot();
     },
-    { seed },
+    { seed, level },
   );
 }
 
@@ -380,5 +386,94 @@ describe('Jetski Dash', () => {
       g.advance(RUN_MS * 2);
     });
     expect(Object.keys(game.scores!)).toEqual(['p1', 'p2']);
+  });
+
+  describe('bays', () => {
+    it('offers the Lagoon, the Reef and the Rapids, and a race that names none is on the Lagoon', () => {
+      expect(jetskiDash.levels).toEqual([
+        { id: 'lagoon', name: 'Lagoon' },
+        { id: 'reef', name: 'Reef' },
+        { id: 'rapids', name: 'Rapids' },
+      ]);
+      for (const level of [undefined, 'lagoon', 'nowhere']) {
+        playGame(jetskiDash, 2, (g) => expect((g.tv() as TvView).bay).toBe('lagoon'), { seed: 3, level });
+      }
+      expect(buildCourse(42)).toEqual(buildCourse(42, BAYS.lagoon));
+    });
+
+    it('the Lagoon is the course it always was', () => {
+      // A seed's marks and the line, as they were before there were bays.
+      const course = buildCourse(1);
+      expect(course.every((m) => m.drift === undefined && KINDS[m.kind] !== 'coral')).toBe(true);
+      expect(course).toHaveLength(110);
+      expect(course[0]).toEqual({ at: 2_600, x: 0.09154522321932018, r: 0.0390625, kind: 3 });
+      expect(course.at(-1)).toEqual({ at: 46_240, x: 0.25613113612495364, r: 0.046875, kind: 2 });
+      expect(RUN_MS).toBe(48_440);
+      expect(metres(RUN_MS, BAYS.lagoon)).toBe(Math.round(RUN_MS * METRES_PER_MS * 10) / 10);
+    });
+
+    it('every bay keeps open water one slot away in every row', () => {
+      for (const { is } of LEVELS) {
+        for (const seed of [1, 2, 3, 99, 12345]) {
+          const rows = rowsOf(buildCourse(seed, BAYS[is]));
+          expect(rows).toHaveLength(BAYS[is].rows);
+          for (const row of rows) {
+            const taken = Array.from({ length: SLOTS }, (_, slot) => row.some((m) => Math.abs(m.x - slotX(slot)) < 0.08));
+            for (let slot = 0; slot + 2 < SLOTS; slot++) expect(taken[slot] && taken[slot + 1] && taken[slot + 2]).toBe(false);
+            expect(taken.includes(false)).toBe(true);
+          }
+        }
+      }
+    });
+
+    it('the Reef has more in the way than the Lagoon, coral among it, and is as long', () => {
+      for (const seed of [1, 7, 42]) {
+        const [lagoon, reef] = [buildCourse(seed), buildCourse(seed, BAYS.reef)];
+        expect(reef.length).toBeGreaterThan(lagoon.length * 1.35);
+        expect(reef.filter((m) => KINDS[m.kind] === 'coral').length).toBeGreaterThan(reef.length / 4);
+        expect(reef.some((m) => m.drift)).toBe(false);
+      }
+      expect(Math.abs(runMs(BAYS.reef) - RUN_MS)).toBeLessThan(2_000);
+    });
+
+    it('the Rapids are ridden faster, and their buoys drift across the water without closing the gap beside them', () => {
+      const course = buildCourse(7, BAYS.rapids);
+      const buoys = course.filter((m) => m.drift);
+      expect(buoys.length).toBeGreaterThan(course.length / 4);
+      expect(buoys.every((m) => KINDS[m.kind] === 'buoy')).toBe(true);
+      const buoy = buoys[0]!;
+      const seen = Array.from({ length: 300 }, (_, i) => markX(buoy, i * 10));
+      expect(Math.max(...seen) - Math.min(...seen)).toBeCloseTo(BAYS.rapids.drift * 2, 2);
+      // Rows come sooner than anywhere on the Lagoon, and a second of riding is more metres.
+      const gaps = (c: Mark[]) => rowsOf(c).map((row, i, rows) => (i ? row[0]!.at - rows[i - 1]![0]!.at : Infinity));
+      expect(Math.max(...gaps(course).slice(1))).toBeLessThan(Math.max(...gaps(buildCourse(7)).slice(1)));
+      expect(metres(10_000, BAYS.rapids)).toBeGreaterThan(metres(10_000, BAYS.lagoon));
+    });
+
+    it('a rider who reads the water gets down every bay, and the harder ones cost more spins', () => {
+      const spins: Record<string, number> = {};
+      for (const { id } of LEVELS) {
+        spins[id] = 0;
+        for (const seed of [1, 7, 42, 99]) {
+          const game = raceWith(seed, 0, 2, id);
+          const full = metres(runMs(BAYS[id]), BAYS[id]);
+          expect(game.scores!.p1).toBe(full);
+          expect(game.scores!.p2).toBeLessThan(full - 25);
+          spins[id]! += (game.tv() as unknown as TvView).riders.p2!.hits;
+        }
+      }
+      // Riding straight through, never steering: the bays in order of what they throw at you.
+      expect(spins.reef).toBeGreaterThan(spins.lagoon!);
+      expect(spins.rapids).toBeGreaterThan(spins.lagoon!);
+    });
+
+    it('every bay stays winnable when every lean reaches the server 250 ms late', () => {
+      for (const { id } of LEVELS) {
+        for (const seed of [1, 7, 42]) {
+          const game = raceWith(seed, 250, 2, id);
+          expect(game.scores!.p1).toBeGreaterThan(metres(runMs(BAYS[id]) - 8 * SPIN_MS, BAYS[id]));
+        }
+      }
+    });
   });
 });
