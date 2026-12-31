@@ -151,10 +151,10 @@
 .controller__face { height: min(13rem, 28vh); margin-top: min(3rem, 7vh); }
 .controller__option { max-width: 100%; font-size: 3rem; overflow-wrap: anywhere; }
 .controller__picture { display: block; min-height: 0; border: var(--block); border-radius: var(--radius); overflow: hidden; }
-.controller__picture svg { display: block; width: auto; height: min(22rem, 42vh); }
+.controller__picture > svg { display: block; width: auto; height: min(22rem, 42vh); }
 .controller--write .controller__pick .controller__control { gap: 0.3rem; padding: 0.4rem; }
 .controller--write .controller__pick .controller__cue { height: 2.4rem; }
-.controller--write .controller__picture svg { height: min(20rem, 100vh - 29rem); }
+.controller--write .controller__picture > svg { height: min(20rem, 100vh - 29rem); }
 .controller--pictures .controller__option { font-size: 1.6rem; }
 .controller__dots { display: flex; gap: 0.6rem; }
 .controller__dots i { width: 0.8rem; height: 0.8rem; border-radius: 50%; background: currentColor; opacity: 0.3; }
@@ -176,7 +176,7 @@
   .controller__pick .controller__control { gap: 0.3rem; padding: 0.4rem; }
   .controller__pick .controller__cue { height: 2.4rem; }
   .controller__lock { width: 2.4rem; height: 2.4rem; font-size: 1.6rem; }
-  .controller__picture svg { height: 48vh; }
+  .controller__picture > svg { height: 48vh; }
   .controller__face { height: 22vh; margin-top: 6vh; }
   .controller__option { font-size: 2rem; }
   .controller--hand:not(.controller--idle) { flex-direction: row; }
@@ -195,7 +195,7 @@
   .controller__write { grid-template-columns: minmax(0, 1fr) 9rem; }
   .controller--write .controller__controls:has(.controller__pick) { grid-template: minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1fr); }
   .controller--write .controller__controls:has(.controller__pick) .controller__write { grid-template-columns: minmax(0, 1fr); align-content: start; }
-  .controller--write .controller__picture svg { height: calc(100vh - 18.5rem); }
+  .controller--write .controller__picture > svg { height: calc(100vh - 18.5rem); }
 }
 @media (max-height: 30rem) {
   .controller--draw { flex-direction: row; }
