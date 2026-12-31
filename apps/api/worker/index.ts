@@ -12,6 +12,8 @@ export interface Env {
 
 /** How many codes a new TV is offered before it is told to come back later. */
 const OPEN_TRIES = 8;
+/** Longer than any script's path: a socket carries its build for as long as it is open. */
+const MAX_BUILD = 200;
 
 const notFound = () => Response.json({ error: 'not found' }, { status: 404 });
 
@@ -32,16 +34,24 @@ async function socket(req: Request, url: URL, env: Env): Promise<Response> {
   if (req.headers.get('Upgrade') !== 'websocket') return new Response('expected a WebSocket', { status: 426 });
   const room = (code: string) => env.ROOMS.get(env.ROOMS.idFromName(code));
 
+  // The build the page is on, for a room that will not start a game on a page behind its own.
+  const build = url.searchParams.get('build')?.slice(0, MAX_BUILD);
+  const to = (code: string, open = false) => {
+    const at = new URL(`${url.origin}/ws?room=${code}`);
+    if (open) at.searchParams.set('open', '1');
+    if (build) at.searchParams.set('build', build);
+    return new Request(at, req);
+  };
   const asked = url.searchParams.get('room');
   if (asked !== null) {
     const code = RoomCode.safeParse(asked);
     if (!code.success || !codeAllowed(code.data)) return noRoom();
-    return room(code.data).fetch(new Request(`${url.origin}/ws?room=${code.data}`, req));
+    return room(code.data).fetch(to(code.data));
   }
   for (let i = 0; i < OPEN_TRIES; i++) {
     const code = randomCode();
     if (!codeAllowed(code)) continue;
-    const res = await room(code).fetch(new Request(`${url.origin}/ws?room=${code}&open=1`, req));
+    const res = await room(code).fetch(to(code, true));
     if (res.status !== 409) return res;
   }
   return new Response('no free room code', { status: 503 });
