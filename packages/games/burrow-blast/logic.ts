@@ -54,8 +54,8 @@ interface Mole extends Aim {
   out: Out | null;
   /** Health taken from other moles. */
   dealt: number;
-  /** How many moles were already out when this one went. */
-  outlasted: number;
+  /** How many moles were already out when this one went. A game saved before this was kept has none for those already out. */
+  outlasted?: number;
 }
 
 export interface Shot {
@@ -274,7 +274,7 @@ export const burrowBlast = game({
     // The winner's bonus is the most anyone else can have dealt, so the last mole standing always tops the table.
     score(s, playerId) {
       const mole = s.moles.find((m) => m.id === playerId)!;
-      return mole.dealt + OUTLAST * (mole.out ? mole.outlasted : out(s)) + (winner(s)?.id === playerId ? MAX_HP * (s.players - 1) : 0);
+      return mole.dealt + OUTLAST * (mole.out ? (mole.outlasted ?? 0) : out(s)) + (winner(s)?.id === playerId ? MAX_HP * (s.players - 1) : 0);
     },
     // The last one standing is shown before the results.
     fewest: 1,
