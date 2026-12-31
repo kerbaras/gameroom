@@ -32,8 +32,9 @@ const screenOf = (binding: Binding) => (binding.role === 'tv' ? 'tv' : binding.s
 
 /** A start the room is holding back while screens move to its build. */
 interface HeldStart {
-  hostId: string;
+  /** The start the room's host asked for last, and the seat that asked. */
   raw: unknown;
+  by: string;
   /** The screens sent for the new build. */
   moving: string[];
   /** How many more times it waits for a screen that is still away when its time is up. */
@@ -175,11 +176,16 @@ export class RoomObject extends DurableObject<Env> {
     const msg = raw as { t?: unknown; d?: { action?: unknown } } | null;
     if (msg?.t !== 'menu' || msg.d?.action !== 'start') return false;
     if (!room || room.phase === 'playing' || host?.role !== 'pad' || host.seatId !== room.hostId) return false;
-    if (this.held) return true;
+    if (this.held) {
+      // The host may be another player by now, or have picked another game.
+      this.held.raw = raw;
+      this.held.by = host.seatId;
+      return true;
+    }
     if (this.build === undefined) return false;
     const moving = this.sendBehind();
     if (moving.length === 0) return false;
-    this.held = { hostId: host.seatId, raw, moving, waits: MAX_WAITS, timer: setTimeout(() => this.startHeld(), UPDATE_MS) };
+    this.held = { raw, by: host.seatId, moving, waits: MAX_WAITS, timer: setTimeout(() => this.startHeld(), UPDATE_MS) };
     return true;
   }
 
@@ -214,7 +220,7 @@ export class RoomObject extends DurableObject<Env> {
   }
 
   /**
-   * Starts the game the host asked for, on the socket the host has now. A start the room turns down while a screen is
+   * Starts the game the host asked for, on the socket the room's host has now. A start the room turns down while a screen is
    * still loading its new page (the host's own, or a player the game cannot do without) waits for it a little longer.
    */
   private startHeld(): void {
@@ -222,15 +228,18 @@ export class RoomObject extends DurableObject<Env> {
     const held = this.held;
     clearTimeout(held.timer);
     this.held = undefined;
-    const host = this.ctx.getWebSockets().find((ws) => {
-      const binding = attached(ws)?.binding;
-      return binding?.role === 'pad' && binding.seatId === held.hostId;
-    });
+    const pad = (seatId: string | null | undefined) =>
+      this.ctx.getWebSockets().find((ws) => {
+        const binding = attached(ws)?.binding;
+        return binding?.role === 'pad' && binding.seatId === seatId;
+      });
     const away = held.moving.some((screen) => !this.connected(screen));
-    if (away && held.waits > 0 && (!host || !this.hub.canStart(this.code, held.raw))) {
+    if (away && held.waits > 0 && (!pad(held.by) || !this.hub.canStart(this.code, held.raw))) {
       this.held = { ...held, waits: held.waits - 1, timer: setTimeout(() => this.startHeld(), UPDATE_MS) };
       return;
     }
+    // The one who asked may have handed the room over meanwhile.
+    const host = pad(this.store.get(this.code)?.hostId);
     if (host) this.hub.handle(this.connFor(host), held.raw);
     this.settle();
   }

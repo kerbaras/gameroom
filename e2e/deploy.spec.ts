@@ -338,6 +338,29 @@ test('deploy: a start held for a host whose phone is slow to load the new page s
   await expect(tv.getByTestId('cu-racer').nth(1).locator('.cu__count')).toHaveText('1');
 });
 
+test('deploy: a start held while the host hands over is the new host\'s to change, and still goes ahead by itself', async ({ browser }) => {
+  test.skip(process.env.E2E_SERVER !== 'worker', 'the Node server keeps its rooms in memory only');
+  test.setTimeout(90_000);
+  const { tv, ann, bob, screens, next } = await openOldRoom(browser);
+  await chooseGame(ann, 'Count Up');
+
+  // Ann's phone is away over the new page's script for longer than a host is waited for, so Bob becomes the host.
+  await ann.route(`${front}/assets/${next}.js`, async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 12_000));
+    await route.continue();
+  });
+  await deployed(...screens);
+  await gesture(ann.getByTestId('gesture'));
+
+  // The remote is Bob's once he is the host.
+  await expect(bob.getByTestId('remote-game')).toBeVisible({ timeout: 10_000 });
+  await chooseGame(bob, 'Jetski Dash');
+  await gesture(bob.getByTestId('gesture'));
+
+  await expect(tv.getByTestId('stage')).toHaveAttribute('data-game', 'jetski-dash', { timeout: 25_000 });
+  for (const screen of [tv, bob]) expect(await buildOf(screen)).toContain(next);
+});
+
 test('deploy: a phone on the page before that takes a seat while a start is held moves too, before the game starts', async ({ browser }) => {
   test.skip(process.env.E2E_SERVER !== 'worker', 'the Node server keeps its rooms in memory only');
   test.setTimeout(90_000);
