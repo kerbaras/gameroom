@@ -80,6 +80,7 @@ A game that is not played in one moving world has a table and phases instead: `g
 
 - **No I/O, no `Date.now()`, no `Math.random()`.** The time and the random numbers are the ones your functions are given. That is what makes the headless tests deterministic.
 - **Change the world or the table in place.** After each input and timer the engine sends the views that changed, in full. There are no diffs to write, and a phone that reconnects gets its view again.
+- **Everything the game knows is in the world or the table, as plain data.** The server stores it while the game runs and goes on from it after a restart (every deploy is one): objects, arrays, `Set` and `Map` survive, a function or a value kept in a module variable does not. `packages/games/restart.test.ts` checks every game.
 - **Secrets stay out of `tv`.** Dice, the true answer, who the liar is: only in the state and in what `phone` or `scene` returns for the player who may see them.
 - **Survive a player leaving.** A phone that is away keeps its seat for 60 s, and the console marks its avatar on the TV. After that `leave` runs: skip their turn, and never wait on them. The results still rank them with the score they had.
 - Keep views small (a few KB). They are sent whole.

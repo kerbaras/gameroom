@@ -11,13 +11,23 @@ const KEY_FLINGS: Partial<Record<SwipeDir, Fling>> = {
   right: { power: 0.6, aim: 0.3 },
 };
 
-/** Hold, swing the phone and let go to throw, or flick up. A swing too soft to count throws nothing and says so. */
-export function FlingSurface({ label, flick, disabled, send }: {
+/**
+ * Hold, swing the phone and let go to throw, or flick up. A swing too soft to count throws nothing and says so. After
+ * a throw the surface is shut until the server has answered it: on a slow link a second one would be felt and then lost.
+ */
+export function FlingSurface({ label, flick, heard, disabled: off, send }: {
   label: string;
   flick: string;
+  /** How many of this phone's throws have reached the server. */
+  heard: number;
   disabled: boolean;
   send: (value: Fling) => void;
 }) {
+  /** What `heard` was when the throw still on its way was made. */
+  const [thrownAt, setThrownAt] = useState<number>();
+  const disabled = off || thrownAt === heard;
+  // An answer opens the surface, and so does a new round: its count starts again, and a throw too late for the last one has no answer.
+  useEffect(() => setThrownAt(undefined), [heard, off]);
   const canSwing = useMotionAccess() === 'granted';
   const surface = useRef<HTMLDivElement>(null);
   const path = useRef<Touch[] | null>(null);
@@ -46,7 +56,9 @@ export function FlingSurface({ label, flick, disabled, send }: {
     setWeak(!thrown);
     // The hand tells a throw from a swing too soft to count, without a look at the phone.
     navigator.vibrate?.(thrown ? 30 : [20, 60, 20]);
-    if (thrown) send(thrown);
+    if (!thrown) return;
+    setThrownAt(heard);
+    send(thrown);
   };
   /** The finger lifted: a flick up the screen is a throw, and so is letting go at the end of a swing. */
   const letGo = () => {

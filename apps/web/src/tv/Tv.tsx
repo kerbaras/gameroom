@@ -16,9 +16,10 @@ const TV_ROOM = 'gameroom.tv.room';
 
 function Results({ room }: { room: RoomState }) {
   const scores = room.results ?? {};
-  const ranked = [...room.players, ...room.leavers].filter((p) => p.id in scores).sort((a, b) => scores[b.id]! - scores[a.id]!);
+  const place = (playerId: string) => placeOf(scores, playerId, room.quit);
+  const ranked = [...room.players, ...room.leavers].filter((p) => p.id in scores).sort((a, b) => place(a.id) - place(b.id));
   const host = room.players.find((p) => p.id === room.hostId)?.name ?? 'Host';
-  const won = (playerId: string) => hasWinner(scores) && placeOf(scores, playerId) === 1;
+  const won = (playerId: string) => hasWinner(scores) && place(playerId) === 1;
   return (
     <section className="results" data-testid="results">
       <h2 className="results__title">{gameById(room.gameId ?? '')?.name ?? 'Game'} results</h2>
@@ -28,7 +29,7 @@ function Results({ room }: { room: RoomState }) {
             key={p.id}
             className={won(p.id) ? 'results__row--first' : undefined}
             style={{ '--player': p.color } as React.CSSProperties} data-testid="result">
-            <span className="results__rank">{hasWinner(scores) ? placeOf(scores, p.id) : '–'}</span>
+            <span className="results__rank">{hasWinner(scores) ? place(p.id) : '–'}</span>
             <AvatarSprite
               className="results__avatar"
               avatar={p.avatar}

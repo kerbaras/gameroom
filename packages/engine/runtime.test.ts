@@ -2,7 +2,7 @@ import { expect, test } from 'vitest';
 import { z } from 'zod';
 import { defineGame } from './game-sdk';
 import { playGame } from './testing';
-import { seededRng } from './runtime';
+import { GameRuntime, seededRng, type SavedGame } from './runtime';
 
 const first = (seed: bigint) => {
   const rng = seededRng(seed);
@@ -114,4 +114,71 @@ test('the score a player had when they left is kept for the results', () => {
   });
   expect(scores).toEqual({ p2: 1, p3: 0 });
   expect(left).toEqual({ p1: 2 });
+});
+
+test('a generator told how many numbers were drawn gives the ones that follow', () => {
+  const rng = seededRng(99n);
+  const all = Array.from({ length: 40 }, rng);
+  for (const drawn of [0, 1, 3, 4, 5, 17, 39]) {
+    const rest = seededRng(99n, drawn);
+    expect(all.slice(drawn).map(() => rest())).toEqual(all.slice(drawn));
+  }
+});
+
+/** Deals a random card every second, and keeps a Set, which a game's state may hold. */
+const dealer = defineGame({
+  id: 'dealer',
+  name: 'Dealer',
+  blurb: '',
+  minPlayers: 1,
+  maxPlayers: 8,
+  input: z.object({ pick: z.number() }),
+  init(ctx) {
+    ctx.setTimer('deal', 1000);
+    return { cards: [] as number[], picks: new Set<number>(), late: 0 };
+  },
+  onInput(s, _ctx, _playerId, input) {
+    s.picks.add(input.pick);
+  },
+  onTimer(s, ctx) {
+    s.cards.push(Math.floor(ctx.rng() * 1000));
+    s.late = ctx.now();
+    if (s.cards.length === 5) ctx.end({});
+    else ctx.setTimer('deal', 1000);
+  },
+  tvView: (s) => ({ cards: s.cards, picks: [...s.picks] }),
+  padView: () => null,
+});
+
+test('a saved game goes on with the same state, random numbers, timers and replayed inputs', () => {
+  const uncut = playGame(dealer, 2, (g) => g.advance(5000), { seed: 5 });
+
+  let saved: SavedGame | null = null;
+  playGame(dealer, 2, (g) => {
+    g.advance(2400);
+    g.input(0, { pick: 7 });
+    saved = structuredClone(g.save());
+  }, { seed: 5 });
+  expect(saved).toMatchObject({ gameId: 'dealer', timers: { deal: 1_003_000 }, players: ['p1', 'p2'] });
+
+  // The server is back 300 ms later: the timer that had 600 ms left fires 300 ms in.
+  const resumed = playGame(dealer, saved!, (g) => {
+    expect(g.tv()).toBeUndefined();
+    g.advance(299);
+    g.input(1, { pick: 9 });
+    expect(g.tv()).toEqual({ cards: uncut.tv().cards.slice(0, 2), picks: [7, 9] });
+    g.advance(1);
+    expect(g.tv().cards).toEqual(uncut.tv().cards.slice(0, 3));
+    g.advance(2000);
+  }, { startAt: 1_002_700 });
+  expect(resumed.tv().cards).toEqual(uncut.tv().cards);
+  expect(resumed.scores).toEqual({});
+  expect(resumed.save()).toBeNull();
+});
+
+test('a timer that came due while the server was away fires as soon as the game goes on', () => {
+  let saved: SavedGame | null = null;
+  playGame(dealer, 1, (g) => void (saved = structuredClone(g.save())));
+  const resumed = playGame(dealer, saved!, (g) => g.advance(0), { startAt: 1_060_000 });
+  expect(resumed.tv().cards).toHaveLength(1);
 });
