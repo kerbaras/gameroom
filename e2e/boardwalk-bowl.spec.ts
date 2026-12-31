@@ -168,3 +168,59 @@ test('Boardwalk Bowl: on a slow link a second throw made before the first is ans
   await expect(box).toHaveText(/^[1-9][-1-9/]$/, { timeout: 15_000 });
   expect(await throwBuzzes(ann) - before).toBe(2);
 });
+
+/** Where the run leaves its pictures of the TV, when asked for them. */
+const SHOTS = process.env.LEVEL_SHOTS;
+const shot = async (tv: Page, name: string) => {
+  if (SHOTS) await tv.screenshot({ path: `${SHOTS}/${name}.png` });
+};
+
+const RACK_NAMES = ['The Diamond', 'The Wall', 'The Ring', 'The Tramlines', 'The Big Split'];
+
+for (const [ups, level] of ['Ten Pins', 'Trick Racks', 'Bumper Lane'].entries()) {
+  test(`Boardwalk Bowl: ${level} is bowled from the TV's menu to the results`, async ({ browser }) => {
+    test.setTimeout(150_000);
+    const { tv, joinUrl } = await openTv(browser);
+    const names = ['Ann', 'Bob', 'Cy', 'Dee'];
+    const phones: Page[] = [];
+    for (const name of names) phones.push(await openPhone(browser, joinUrl, name));
+    await expectSeats(tv, names);
+    await chooseGame(phones[0]!, 'Boardwalk Bowl');
+    for (let i = 0; i < ups; i++) await gesture(phones[0]!.getByTestId('gesture'), 'up');
+    await expect(tv.locator('.home__tile--focus [data-testid="home-level"][aria-current="true"]')).toHaveText(level);
+    const tag = ['pins', 'racks', 'bumpers'][ups]!;
+    await shot(tv, `${tag}-picked`);
+    await gesture(phones[0]!.getByTestId('gesture'));
+    await expect(tv.getByTestId('launch-level')).toHaveText(level);
+    await expect(tv.getByTestId('bwl-bumper')).toHaveCount(level === 'Bumper Lane' ? 8 : 0);
+
+    for (let frame = 1; frame <= 5; frame++) {
+      const headline = tv.getByText(`Frame ${frame} of 5`);
+      await expect(headline).toHaveText(`Frame ${frame} of 5${level === 'Trick Racks' ? RACK_NAMES[frame - 1] : ''}`, { timeout: 25_000 });
+      await tv.waitForTimeout(400);
+      await shot(tv, `${tag}-frame-${frame}`);
+      // Everyone bowls whenever their phone offers a ball, each their own way, until the frame is over.
+      const bowling = phones.map(async (phone, i) => {
+        for (let ball = 0; (await headline.count()) > 0; ) {
+          if ((await phone.locator('[data-testid="gesture"][data-state="open"]').count()) === 0) {
+            await tv.waitForTimeout(100);
+            continue;
+          }
+          await flick(phone, [30, 0, -40, 90][i]! * (ball++ % 2 ? -1 : 1));
+          if (i === 0 && ball === 1) {
+            await tv.waitForTimeout(650);
+            await shot(tv, `${tag}-rolling-${frame}`);
+            await tv.waitForTimeout(500);
+            await shot(tv, `${tag}-hit-${frame}`);
+          }
+          await expect(phone.getByText('Watch the TV')).toBeVisible();
+        }
+      });
+      await Promise.all(bowling);
+    }
+    await expect(tv.getByText('Final scores!')).toBeVisible({ timeout: 40_000 });
+    await shot(tv, `${tag}-final`);
+    for (let seat = 0; seat < 4; seat++) expect(await score(tv, seat)).toBeGreaterThan(0);
+    await expect(tv.getByTestId('results')).toBeVisible({ timeout: 15_000 });
+  });
+}

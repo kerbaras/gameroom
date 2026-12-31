@@ -8,6 +8,8 @@ sprite kit the repository owner supplied (its source is `assets/kit`).
 - `art/deck.png`, `art/palm.png` and `art/lamp.png` are cut from the kit's `Terrain` sheets as `npm run assets` builds
   them: the `deck` tile of the top view (`top.png`, mask 15), and the eight frames of the `palm` and `lamp` fixtures
   (`props.png`) side by side.
-- `art.ts` paints the lanes, the sunset and the string of lights onto canvases.
+- `art/sand.png` and `art/stone.png`, the ground of Trick Racks and Bumper Lane, are drawn by `art/build.ts` from the kit's
+  `dunes` and `dungeon` tiles. `art/bumper.png` is drawn there for this game.
+- `art.ts` paints the lanes, the three skies, the big wheel and the string of lights onto canvases.
 
 `thumbnail.webp` is a screenshot of the game.

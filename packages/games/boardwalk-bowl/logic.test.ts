@@ -2,8 +2,9 @@ import { describe, expect, it } from 'vitest';
 import type { ControlInput, Fling, PhoneView } from '@tapup/engine';
 import { playGame, type Played } from '@tapup/engine/testing';
 import { marks } from './ui';
-import { FRAMES, boardwalkBowl, frameDone, scoreOf } from './logic';
-import { ALL_PINS, PIN_COUNT, pinsIn, roll } from './physics';
+import { FRAMES, LEVELS, RELEASE_MS, boardwalkBowl, frameDone, scoreOf } from './logic';
+import { ALL_PINS, BALL_RADIUS, PIN_COUNT, PIN_RADIUS, bumperY, pinsIn, roll } from './physics';
+import { BUMPERS, RACKS, setupOf } from './racks';
 
 const STRIKE = { power: 0.6, aim: 0.1 };
 const GUTTER = { power: 0.6, aim: 1 };
@@ -193,5 +194,111 @@ describe('Boardwalk Bowl', () => {
     });
     expect(game.scores).toEqual({ p1: 10 });
     expect(game.left).toEqual({ p2: 10 });
+  });
+});
+
+describe('Boardwalk Bowl levels', () => {
+  const AIMS = Array.from({ length: 41 }, (_, i) => (i - 20) / 50);
+  const POWERS = [0.3, 0.5, 0.7, 0.9];
+  /** Every throw of a spread of them. */
+  const throws = POWERS.flatMap((power) => AIMS.map((aim) => ({ power, aim })));
+
+  it('has the ten pins of today first, then the trick racks and the bumpers', () => {
+    expect(LEVELS.map(({ name }) => name)).toEqual(['Ten Pins', 'Trick Racks', 'Bumper Lane']);
+    expect(setupOf(undefined, 0)).toEqual({});
+    playGame(boardwalkBowl, 1, (g) => {
+      expect(g.tv().lane).toBeUndefined();
+      g.advance(READY);
+      bowl(g, 0, STRIKE);
+      expect(g.tv().bowlers.p1!.frames[0]).toEqual([10]);
+    });
+  });
+
+  it('stands ten pins in every rack, apart from each other, on the deck and the same on both sides', () => {
+    expect(RACKS).toHaveLength(FRAMES);
+    for (const { name, rack } of RACKS) {
+      expect(rack, name).toHaveLength(PIN_COUNT);
+      for (const [i, pin] of rack.entries()) {
+        expect(Math.abs(pin.y) + PIN_RADIUS, name).toBeLessThan(0.5);
+        expect(rack.some(({ x, y }) => x === pin.x && y === -pin.y), name).toBe(true);
+        for (const other of rack.slice(i + 1)) expect(Math.hypot(pin.x - other.x, pin.y - other.y), name).toBeGreaterThan(2 * PIN_RADIUS);
+      }
+    }
+  });
+
+  it('can be struck on every rack but the big split, which takes two balls', () => {
+    for (const { name, rack } of RACKS) {
+      const left = throws.map((ball) => roll(ball, ALL_PINS, false, { rack }).standing);
+      expect(left.includes(0), name).toBe(name !== 'The Big Split');
+      const spare = left.some((standing) => throws.some((ball) => roll(ball, standing, false, { rack }).standing === 0));
+      expect(spare, name).toBe(true);
+    }
+  });
+
+  it('plays both sides of a rack alike', () => {
+    for (const { rack } of RACKS) {
+      for (const aim of [0.1, 0.24, 0.4]) {
+        const [left, right] = [-aim, aim].map((to) => roll({ power: 0.6, aim: to }, ALL_PINS, false, { rack }).standing) as [number, number];
+        const across = rack.flatMap(({ x, y }, i) => (right & (1 << i) ? [rack.findIndex((spot) => spot.x === x && spot.y === -y)] : []));
+        expect(across.reduce((mask, i) => mask | (1 << i), 0)).toBe(left);
+      }
+    }
+  });
+
+  it('sets the next rack for the next frame, and the same one for a bonus ball', () => {
+    playGame(boardwalkBowl, 1, (g) => {
+      g.advance(READY);
+      for (let frame = 0; frame < FRAMES; frame++) {
+        const { frame: at, until } = g.tv();
+        expect(at).toBe(frame);
+        bowl(g, 0, STRIKE);
+        const { shot } = g.tv().bowlers.p1!;
+        expect(shot!.after).toBe(roll(STRIKE, ALL_PINS, false, { rack: RACKS[frame]!.rack }).standing);
+        g.advance(until - g.now() + 10_000 - (frame === FRAMES - 1 ? 20_000 : 0));
+      }
+    }, { level: 'racks' });
+  });
+
+  it('slides the bumpers across the lane and back, inside the rails', () => {
+    for (const bumper of BUMPERS) {
+      const ys = Array.from({ length: 360 }, (_, i) => bumperY(bumper, i * 10));
+      expect(Math.max(...ys)).toBeCloseTo(0.36, 1);
+      expect(Math.min(...ys)).toBeCloseTo(-0.36, 1);
+      expect(bumperY(bumper, 3_600)).toBeCloseTo(ys[0]!);
+    }
+  });
+
+  it('turns a ball off a bumper, keeps it out of the gutters and always sends it on to the pit', () => {
+    let hits = 0;
+    for (let from = 0; from < 3_600; from += 300) {
+      for (const ball of throws.filter((_, i) => i % 3 === 0)) {
+        const { frames, bumps, ms } = roll({ ...ball, aim: ball.aim * 2 }, ALL_PINS, true, { bumpers: BUMPERS, from });
+        hits += bumps.length;
+        for (const [at] of frames) if (!at!.gone) expect(Math.abs(at!.y)).toBeLessThan(0.5 - BALL_RADIUS + 0.03);
+        expect(frames.at(-1)![0]!.gone).toBe(true);
+        expect(ms).toBeLessThan(4_000);
+      }
+    }
+    expect(hits).toBeGreaterThan(300);
+  });
+
+  it('rewards waiting for the gap: the same straight ball strikes at one moment and hits a bumper at another', () => {
+    const at = Array.from({ length: 36 }, (_, i) => roll(STRIKE, ALL_PINS, false, { bumpers: BUMPERS, from: i * 100 }));
+    expect(at.some(({ standing, bumps }) => standing === 0 && !bumps.length)).toBe(true);
+    expect(at.filter(({ bumps }) => bumps.length).length).toBeGreaterThan(12);
+  });
+
+  it('gives the TV what it needs to replay the roll the server decided', () => {
+    playGame(boardwalkBowl, 1, (g) => {
+      g.advance(READY);
+      for (let ball = 0; ball < 2; ball++) {
+        bowl(g, 0, { power: 0.5, aim: 0.2 });
+        const { lane, startsAt, frame, bowlers } = g.tv();
+        const { shot } = bowlers.p1!;
+        const seen = roll(shot!, shot!.before, true, { ...setupOf(lane, frame), from: shot!.at - startsAt + RELEASE_MS });
+        expect(seen).toMatchObject({ standing: shot!.after, ms: shot!.ms });
+        g.advance(SETTLE);
+      }
+    }, { level: 'bumpers' });
   });
 });
