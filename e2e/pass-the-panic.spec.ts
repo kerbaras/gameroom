@@ -2,6 +2,11 @@ import { expect, type Page } from '@playwright/test';
 import { buttonCount, chooseGame, gesture, openPhone, openTv, test, textsOf } from './harness';
 
 const NAMES = ['Ann', 'Bob', 'Cy', 'Dee'];
+/** Where the run leaves its pictures of the TV, when asked for them. */
+const SHOTS = process.env.LEVEL_SHOTS;
+const shot = async (tv: Page, name: string) => {
+  if (SHOTS) await tv.screenshot({ path: `${SHOTS}/${name}.png` });
+};
 const big = (phone: Page) => phone.getByTestId('controller-big');
 
 test('Pass the Panic: four players swipe the bomb along the row, deflect it, and play down to the results', async ({ browser }) => {
@@ -54,3 +59,61 @@ test('Pass the Panic: four players swipe the bomb along the row, deflect it, and
   await expect(tv.getByTestId('results')).toBeVisible({ timeout: 120_000 });
   await expect(tv.getByTestId('result')).toHaveCount(4);
 });
+
+for (const [swipesUp, level, sky, bombs] of [[0, 'classic', 'dusk', 1], [1, 'short-fuse', 'blaze', 1], [2, 'double-trouble', 'night', 2]] as const) {
+  test(`Pass the Panic: ${level} is played from the level the host picked, with the same swipe and tap`, async ({ browser }) => {
+    test.setTimeout(150_000);
+    const { tv, joinUrl } = await openTv(browser);
+    const phones: Page[] = [];
+    for (const [i, name] of [...NAMES, 'Eli'].entries()) {
+      // The same five on every level, so their pictures compare.
+      const look = { animal: i, color: (i * 3) % 8, outfit: i + 1, accessory: i };
+      phones.push(await openPhone(browser, joinUrl, name, undefined, false, async (phone) => {
+        await phone.addInitScript((look) => localStorage.setItem('gameroom.avatar', JSON.stringify(look)), look);
+      }));
+    }
+    await expect(tv.getByTestId('seat')).toHaveCount(5);
+    const ann = phones[0]!.getByTestId('gesture');
+    await chooseGame(phones[0]!, 'Pass the Panic');
+    for (let i = 0; i < swipesUp; i++) await gesture(ann, 'up');
+    await gesture(ann);
+
+    const stage = tv.locator('.ptp');
+    await expect(stage).toHaveAttribute('data-sky', sky);
+    await expect(tv.getByTestId('ptp-bomb')).toHaveCount(bombs);
+    await expect(tv.locator('.ptp__bat')).toHaveCount(bombs);
+    await expect(ann).toHaveAccessibleName('Swipe to pass. Tap to deflect');
+    await tv.waitForTimeout(2_000);
+    await shot(tv, `pass-the-panic-${level}-delivery`);
+    await expect(stage).toHaveAttribute('data-phase', 'play', { timeout: 8_000 });
+
+    // Everyone who holds a bomb throws it on, for three throws each.
+    const seats = tv.getByTestId('ptp-seat');
+    const holders = () => seats.evaluateAll((els) => els.flatMap((el, i) => (['hold', 'panic'].includes(el.getAttribute('data-pose')!) ? [i] : [])));
+    for (let throws = 0; throws < 3; throws++) {
+      await expect.poll(async () => (await holders()).length).toBe(bombs);
+      const from = await holders();
+      for (const i of from) await gesture(phones[i]!.getByTestId('gesture'), 'right');
+      await expect.poll(holders).not.toEqual(from);
+      if (throws === 0) await shot(tv, `pass-the-panic-${level}-throw`);
+    }
+    await expect.poll(async () => (await holders()).length).toBe(bombs);
+    await shot(tv, `pass-the-panic-${level}-hold`);
+
+    // The first blast. With two bombs the other one is still going round, and another blast ends the round.
+    const blast = tv.locator('.ptp__blast');
+    await expect(blast).toHaveCount(1, { timeout: 30_000 });
+    await shot(tv, `pass-the-panic-${level}-blast`);
+    await expect(stage).toHaveAttribute('data-phase', bombs === 2 ? 'play' : 'boom');
+    if (bombs === 2) {
+      await expect(tv.getByTestId('ptp-bomb')).toHaveCount(1);
+      await expect(stage).toHaveAttribute('data-phase', 'boom', { timeout: 30_000 });
+    }
+    await expect(tv.locator('.ptp__round')).toHaveText('Round 2', { timeout: 8_000 });
+    await expect(tv.locator('.ptp__seat[data-pose="out"]')).toHaveCount(bombs);
+
+    // Nobody passes again: with two bombs a round the five are down to one a round sooner.
+    await expect(tv.getByTestId('results')).toBeVisible({ timeout: 120_000 });
+    await expect(tv.getByTestId('result')).toHaveCount(5);
+  });
+}
