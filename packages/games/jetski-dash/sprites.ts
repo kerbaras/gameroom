@@ -43,7 +43,7 @@ export const fixtures = {
 };
 
 export const TILE = kit.terrain.cell[0]!;
-export type Material = 'lagoon' | 'dunes';
+export type Material = 'lagoon' | 'dunes' | 'meadow';
 /**
  * A top-down tile of `material`. `mask` says which neighbours are the same material: 1 north, 2 east, 4 south,
  * 8 west. The four terrain sheets are the same tiles in four variants, which is how the kit animates water.

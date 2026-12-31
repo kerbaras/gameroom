@@ -47,12 +47,16 @@ export function Remote({
   // The game and level the host swiped to, until the room agrees. Only the host moves the selection, so a room
   // that still disagrees after that moment never heard the swipe: it is sent again, not given up.
   const chosen = useRef<Choice | null>(null);
+  // The level the host picked for each game, until the room has heard every swipe: before that the room's
+  // level for a game is the one from before the pick, and swiping back to the game must not send it that.
+  const picks = useRef<Record<string, string>>({});
   const confirmed = choiceOf(room);
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>;
     const settle = () => {
       if (chosen.current === null || same(chosen.current, confirmed)) {
         chosen.current = null;
+        picks.current = {};
         setFocus((was) => (same(was, confirmed) ? was : confirmed));
         return;
       }
@@ -72,13 +76,14 @@ export function Remote({
   const choose = (choice: Choice) => {
     setFocus(choice);
     chosen.current = choice;
+    if (choice.level) picks.current[choice.gameId] = choice.level;
     swipedAt.current = performance.now();
     onFocus(choice.gameId, choice.level);
     navigator.vibrate?.(8);
   };
   const move = (by: number) => {
     const next = GAMES[index + by];
-    if (next) choose(choiceOf(room, next));
+    if (next) choose({ gameId: next.id, level: picks.current[next.id] ?? pickedLevel(room, next)?.id });
   };
   const level = (by: number) => {
     const levels = game.levels ?? [];
