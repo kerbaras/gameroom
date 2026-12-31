@@ -1,17 +1,29 @@
 import { spawn, type ChildProcess } from 'node:child_process';
-import net from 'node:net';
+import { once } from 'node:events';
+import net, { type AddressInfo } from 'node:net';
 import { expect } from '@playwright/test';
 import { PHONE, chooseGame, expectSeats, gesture, openPhone, test } from './harness';
 
-/** These tests need seats and rooms that expire in seconds, so each starts its own server. */
+/** A port nothing listens on: a fixed one may still be held by a server an interrupted run left, or by this test running twice at once. */
+async function freePort(): Promise<number> {
+  const probe = net.createServer();
+  await once(probe.listen(0), 'listening');
+  const { port } = probe.address() as AddressInfo;
+  probe.close();
+  await once(probe, 'close');
+  return port;
+}
+
+/** These tests need seats and rooms that expire in seconds, so each starts its own server, stopped when the test ends. */
 const servers: ChildProcess[] = [];
-async function startServer(port: number, env: Record<string, string>): Promise<string> {
+async function startServer(env: Record<string, string>): Promise<string> {
+  const port = await freePort();
   // The suite also runs against the Cloudflare Worker (playwright.worker.config.ts), where the same settings are Worker variables.
   const server =
     process.env.E2E_SERVER === 'worker'
       ? spawn(
           'node_modules/.bin/wrangler',
-          ['dev', '-c', 'apps/api/wrangler.jsonc', '--port', String(port), '--inspector-port', String(port + 6000), '--persist-to', `.wrangler/e2e-${port}`]
+          ['dev', '-c', 'apps/api/wrangler.jsonc', '--port', String(port), '--inspector-port', String(await freePort()), '--persist-to', `.wrangler/e2e-away-${test.info().parallelIndex}`]
             .concat(Object.entries(env).flatMap(([name, value]) => ['--var', `${name}:${value}`])),
           // wrangler runs the server in a child of its own: a group of its own lets both be stopped.
           { stdio: 'ignore', detached: true },
@@ -25,12 +37,28 @@ async function startServer(port: number, env: Record<string, string>): Promise<s
   await expect.poll(() => fetch(`${base}/healthz`).then((r) => r.ok, () => false), { timeout: 30_000 }).toBe(true);
   return base;
 }
-test.afterAll(() =>
-  servers.forEach((server) => (server.spawnargs.includes('dev') && server.pid ? process.kill(-server.pid) : server.kill())),
-);
+test.afterEach(async () => {
+  // Waits for each to exit, so that none outlives the run.
+  await Promise.all(
+    servers.splice(0).map(async (server) => {
+      const exited = server.exitCode !== null || server.signalCode !== null || once(server, 'exit');
+      if (!server.spawnargs.includes('dev') || !server.pid) server.kill();
+      else
+        try {
+          // wrangler runs workerd under it, so the whole group is stopped.
+          process.kill(-server.pid);
+        } catch (error) {
+          // A wrangler that exited by itself took its group with it.
+          if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error;
+        }
+      await exited;
+    }),
+  );
+});
 
 /** A TCP relay in front of the server whose link can be cut, the way a phone loses its network. */
-async function startRelay(port: number, target: number) {
+async function startRelay(server: string) {
+  const target = Number(new URL(server).port);
   const sockets = new Set<net.Socket>();
   let up = true;
   const relay = net.createServer((client) => {
@@ -43,9 +71,9 @@ async function startRelay(port: number, target: number) {
     }
     client.pipe(upstream).pipe(client);
   });
-  await new Promise<void>((resolve) => relay.listen(port, resolve));
+  await once(relay.listen(0), 'listening');
   return {
-    base: `http://localhost:${port}`,
+    base: `http://localhost:${(relay.address() as AddressInfo).port}`,
     cut: () => {
       up = false;
       sockets.forEach((socket) => socket.destroy());
@@ -72,8 +100,8 @@ async function tvAndPhone(browser: import('@playwright/test').Browser, base: str
 test.setTimeout(60_000);
 
 test('a phone that was away past its seat grace is told so and can join again with its name kept', async ({ browser }) => {
-  const base = await startServer(3192, { SEAT_GRACE_SEC: '1' });
-  const relay = await startRelay(3195, 3192);
+  const base = await startServer({ SEAT_GRACE_SEC: '1' });
+  const relay = await startRelay(base);
   const { tv, phone } = await tvAndPhone(browser, base, relay.base);
 
   relay.cut();
@@ -90,7 +118,7 @@ test('a phone that was away past its seat grace is told so and can join again wi
 });
 
 test('a phone says so while the TV is away', async ({ browser }) => {
-  const base = await startServer(3193, {});
+  const base = await startServer({});
   const { tv, phone } = await tvAndPhone(browser, base);
   await expect(phone.getByTestId('tv-away')).toBeHidden();
   await tv.close();
@@ -98,7 +126,7 @@ test('a phone says so while the TV is away', async ({ browser }) => {
 });
 
 test('a phone whose room expired is told the room has closed', async ({ browser }) => {
-  const base = await startServer(3194, { ROOM_TTL_MIN: '0.15' });
+  const base = await startServer({ ROOM_TTL_MIN: '0.15' });
   const { phone, code } = await tvAndPhone(browser, base);
   await expect(phone.getByText(`Room ${code} has closed.`)).toBeVisible({ timeout: 20_000 });
   await phone.waitForTimeout(3000);
@@ -106,8 +134,8 @@ test('a phone whose room expired is told the room has closed', async ({ browser 
 });
 
 test('a phone with storage blocked keeps its seat through a reconnect', async ({ browser }) => {
-  const base = await startServer(3196, {});
-  const relay = await startRelay(3197, 3196);
+  const base = await startServer({});
+  const relay = await startRelay(base);
   const tv = await (await browser.newContext({ viewport: { width: 1280, height: 720 } })).newPage();
   await tv.goto(base);
   await expect(tv.getByTestId('code')).toHaveText(/^\s*([A-Z]\s*){4}$/);
@@ -137,8 +165,8 @@ test('a phone with storage blocked keeps its seat through a reconnect', async ({
 });
 
 test('a seated player whose phone is offline when the host starts is in the game and gets the controller once back', async ({ browser }) => {
-  const base = await startServer(3198, {});
-  const relay = await startRelay(3199, 3198);
+  const base = await startServer({});
+  const relay = await startRelay(base);
   const { tv, phone: ana, code } = await tvAndPhone(browser, base);
   await openPhone(browser, `${base}/j/${code}`, 'Bob');
   const cat = await openPhone(browser, `${relay.base}/j/${code}`, 'Cat');
@@ -157,7 +185,7 @@ test('a seated player whose phone is offline when the host starts is in the game
 });
 
 test('a game everyone walked away from stops, and the TV goes back to the lobby with its QR code', async ({ browser }) => {
-  const base = await startServer(3200, { SEAT_GRACE_SEC: '2' });
+  const base = await startServer({ SEAT_GRACE_SEC: '2' });
   const { tv, phone, context, code } = await tvAndPhone(browser, base);
   const guest = await openPhone(browser, `${base}/j/${code}`, 'Bob');
   await chooseGame(phone, 'Count Up');
@@ -174,7 +202,7 @@ test('a game everyone walked away from stops, and the TV goes back to the lobby 
 });
 
 test('a player who left mid-game is in the results with the score they had', async ({ browser }) => {
-  const base = await startServer(3203, { SEAT_GRACE_SEC: '1' });
+  const base = await startServer({ SEAT_GRACE_SEC: '1' });
   const { tv, phone: ana, code } = await tvAndPhone(browser, base);
   const bob = await openPhone(browser, `${base}/j/${code}`, 'Bob');
   await openPhone(browser, `${base}/j/${code}`, 'Cy');
@@ -196,8 +224,8 @@ test('a player who left mid-game is in the results with the score they had', asy
 });
 
 test('a player whose phone drops mid-game is shown away on the TV until it is back', async ({ browser }) => {
-  const base = await startServer(3201, {});
-  const relay = await startRelay(3202, 3201);
+  const base = await startServer({});
+  const relay = await startRelay(base);
   const { tv, phone: ana, code } = await tvAndPhone(browser, base);
   const bob = await (await browser.newContext(PHONE)).newPage();
   await bob.goto(`${relay.base}/j/${code}`);

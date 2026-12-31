@@ -244,7 +244,7 @@ export function Pad({ code }: { code: string }) {
   if (room!.phase === 'results') {
     const scores = room!.results ?? {};
     const short = playersShort(room!, focusedGame(room!));
-    const rank = placeOf(scores, me.id);
+    const rank = placeOf(scores, me.id, room!.quit);
     const won = hasWinner(scores) && rank === 1;
     const place = `You came ${rank}${['th', 'st', 'nd', 'rd'][rank] ?? 'th'}`;
     return (
