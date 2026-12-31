@@ -175,6 +175,14 @@ async function openOldRoom(browser: Browser) {
   return { tv, ann, bob, code, screens, next };
 }
 
+/** The page of the new build takes `ms` to get its script; what a page asks the site about that script is answered at once. */
+const slowScript = (page: Page, next: string, ms: number) =>
+  page.route(`${front}/assets/${next}.js`, async (route) => {
+    if (route.request().resourceType() !== 'script') return route.fallback();
+    await new Promise((resolve) => setTimeout(resolve, ms));
+    await route.continue();
+  });
+
 /** The connections each screen opens on the page it has now: none, when nothing closed the ones it had. */
 function reconnectsOf(screens: Page[]): string[] {
   const reconnects: string[] = [];
@@ -222,6 +230,78 @@ test('deploy: a room resting in the lobby moves to the new build though its conn
   await expect(bob.getByRole('heading', { name: "You're in, Bob!" })).toBeVisible();
   expect(joining.loads).toEqual([]);
   expect(await buildOf(joining.phone)).not.toContain(next);
+});
+
+// For the first seconds after a deploy the site answers some requests from the new files and some from the old ones.
+test('deploy: a resting screen waits for the new script itself to be there before it moves', async ({ browser }) => {
+  test.skip(process.env.E2E_SERVER !== 'worker', 'the Node server keeps its rooms in memory only');
+  test.setTimeout(90_000);
+  const { tv, code, next } = await openOldRoom(browser);
+  // The site hands out the new page, and still has no script for it.
+  let missing = true;
+  await tv.route(`${front}/assets/${next}.js`, (route) => (missing ? route.fulfill({ status: 404, body: 'Not found' }) : route.fallback()));
+  const loads: string[] = [];
+  tv.on('load', () => loads.push(tv.url()));
+
+  await deployed(tv);
+  // Longer than a resting screen waits before it asks again: it has asked, and stayed.
+  await tv.waitForTimeout(12_000);
+  expect(loads).toEqual([]);
+  await expect(tv.getByTestId('code')).toBeVisible();
+  await expectSeats(tv, ['Ann', 'Bob']);
+
+  missing = false;
+  await expect.poll(() => buildOf(tv), { timeout: 20_000 }).toContain(next);
+  await expect(tv.getByTestId('code')).toHaveText(new RegExp(`^\\s*${[...code].join('\\s*')}\\s*$`));
+  await expectSeats(tv, ['Ann', 'Bob']);
+});
+
+test('deploy: a screen that loads the new page while its script is missing comes back by itself', async ({ browser }) => {
+  test.skip(process.env.E2E_SERVER !== 'worker', 'the Node server keeps its rooms in memory only');
+  test.setTimeout(90_000);
+  const { tv, bob, code, next } = await openOldRoom(browser);
+  // The script is there when a screen asks for it, and missing for the first two pages that load it.
+  for (const screen of [tv, bob]) {
+    let missing = 2;
+    await screen.route(`${front}/assets/${next}.js`, (route) =>
+      route.request().resourceType() === 'script' && missing-- > 0 ? route.fulfill({ status: 404, body: 'Not found' }) : route.fallback(),
+    );
+  }
+
+  await deployed(tv, bob);
+
+  for (const screen of [tv, bob]) await expect.poll(() => buildOf(screen), { timeout: 20_000 }).toContain(next);
+  await expect(tv.getByTestId('code')).toHaveText(new RegExp(`^\\s*${[...code].join('\\s*')}\\s*$`), { timeout: 20_000 });
+  await expectSeats(tv, ['Ann', 'Bob']);
+  await expect(bob.getByRole('heading', { name: "You're in, Bob!" })).toBeVisible();
+});
+
+test('deploy: a screen that is handed the page before again when it loads tries again later', async ({ browser }) => {
+  test.skip(process.env.E2E_SERVER !== 'worker', 'the Node server keeps its rooms in memory only');
+  test.setTimeout(90_000);
+  const { tv, bob, code, next } = await openOldRoom(browser);
+  // The site names the new build when a screen asks, and hands the first page each screen loads from the old files.
+  const loads = new Map<Page, number>();
+  for (const screen of [tv, bob]) {
+    let stale = 1;
+    await screen.route(/^[^?]*\/(j\/[A-Z]+)?$/, (route) =>
+      route.request().isNavigationRequest() && stale-- > 0
+        ? route.continue({ headers: { ...route.request().headers(), [OLD]: '1' } })
+        : route.fallback(),
+    );
+    loads.set(screen, 0);
+    screen.on('load', () => loads.set(screen, loads.get(screen)! + 1));
+  }
+
+  await deployed(tv, bob);
+
+  for (const screen of [tv, bob]) await expect.poll(() => buildOf(screen), { timeout: 40_000 }).toContain(next);
+  // Once on the old page, once on the new one, and no more.
+  await tv.waitForTimeout(12_000);
+  expect([...loads.values()]).toEqual([2, 2]);
+  await expect(tv.getByTestId('code')).toHaveText(new RegExp(`^\\s*${[...code].join('\\s*')}\\s*$`));
+  await expectSeats(tv, ['Ann', 'Bob']);
+  await expect(bob.getByRole('heading', { name: "You're in, Bob!" })).toBeVisible();
 });
 
 test('deploy: a room resting on the results moves to the new build though its connections stay open', async ({ browser }) => {
@@ -325,10 +405,7 @@ test('deploy: a start held for a host whose phone is slow to load the new page s
   await chooseGame(ann, 'Count Up');
 
   // Ann's phone takes longer over the new page's script than the room waits the first time, and is away meanwhile.
-  await ann.route(`${front}/assets/${next}.js`, async (route) => {
-    await new Promise((resolve) => setTimeout(resolve, 7_000));
-    await route.continue();
-  });
+  await slowScript(ann, next, 7_000);
   await deployed(...screens);
   await gesture(ann.getByTestId('gesture'));
 
@@ -345,10 +422,7 @@ test('deploy: a start whose host is still away when the last wait is over is dro
   // A game Bob could play alone, so only Ann being away keeps it from starting.
   await chooseGame(ann, 'Jetski Dash');
 
-  await ann.route(`${front}/assets/${next}.js`, async (route) => {
-    await new Promise((resolve) => setTimeout(resolve, 20_000));
-    await route.continue();
-  });
+  await slowScript(ann, next, 20_000);
   await deployed(...screens);
   await gesture(ann.getByTestId('gesture'));
 
@@ -370,10 +444,7 @@ test('deploy: a start held for a TV that is slow to load the new page waits for 
   await chooseGame(ann, 'Count Up');
 
   // The TV takes longer over the new page's script than the room waits the first time, and is away meanwhile.
-  await tv.route(`${front}/assets/${next}.js`, async (route) => {
-    await new Promise((resolve) => setTimeout(resolve, 8_000));
-    await route.continue();
-  });
+  await slowScript(tv, next, 8_000);
   // When the game began, and whether the TV was in the room then, as Ann's phone heard it.
   let began: { tvConnected: boolean } | undefined;
   ann.on('websocket', (ws) =>
@@ -487,10 +558,7 @@ test('deploy: a start held while the host hands over is the new host\'s to chang
   await chooseGame(ann, 'Count Up');
 
   // Ann's phone is away over the new page's script for longer than a host is waited for, so Bob becomes the host.
-  await ann.route(`${front}/assets/${next}.js`, async (route) => {
-    await new Promise((resolve) => setTimeout(resolve, 12_000));
-    await route.continue();
-  });
+  await slowScript(ann, next, 12_000);
   await deployed(...screens);
   await gesture(ann.getByTestId('gesture'));
 
@@ -512,10 +580,7 @@ test('deploy: a start held while the host hands over is dropped when the new hos
   const { tv, ann, bob, screens, next } = await openOldRoom(browser);
   await chooseGame(ann, 'Count Up');
 
-  await ann.route(`${front}/assets/${next}.js`, async (route) => {
-    await new Promise((resolve) => setTimeout(resolve, 12_000));
-    await route.continue();
-  });
+  await slowScript(ann, next, 12_000);
   await deployed(...screens);
   await gesture(ann.getByTestId('gesture'));
 
@@ -538,10 +603,7 @@ test('deploy: a phone on the page before that takes a seat while a start is held
   await chooseGame(ann, 'Count Up');
 
   // The start stays held while Ann's phone is slow over the new page's script.
-  await ann.route(`${front}/assets/${next}.js`, async (route) => {
-    await new Promise((resolve) => setTimeout(resolve, 7_000));
-    await route.continue();
-  });
+  await slowScript(ann, next, 7_000);
   // Cy's page does not hear of the new build by itself in time: what it asks the site comes late, until the room has
   // closed its connection and it is on another.
   let sent = false;
