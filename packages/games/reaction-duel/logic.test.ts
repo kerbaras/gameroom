@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ControlInput, PhoneView } from '@tapup/engine';
 import { playGame, type Played } from '@tapup/engine/testing';
-import { ROUNDS, WINDOW_MS, reactionDuel, roundPoints } from './logic';
+import { LEVELS, ROUNDS, WINDOW_MS, reactionDuel, roundPoints, trickFor } from './logic';
 
 type TvView = ReturnType<typeof reactionDuel.tvView>;
 type Game = Played<ControlInput, TvView, PhoneView>;
@@ -145,5 +145,106 @@ describe('Reaction Duel', () => {
       g.advance(ROUNDS * 15_000);
     });
     expect(game.scores).toEqual({ p1: 1, p3: 0 });
+  });
+});
+
+const DAY = 1_000_000;
+const seeded = (seed: number) => () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
+const levelled = (level: string, players: number, script: (g: Game) => void, seed = 1) => playGame(reactionDuel, players, script, { level, seed });
+
+describe('levels', () => {
+  it('starts on Green Light: no decoys, and a round saved before there were levels goes on as one', () => {
+    expect(LEVELS.map(({ name }) => name)).toEqual(['Green Light', 'Decoys', 'Quick Draw']);
+    const run = (level?: string) => {
+      const seen: unknown[] = [];
+      playGame(reactionDuel, 3, (g) => { while (!g.scores) { g.advance(250); seen.push(g.tv(), g.pad(0)); } }, { seed: 3, level });
+      return seen;
+    };
+    expect(run('green-light')).toEqual(run());
+    playGame(reactionDuel, 2, (g) => {
+      g.advance(100);
+      const saved = JSON.parse(JSON.stringify(g.save()), (key, value) => (['trick', 'windowMs', 'decoys'].includes(key) ? undefined : value));
+      playGame(reactionDuel, saved, (old) => {
+        const { goAt } = g.tv();
+        old.advance(goAt + 1_950 - old.now());
+        old.input(0, { control: 'tap', value: true, at: goAt + 1_900, turn: g.pad(0).turn });
+        expect(old.tv()).toMatchObject({ trick: 'none', windowMs: WINDOW_MS, decoys: [] });
+        expect(resultOf(old, 0)).toEqual({ ms: 1_900 });
+      }, { startAt: g.now() });
+    });
+  });
+
+  it('shows none to three colours before green, each different and none on top of another', () => {
+    for (const trick of ['colours', 'lies'] as const) {
+      const rng = seeded(11);
+      const rounds = Array.from({ length: 400 }, () => trickFor(trick, DAY, rng));
+      const counts = [0, 1, 2, 3].map((n) => rounds.filter(({ decoys }) => decoys.length === n).length);
+      for (const count of counts) expect(count).toBeGreaterThan(40);
+      for (const { decoys, goAt } of rounds) {
+        expect(new Set(decoys.map(({ colour }) => colour)).size).toBe(decoys.length);
+        decoys.forEach(({ at, until }, i) => {
+          expect(at).toBeGreaterThanOrEqual(DAY + 1_500);
+          expect(until - at).toBeGreaterThanOrEqual(650);
+          const next = decoys[i + 1]?.at ?? goAt;
+          if (trick === 'colours' || i < decoys.length - 1) expect(next - until).toBeGreaterThanOrEqual(500);
+          else expect(next).toBeGreaterThanOrEqual(until);
+        });
+        expect(goAt - DAY).toBeGreaterThanOrEqual(2_150);
+        expect(goAt - DAY).toBeLessThan(11_000);
+      }
+      const flips = rounds.filter(({ decoys, goAt }) => decoys.at(-1)?.until === goAt).length;
+      if (trick === 'colours') expect(flips).toBe(0);
+      else expect(flips).toBeGreaterThan(60);
+    }
+  });
+
+  it('never tells a phone when the light changes, so that it cannot give a decoy away', () => {
+    for (const level of ['decoys', 'quick-draw']) {
+      levelled(level, 2, (g) => {
+        const { goAt, nextAt } = g.tv();
+        const first = JSON.stringify(g.pad(0));
+        expect(g.pad(0)).toMatchObject({ note: 'Watch the TV' });
+        for (const secret of ['signal', 'decoys', String(goAt), String(nextAt)]) expect(first).not.toContain(secret);
+        // Not by a change of screen either.
+        while (g.now() < goAt + 600) {
+          g.advance(100);
+          expect(JSON.stringify(g.pad(0))).toBe(first);
+        }
+      });
+    }
+  });
+
+  it('calls out whoever fell for a colour, times the others from green, and answers a tap that came too late', () => {
+    // A seed whose first round has a decoy well before green.
+    const seed = [...Array(50).keys()].find((seed) => {
+      let ok = false;
+      levelled('quick-draw', 3, (g) => { const [d] = g.tv().decoys; ok = !!d && g.tv().goAt - d.until > 1_000; }, seed);
+      return ok;
+    })!;
+    levelled('quick-draw', 3, (g) => {
+      const { goAt, decoys, windowMs } = g.tv();
+      expect(windowMs).toBe(750);
+      g.advance(decoys[0]!.at + 300 - g.now());
+      tap(g, 0, g.now() - goAt);
+      expect(resultOf(g, 0)).toEqual({ early: true, fooled: decoys[0]!.colour });
+      expect(g.pad(0)).toMatchObject({ note: 'Fooled!' });
+      toGreen(g, 800);
+      tap(g, 1, 300);
+      expect(resultOf(g, 1)).toEqual({ ms: 300 });
+      tap(g, 2, 790);
+      expect(resultOf(g, 2)).toEqual({ late: true });
+      expect(g.pad(2)).toMatchObject({ note: 'Too slow' });
+      // Everyone has answered: the round does not wait any longer.
+      expect(g.tv()).toMatchObject({ phase: 'reveal', points: { p1: 0, p2: 2, p3: 0 } });
+    }, seed);
+  });
+
+  it('a tap before any colour is only too soon', () => {
+    levelled('decoys', 2, (g) => {
+      g.advance(500);
+      tap(g, 0, g.now() - g.tv().goAt);
+      expect(resultOf(g, 0)).toEqual({ early: true });
+      expect(g.pad(0)).toMatchObject({ note: 'Too soon!' });
+    });
   });
 });

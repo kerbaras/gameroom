@@ -29,6 +29,17 @@
     url('./assets/backdrop.png') 50% calc(100% - 4 * var(--rd-px)) / calc(640 * var(--rd-px)) calc(200 * var(--rd-px)) repeat-x,
     #4a209e;
 }
+/* The same sunset at other hours: Decoys in the last blaze of the sun, Quick Draw at night. */
+.rd[data-trick='colours'] .rd__stand, .rd[data-trick='lies'] .rd__stand {
+  background:
+    url('./assets/bush.png') 0 100% / calc(40 * var(--rd-px)) calc(26 * var(--rd-px)) repeat-x,
+    linear-gradient(#5abd5a, #5abd5a) 0 100% / 100% calc(8 * var(--rd-px)) no-repeat,
+    linear-gradient(var(--rd-hour)),
+    url('./assets/backdrop.png') 50% calc(100% - 4 * var(--rd-px)) / calc(640 * var(--rd-px)) calc(200 * var(--rd-px)) repeat-x,
+    #4a209e;
+}
+.rd[data-trick='colours'] .rd__stand { --rd-hour: #e8761c, #ffd84a; background-blend-mode: normal, normal, hard-light, normal; }
+.rd[data-trick='lies'] .rd__stand { --rd-hour: #3a4cb0, #6f86ea; background-blend-mode: normal, normal, multiply, normal; }
 /* An oak at each end of the hedge, swaying on the kit's eight frames. */
 .rd__stand::before, .rd__stand::after {
   content: ''; position: absolute; z-index: -1; bottom: calc(2 * var(--rd-px)); left: calc(3 * var(--u));
@@ -85,6 +96,14 @@
 }
 .rd__track::after { top: auto; bottom: 0; }
 .rd[data-state='go'] .rd__track { --rd-lane: #5abd5a; --rd-lane-2: #45a657; }
+/* A decoy lights the top lamp, the call and the lanes in a colour of its own; green is the bottom lamp. */
+.rd[data-colour='blue'] { --rd-decoy: #4d8dff; --rd-lane: #4376e0; --rd-lane-2: #3560c4; --rd-hue: 235deg; }
+.rd[data-colour='purple'] { --rd-decoy: #b980ff; --rd-lane: #8a4fd6; --rd-lane-2: #743fbb; --rd-hue: 285deg; }
+.rd[data-colour='pink'] { --rd-decoy: #ff8fd0; --rd-lane: #e55fae; --rd-lane-2: #cb4c98; --rd-hue: 330deg; }
+.rd[data-colour='yellow'] { --rd-decoy: #ffd83d; --rd-lane: #d9a422; --rd-lane-2: #c08d18; --rd-hue: 60deg; --rd-glow: 1.8; }
+.rd__sign[data-state='decoy'] .rd__lamp { filter: hue-rotate(var(--rd-hue)) brightness(var(--rd-glow, 1)) drop-shadow(0 calc(0.4 * var(--u)) 0 var(--rd-ink)); }
+.rd__sign[data-state='decoy'] .rd__call { --rd-type: 7.5; color: var(--rd-decoy); }
+.rd[data-crowded] .rd__sign[data-state='decoy'] .rd__call { --rd-type: 5.4; }
 .rd__track li {
   height: min(calc(11 * var(--u)), (56.25 * var(--u) - var(--rd-sky) - 2.4 * var(--u)) / var(--rd-lanes));
   display: grid; grid-template-columns: calc(19 * var(--u)) 1fr calc(12.5 * var(--u)) calc(4.5 * var(--u)) calc(6 * var(--u));
