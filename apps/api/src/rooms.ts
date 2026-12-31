@@ -55,7 +55,7 @@ export interface Room {
   focus: string | null;
   /** By game id: the level the host last picked for it. */
   levels: Record<string, string>;
-  /** False while the TV is a page loaded before games had levels: it would draw every game as its first. */
+  /** False while the TV is a page loaded before games had levels: it takes no level pick. */
   tvLevels?: boolean;
   results: Record<string, number> | null;
   /** The seats lost by players of the running game or of the one in `results`. */
@@ -326,7 +326,7 @@ export class RoomStore {
       gameId: room.gameId,
       sittingOut: inGame ? room.seats.filter((s) => !inGame(s.id)).map((s) => s.id) : [],
       focus: room.focus,
-      levels: room.tvLevels ? room.levels : {},
+      levels: room.levels,
       results: room.results,
       leavers: room.leavers.filter((s) => room.results && s.id in room.results).map(player),
       quit: room.quit,

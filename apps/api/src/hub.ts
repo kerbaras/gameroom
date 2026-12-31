@@ -121,6 +121,19 @@ export class Hub {
     if (room.tvLevels && def.levels?.some(({ id }) => id === level)) room.levels[def.id] = level!;
   }
 
+  /**
+   * A TV page loaded before games had levels draws every game as its first, so the room forgets its picks while it is the TV,
+   * and a game it finds running on another level ends: it would score gates the TV shows somewhere else.
+   */
+  private tvKnowsLevels(room: Room, knows: boolean): void {
+    room.tvLevels = knows;
+    if (knows) return;
+    const def = room.phase === 'playing' ? gameById(room.gameId ?? '') : undefined;
+    const level = def && room.levels[def.id];
+    room.levels = {};
+    if (level && level !== def.levels?.[0]?.id) this.toLobby(room);
+  }
+
   private start(room: Room, gameId: string, level?: string): boolean {
     const def = gameById(gameId);
     if (!def || room.phase === 'playing' || !this.dealtIn(room, def)) return false;
@@ -241,7 +254,7 @@ export class Hub {
           this.broadcast(room);
         },
         log: this.log,
-    }, undefined, room.tvLevels ? room.levels[def.id] : undefined);
+    }, undefined, room.levels[def.id]);
     this.games.set(code, game);
     return game;
   }
@@ -297,7 +310,7 @@ export class Hub {
       conn.send({ t: 'error', d: { code: 'server_busy' } });
       return;
     }
-    room.tvLevels = levels === true;
+    this.tvKnowsLevels(room, levels === true);
     const links = this.linksFor(room.code);
     if (links.tv && links.tv !== conn) this.drop(links.tv);
     links.tv = conn;

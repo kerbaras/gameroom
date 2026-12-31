@@ -156,6 +156,55 @@ describe('Hub', () => {
     const course = (old.last('view')!.d.v as { course: Array<{ half: number; sway?: number }> }).course;
     expect(course.filter((mark) => mark.half > 0)).toHaveLength(18);
     expect(course.some((mark) => mark.sway)).toBe(false);
+
+    // A reload brings the page that draws levels: the game goes on as it was, and the next one can be on any level.
+    const reloaded = fakeConn();
+    hub.handle(reloaded.conn, { t: 'tv.hello', d: { tvToken: tv.last('welcome')!.d.token, levels: true } });
+    expect(reloaded.last('room')!.d).toMatchObject({ phase: 'playing', levels: {} });
+    expect((reloaded.last('view')!.d.v as { course: unknown[] }).course).toEqual(course);
+    hub.handle(host.conn, { t: 'menu', d: { action: 'end' } });
+    hub.handle(host.conn, { t: 'menu', d: { action: 'focus', gameId: 'updraft', level: 'quake' } });
+    expect(reloaded.last('room')!.d.levels).toEqual({ updraft: 'quake' });
+  });
+  it('ends a game on another level when a TV page loaded before games had levels takes the room over', () => {
+    vi.useFakeTimers();
+    const { hub, tv, code } = setup();
+    const host = fakeConn();
+    const guest = fakeConn();
+    hub.handle(host.conn, { t: 'pad.hello', d: { code, name: 'Ann' } });
+    hub.handle(guest.conn, { t: 'pad.hello', d: { code, name: 'Bob' } });
+    const takeOver = () => {
+      const old = fakeConn();
+      hub.handle(old.conn, { t: 'tv.hello', d: { tvToken: tv.last('welcome')!.d.token } });
+      return old.last('room')!.d;
+    };
+
+    hub.handle(host.conn, { t: 'menu', d: { action: 'start', gameId: 'updraft', level: 'quake' } });
+    vi.advanceTimersByTime(LOAD_CAP_MS + 5_000);
+    expect(takeOver()).toMatchObject({ phase: 'lobby', gameId: null, levels: {} });
+    expect(hub.gameOf(code)).toBeUndefined();
+
+    // A game on its first level is what that page draws, so it goes on.
+    hub.handle(host.conn, { t: 'menu', d: { action: 'start', gameId: 'updraft' } });
+    vi.advanceTimersByTime(LOAD_CAP_MS + 5_000);
+    expect(takeOver()).toMatchObject({ phase: 'playing', gameId: 'updraft' });
+    expect(hub.gameOf(code)).toBeDefined();
+  });
+  it('starts a game on its first level for a host phone that names none', () => {
+    vi.useFakeTimers();
+    const { hub, tv, code } = setup();
+    const host = fakeConn();
+    const guest = fakeConn();
+    hub.handle(host.conn, { t: 'pad.hello', d: { code, name: 'Ann' } });
+    hub.handle(guest.conn, { t: 'pad.hello', d: { code, name: 'Bob' } });
+    // A phone page from before games had levels sends none, with a focus or a start.
+    hub.handle(host.conn, { t: 'menu', d: { action: 'focus', gameId: 'updraft' } });
+    hub.handle(host.conn, { t: 'menu', d: { action: 'start', gameId: 'updraft' } });
+    vi.advanceTimersByTime(LOAD_CAP_MS + 5_000);
+    expect(tv.last('room')!.d).toMatchObject({ phase: 'playing', levels: {} });
+    const { course } = tv.last('view')!.d.v as { course: Array<{ half: number; sway?: number }> };
+    expect(course.filter((mark) => mark.half > 0)).toHaveLength(18);
+    expect(course.some((mark) => mark.sway)).toBe(false);
   });
   it('picks a level of a game for the host, remembers it per game, and starts the game on it', () => {
     vi.useFakeTimers();
