@@ -94,8 +94,8 @@
 .wb__burst[data-kind='win'] .wb__word { font-size: calc(var(--size) * 0.26); align-self: end; }
 
 .wb__typing {
-  flex: none; min-width: 30vw; max-width: 94vw; height: 11vh; padding: 0 3vw; display: flex; align-items: center; justify-content: center; box-sizing: border-box; overflow: hidden;
-  /* `--fit` shrinks a word too long for the widest pill. */
+  flex: none; min-width: 30vw; max-width: 94vw; height: 11vh; padding: 0 3vw; display: grid; align-items: center; text-align: center; box-sizing: border-box; overflow: hidden;
+  /* `--fit` shrinks a word too long for the widest pill. A line too wide runs off one side only, so all of it is measured. */
   font-size: calc(7.4vh * var(--fit, 1)); line-height: 1; text-transform: uppercase; white-space: pre;
   background: var(--wb-paper); border: var(--wb-line) solid var(--wb-ink); border-radius: 6vh; box-shadow: var(--wb-drop);
 }
