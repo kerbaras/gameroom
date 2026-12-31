@@ -39,15 +39,10 @@ export function isClose(guess: string, word: string): boolean {
   return short.slice(i + skip) === long.slice(i + 1);
 }
 
-/** The word is in there, or all but one letter of it: "the skull", "a big skul". On the TV it would tell everyone. */
+/** A near miss, or the word among others, as in "the skull": on the TV it would tell everyone. */
 export function givesAway(guess: string, word: string): boolean {
   const said = guess.split(/[^\p{L}\p{M}]+/u).map(normalize);
-  return said.some((_, from) =>
-    said.slice(from).some((_, more) => {
-      const run = said.slice(from, from + more + 1).join('');
-      return run === word || isClose(run, word);
-    }),
-  );
+  return isClose(normalize(guess), word) || said.some((_, from) => said.slice(from).some((_, more) => said.slice(from, from + more + 1).join('') === word));
 }
 
 /** Letters revealed while drawing: none for short words, so there is always something to guess. */

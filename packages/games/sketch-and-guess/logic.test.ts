@@ -59,9 +59,10 @@ describe('guess matching', () => {
     expect(isClose('cat', 'bat')).toBe(false);
   });
 
-  it('finds the word among others, but not inside another word', () => {
+  it('finds the word among others, but not inside another word or one like it', () => {
     expect(givesAway('the skull', 'skull')).toBe(true);
-    expect(givesAway('a red skul!', 'skull')).toBe(true);
+    expect(givesAway('skul!', 'skull')).toBe(true);
+    expect(givesAway('can’t tell, a dog?', 'bell')).toBe(false);
     expect(givesAway('Big ice-cream cone', 'icecream')).toBe(true);
     expect(givesAway('my cat', 'cat')).toBe(true);
     expect(givesAway('scatter', 'cat')).toBe(false);
