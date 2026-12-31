@@ -300,7 +300,8 @@ export const toyboxTussle = game({
         const choices = choicesOf(s, current(s));
         s.aim = holding(choices.find(({ card, spots }) => card === 'bag' || spots.length) ?? choices[0]!);
       },
-      acts: (s) => (s.moved || s.ending ? [] : [current(s)]),
+      // A player whose phone is gone is not waited for: their turn is played the way one that ran out of time is.
+      acts: (s, _, away) => (s.moved || s.ending || away.includes(current(s)) ? [] : [current(s)]),
       end(s, { rng }) {
         if (s.ending) return;
         if (!s.moved) {

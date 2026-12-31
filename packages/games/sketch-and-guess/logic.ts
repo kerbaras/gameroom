@@ -136,17 +136,22 @@ export const sketchAndGuess = game({
     choose: {
       ms: CHOOSE_MS,
       controls: ['word'],
-      start(t, { rng }) {
+      start(t, { rng, away }) {
         if (t.deck.length < CHOICES) t.deck = shuffle([...WORDS], rng);
-        const drawer = t.queue.shift()!;
+        // A drawer whose phone is gone keeps their place in the queue for when they are back.
+        const here = t.queue.findIndex((id) => !away.includes(id));
+        const [drawer] = t.queue.splice(Math.max(here, 0), 1) as [string];
         Object.assign(t, {
           turn: t.turn + 1, drawer, drawerName: t.names[drawer]!, choices: t.deck.splice(0, CHOICES),
           word: null, hints: 0, strokes: [], gained: {}, last: {}, feed: [],
         } satisfies Partial<Table>);
       },
-      acts: ({ word, drawer }, players) => (word === null ? players.filter((id) => id === drawer) : []),
-      end(t) {
-        if (t.order.includes(t.drawer)) t.word ??= t.choices[0]!;
+      acts: ({ word, drawer }, players, away) => (word === null ? players.filter((id) => id === drawer && !away.includes(id)) : []),
+      end(t, { away }) {
+        if (!t.order.includes(t.drawer)) return;
+        if (!away.includes(t.drawer)) t.word ??= t.choices[0]!;
+        // Gone before a word was picked: the turn waits behind the next drawer who is here, if there is one.
+        else if (t.word === null && t.queue.some((id) => !away.includes(id))) t.queue.push(t.drawer);
       },
       next: ({ word, queue }) => (word !== null ? 'draw' : queue.length ? 'choose' : 'results'),
     },
@@ -158,8 +163,11 @@ export const sketchAndGuess = game({
         t.hintOrder = shuffle([...t.word!].flatMap((ch, i) => (ch === ' ' ? [] : [i])), rng);
       },
       cues: ({ word }) => [1 / 2, 3 / 4].slice(0, hintsFor(word!)).map((at) => ({ at: DRAW_MS * at, run: (t) => void t.hints++ })),
-      acts: (t, players) =>
-        t.order.includes(t.drawer) && solvers(t).length < guessers(t).length ? players.filter((id) => !(id in t.gained)) : [],
+      // Neither a drawer nor a guesser whose phone is gone is waited for.
+      acts: (t, players, away) =>
+        t.order.includes(t.drawer) && !away.includes(t.drawer) && guessers(t).some((id) => !(id in t.gained) && !away.includes(id))
+          ? players.filter((id) => !(id in t.gained))
+          : [],
       end(t) {
         if (!t.order.includes(t.drawer)) return;
         const points = drawerPoints(solvers(t).length, guessers(t).length);

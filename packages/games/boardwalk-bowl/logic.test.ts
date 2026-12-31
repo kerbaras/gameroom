@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { ControlInput, Fling, PhoneView } from '@tapup/engine';
+import { AWAY_MS, type ControlInput, type Fling, type PhoneView } from '@tapup/engine';
 import { playGame, type Played } from '@tapup/engine/testing';
 import { marks } from './ui';
 import { FRAMES, LEVELS, RELEASE_MS, boardwalkBowl, frameDone, scoreOf } from './logic';
@@ -301,5 +301,34 @@ describe('Boardwalk Bowl levels', () => {
         g.advance(SETTLE);
       }
     }, { level: 'bumpers' });
+  });
+});
+
+describe('Boardwalk Bowl with a phone that is gone', () => {
+  it('does not hold the frame for a lane whose phone is gone, which forfeits its balls', () => {
+    playGame(boardwalkBowl, 2, (g: Game) => {
+      g.advance(READY);
+      g.connection(1, false);
+      bowl(g, 0, STRIKE);
+      g.advance(SETTLE);
+      expect(g.tv()).toMatchObject({ frame: 1, bowlers: { p1: { frames: [[10], []] }, p2: { frames: [[0, 0], []] } } });
+    });
+  });
+
+  it('lets a lane that is back in time bowl its frame, and holds the frame when every phone is gone', () => {
+    playGame(boardwalkBowl, 2, (g: Game) => {
+      g.advance(READY);
+      g.connection(1, false);
+      g.advance(AWAY_MS + 1_000);
+      g.connection(1, true);
+      bowl(g, 0, STRIKE);
+      bowl(g, 1, STRIKE);
+      g.advance(SETTLE);
+      expect(g.tv()).toMatchObject({ frame: 1, bowlers: { p1: { frames: [[10], []] }, p2: { frames: [[10], []] } } });
+      g.connection(0, false);
+      g.connection(1, false);
+      g.advance(SETTLE);
+      expect(g.tv()).toMatchObject({ frame: 1, phase: 'bowling' });
+    });
   });
 });

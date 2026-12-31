@@ -3,6 +3,7 @@ import { controlInput, MAX_BATCH, MAX_CONTROLS, type Control, type ControlInput,
 import type { Stroke } from './ink';
 import { TableBuilder, type PhaseDef, type TableDef } from './table';
 import { forLevel, leveled, type LevelDef, type PerLevel } from './levels';
+import { AWAY_MS, awayOf, awayPlayer, awayTimer, goneWith } from './away';
 
 /** How often the TV and the phones get a new view while the world moves. */
 const VIEW_MS = 100;
@@ -14,6 +15,11 @@ export interface World<Level, Body> {
   map: Level;
   /** By player id. */
   bodies: Record<string, Body>;
+  /**
+   * The players whose phone has been gone for `AWAY_MS`: they are still in the game and may be back, but nothing should
+   * wait for them. Empty when every phone is gone. The engine keeps it.
+   */
+  away: string[];
 }
 
 /** What the engine lets a game do on top of `Ctx`. */
@@ -181,6 +187,8 @@ interface State<Level, Body> extends Clock {
   seats: Record<string, { seat?: string; before?: string; since?: number }>;
   /** By player: what the rounds before this one scored. */
   banked: Record<string, number>;
+  /** Whose phone has been gone for `AWAY_MS`. A game saved before games were told has none. */
+  gone?: string[];
 }
 
 type Handler<Level, Body> = (body: Body, value: never, world: World<Level, Body>, ctx: EngineCtx) => void;
@@ -306,7 +314,7 @@ class Builder<Level, Body, Is> {
     const more = (s: State<Level, Body>) =>
       s.round < rounds && Object.keys(s.holds).length >= minPlayers && !round.decided?.(s.world, scoresOf(s));
 
-    const startRound = (ctx: Ctx, cast: Record<string, Player>, players: string[], number: number, last?: State<Level, Body>): State<Level, Body> => {
+    const startRound = (ctx: Ctx, cast: Record<string, Player>, players: string[], number: number, last?: State<Level, Body>, gone = last?.gone ?? []): State<Level, Body> => {
       const readyMs = typeof round.readyMs === 'number' ? round.readyMs : round.readyMs(number);
       const startsAt = ctx.now() + readyMs;
       if (physics) ctx.setTimer('view', readyMs + viewMs);
@@ -318,14 +326,29 @@ class Builder<Level, Body, Is> {
         endsAt: ctx.setTimer('end', readyMs + playMs + round.outroMs),
         t: 0,
         round: number,
-        world: { map, bodies: Object.fromEntries(players.map((p, i) => [p, worldDef.spawn(i, players.length, map, last?.world.bodies[p], cast[p]!)])) },
+        world: {
+          map,
+          bodies: Object.fromEntries(players.map((p, i) => [p, worldDef.spawn(i, players.length, map, last?.world.bodies[p], cast[p]!)])),
+          away: awayOf(gone, players),
+        },
         cast,
         holds: Object.fromEntries(players.map((p) => [p, {}])),
         made: Object.fromEntries(players.map((p) => [p, {}])),
         seats: {},
         banked: last ? scoresOf(last) : {},
+        gone,
       };
     };
+    /** Whose phone is gone for good, for a game saved before that was kept: whoever is away as it goes on. */
+    const goneIn = (s: State<Level, Body>, ctx: Ctx) => (s.gone ??= Object.keys(s.holds).filter((p) => !ctx.connected(p)));
+    /** Tells the world who it no longer waits for. */
+    const mark = (s: State<Level, Body>, ctx: Ctx, gone: string[]) => {
+      s.gone = gone;
+      s.world.away = awayOf(gone, Object.keys(s.holds));
+      finishIfOver(s, ctx);
+    };
+    /** The world of a game saved before worlds were told who is away. */
+    const worldOf = ({ world }: State<Level, Body>): World<Level, Body> => (world.away ? world : { ...world, away: [] });
 
     const engineCtx = (s: State<Level, Body>, ctx: Ctx, at = ctx.now()): EngineCtx => ({
       ...ctx,
@@ -340,6 +363,8 @@ class Builder<Level, Body, Is> {
       if (ctx.now() < s.finishAt && round.over?.(s.world)) engineCtx(s, ctx).finishIn(0);
     };
     const advance = (s: State<Level, Body>, ctx: Ctx) => {
+      // A game saved before worlds were told who is away learns it as it goes on.
+      s.world.away ??= awayOf(goneIn(s, ctx), Object.keys(s.holds));
       if (!physics) return;
       const { stepMs, step } = physics;
       const until = Math.min(ctx.now(), s.endsAt) - s.startsAt;
@@ -373,7 +398,7 @@ class Builder<Level, Body, Is> {
     };
     const textOf = (s: State<Level, Body>, playerId: string): PhoneText | undefined => {
       const body = s.world.bodies[playerId];
-      return body && views.phone?.(body, s.world, clockOf(s));
+      return body && views.phone?.(body, worldOf(s), clockOf(s));
     };
     /** How much of a batch counts: none before the start, and never more than a person could have made by now. */
     const counted = (s: State<Level, Body>, ctx: Ctx, playerId: string, name: string, batch: number) => {
@@ -394,7 +419,8 @@ class Builder<Level, Body, Is> {
       maxPlayers,
       input: controlInput(controls),
 
-      init: (ctx, players) => startRound(ctx, Object.fromEntries(players.map((p) => [p.id, p])), players.map((p) => p.id), 1),
+      init: (ctx, players) =>
+        startRound(ctx, Object.fromEntries(players.map((p) => [p.id, p])), players.map((p) => p.id), 1, undefined, players.flatMap((p) => (p.connected ? [] : [p.id]))),
 
       onInput(s, ctx, playerId, { control, value, at }) {
         const holds = s.holds[playerId];
@@ -427,7 +453,10 @@ class Builder<Level, Body, Is> {
 
       onTimer(s, ctx, timer) {
         advance(s, ctx);
-        if (timer === 'view') ctx.setTimer('view', viewMs);
+        const gone = awayPlayer(timer);
+        if (gone !== undefined) {
+          if (gone in s.holds && !ctx.connected(gone)) mark(s, ctx, goneWith(goneIn(s, ctx), gone, Object.keys(s.holds), ctx.connected));
+        } else if (timer === 'view') ctx.setTimer('view', viewMs);
         else if (more(s)) Object.assign(s, startRound(ctx, s.cast, Object.keys(s.holds), s.round + 1, s));
         else ctx.end(scoresOf(s));
       },
@@ -437,10 +466,13 @@ class Builder<Level, Body, Is> {
         for (const held of Object.values(s.holds[playerId] ?? {})) held.at = Math.min(held.at, ctx.now());
         const body = s.world.bodies[playerId];
         if (connected) {
+          ctx.clearTimer(awayTimer(playerId));
+          mark(s, ctx, goneIn(s, ctx).filter((p) => p !== playerId));
           if (body) worldDef.back?.(body, s.world);
           return;
         }
         advance(s, ctx);
+        if (!goneIn(s, ctx).includes(playerId)) ctx.setTimer(awayTimer(playerId), AWAY_MS);
         letGo(s, ctx, playerId);
         if (body) worldDef.away?.(body, s.world, engineCtx(s, ctx));
       },
@@ -450,18 +482,19 @@ class Builder<Level, Body, Is> {
         else delete s.world.bodies[playerId];
         delete s.holds[playerId];
         delete s.made[playerId];
-        finishIfOver(s, ctx);
+        ctx.clearTimer(awayTimer(playerId));
+        mark(s, ctx, goneIn(s, ctx).filter((p) => p !== playerId));
       },
 
       scores: (s, ctx) => scoresOf(s, round.kept && ((body, world) => round.kept!(body, world, ctx.now() - s.startsAt))),
       outlast: !!round.kept,
-      tvView: (s) => views.tv(s.world, clockOf(s), scoresOf(s)),
+      tvView: (s) => views.tv(worldOf(s), clockOf(s), scoresOf(s)),
       padView(s, playerId) {
         const { holds, made, startsAt, finishAt } = s;
         const text = textOf(s, playerId);
         const body = s.world.bodies[playerId];
         const held = Object.entries(holds[playerId] ?? {}).flatMap(([control, { down }]) => (down ? [control] : []));
-        return { startsAt, finishAt, held, made: made[playerId] ?? {}, more: more(s), ...text, scene: body && views.scene?.(body, s.world, clockOf(s)), use: text?.seat === undefined ? undefined : seats?.[text.seat] };
+        return { startsAt, finishAt, held, made: made[playerId] ?? {}, more: more(s), ...text, scene: body && views.scene?.(body, worldOf(s), clockOf(s)), use: text?.seat === undefined ? undefined : seats?.[text.seat] };
       },
     });
     return { ...def, controls, scene: !!views.scene };

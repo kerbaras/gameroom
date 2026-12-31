@@ -113,7 +113,11 @@ export class GameRuntime<S = unknown, In = unknown> {
       end: (scores) => this.finish(scores),
     };
     if (!saved) {
-      for (const p of from as Player[]) this.players.add(p.id);
+      for (const p of from as Player[]) {
+        this.players.add(p.id);
+        // Dealt in while offline inside its seat grace: the game hears of it only when it is back.
+        if (!p.connected) this.away.add(p.id);
+      }
       this.state = def.init(this.ctx, from as Player[], level);
       this.flush();
       return;

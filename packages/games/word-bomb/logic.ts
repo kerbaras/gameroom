@@ -87,11 +87,14 @@ function pickPrompt(t: Table, rng: () => number): string {
   return prompt;
 }
 
-/** Hands the bomb to the next player still in, after the seat at `turn`. */
-function pass(t: Table, rng: () => number): void {
+/** Hands the bomb to the next player still in whose phone is not `away`, after the seat at `turn`. */
+function pass(t: Table, rng: () => number, away: string[]): void {
+  const takes = (id: string) => t.lives[id]! > 0 && !away.includes(id);
+  // Nobody to take it: it goes around as if every phone were here.
+  if (!t.order.some(takes)) away = [];
   let seat = t.turn;
   do seat = (seat + 1) % t.order.length;
-  while (t.lives[t.order[seat]!]! <= 0);
+  while (!takes(t.order[seat]!));
   if (seat <= t.turn) t.lap++;
   Object.assign(t, { turn: seat, passed: false, prompt: pickPrompt(t, rng), typing: '', reject: null });
 }
@@ -156,13 +159,16 @@ export const wordBomb = game({
     turn: {
       ms: (t) => fuseFor(t.lap) + GRACE_MS,
       controls: ['word'],
-      start: (t, { rng }) => pass(t, rng),
-      acts: (t) => (t.passed ? [] : [t.order[t.turn]!]),
-      end(t) {
+      start: (t, { rng, away }) => pass(t, rng, away),
+      // A holder whose phone is gone is not waited for.
+      acts: (t, _, away) => (t.passed || away.includes(t.order[t.turn]!) ? [] : [t.order[t.turn]!]),
+      end(t, { away }) {
         t.typing = '';
         t.reject = null;
-        if (t.passed) return;
         const playerId = t.order[t.turn]!;
+        // The bomb moves on from a phone that is gone without going off: its player keeps their lives for when they are back.
+        if (away.includes(playerId)) t.passed = true;
+        if (t.passed) return;
         t.lives[playerId]! -= 1;
         t.boom = { playerId, out: t.lives[playerId] === 0 };
       },

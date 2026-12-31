@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { avatarFor } from '@tapup/engine/avatar';
 import type { Ctx } from '@tapup/engine/game-sdk';
+import { AWAY_MS } from '@tapup/engine';
 import { playGame } from '@tapup/engine/testing';
 import { DONE_MS, DOUBLE_TAP_MS, HAND_MAX, HAND_START, STARS_TO_WIN, TOYS, TURN_MS, toyboxTussle, type ToyHand } from './logic';
 import { MAPS } from './maps';
@@ -421,5 +422,27 @@ describe('Toybox Tussle', () => {
     });
     expect(game.left).toEqual({ p1: 1 });
     expect(game.scores).toEqual({ p2: STARS_TO_WIN });
+  });
+});
+
+describe('Toybox Tussle with a phone that is gone', () => {
+  it('plays the turn of a player whose phone is gone the way one that ran out is, until they are back', () => {
+    play(2, (g) => {
+      const gone = turn(g);
+      g.connection(gone, false);
+      g.advance(AWAY_MS);
+      expect(turn(g)).toBe(1 - gone);
+      expect(g.tv().last).toMatchObject({ by: g.players[gone]!.id });
+      // Their next turn is not waited for either.
+      // A Tabby would move again.
+      const slow = (toy: number) => toy !== 3;
+      step(g, slow);
+      expect(turn(g)).toBe(1 - gone);
+      g.connection(gone, true);
+      step(g, slow);
+      expect(turn(g)).toBe(gone);
+      g.advance(TURN_MS - 1);
+      expect(turn(g)).toBe(gone);
+    });
   });
 });

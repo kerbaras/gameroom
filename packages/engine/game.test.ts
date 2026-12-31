@@ -5,6 +5,7 @@ import { playGame } from './testing';
 import { Controller } from './Controller';
 import { blow, fling, game, hold, mash, MAX_BATCH, peek, shake, steer, swipe, tap, walk, type PhoneView } from '.';
 import { LATE_MS } from './game';
+import { AWAY_MS } from './away';
 import type { Control } from './controls';
 
 /** Runners on a random track: holding runs, a tap jumps. */
@@ -601,5 +602,57 @@ describe('the phone', () => {
     const done = draw(c, 2_000, { big: '1st', note: 'Home!', done: true });
     expect(done).toContain('aria-disabled="true"');
     expect(done).toContain('>Home!</p>');
+  });
+});
+
+describe('a world with a phone that is gone', () => {
+  const watched = runners().build({ tv: (world) => ({ away: world.away }), phone: (_, world) => ({ big: world.away.join() }) });
+
+  it('tells the world once the phone has been gone for a moment, until it is back', () => {
+    playGame(watched, 3, (g) => {
+      g.connection(1, false);
+      g.advance(AWAY_MS - 1);
+      expect(g.tv().away).toEqual([]);
+      g.advance(1);
+      expect(g.tv().away).toEqual(['p2']);
+      g.connection(1, true);
+      expect(g.tv().away).toEqual([]);
+      g.connection(1, false);
+      g.connection(1, true);
+      g.advance(AWAY_MS);
+      expect(g.tv().away).toEqual([]);
+      expect(g.scores).toBeNull();
+    });
+  });
+
+  it('counts nobody as gone when every phone is, and forgets a player who left', () => {
+    playGame(watched, 2, (g) => {
+      g.connection(0, false);
+      g.connection(1, false);
+      g.advance(AWAY_MS);
+      expect(g.tv().away).toEqual([]);
+      g.connection(1, true);
+      expect(g.tv().away).toEqual(['p1']);
+      g.leave(0);
+      expect(g.tv().away).toEqual([]);
+    });
+  });
+
+  it('goes on with a game saved before worlds were told who is gone', () => {
+    let saved: ReturnType<Parameters<Parameters<typeof playGame>[2]>[0]['save']> = null;
+    playGame(watched, 2, (g) => {
+      g.connection(0, false);
+      g.advance(AWAY_MS);
+      saved = structuredClone(g.save());
+    });
+    playGame(watched, saved!, (g) => {
+      g.advance(AWAY_MS + 100);
+      expect(g.tv().away).toEqual(['p1']);
+    });
+    const { gone: _, world: { away: __, ...world }, ...state } = saved!.state as { gone: string[]; world: { away: string[] } };
+    playGame(watched, { ...saved!, state: { ...state, world } }, (g) => {
+      g.advance(AWAY_MS + 100);
+      expect(g.tv().away).toEqual(['p1']);
+    });
   });
 });
