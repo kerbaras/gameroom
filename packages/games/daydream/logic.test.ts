@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { AWAY_MS } from '@tapup/engine';
 import type { ControlInput, PhoneView } from '@tapup/engine';
 import { playGame, type Played } from '@tapup/engine/testing';
 import { CLUE_MS, MAX_CLUE, PICK_MS, REVEAL_MS, SKIP_MS, VOTE_MS, cardsEach, daydream, handSize, turnsEach } from './logic';
@@ -337,5 +338,40 @@ describe('Daydream', () => {
     });
     expect(game.scores).toEqual({ p1: 3, p3: 0 });
     expect(game.left).toEqual({ p2: 4 });
+  });
+});
+
+describe('a phone that is gone', () => {
+  it('does not wait for a guesser whose phone is gone to play or to vote', () => {
+    playGame(daydream, 4, (g: Game) => {
+      const story = tell(g);
+      const [gone, ...here] = guessers(g) as [number, number, number];
+      g.connection(gone, false);
+      for (const i of here) playCard(g, i);
+      expect(g.tv().phase).toBe('pick');
+      g.advance(AWAY_MS);
+      // A card is played for them, as when the time runs out.
+      expect(g.tv()).toMatchObject({ phase: 'vote' });
+      expect(g.tv().lineup).toHaveLength(4);
+      for (const i of here) vote(g, i, story);
+      expect(g.tv().phase).toBe('reveal');
+      expect(g.tv().found).toEqual({ count: 2, of: 3 });
+    });
+  });
+
+  it('puts a storyteller whose phone is gone behind the next one who is here, without counting a round', () => {
+    playGame(daydream, 3, (g: Game) => {
+      const gone = teller(g);
+      const { round, rounds } = g.tv();
+      g.connection(gone, false);
+      g.advance(AWAY_MS);
+      expect(g.tv()).toMatchObject({ phase: 'clue', round, rounds, skipped: null });
+      expect(teller(g)).not.toBe(gone);
+      g.connection(gone, true);
+      g.advance(CLUE_MS + SKIP_MS);
+      expect(teller(g)).toBe(gone);
+      tell(g);
+      expect(g.tv().phase).toBe('pick');
+    });
   });
 });

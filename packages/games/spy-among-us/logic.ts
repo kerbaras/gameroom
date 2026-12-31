@@ -151,7 +151,7 @@ export const spyAmongUs = game({
     deal: {
       ms: DEAL_MS,
       controls: ['card'],
-      acts: ({ redeal, seen }, players) => (redeal ? [] : players.filter((id) => !seen.includes(id))),
+      acts: ({ redeal, seen }, players, away) => (redeal ? [] : players.filter((id) => !seen.includes(id) && !away.includes(id))),
       start: dealRound,
       next: ({ redeal }) => (redeal ? 'deal' : 'clues'),
     },
@@ -159,26 +159,29 @@ export const spyAmongUs = game({
     clues: {
       ms: CLUE_MS,
       controls: ['card', 'said'],
-      acts: ({ redeal, said, order, turn }) => (redeal || said ? [] : order.slice(turn, turn + 1)),
+      acts: ({ redeal, said, order, turn }, _, away) => (redeal || said ? [] : order.slice(turn, turn + 1).filter((id) => !away.includes(id))),
       start(table) {
         table.said = false;
       },
-      end(table) {
-        table.turn += 1;
+      end(table, { away }) {
+        const { order, turn, said } = table;
+        // A speaker whose phone is gone says their clue after those who are here, if they are back by then.
+        if (!said && away.includes(order[turn]!) && order.slice(turn + 1).some((id) => !away.includes(id))) order.push(...order.splice(turn, 1));
+        else table.turn += 1;
       },
       next: ({ redeal, order, turn }) => (redeal ? 'deal' : turn < order.length ? 'clues' : 'vote'),
     },
     vote: {
       ms: VOTE_MS,
       controls: ['vote'],
-      acts: ({ redeal, votes }, players) => (redeal ? [] : players.filter((id) => !(id in votes))),
+      acts: ({ redeal, votes }, players, away) => (redeal ? [] : players.filter((id) => !(id in votes) && !away.includes(id))),
       end: countVotes,
       next: ({ redeal, caught }) => (redeal ? 'deal' : caught ? 'guess' : 'reveal'),
     },
     guess: {
       ms: GUESS_MS,
       controls: ['guess'],
-      acts: ({ redeal, guess, spy }) => (redeal || guess !== null ? [] : [spy]),
+      acts: ({ redeal, guess, spy }, _, away) => (redeal || guess !== null || away.includes(spy) ? [] : [spy]),
       next: ({ redeal }) => (redeal ? 'deal' : 'reveal'),
     },
     reveal: { ms: REVEAL_MS, start: score, next: ({ round }) => (round < ROUNDS ? 'deal' : 'results') },

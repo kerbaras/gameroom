@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { AWAY_MS } from '@tapup/engine';
 import { playGame } from '@tapup/engine/testing';
 import type { ControlInput } from '@tapup/engine';
 import { liarsDiceUi } from './ui';
@@ -276,5 +277,77 @@ describe('the turn countdown on the TV', () => {
     expect(secondsLeft(TURN_MS, 1)).toBe(30);
     expect(secondsLeft(TURN_MS, 1_000)).toBe(29);
     expect(secondsLeft(TURN_MS, TURN_MS + 5_000)).toBe(0);
+  });
+});
+
+describe('a phone that is gone', () => {
+  it('passes the turn over a player whose phone is gone: no bid is made for them and they keep their dice', () => {
+    playGame(liarsDice, 3, (g: Game) => {
+      const first = turn(g);
+      const gone = (first + 1) % 3;
+      const last = (first + 2) % 3;
+      const id = g.players[gone]!.id;
+      g.connection(gone, false);
+      g.advance(AWAY_MS);
+      bid(g, first, 1, 2);
+      expect(turn(g)).toBe(last);
+      bid(g, last, 1, 3);
+      expect(turn(g)).toBe(first);
+      expect(g.tv().bid).toMatchObject({ by: g.players[last]!.id });
+
+      g.connection(gone, true);
+      bid(g, first, 1, 4);
+      expect(turn(g)).toBe(gone);
+      bid(g, gone, 1, 5);
+      expect(g.tv().bid).toMatchObject({ by: id });
+      expect(g.tv().players.find((p) => p.id === id)!.dice).toBe(diceFor(3));
+    });
+  });
+
+  it('moves on from a player whose phone goes in their turn, with the same dice when they were to open', () => {
+    playGame(liarsDice, 3, (g: Game) => {
+      const gone = turn(g);
+      const hands = [0, 1, 2].map((i) => mine(g, i));
+      g.connection(gone, false);
+      g.advance(AWAY_MS);
+      expect(turn(g)).toBe((gone + 1) % 3);
+      expect(g.tv()).toMatchObject({ round: 1, bid: null });
+      expect([0, 1, 2].map((i) => mine(g, i))).toEqual(hands);
+      bid(g, turn(g), 1, 2);
+      expect(turn(g)).toBe((gone + 2) % 3);
+    });
+  });
+
+  it('does not hand the turn back to whoever made the bid that stands', () => {
+    playGame(liarsDice, 3, (g: Game) => {
+      const first = turn(g);
+      const second = (first + 1) % 3;
+      const last = (first + 2) % 3;
+      g.connection(second, false);
+      g.advance(AWAY_MS);
+      bid(g, first, 1, 2);
+      expect(turn(g)).toBe(last);
+      // The player passed over is back, and the one in turn goes: the bidder is next in line.
+      g.connection(second, true);
+      g.connection(last, false);
+      g.advance(AWAY_MS);
+      expect(turn(g)).toBe(last);
+      g.advance(TURN_MS);
+      expect(turn(g)).toBe(first);
+      expect(g.tv().bid).toMatchObject({ by: g.players[last]!.id });
+    });
+  });
+
+  it('waits for a phone that is gone when only one player is here to bid', () => {
+    playGame(liarsDice, 2, (g: Game) => {
+      const first = turn(g);
+      g.connection(1 - first, false);
+      g.advance(AWAY_MS);
+      bid(g, first, 1, 2);
+      expect(turn(g)).toBe(1 - first);
+      g.advance(TURN_MS);
+      expect(turn(g)).toBe(first);
+      expect(g.tv().bid).toMatchObject({ qty: 1, face: 3 });
+    });
   });
 });

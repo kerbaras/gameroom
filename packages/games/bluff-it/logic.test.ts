@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { AWAY_MS } from '@tapup/engine';
 import type { ControlInput, PhoneView } from '@tapup/engine';
 import { playGame, type Played } from '@tapup/engine/testing';
 import {
@@ -368,6 +369,49 @@ describe('Bluff It', () => {
         old.advance(VOTE_MS);
         expect(old.tv().options[at(old, 'CHARLIE')]).toMatchObject({ authors: [], gone: [] });
       }, { startAt: g.now() });
+    });
+  });
+});
+
+describe('a phone that is gone', () => {
+  it('stops waiting for its lie and its vote, and waits for both again once it is back', () => {
+    playGame(bluffIt, 3, (g: Game) => {
+      g.connection(2, false);
+      lie(g, 0, 'a kazoo');
+      lie(g, 1, 'a trombone');
+      expect(g.tv().phase).toBe('write');
+      g.advance(AWAY_MS);
+      expect(g.tv().phase).toBe('vote');
+      vote(g, 0, truth(g));
+      vote(g, 1, truth(g));
+      expect(g.tv().phase).toBe('reveal');
+      expect(g.tv().scores).toMatchObject({ p1: TRUTH_POINTS, p2: TRUTH_POINTS, p3: 0 });
+
+      g.connection(2, true);
+      g.advance(revealMs(g));
+      lie(g, 0, 'a kazoo');
+      lie(g, 1, 'a trombone');
+      expect(g.tv().phase).toBe('write');
+      lie(g, 2, 'a tuba');
+      expect(g.tv().phase).toBe('vote');
+      vote(g, 0, truth(g));
+      vote(g, 1, truth(g));
+      expect(g.tv().phase).toBe('vote');
+      vote(g, 2, 'A KAZOO');
+      expect(g.tv().phase).toBe('reveal');
+      expect(g.tv().scores).toMatchObject({ p1: 2 * TRUTH_POINTS + FOOL_POINTS, p3: 0 });
+    });
+  });
+
+  it('puts what a phone had typed before it went on the board', () => {
+    playGame(bluffIt, 3, (g: Game) => {
+      send(g, 2, 'lie', { text: 'a tuba', done: false });
+      g.connection(2, false);
+      lie(g, 0, 'a kazoo');
+      lie(g, 1, 'a trombone');
+      g.advance(AWAY_MS);
+      expect(g.tv().phase).toBe('vote');
+      expect(at(g, 'A TUBA')).toBeGreaterThanOrEqual(0);
     });
   });
 });
