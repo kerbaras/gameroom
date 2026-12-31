@@ -5,7 +5,7 @@ import { createRoot } from 'react-dom/client';
 import { describe, expect, it, vi } from 'vitest';
 import { playGame } from '@tapup/engine/testing';
 import { TICK_MS, licenseToCrash } from './logic';
-import { TRACKS, TRAFFIC_R } from './track';
+import { TRACKS, TRAFFIC_R, WORLD_H, WORLD_W } from './track';
 import { licenseToCrashUi } from './ui';
 
 describe('License to Crash on the TV', () => {
@@ -41,5 +41,26 @@ describe('License to Crash on the TV', () => {
       expect(tv()).toContain('CRASH!');
       expect(tv(g.now() + 2_000)).not.toContain('CRASH!');
     }, { level: track.id });
+  });
+
+  it.each([[3, 3], [80, 3], [157, 3], [3, 45], [157, 45], [3, 87], [157, 87]])('keeps CRASH! on the screen for a car hit at %i, %i', (x, y) => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+    playGame(licenseToCrash, 2, (g) => {
+      g.advance(5_000);
+      const view = g.tv();
+      const car = { ...view.cars[0]!, x, y, hitAt: g.now() - view.startsAt };
+      const stage = document.createElement('div');
+      const root = createRoot(stage);
+      flushSync(() => root.render(createElement(licenseToCrashUi.Tv, { view: { ...view, cars: [car] }, players: g.players, now: g.now })));
+      // The label hangs from the nearest element that has a place on the circuit: the middle of its bottom edge.
+      const { style } = stage.querySelector('.ltc__bang')!.closest<HTMLElement>('[style*="--x"]')!;
+      const [labelX, labelY] = ['--x', '--y'].map((name) => Number(style.getPropertyValue(name))) as [number, number];
+      root.unmount();
+      // At the top of its pop, with its outline, the label is 14.4 wide and reaches from 4.3 above its place to 0.9 below.
+      expect(labelX - 7.2).toBeGreaterThanOrEqual(0);
+      expect(labelX + 7.2).toBeLessThanOrEqual(WORLD_W);
+      expect(labelY - 4.3).toBeGreaterThanOrEqual(0);
+      expect(labelY + 0.9).toBeLessThanOrEqual(WORLD_H);
+    });
   });
 });

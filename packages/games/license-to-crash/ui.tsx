@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { Fragment, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { GameUi, Player } from '@tapup/engine/game-sdk';
 import { AvatarSprite } from '@tapup/engine/client/avatar';
 import { useTicker } from '@tapup/engine/client/clock';
@@ -91,6 +91,9 @@ const at = (x: number, y: number) => vars({ '--x': x, '--y': y });
 /** Whatever is lower on the screen is nearer, and drawn over what is behind it. */
 const depth = (y: number) => 10 + Math.round(y);
 
+/** CRASH! stands over the car, held back from the edges by its own size at the top of its pop. */
+const bangAt = (car: { x: number; y: number }) => at(Math.max(7.5, Math.min(WORLD_W - 7.5, car.x)), Math.max(4.6, car.y - 9));
+
 export const licenseToCrashUi: GameUi<TvView> = {
   Tv({ view, players, now }) {
     useTicker(50);
@@ -162,37 +165,38 @@ export const licenseToCrashUi: GameUi<TvView> = {
             const frame = Math.abs(car.v) > 1 ? Math.floor(t / 100) : 0;
             const { seats } = carFrame(model, looks, frame);
             return (
-              <div
-                key={car.id}
-                className={`ltc__car ltc__car--${state}`}
-                data-testid="ltc-car"
-                data-lap={car.lap}
-                style={{ ...at(car.x, car.y), zIndex: depth(car.air ? WORLD_H : car.y), ...vars({ '--a': `${car.a}rad`, '--player': owner.color }) }}
-              >
-                <span className="ltc__shadow" />
-                <PlayerCar model={model} color={owner.color} view={looks} frame={frame}>
-                  {/* Each of the crew sits on the seat the kit gives that frame: seen from behind when the car drives up the screen. */}
-                  {[driver, mate].map((p, seat) => {
-                    if (!p) return null;
-                    const [x, y, scale] = seats[seat]!;
-                    const action = car.wet || bang ? 'stun' : car.done || car.air ? 'cheer' : looks === 'back' ? 'walkBack' : 'sit';
-                    return (
-                      <span
-                        key={p.id}
-                        className={`ltc__rider ltc__rider--${seat ? 'pedals' : 'wheel'}`}
-                        style={vars({ '--player': p.color, '--sx': x, '--sy': y, '--ss': scale, '--flip': looks === 'left' ? -1 : 1 })}
-                      >
-                        <AvatarSprite avatar={p.avatar} action={action} play={action !== 'walkBack'} frame={Math.floor(t / 212) % 2} label={p.name} />
-                        <i><SeatIcon seat={seat ? 'pedals' : 'wheel'} /></i>
-                      </span>
-                    );
-                  })}
-                </PlayerCar>
-                {car.air && <EffectSprite name="boost" className="ltc__boost" />}
-                {bang && <span key={car.hitAt} className="ltc__bang">CRASH!</span>}
-                {car.wet && <span className="ltc__splash">SPLASH!</span>}
-                {car.air && <span className="ltc__whee">WHEEE!</span>}
-              </div>
+              <Fragment key={car.id}>
+                <div
+                  className={`ltc__car ltc__car--${state}`}
+                  data-testid="ltc-car"
+                  data-lap={car.lap}
+                  style={{ ...at(car.x, car.y), zIndex: depth(car.air ? WORLD_H : car.y), ...vars({ '--a': `${car.a}rad`, '--player': owner.color }) }}
+                >
+                  <span className="ltc__shadow" />
+                  <PlayerCar model={model} color={owner.color} view={looks} frame={frame}>
+                    {/* Each of the crew sits on the seat the kit gives that frame: seen from behind when the car drives up the screen. */}
+                    {[driver, mate].map((p, seat) => {
+                      if (!p) return null;
+                      const [x, y, scale] = seats[seat]!;
+                      const action = car.wet || bang ? 'stun' : car.done || car.air ? 'cheer' : looks === 'back' ? 'walkBack' : 'sit';
+                      return (
+                        <span
+                          key={p.id}
+                          className={`ltc__rider ltc__rider--${seat ? 'pedals' : 'wheel'}`}
+                          style={vars({ '--player': p.color, '--sx': x, '--sy': y, '--ss': scale, '--flip': looks === 'left' ? -1 : 1 })}
+                        >
+                          <AvatarSprite avatar={p.avatar} action={action} play={action !== 'walkBack'} frame={Math.floor(t / 212) % 2} label={p.name} />
+                          <i><SeatIcon seat={seat ? 'pedals' : 'wheel'} /></i>
+                        </span>
+                      );
+                    })}
+                  </PlayerCar>
+                  {car.air && <EffectSprite name="boost" className="ltc__boost" />}
+                  {car.wet && <span className="ltc__splash">SPLASH!</span>}
+                  {car.air && <span className="ltc__whee">WHEEE!</span>}
+                </div>
+                {bang && <span key={car.hitAt} className="ltc__bang" style={bangAt(car)}>CRASH!</span>}
+              </Fragment>
             );
           })}
 
