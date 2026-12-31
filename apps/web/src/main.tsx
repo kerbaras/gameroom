@@ -1,6 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { routeFor } from '@tapup/shared/join-link';
+import { arrived } from './build';
 import { EnterCode } from './pad/EnterCode';
 import { Pad } from './pad/Pad';
 import { appPath, joinPath } from './site';
@@ -19,6 +20,7 @@ function App() {
 }
 
 trackVisibleArea();
+arrived();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

@@ -13,6 +13,28 @@
   </head>
   <body>
     <div id="root"></div>
+    <script>
+      // For a moment after a deploy the site can hand out this page before its script is there. The page would stay
+      // blank, so it loads itself again: each time after a longer wait, and no more than six times (a minute in all).
+      addEventListener(
+        'error',
+        function (event) {
+          var script = event.target;
+          if (!script || script.tagName !== 'SCRIPT' || script.type !== 'module' || document.getElementById('root').firstChild) return;
+          try {
+            var tries = Number(sessionStorage.getItem('gameroom.blank')) || 0;
+            if (tries >= 6) return;
+            sessionStorage.setItem('gameroom.blank', String(tries + 1));
+            setTimeout(function () {
+              location.reload();
+            }, 1000 << tries);
+          } catch (blocked) {
+            // Nothing would stop the reloads without the count.
+          }
+        },
+        true,
+      );
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
