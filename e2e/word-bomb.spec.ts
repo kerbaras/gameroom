@@ -129,6 +129,11 @@ test('a full room with long names and a long word fits the TV, and the blast nev
     for (let i = 1; i < chars.length; i++) await expectApart(chars[i - 1]!, chars[i]!);
   }
 
+  // The word is not one: it stays on the TV crossed out beside what was wrong, whole on the narrow screen too.
+  await field.press('Enter');
+  await expect(tv.locator('.wb__reject')).toBeVisible();
+  await expect.poll(() => spill(tv.getByTestId('wb-typing'))).toBe(0);
+
   // Nobody sends a word: the bomb goes off, and the shaking scene still covers the whole screen.
   const bare = await tv.evaluate(async () => {
     const scene = document.querySelector<HTMLElement>('.wb')!;
