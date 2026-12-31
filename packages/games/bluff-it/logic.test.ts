@@ -138,6 +138,67 @@ describe('Bluff It', () => {
     expect(tried).toBe(1);
   });
 
+  it('refuses the real answer in the singular or the plural, and a number written as a word', () => {
+    const tried = new Set<string>();
+    for (let seed = 1; seed < 400 && tried.size < 3; seed++) {
+      playGame(
+        bluffIt,
+        3,
+        (g) => {
+          const { a } = QUESTIONS.find((q) => q.q === g.tv().question)!;
+          const other = a === '13' ? 'Thirteen' : a === 'emus' ? 'an emu' : a === 'Canada' ? 'Canadas' : null;
+          if (!other || tried.has(a)) return;
+          lie(g, 0, other);
+          expect(g.pad(0)).toMatchObject({ use: ['lie'], back: { n: 1, text: other } });
+          tried.add(a);
+        },
+        { seed },
+      );
+    }
+    expect([...tried].sort()).toEqual(['13', 'Canada', 'emus']);
+  });
+
+  it('refuses a lie with nothing to read in it', () => {
+    playGame(bluffIt, 3, (g) => {
+      for (const blank of ['\u200b\u200b', '\u2060 \ufeff', '\u200d']) lie(g, 0, blank);
+      expect(g.pad(0)).toMatchObject({ use: ['lie'], note: 'Fill the blank on the TV with a lie' });
+      expect(g.tv().waitingOn).toContain('p1');
+      lie(g, 0, '!!!');
+      expect(g.pad(0)).toMatchObject({ big: 'Your lie is in', note: '!!!' });
+    });
+  });
+
+  it('puts a lie still being typed on the board when the writing time runs out', () => {
+    playGame(bluffIt, 4, (g) => {
+      const typing = (player: number, text: string) => send(g, player, 'lie', { text, done: false });
+      lie(g, 0, 'alpha');
+      typing(1, 'almost fin');
+      typing(1, 'almost finished');
+      // What is being typed is nobody's answer yet: the round still waits for it.
+      expect(g.tv().waitingOn).toEqual(['p2', 'p3', 'p4']);
+      expect(g.pad(1)).toMatchObject({ use: ['lie'], note: 'Fill the blank on the TV with a lie' });
+      typing(2, truth(g).toLowerCase());
+      typing(3, 'gone');
+      typing(3, '');
+      g.advance(WRITE_MS);
+      expect(g.tv().phase).toBe('vote');
+      expect(g.tv().options.map((o) => o.text).sort()).toEqual(['ALPHA', 'ALMOST FINISHED', truth(g)].sort());
+      expect(labels(g, 1)).not.toContain('ALMOST FINISHED');
+      vote(g, 0, 'ALMOST FINISHED');
+      g.advance(VOTE_MS);
+      expect(g.tv().gains).toMatchObject({ p2: FOOL_POINTS });
+    });
+  });
+
+  it('forgets what was typed before a lie was sent or refused', () => {
+    playGame(bluffIt, 3, (g) => {
+      send(g, 0, 'lie', { text: 'first idea', done: false });
+      lie(g, 0, truth(g));
+      g.advance(WRITE_MS);
+      expect(g.tv().options.map((o) => o.text)).not.toContain('FIRST IDEA');
+    });
+  });
+
   it('measures a lie before capitals lengthen it', () => {
     playGame(bluffIt, 3, (g) => {
       const text = 'ß'.repeat(LIE_MAX);
@@ -185,8 +246,8 @@ describe('Bluff It', () => {
       expect(tv.deadline).toBe(g.now() + revealMs(g));
       expect(tv.gains).toEqual({ p1: TRUTH_POINTS + 2 * FOOL_POINTS, p2: FOOL_POINTS, p3: 0, p4: 0 });
       expect(tv.scores).toEqual(tv.gains);
-      expect(tv.options[at(g, 'ALPHA')]).toEqual({ text: 'ALPHA', truth: false, authors: ['p1'], voters: ['p2', 'p3'] });
-      expect(tv.options[at(g, truth(g))]).toEqual({ text: truth(g), truth: true, authors: [], voters: ['p1'] });
+      expect(tv.options[at(g, 'ALPHA')]).toEqual({ text: 'ALPHA', truth: false, authors: ['p1'], gone: [], voters: ['p2', 'p3'] });
+      expect(tv.options[at(g, truth(g))]).toEqual({ text: truth(g), truth: true, authors: [], gone: [], voters: ['p1'] });
 
       // The TV tells who fooled whom.
       [0, 1, 2, 3].map((i) => g.pad(i)).forEach((pad) => expect(pad).toMatchObject({ use: [], note: 'Watch the TV' }));
@@ -263,8 +324,8 @@ describe('Bluff It', () => {
       g.leave(2);
       const tv = g.tv();
       expect(tv.phase).toBe('reveal');
-      // The lie of the player who left is still on the board, but pays nobody.
-      expect(tv.options[at(g, 'CHARLIE')]).toMatchObject({ authors: [], voters: ['p1', 'p2'] });
+      // The lie of the player who left is still on the board under their name, but pays nobody.
+      expect(tv.options[at(g, 'CHARLIE')]).toMatchObject({ authors: [], gone: ['P3'], voters: ['p1', 'p2'] });
       expect(tv.gains).toEqual({ p1: 0, p2: 0 });
     });
   });
