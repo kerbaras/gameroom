@@ -208,7 +208,8 @@ async function openJoinScreen(browser: Browser, code: string) {
 async function startCountUp(tv: Page, ann: Page, bob: Page) {
   await chooseGame(ann, 'Count Up');
   await gesture(ann.getByTestId('gesture'));
-  await expect(tv.getByText(/^Tap!/)).toBeVisible({ timeout: 10_000 });
+  // Screens that stay on the page before hold the start for as long as the room waits at most.
+  await expect(tv.getByText(/^Tap!/)).toBeVisible({ timeout: 25_000 });
   for (let i = 0; i < 3; i++) await gesture(bob.getByTestId('gesture'));
   await expect(tv.getByTestId('cu-racer').nth(1).locator('.cu__count')).toHaveText('3');
 }

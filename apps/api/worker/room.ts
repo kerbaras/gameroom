@@ -231,6 +231,8 @@ export class RoomObject extends DurableObject<Env> {
   /**
    * Starts the game the host asked for, on the socket the room's host has now. A start the room turns down while a screen is
    * still loading its new page (the host's own, the TV, or a player the game cannot do without) waits for it a little longer.
+   * So does one with a screen that is back on the page before: the site hands that out for a moment after a deploy, and the
+   * screen asks again.
    */
   private startHeld(): void {
     if (!this.held) return;
@@ -243,8 +245,9 @@ export class RoomObject extends DurableObject<Env> {
         return binding?.role === 'pad' && binding.seatId === seatId;
       });
     const away = [...this.moving].some((screen) => !this.connected(screen));
+    const behind = [...this.moving].some((screen) => this.connected(screen) && !this.onBuild(screen));
     const ready = pad(held.by) && this.connected('tv') && this.hub.canStart(this.code, held.raw);
-    if (away && held.waits > 0 && !ready) {
+    if (held.waits > 0 && (behind || (away && !ready))) {
       this.held = { ...held, waits: held.waits - 1, timer: setTimeout(() => this.startHeld(), UPDATE_MS) };
       return;
     }
