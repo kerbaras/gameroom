@@ -117,6 +117,7 @@ export function Controller({ controls, view: told, send, now, Scene, Option, ahe
     taps.length === 2 ? { ArrowLeft: taps[0]!, ArrowRight: taps[1]! }
     : taps.length && all.some(([, control]) => control.kind === 'steer' && control.axis === 'x') ? { ArrowUp: taps[0]!, ' ': taps[0]! }
     : {};
+  const writes = Object.values(controls).some(({ kind }) => kind === 'write');
   const playing = !waiting && !finished;
   const big = playing ? view.big : undefined;
   // A game whose picture needs no words gives it the whole phone.
@@ -139,7 +140,8 @@ export function Controller({ controls, view: told, send, now, Scene, Option, ahe
             {view.die && <Die value={view.die} />}
           </p>
         )}
-        <p className="controller__note" role={signal && 'status'}>{playing && (missed ? signal.missed : go ? signal!.note : view.note)}</p>
+        {/* Read out where the player's focus is elsewhere: a text that comes back leaves it in the field. */}
+        <p className="controller__note" role={signal || writes ? 'status' : undefined}>{playing && (missed ? signal.missed : go ? signal!.note : view.note)}</p>
         {timer && playing && <Bar fill={Math.min(1, Math.max(0, (timer.until - t) / (timer.until - timer.from)))} thin />}
       </div>
       {Scene && !!view.scene && (
