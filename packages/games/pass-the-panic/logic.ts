@@ -121,6 +121,18 @@ const markOf = (map: Round, bomb: Bomb) => (bomb === map.second ? 'second' : tru
 const holderOf = ({ map, bodies }: Row, bomb: Bomb) => Object.keys(bodies).find((id) => bodies[id]!.has === markOf(map, bomb)) ?? null;
 /** The players with a bomb in their hands or on its way to them. */
 const busy = (world: Row) => liveOf(world.map).flatMap((bomb) => bomb.flight?.to ?? holderOf(world, bomb) ?? []);
+/**
+ * The players still standing whose phone is gone: the row plays past them until they are back. Nobody while fewer than
+ * two others are here to play on: the last one here still has to get rid of the bomb, and nobody wins asleep.
+ * A round saved before games were told whose phone is gone has nobody.
+ */
+function asleep(world: Row): string[] {
+  const standing = alive(world);
+  const gone = standing.filter((id) => world.away?.includes(id));
+  return standing.length - gone.length > 1 ? gone : [];
+}
+/** Who a bomb cannot go to: the players with their hands full, and the ones asleep. */
+const taken = (world: Row) => [...busy(world), ...asleep(world)];
 
 /** One player fewer: a point for everyone still standing. */
 function outlast(world: Row): void {
@@ -193,21 +205,52 @@ function fly({ bodies }: Row, bomb: Bomb, from: string, to: string, ms: number, 
 
 function pass(world: Row, bomb: Bomb, from: string, dir: Dir, at: number): void {
   const { flightMs, wrapMs } = paceOf(world.map);
-  const to = neighbour(world.bodies, from, dir, busy(world));
+  const to = neighbour(world.bodies, from, dir, taken(world));
   // With two left standing there is no row to go round: either way is the short throw to the other one.
   if (to) fly(world, bomb, from, to.id, to.wraps && alive(world).length > 2 ? wrapMs : flightMs, false, at);
 }
 
 /**
  * Who a bomb goes back to off the shield of `by`: whoever threw it. With two bombs around they may have caught or
- * blown up with the other one since, and then it is the next player along with free hands.
+ * blown up with the other one since, or their phone may be gone, and then it is the next player along with free hands.
  */
 function returnTo(world: Row, thrower: string | null, by: string): string | null {
   const { map, bodies } = world;
   if (!thrower || !bodies[thrower]) return null;
-  const taken = [...busy(world), by];
-  if (!bodies[thrower].out && !taken.includes(thrower)) return thrower;
-  return map.second ? (neighbour(bodies, thrower, 'right', taken)?.id ?? null) : null;
+  const gone = asleep(world);
+  const full = [...busy(world), ...gone, by];
+  if (!bodies[thrower].out && !full.includes(thrower)) return thrower;
+  return map.second || gone.includes(thrower) ? (neighbour(bodies, thrower, 'right', full)?.id ?? null) : null;
+}
+
+/** Takes a bomb out of the round without it going off. */
+function remove(world: Row, bomb: Bomb): void {
+  const holder = holderOf(world, bomb);
+  if (holder) world.bodies[holder]!.has = false;
+  Object.assign(bomb, { gone: true, flight: null, heat: 0, swell: false });
+}
+
+/** Puts a bomb in the hands of a player who did nothing to get it: they have time to pass it on, however little fuse was left. */
+function handOver(world: Row, bomb: Bomb, to: string, at: number): void {
+  const holder = holderOf(world, bomb);
+  if (holder) world.bodies[holder]!.has = false;
+  Object.assign(bomb, { swell: false, blowAt: Math.max(bomb.blowAt, at + APART_MS) });
+  hold(world, bomb, to, null, at);
+}
+
+/** Plays on past the players asleep: a bomb they hold, or one on its way to them, goes to the next player along with free hands. */
+function playPast(world: Row, at: number): void {
+  const gone = asleep(world);
+  if (!gone.length) return;
+  const { map, bodies } = world;
+  const theirs = (bomb: Bomb) => gone.includes(bomb.flight?.to ?? holderOf(world, bomb) ?? '');
+  const live = liveOf(map);
+  // No more than all but one of the players who are here can have a bomb.
+  if (live.length >= alive(world).length - gone.length) remove(world, live.find(theirs) ?? live[1]!);
+  for (const bomb of liveOf(map).filter(theirs)) {
+    const heir = neighbour(bodies, bomb.flight?.to ?? holderOf(world, bomb)!, 'right', taken(world))?.id;
+    if (heir) handOver(world, bomb, heir, at);
+  }
 }
 
 function explode(world: Row, bomb: Bomb, id: string, at: number): void {
@@ -271,7 +314,8 @@ export const passThePanic = game({
   .levels(LEVELS)
   .world<Round, Body>((rules) => ({
     map(rng, players, round, before) {
-      const standing = before ? Object.values(before.bodies).flatMap(({ out }, i) => (out ? [] : [i])) : Array.from({ length: players }, (_, i) => i);
+      const gone = before ? asleep(before) : [];
+      const standing = before ? Object.entries(before.bodies).flatMap(([id, { out }], i) => (out || gone.includes(id) ? [] : [i])) : Array.from({ length: players }, (_, i) => i);
       const [first, second] = light(rules, standing, round, rng);
       return { ...first!, over: false, pace: rules.pace, sky: rules.sky, ...(second && { second }) };
     },
@@ -295,17 +339,8 @@ export const passThePanic = game({
         if (live.length) map.over = true;
         return;
       }
-      if (live.length === standing) {
-        const extra = theirs ?? live[1]!;
-        const holder = holderOf(world, extra);
-        if (holder) bodies[holder]!.has = false;
-        Object.assign(extra, { gone: true, flight: null, heat: 0, swell: false });
-      } else if (theirs) {
-      const at = Math.max(0, t);
-      // Whoever takes it over did nothing to get it: they have time to pass it on, however little fuse was left.
-      Object.assign(theirs, { swell: false, blowAt: Math.max(theirs.blowAt, at + APART_MS) });
-      hold(world, theirs, heir!, null, at);
-    }
+      if (live.length === standing) remove(world, theirs ?? live[1]!);
+      else if (theirs) handOver(world, theirs, heir!, Math.max(0, t));
     },
     physics: {
       stepMs: STEP_MS,
@@ -314,7 +349,9 @@ export const passThePanic = game({
         const now = t + STEP_MS;
         const live = liveOf(map);
         if (!live.length && now >= Math.max(...bombsOf(map).map(({ boomAt }) => boomAt)) + BOOM_MS) map.over = true;
-        if (playing(world, t)) for (const bomb of live) burn(world, bomb, now);
+        if (!playing(world, t)) return;
+        playPast(world, t);
+        for (const bomb of liveOf(map)) burn(world, bomb, now);
       },
     },
   }))
@@ -386,7 +423,7 @@ export const passThePanic = game({
       const { map, bodies } = world;
       const id = Object.keys(bodies).find((id) => bodies[id] === body)!;
       const live = liveOf(map);
-      const name = (dir: Dir) => bodies[neighbour(bodies, id, dir, busy(world))?.id ?? '']?.name ?? '';
+      const name = (dir: Dir) => bodies[neighbour(bodies, id, dir, taken(world))?.id ?? '']?.name ?? '';
       const incoming = live.find((bomb) => bomb.flight?.to === id);
       const mine = live.find((bomb) => body.has === markOf(map, bomb));
       const blown = bombsOf(map).some((bomb) => bomb.boom === id);
