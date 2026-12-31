@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type Browser, type Page } from '@playwright/test';
 import { chooseGame, expectSeats, gesture, openPhone, openTv, test } from './harness';
 
 test("Liar's Dice: the bid is made on the dial, and only the player whose turn it is has controls", async ({
@@ -101,4 +101,80 @@ test("Liar's Dice: the dial turns on the phone before the server has answered", 
   await expect(shown).toHaveText('3 ×');
   await gesture(dial);
   await expect(tv.getByTestId('ld-bid')).toContainText('3');
+});
+
+/** A room playing Liar's Dice on a 720p TV, and the phone whose turn it is. */
+async function table(browser: Browser, names: string[]) {
+  const { tv, joinUrl } = await openTv(browser);
+  const phones: Page[] = [];
+  for (const name of names) phones.push(await openPhone(browser, joinUrl, name));
+  await expectSeats(tv, names);
+  await chooseGame(phones[0]!, "Liar's Dice");
+  await gesture(phones[0]!.getByTestId('gesture'));
+  const board = tv.getByTestId('ld-turn');
+  await expect(board).toBeVisible();
+  const onTurn = async () => names.indexOf(await board.locator('b').innerText());
+  /** The player to act bids what the dial shows, and the turn passes. */
+  const bid = async () => {
+    const seat = await onTurn();
+    await gesture(phones[seat]!.getByRole('button', { name: /Tap to bid/ }));
+    await expect.poll(onTurn).not.toBe(seat);
+  };
+  return { tv, phones, onTurn, bid };
+}
+
+test("Liar's Dice: a row shows the whole of an ordinary name beside five dice", async ({ browser }) => {
+  const names = ['Valentina', 'Sebastian'];
+  const { tv, phones, onTurn, bid } = await table(browser, names);
+  const cut = () =>
+    tv.locator('.ld__name').evaluateAll((all) => all.filter((el) => el.scrollWidth > el.clientWidth).map((el) => el.textContent));
+  expect(await cut()).toEqual([]);
+  // And beside five dice face up with their count, at the reveal.
+  await bid();
+  await phones[await onTurn()]!.getByRole('button', { name: 'Liar!' }).tap();
+  await expect(tv.locator('.ld__tally')).toHaveCount(2);
+  expect(await cut()).toEqual([]);
+});
+
+test("Liar's Dice: eight rows and the rule under them fit the screen, the last row's turn included", async ({ browser }) => {
+  const { tv, onTurn, bid } = await table(browser, ['Ann', 'Bob', 'Cy', 'Dee', 'Eve', 'Fay', 'Gus', 'Hal']);
+  while ((await onTurn()) !== 7) await bid();
+  await expect(tv.getByTestId('ld-row').last()).toHaveClass(/ld__row--turn/);
+  // The row has slid into place.
+  await tv.waitForTimeout(300);
+  for (const size of [{ width: 1280, height: 720 }, { width: 1920, height: 1080 }, { width: 2560, height: 1080 }]) {
+    await tv.setViewportSize(size);
+    const { top, bottom, sign, floor } = await tv.evaluate(() => {
+      const boxes = [...document.querySelectorAll('.ld__row, .ld__rule')].map((el) => el.getBoundingClientRect());
+      return {
+        top: Math.min(...boxes.map((box) => box.top)),
+        bottom: Math.max(...boxes.map((box) => box.bottom)),
+        sign: document.querySelector('.ld__sign')!.getBoundingClientRect().bottom,
+        floor: document.querySelector('.ld__stage')!.getBoundingClientRect().bottom,
+      };
+    });
+    // Between the sign and the foot of the bid board, as the column is with fewer players.
+    expect(top, `${size.width}x${size.height}`).toBeGreaterThanOrEqual(sign);
+    expect(bottom, `${size.width}x${size.height}`).toBeLessThanOrEqual(floor);
+  }
+});
+
+test("Liar's Dice: when a long name wraps the turn line, the colon stays with the name", async ({ browser }) => {
+  const { tv, bid } = await table(browser, ['Bartholomew1', 'Maximilianus']);
+  await bid();
+  const { colon, name } = await tv.getByTestId('ld-turn').evaluate((line) => {
+    const walker = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
+    const range = document.createRange();
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const at = node.textContent!.indexOf(':');
+      if (at < 0) continue;
+      range.setStart(node, at);
+      range.setEnd(node, at + 1);
+      break;
+    }
+    const box = line.querySelector('b')!.getBoundingClientRect();
+    return { colon: range.getBoundingClientRect().top, name: { top: box.top, bottom: box.bottom } };
+  });
+  expect(colon).toBeGreaterThanOrEqual(name.top);
+  expect(colon).toBeLessThan(name.bottom);
 });

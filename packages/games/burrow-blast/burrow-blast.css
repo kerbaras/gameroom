@@ -35,8 +35,16 @@
 .bb__wind { padding: 0.5cqw 1.4cqw; font-size: 2cqw; background: #fff3c4; transform: rotate(1.2deg); }
 .bb__wind--strong { background: #ff9d4d; }
 .bb__wind--flood { background: #17c3e8; }
-.bb__moles { grid-column: 1 / -1; list-style: none; display: flex; flex-wrap: wrap; gap: 0.8cqw; }
+/* One row, however full the room, so the chips never reach down to a player on a hilltop. */
+.bb__moles { grid-column: 1 / -1; list-style: none; display: flex; gap: 0.8cqw; }
 .bb__chip { display: flex; align-items: center; gap: 0.5cqw; padding: 0.25cqw 1.1cqw 0.25cqw 0.5cqw; border-radius: 99cqw; border: 0.3cqw solid var(--ink); background: var(--ink); color: var(--player); font-size: 1.6cqw; white-space: nowrap; }
+/* Every chip gets an equal share of the row; only a name longer than its share is cut. */
+.bb__chip span { max-width: calc(95.2cqw / var(--seats) - 8.6cqw); overflow: hidden; text-overflow: ellipsis; }
+/* A fuller room: smaller chips, without the health. */
+.bb__moles--full .bb__chip { font-size: 1.35cqw; padding-right: 0.9cqw; }
+.bb__moles--full .bb__chip span { max-width: calc(95.2cqw / var(--seats) - 5.3cqw); }
+.bb__moles--full .bb__chip b { display: none; }
+.bb__moles--full .bb__face { height: 2.3cqw; }
 .bb__face { height: 2.6cqw; }
 .bb__chip b { color: #fff; font-variant-numeric: tabular-nums; }
 .bb__chip--turn { border-color: var(--player); }

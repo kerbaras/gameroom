@@ -66,6 +66,8 @@ export interface RoundDef<Level, Body> {
    * until it is over: a race, a round a team takes. `t` is how many ms into the round they left. Their `score` without it.
    */
   kept?(body: Body, world: World<Level, Body>, t: number): number;
+  /** The team a player is on, for a game played in teams: the results then place teams, not players. */
+  team?(body: Body, world: World<Level, Body>): number;
   /** Ends play as soon as this is true after a step or a leave, instead of at `playMs`. */
   over?(world: World<Level, Body>): boolean;
 }
@@ -455,6 +457,7 @@ class Builder<Level, Body, Is> {
 
       scores: (s, ctx) => scoresOf(s, round.kept && ((body, world) => round.kept!(body, world, ctx.now() - s.startsAt))),
       outlast: !!round.kept,
+      teams: round.team && (({ world }) => Object.fromEntries(Object.entries(world.bodies).map(([p, body]) => [p, round.team!(body, world)]))),
       tvView: (s) => views.tv(s.world, clockOf(s), scoresOf(s)),
       padView(s, playerId) {
         const { holds, made, startsAt, finishAt } = s;

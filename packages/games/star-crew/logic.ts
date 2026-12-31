@@ -540,6 +540,7 @@ export const starCrew = game({
     outroMs: OUTRO_MS,
     lateMs: GRACE_MS,
     score: (pilot, world) => shipOf(world, pilot).score,
+    team: (pilot) => pilot.ship,
     over: ({ map }) => !map.ships.length,
   })
   // Up on the phone is up in the sky, where y runs down and the cannon turns down.

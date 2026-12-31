@@ -68,6 +68,8 @@
 .ld__who, .ld__verdict, .ld__turn { display: flex; align-items: center; justify-content: center; gap: 0 0.35em; max-width: 100%; white-space: nowrap; }
 .ld__who, .ld__verdict, .ld__turn { flex-wrap: wrap; }
 .ld__call { display: inline-flex; align-items: center; gap: 0.35em; }
+/* The player to act and the colon after the name: the colon never starts the second row. */
+.ld__actor { display: inline-flex; align-items: center; min-width: 0; max-width: 100%; }
 .ld-mate__avatar, .ld__who em, .ld__bell { flex: none; }
 .ld__who--bid .ld-mate__avatar { height: 2.9em; }
 .ld__turn .ld-mate__avatar { height: 2.2em; }
@@ -92,7 +94,7 @@
 
 .ld__rows { list-style: none; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: calc(0.39 * var(--u)); }
 .ld__row {
-  display: grid; grid-template-columns: auto 1fr auto calc(6 * var(--u)); align-items: center; gap: calc(1 * var(--u));
+  display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: calc(1 * var(--u));
   font-size: calc(2.3 * var(--u)); padding: calc(0.45 * var(--u)) calc(1.3 * var(--u)); transition: transform 0.2s ease-out;
 }
 .ld__row--turn { transform: translateX(calc(-1.6 * var(--u))) scale(1.04); outline: calc(2 * var(--px)) solid var(--gold); }
@@ -102,10 +104,15 @@
 .ld__name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ld__dice { display: flex; gap: calc(0.5 * var(--u)); font-size: calc(3.1 * var(--u)); }
 .ld__rows[data-roomy='true'] { gap: calc(2.4 * var(--u)); }
-.ld__rows[data-roomy='true'] .ld__row { font-size: calc(2.6 * var(--u)); padding: calc(1.35 * var(--u)) calc(1.7 * var(--u)); }
-.ld__rows[data-roomy='true'] .ld__seat { width: 2.4em; margin-left: 0.2em; }
+.ld__rows[data-roomy='true'] .ld__row { font-size: calc(2.6 * var(--u)); padding: calc(1.35 * var(--u)) calc(1.3 * var(--u)); column-gap: calc(0.8 * var(--u)); }
+.ld__rows[data-roomy='true'] .ld__seat { width: 2.4em; }
 .ld__rows[data-roomy='true'] .ld__seat .avatar { height: 2.4em; }
 .ld__rows[data-roomy='true'] .ld__dice { font-size: calc(3.4 * var(--u)); }
+/* The count beside each hand has a column only while a reveal shows it: the rest of the round the name has that room. */
+.ld__rows[data-tally='true'] .ld__row { grid-template-columns: auto 1fr auto calc(5.4 * var(--u)); }
+/* Eight rows and the rule under them are as tall as the bid board, and no taller. */
+.ld__rows[data-full='true'] .ld__row { padding-block: calc(0.3 * var(--u)); }
+.ld__rows[data-full='true'] .ld__dice { font-size: calc(2.7 * var(--u)); }
 .ld__tally { grid-column: 4; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .ld__tally em { font-style: normal; color: var(--blood); font-size: calc(2.1 * var(--u)); }
 .ld__rule { white-space: nowrap; font-size: calc(2 * var(--u)); color: var(--paper); text-align: center; margin-top: calc(0.34 * var(--u)); text-shadow: 0 calc(0.18 * var(--u)) 0 rgb(42 24 56 / 0.8); }

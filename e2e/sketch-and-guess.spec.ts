@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test';
-import { PHONE, chooseGame, gesture, openTv, test } from './harness';
+import { PHONE, chooseGame, gesture, openPhone, openTv, test } from './harness';
 
 const CAST = [
   { name: 'Ann', avatar: { animal: 0, color: 0, outfit: 1, accessory: 1 } },
@@ -147,4 +147,61 @@ test('what the phone says reads on every player colour', async ({ browser }) => 
     await expect(status).toHaveText('The word was');
     for (const [i, phone] of phones.entries()) await legible(phone.locator('.controller__note'), `P${i}: "Watch the TV"`);
   }
+});
+
+test('eight players with long names all read on the TV, clear of each other', async ({ browser }) => {
+  test.setTimeout(120_000);
+  const names = ['Maximilianoo', 'WWWWWWWWWWWW', 'Bartholomew', 'Guillermina', 'Cleopatra', 'Ann', 'Christopher', 'Guadalupe'];
+  const { tv, joinUrl } = await openTv(browser);
+  // The clock on every frame, for a number that is only up for a moment.
+  await tv.evaluate(() => {
+    const seen = new Set<number>();
+    const look = () => {
+      const clock = document.querySelector('.sg__clock');
+      if (clock) seen.add(Number(clock.textContent));
+      requestAnimationFrame(look);
+    };
+    look();
+    Object.assign(window, { seen });
+  });
+  const phones: Page[] = [];
+  for (const name of names) phones.push(await openPhone(browser, joinUrl, name));
+  await expect(phones.at(-1)!.locator('.me')).toBeVisible();
+  await chooseGame(phones[0]!, 'Sketch and Guess');
+  await gesture(phones[0]!.getByTestId('gesture'));
+
+  await expect(tv.getByTestId('sg-status')).toContainText('is picking a word', { timeout: 15_000 });
+  const cut = () =>
+    tv.locator('.sg__name, .sg__status').evaluateAll((lines) => lines.filter((line) => line.scrollWidth > line.clientWidth).map((line) => line.textContent));
+  expect(await cut(), 'names cut short').toEqual([]);
+
+  const word = await phones[0]!.getByTestId('controller-option').innerText();
+  await gesture(phones[0]!.getByTestId('gesture'), 'up');
+  const long = 'a completely wrong but long guess here';
+  for (const phone of phones.slice(1, 4)) await guess(phone, 'nonsense');
+  await guess(phones[5]!, long);
+  await guess(phones[6]!, 'nothing');
+  await expect(tv.locator('.sg__guess').last()).toContainText('Christopher: nothing');
+
+  // A guess shows whole or not at all, the long one included.
+  const shown = await tv.locator('.sg__guess').evaluateAll((lines) => {
+    const feed = document.querySelector<HTMLElement>('.sg__feed')!;
+    return (lines as HTMLElement[])
+      .filter((line) => line.offsetLeft < feed.offsetLeft + feed.offsetWidth && line.offsetTop + line.offsetHeight > feed.offsetTop)
+      .map((line) => ({ text: line.textContent, whole: line.offsetTop >= feed.offsetTop }));
+  });
+  expect(shown).toEqual([{ text: `Ann: ${long}`, whole: true }, { text: 'Christopher: nothing', whole: true }]);
+
+  // The points a guess earns are over the head of who made it, not beside or under their heart.
+  for (const phone of phones.slice(1, 7)) await guess(phone, word);
+  const gains = tv.locator('.sg__gain');
+  await expect(gains).toHaveCount(6);
+  for (const actor of await tv.getByTestId('sg-actor').all()) {
+    const gain = actor.locator('.sg__gain');
+    if (!(await gain.count())) continue;
+    const [over, body] = [(await gain.boundingBox())!, (await actor.locator('.sg__body').boundingBox())!];
+    expect(Math.abs(over.x + over.width / 2 - (body.x + body.width / 2))).toBeLessThan(2);
+  }
+
+  expect(Math.max(...(await tv.evaluate(() => [...(window as unknown as { seen: Set<number> }).seen])))).toBe(70);
 });

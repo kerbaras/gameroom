@@ -185,6 +185,33 @@ test('Peak Pals: one player stands on the other to reach the key, and both go th
   await shot('6-level-2');
 });
 
+/** The chapters the host picks from: the level each starts on, and the sky over it. */
+const CHAPTERS = [
+  { chapter: 'Foothills', level: 0, first: 'Leg Up', sky: 'morning' },
+  { chapter: 'Cliffs', level: 4, first: 'Dead Weight', sky: 'sunset' },
+  { chapter: 'Summit', level: 8, first: 'Icefall', sky: 'winter' },
+];
+
+for (const [ups, { chapter, level, first, sky }] of CHAPTERS.entries()) test(`Peak Pals on the ${chapter}: the host picks the chapter, and the climb starts on its first level`, async ({ browser }) => {
+  test.setTimeout(60_000);
+  const { tv, joinUrl } = await openTv(browser);
+  const ann = await openPhone(browser, joinUrl, 'Ann', undefined, true);
+  await openPhone(browser, joinUrl, 'Bob', undefined, true);
+  await expectSeats(tv, ['Ann', 'Bob']);
+
+  await chooseGame(ann, 'Peak Pals');
+  await expect(tv.locator('.home__tile--focus [data-testid="home-level"]')).toHaveText(CHAPTERS.map((each) => each.chapter));
+  for (let i = 0; i < ups; i++) await gesture(walkOn(ann), 'up');
+  await expect(tv.locator('.home__tile--focus [data-testid="home-level"][aria-current="true"]')).toHaveText(chapter);
+  await gesture(walkOn(ann));
+  await expect(tv.getByTestId('launch-level')).toHaveText(chapter);
+  await expect(tv.getByTestId('pp-world')).toHaveAttribute('data-level', String(level));
+  await expect(tv.locator('.pp')).toHaveClass(new RegExp(`pp--${sky}`));
+  await expect(tv.locator('.pp__level strong')).toHaveText(`1/4 ${first}`);
+  await expect(tv.getByTestId('pp-pal')).toHaveCount(2);
+  if (process.env.LEVEL_SHOTS) await tv.screenshot({ path: `${process.env.LEVEL_SHOTS}/${ups + 1}-${chapter.toLowerCase()}.png` });
+});
+
 test('Peak Pals: a player against either side wall is drawn whole', async ({ browser }, testInfo) => {
   test.setTimeout(60_000);
   const { tv, joinUrl } = await openTv(browser);

@@ -7,12 +7,10 @@ import { useTicker } from '@tapup/engine/client/clock';
 import { Die } from '@tapup/engine/client/die';
 import { EffectSprite, PropSprite } from '@tapup/engine/client/sprites';
 import type { Effect } from '@tapup/engine/sprites';
-import { WILD, countFace, dialText, turnDial, type Bid, type DialAhead, type liarsDice } from './logic';
+import { WILD, countFace, dialText, secondsLeft, turnDial, type Bid, type DialAhead, type liarsDice } from './logic';
 import './liars-dice.css';
 
 type TvView = ReturnType<typeof liarsDice.tvView>;
-
-const secondsLeft = (until: number, now: number) => Math.max(0, Math.ceil((until - now) / 1000));
 
 function BidTag({ bid }: { bid: Bid }) {
   return (
@@ -93,8 +91,11 @@ export const liarsDiceUi: GameUi<TvView> = {
           )}
           {view.turn !== null && (
             <p className="ld__turn" data-testid="ld-turn">
-              {mate(view.turn, 'look')}
-              {bid ? ': raise it or call Liar!' : ' opens the bidding'} · {secondsLeft(view.deadline, now())}
+              <span className="ld__actor">
+                {mate(view.turn, 'look')}
+                {bid && ':'}
+              </span>
+              {bid ? 'raise it or call Liar!' : 'opens the bidding'} · {secondsLeft(view.deadline, now())}
             </p>
           )}
           {/* The chest the table plays for. When a bluff is caught it was a mimic all along. */}
@@ -108,7 +109,7 @@ export const liarsDiceUi: GameUi<TvView> = {
           )}
         </section>
 
-        <ul className="ld__rows" data-roomy={view.players.length <= 4}>
+        <ul className="ld__rows" data-roomy={view.players.length <= 4} data-full={view.players.length > 7} data-tally={!!reveal}>
           {view.players.map((p) => {
             const shown = reveal?.dice[p.id];
             const player = byId.get(p.id);

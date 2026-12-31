@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { playGame } from '@tapup/engine/testing';
 import type { ControlInput } from '@tapup/engine';
 import { liarsDiceUi } from './ui';
-import { REVEAL_MS, TURN_MS, countFace, diceFor, liarsDice, lowestRaise, raises, turnDial } from './logic';
+import { REVEAL_MS, TURN_MS, countFace, diceFor, liarsDice, lowestRaise, raises, secondsLeft, turnDial } from './logic';
 
 type TvView = ReturnType<typeof liarsDice.tvView>;
 type PadView = ReturnType<typeof liarsDice.padView>;
@@ -264,5 +264,17 @@ describe("Liar's Dice", () => {
   it('ends at once when only one player is left', () => {
     const game = playGame(liarsDice, 2, (g) => g.leave(0));
     expect(game.scores).toEqual({ p2: 5 });
+  });
+});
+
+describe('the turn countdown on the TV', () => {
+  it('never reads more than the turn is long, when the TV clock runs behind the server', () => {
+    expect(secondsLeft(TURN_MS + 400, 0)).toBe(TURN_MS / 1000);
+  });
+  it('counts whole seconds down to zero and stops there', () => {
+    expect(secondsLeft(TURN_MS, 0)).toBe(30);
+    expect(secondsLeft(TURN_MS, 1)).toBe(30);
+    expect(secondsLeft(TURN_MS, 1_000)).toBe(29);
+    expect(secondsLeft(TURN_MS, TURN_MS + 5_000)).toBe(0);
   });
 });

@@ -14,7 +14,7 @@ export const gameCatalog = (): Plugin => ({
   load(id) {
     if (id !== `\0${ID}`) return undefined;
     const cards = GAMES.map(
-      ({ id, name, blurb, minPlayers, maxPlayers, controls, scene, ahead, levels }): GameCard => ({ id, name, blurb, minPlayers, maxPlayers, controls, scene, ahead, levels }),
+      ({ id, name, blurb, minPlayers, maxPlayers, controls, scene, ahead, levels, draws }): GameCard => ({ id, name, blurb, minPlayers, maxPlayers, controls, scene, ahead, levels, draws }),
     );
     return `export const GAMES = ${JSON.stringify(cards)};`;
   },

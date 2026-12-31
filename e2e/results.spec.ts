@@ -1,4 +1,5 @@
 import { expect, type Browser, type Page } from '@playwright/test';
+import type { Avatar } from '@tapup/engine/avatar';
 import type { RoomState, ServerMsg } from '@tapup/shared/protocol';
 import { chooseGame, expectSeats, gesture, hold, openPhone, openTv, test } from './harness';
 
@@ -118,4 +119,97 @@ test('eight players all fit on the TV results screen, clear of the hint under th
       tv.locator(selector).last().evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
     expect(await fontSize('.results__name'), size).toBeGreaterThanOrEqual(await fontSize('.results .tv__hint'));
   }
+});
+
+/**
+ * Seats `names` and shows the TV and every phone the results `end` makes of the real room, so a test of how results
+ * read never waits out a game's clock. `looks` are the avatars the phones join with.
+ */
+async function showResults(browser: Browser, names: string[], end: (room: RoomState) => Partial<RoomState>, looks: Avatar[] = []) {
+  const screens: Array<{ seated(): boolean; show(): void }> = [];
+  const listen = (page: Page) =>
+    page.routeWebSocket(/./, (socket) => {
+      let room: RoomState | undefined;
+      const server = socket.connectToServer();
+      server.onMessage((message) => {
+        const msg = JSON.parse(String(message)) as ServerMsg;
+        if (msg.t === 'room') room = msg.d;
+        socket.send(message);
+      });
+      screens.push({
+        seated: () => room?.players.length === names.length,
+        show() {
+          const msg: ServerMsg = { t: 'room', d: { ...room!, phase: 'results', ...end(room!) } };
+          socket.send(JSON.stringify(msg));
+        },
+      });
+    });
+  const { tv, joinUrl } = await openTv(browser, 'ws', listen);
+  const phones: Page[] = [];
+  for (const [i, name] of names.entries()) {
+    phones.push(
+      await openPhone(browser, joinUrl, name, 'ws', false, async (phone) => {
+        await listen(phone);
+        if (looks[i]) await phone.addInitScript((look) => localStorage.setItem('gameroom.avatar', look), JSON.stringify(looks[i]));
+      }),
+    );
+  }
+  await expectSeats(tv, names);
+  // A phone hears of the last seat a moment after the TV draws it.
+  await expect.poll(() => screens.filter((screen) => screen.seated()).length).toBe(names.length + 1);
+  for (const screen of screens.filter((screen) => screen.seated())) screen.show();
+  await expect(tv.getByTestId('result').first()).toBeVisible();
+  return { tv, phones };
+}
+const scoresOf = (room: RoomState, scores: number[]) => Object.fromEntries(room.players.map((p, i) => [p.id, scores[i]!]));
+
+test('a drawn game of Toybox Tussle is a draw on every phone, and the TV crowns nobody', async ({ browser }) => {
+  const { tv, phones } = await showResults(browser, ['Ann', 'Bob'], (room) => ({ gameId: 'toybox-tussle', results: scoresOf(room, [1, 1]) }));
+  for (const phone of phones) await expect(phone.locator('.in__title')).toHaveText('A draw!');
+  await expect(tv.locator('.results__rank')).toHaveText(['1', '1']);
+  await expect(tv.locator('.results__row--first')).toHaveCount(0);
+});
+
+test('two crews are placed as crews: a row each on the TV, and each phone hears how its crew did', async ({ browser }) => {
+  const names = ['Ann', 'Bob', 'Cy', 'Dee', 'Eli'];
+  const { tv, phones } = await showResults(browser, names, (room) => ({
+    gameId: 'star-crew',
+    results: scoresOf(room, [530, 530, 530, 610, 610]),
+    teams: scoresOf(room, [0, 0, 0, 1, 1]),
+  }));
+  await expect(tv.locator('.results__rank')).toHaveText(['1', '2']);
+  await expect(tv.locator('.results__name')).toHaveText(['Dee, Eli', 'Ann, Bob, Cy']);
+  await expect(tv.locator('.results__score')).toHaveText(['610', '530']);
+  await expect(tv.getByTestId('result').first().locator('.results__avatar')).toHaveCount(2);
+  await expect(tv.locator('.results__row--first')).toHaveCount(1);
+  await expect(phones[0]!.locator('.in__title')).toHaveText('Your team came 2nd');
+  await expect(phones[4]!.locator('.in__title')).toHaveText('Your team won!');
+});
+
+test('an avatar standing still stays inside its row of the results, a rabbit\'s ears included', async ({ browser }) => {
+  const names = ['Ann', 'Bob', 'Cy', 'Dee', 'Eli', 'Fay', 'Gus', 'Hal'];
+  // Rabbits are the tallest; the frog wears the tallest hat, a sprout. Nobody scored, so nobody jumps.
+  const looks = names.map((_, i): Avatar => (i === 1 ? { animal: 1, color: i, outfit: 0, accessory: 4 } : { animal: 2, color: i, outfit: 0, accessory: 0 }));
+  const { tv } = await showResults(browser, names, (room) => ({ gameId: 'count-up', results: scoresOf(room, names.map(() => 0)) }), looks);
+  await expect(tv.getByTestId('result')).toHaveCount(8);
+  for (const [width, height] of TV_SIZES) {
+    await tv.setViewportSize({ width, height });
+    // How far each avatar's drawing reaches above the inside of its row, in pixels.
+    const above = await tv.getByTestId('result').evaluateAll((rows) =>
+      rows.map((row) => {
+        const inside = row.getBoundingClientRect().top + row.clientTop;
+        const tops = [...row.querySelectorAll('.results__avatar > path')].map((path) => path.getBoundingClientRect().top);
+        return Math.round(inside - Math.min(...tops));
+      }),
+    );
+    for (const px of above) expect(px, `${width}x${height}`).toBeLessThanOrEqual(0);
+  }
+});
+
+test('a room state with no teams, from a server not yet on this build, still shows the results a player a row', async ({ browser }) => {
+  const { tv, phones } = await showResults(browser, ['Ann', 'Bob'], (room) => ({ gameId: 'star-crew', results: scoresOf(room, [3, 1]), teams: undefined }));
+  await expect(tv.locator('.results__rank')).toHaveText(['1', '2']);
+  await expect(tv.locator('.results__name')).toHaveText(['Ann', 'Bob']);
+  await expect(phones[0]!.locator('.in__title')).toHaveText('You won!');
+  await expect(phones[1]!.locator('.in__title')).toHaveText('You came 2nd');
 });
