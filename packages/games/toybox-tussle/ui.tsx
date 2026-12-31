@@ -1,20 +1,17 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import type { GameUi } from '@tapup/engine/game-sdk';
+import { useState, type CSSProperties } from 'react';
+import type { ControlInput, SwipeDir } from '@tapup/engine';
+import type { GameUi, SceneProps } from '@tapup/engine/game-sdk';
 import { AvatarSprite } from '@tapup/engine/client/avatar';
 import { useTicker } from '@tapup/engine/client/clock';
-import { GestureSurface, type SwipeDir } from '@tapup/engine/client/gestures';
 import { CueSprite, EffectSprite, PropSprite } from '@tapup/engine/client/sprites';
-import { DRAW, HOME, NODES, PATCHES, STARS_TO_WIN, TOYS, type Team, type toyboxTussle } from './logic';
+import { DRAW, HOME, NODES, PATCHES, STARS_TO_WIN, TOYS, aimNote, aimScene, turnAim, type AimAhead, type Team, type ToyHand, type toyboxTussle } from './logic';
 import { Unit, type UnitClip } from './unit';
 import './toybox-tussle.css';
 
 type TvView = ReturnType<typeof toyboxTussle.tvView>;
-type PadView = ReturnType<typeof toyboxTussle.padView>;
-type Input = { place: { toy: number; node: number } } | { draw: true } | { cursor: 'bag' | { toy: number; node: number | null } };
 
 /** The card that draws toys instead of dropping one. */
 const BAG = 'bag';
-const DOUBLE_TAP_MS = 500;
 
 const MAT_W = 100;
 const MAT_H = 64;
@@ -43,12 +40,38 @@ function Toy({ toy, team, covered, mood }: { toy: number; team: Team; covered?: 
   );
 }
 
-/** A spot in words, for screen readers. */
-function spotName(view: PadView, node: number): string {
-  if (HOME.includes(node)) return 'the other toy box';
-  const top = view.spots[node];
-  if (!top) return 'an empty spot';
-  return `${top.team === view.team ? 'your' : 'their'} ${TOYS[top.toy - 1]!.name}`;
+const cardName = (card: number | typeof BAG, copies: number) =>
+  card === BAG ? 'The toy bag' : `${TOYS[card - 1]!.name}, strength ${card}${copies > 1 ? `, ${copies} in hand` : ''}`;
+
+/** What a tap does now, for screen readers. */
+function aimText({ held, team, spot }: ToyHand): string {
+  if (held === BAG) return `Tap to draw ${DRAW} toys.`;
+  if (!spot) return 'Nowhere to drop it.';
+  const { at, of, box, top } = spot;
+  const where = box ? 'the other toy box' : top ? `${top.team === team ? 'your' : 'their'} ${TOYS[top.toy - 1]!.name}` : 'an empty spot';
+  return `Aimed at ${where}, spot ${at} of ${of}.`;
+}
+
+function Card({ card, copies, node, stuck, play }: { card: number | typeof BAG; copies: number; node?: number | null; stuck?: boolean; play?: boolean }) {
+  return (
+    <div
+      className={`tt-pad__card${card === BAG ? ' tt-pad__card--bag' : ''}${stuck ? ' tt-pad__card--stuck' : ''}`}
+      data-testid="tt-pad-card"
+      data-card={card}
+      data-node={node ?? undefined}
+      aria-hidden
+    >
+      {card === BAG ? (
+        <b className="tt-pad__plus">+{DRAW}</b>
+      ) : (
+        <>
+          <Unit toy={card} clip="idle" play={play} />
+          <b className="tt-pad__rank">{card}</b>
+          {copies > 1 && <i className="tt-pad__copies">×{copies}</i>}
+        </>
+      )}
+    </div>
+  );
 }
 
 function ending(view: TvView): string {
@@ -60,7 +83,7 @@ function ending(view: TvView): string {
   return `No moves left: ${name} wins on gems`;
 }
 
-export const toyboxTussleUi: GameUi<Input, TvView, PadView> = {
+export const toyboxTussleUi: GameUi<ControlInput, TvView> = {
   Tv({ view, players, now }) {
     useTicker(250);
     const byId = new Map(players.map((p) => [p.id, p]));
@@ -239,109 +262,35 @@ export const toyboxTussleUi: GameUi<Input, TvView, PadView> = {
     );
   },
 
-  Pad({ view, send }) {
-    // What the phone holds: one of the toys in hand, or the bag to draw from.
-    const [pick, setPick] = useState<number | typeof BAG | null>(null);
-    const [aim, setAim] = useState<number | null>(null);
-    // Set between the tap and the server's answer, so a slow link cannot drop the same toy twice.
-    const [sent, setSent] = useState(false);
-    useEffect(() => setSent(false), [view]);
-
-    const team = view.team ?? 0;
-    const live = view.myTurn && view.phase === 'play' && !sent;
-    const spotsOf = (toy: number) => view.targets[view.hand.indexOf(toy)] ?? [];
-    const usable = (item: number | typeof BAG) => (item === BAG ? view.canDraw : spotsOf(item).length > 0);
-    // Copies of a toy share a card, and the bag is the last card whenever it can be drawn from.
-    const cards: Array<number | typeof BAG> = [...new Set(view.hand), ...(view.canDraw || view.hand.length === 0 ? [BAG] as const : [])];
-    // Until the player picks, the card is one that can be played, so a tap with no swipe always does something.
-    const held = pick !== null && cards.includes(pick) ? pick : (cards.find(usable) ?? cards[0]!);
-    useEffect(() => {
-      if (!view.myTurn) return;
-      navigator.vibrate?.([30, 50, 30]);
-      if (!usable(held)) setPick(null);
-      // The hand changes with every move, so a Tabby's second go opens like a turn does.
-    }, [view.myTurn, view.hand.length]);
-
-    // Spots run top to bottom the way the TV shows them, and the aim opens on the one closest to the other toy box.
-    const spots = held === BAG ? [] : [...spotsOf(held)].sort((a, b) => NODES[a]![1] - NODES[b]![1] || NODES[a]![0] - NODES[b]![0]);
-    const goal = NODES[HOME[team === 0 ? 1 : 0]]!;
-    const reach = (n: number) => Math.hypot(NODES[n]![0] - goal[0], NODES[n]![1] - goal[1]);
-    const node = aim !== null && spots.includes(aim) ? aim : (spots.reduce<number | null>((best, n) => (best === null || reach(n) < reach(best) ? n : best), null));
-
-    useEffect(() => {
-      if (live) send({ cursor: held === BAG ? BAG : { toy: held, node } });
-    }, [live, held, node]);
-
-    const swipe = (dir: SwipeDir) => {
-      if (dir === 'left' || dir === 'right') {
-        if (cards.length < 2) return;
-        setPick(cards[(cards.indexOf(held) + (dir === 'right' ? 1 : cards.length - 1)) % cards.length]!);
-      } else {
-        if (node === null || spots.length < 2) return;
-        setAim(spots[(spots.indexOf(node) + (dir === 'down' ? 1 : spots.length - 1)) % spots.length]!);
-      }
-      navigator.vibrate?.(5);
-    };
-    // A Tabby keeps the turn, and a hurried second tap is not a second move.
-    const acted = useRef(0);
-    const act = () => {
-      if (!live || Date.now() - acted.current < DOUBLE_TAP_MS) return;
-      if (!usable(held)) {
-        navigator.vibrate?.([20, 40, 20]);
-        return;
-      }
-      setSent(true);
-      acted.current = Date.now();
-      send(held === BAG ? { draw: true } : { place: { toy: held, node: node! } });
-      navigator.vibrate?.(10);
-    };
-
-    if (view.team === null) return <p className="tt-pad__late">You join the next game. Watch the TV.</p>;
-
-    const copies = held === BAG ? 0 : view.hand.filter((toy) => toy === held).length;
-    const what = held === BAG ? 'The toy bag' : `${TOYS[held - 1]!.name}, strength ${held}${copies > 1 ? `, ${copies} in hand` : ''}`;
-    const does = !view.myTurn
-      ? 'Wait for your turn.'
-      : held === BAG
-        ? view.canDraw
-          ? `Tap to draw ${DRAW} toys.`
-          : 'Nothing to draw.'
-        : node === null
-          ? 'Nowhere to drop it.'
-          : `Aimed at ${spotName(view, node)}, spot ${spots.indexOf(node) + 1} of ${spots.length}. Swipe up or down to pick a spot, tap to drop it.`;
-
-    return (
-      <GestureSurface
-        className={`tt-pad tt-pad--${team}`}
-        data-state={live ? 'turn' : 'wait'}
-        aria-label={`${what}, card ${cards.indexOf(held) + 1} of ${cards.length}. ${does} Swipe left or right to pick a card.`}
-        onSwipe={swipe}
-        onTap={act}
-      >
-        <div
-          key={held}
-          className={`tt-pad__card${held === BAG ? ' tt-pad__card--bag' : ''}${view.myTurn && !usable(held) ? ' tt-pad__card--stuck' : ''}`}
-          data-testid="tt-pad-card"
-          data-card={held}
-          data-node={held === BAG ? undefined : (node ?? undefined)}
-          aria-hidden
-        >
-          {held === BAG ? (
-            <b className="tt-pad__plus">+{DRAW}</b>
-          ) : (
-            <>
-              <Unit toy={held} clip="idle" play={live} />
-              <b className="tt-pad__rank">{held}</b>
-              {copies > 1 && <i className="tt-pad__copies">×{copies}</i>}
-            </>
-          )}
+  Scene({ scene }: SceneProps<ToyHand>) {
+    const { team, cards, held } = scene;
+    if (held === null) {
+      return (
+        <div className={`tt-pad tt-pad--${team} tt-pad--wait`} role="img" aria-label={`Your toys: ${cards.map(({ card, copies }) => cardName(card, copies)).join('; ') || 'none'}`}>
+          {cards.map((card) => <Card key={card.card} {...card} />)}
         </div>
+      );
+    }
+    const at = cards.findIndex(({ card }) => card === held);
+    return (
+      <div className={`tt-pad tt-pad--${team}`}>
+        <Card key={held} {...cards[at]!} node={scene.node} stuck={held !== BAG && scene.node === null} play />
         <ol className="tt-pad__dots" aria-hidden>
-          {cards.map((card) => (
+          {cards.map(({ card }) => (
             <li key={card} className={card === held ? 'tt-pad__dot tt-pad__dot--on' : 'tt-pad__dot'} data-testid="tt-pad-dot" data-card={card} />
           ))}
         </ol>
-      </GestureSurface>
+        <p className="tt-pad__say" role="status">{`${cardName(held, cards[at]!.copies)}, card ${at + 1} of ${cards.length}. ${aimText(scene)}`}</p>
+      </div>
     );
+  },
+
+  ahead(view, control, value) {
+    if (!view.ahead) return view;
+    // The card is dropped: it no longer turns.
+    if (control !== 'aim') return { ...view, ahead: undefined };
+    const { choices, aim } = view.ahead as AimAhead;
+    const next = { choices, aim: turnAim({ choices, aim }, value as SwipeDir) };
+    return { ...view, note: aimNote(next.aim), scene: { ...(view.scene as ToyHand), ...aimScene(next) }, ahead: next };
   },
 };

@@ -183,10 +183,13 @@
 
 .tt-pad {
   --tt-red: #ff3b5c; --tt-red-deep: #c4123a; --tt-blue: #1e9bff; --tt-blue-deep: #0b63c9; --tt-ink: #2a1650; --tt-sun: #ffd23f;
-  flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.6rem;
-  border-radius: calc(2 * var(--radius)); touch-action: none; user-select: none; transition: opacity 0.2s;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.6rem;
 }
-.tt-pad[data-state='wait'] { opacity: 0.45; }
+/* Waiting, the whole hand is on show. */
+.tt-pad--wait { flex-flow: row wrap; align-content: center; gap: 2rem 1.5rem; }
+.tt-pad--wait .tt-pad__card { width: min(38%, 24vh); border-width: 0.35rem; box-shadow: 0 0.4rem 0 var(--tt-ink); }
+.tt-pad--wait .tt-pad__rank { font-size: min(8vw, 5vh); }
+.tt-pad--wait .tt-pad__copies { font-size: min(5vw, 3vh); }
 .tt-pad__card {
   position: relative; width: min(72%, 42vh); aspect-ratio: 1; display: grid; place-items: center; border-radius: 50%;
   border: 0.5rem solid #fff; box-shadow: 0 0.7rem 0 var(--tt-ink);
@@ -200,6 +203,7 @@
   position: absolute; bottom: -4%; height: 30%; aspect-ratio: 1; display: grid; place-items: center; border-radius: 50%;
   border: 0.35rem solid var(--tt-ink); font-family: var(--font-display); font-weight: 400; font-style: normal; line-height: 1;
 }
+.tt-pad--wait :is(.tt-pad__rank, .tt-pad__copies) { border-width: 0.2rem; }
 .tt-pad__rank { right: -4%; background: var(--tt-sun); color: var(--tt-ink); font-size: min(15vw, 9vh); }
 .tt-pad__copies { left: -4%; height: 24%; background: #fff; color: var(--tt-ink); font-size: min(9vw, 5.4vh); }
 /* The bag is the team's toy box, as on the TV. */
@@ -211,9 +215,9 @@
 .tt-pad__card--stuck { border-style: dashed; }
 .tt-pad__card--stuck .tt-unit { filter: grayscale(1) opacity(0.5); }
 .tt-pad__dots { list-style: none; margin: 0; padding: 0; display: flex; gap: 0.7rem; }
-.tt-pad__dot { width: 0.9rem; height: 0.9rem; border-radius: 50%; background: var(--line); }
-.tt-pad__dot--on { background: var(--text); transform: scale(1.35); }
-.tt-pad__late { margin: auto 0; text-align: center; font-size: 1.05rem; font-weight: 600; color: var(--text-muted); }
+.tt-pad__dot { width: 0.9rem; height: 0.9rem; border-radius: 50%; background: currentColor; opacity: 0.3; }
+.tt-pad__dot--on { opacity: 1; transform: scale(1.35); }
+.tt-pad__say { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
 
 @keyframes tt-pad-in { from { transform: scale(0.86); opacity: 0.4; } }
 @media (prefers-reduced-motion: reduce) { .tt-pad__card { animation: none; } }
