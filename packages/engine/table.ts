@@ -107,6 +107,8 @@ interface Views<Table, Phase extends string, TvV> {
   tv(table: Table, clock: TableClock<Phase>): TvV;
   /** Private to one player. */
   phone(table: Table, playerId: string, clock: TableClock<Phase>): TablePhone;
+  /** Private to one player: what the game's `Scene` draws on their phone. */
+  scene?(table: Table, playerId: string, clock: TableClock<Phase>): unknown;
   /** The game's `GameUi` has an `ahead`, which works from what `phone` returns as `ahead`. */
   ahead?: true;
 }
@@ -266,9 +268,10 @@ export class TableBuilder<Table, Phase extends string, Is = undefined> {
           use: acts || phone.chosen !== undefined ? names : names.filter((name) => STAYS.has(controls[name]!.kind) && (controls[name]!.kind !== 'pick' || !!phone.options?.length)),
           done: !acts,
           ...rest,
+          scene: views.scene?.(s.table, playerId, clockOf(s)),
         };
       },
     });
-    return { ...def, controls, ahead: views.ahead, scene: Object.values(controls).some((control) => control.kind === 'pick' && control.pictures) };
+    return { ...def, controls, ahead: views.ahead, scene: !!views.scene || Object.values(controls).some((control) => control.kind === 'pick' && control.pictures) };
   }
 }
