@@ -29,6 +29,17 @@
     url('./assets/backdrop.png') 50% calc(100% - 4 * var(--rd-px)) / calc(640 * var(--rd-px)) calc(200 * var(--rd-px)) repeat-x,
     #4a209e;
 }
+/* The same sunset at other hours: Decoys in the last blaze of the sun, Quick Draw at night. */
+.rd[data-trick='colours'] .rd__stand, .rd[data-trick='lies'] .rd__stand {
+  background:
+    url('./assets/bush.png') 0 100% / calc(40 * var(--rd-px)) calc(26 * var(--rd-px)) repeat-x,
+    linear-gradient(#5abd5a, #5abd5a) 0 100% / 100% calc(8 * var(--rd-px)) no-repeat,
+    linear-gradient(var(--rd-hour)),
+    url('./assets/backdrop.png') 50% calc(100% - 4 * var(--rd-px)) / calc(640 * var(--rd-px)) calc(200 * var(--rd-px)) repeat-x,
+    #4a209e;
+}
+.rd[data-trick='colours'] .rd__stand { --rd-hour: #e8761c, #ffd84a; background-blend-mode: normal, normal, hard-light, normal; }
+.rd[data-trick='lies'] .rd__stand { --rd-hour: #3a4cb0, #6f86ea; background-blend-mode: normal, normal, multiply, normal; }
 /* An oak at each end of the hedge, swaying on the kit's eight frames. */
 .rd__stand::before, .rd__stand::after {
   content: ''; position: absolute; z-index: -1; bottom: calc(2 * var(--rd-px)); left: calc(3 * var(--u));
