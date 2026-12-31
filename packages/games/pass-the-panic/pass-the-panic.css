@@ -78,7 +78,13 @@
   display: flex; align-items: center; gap: 0.5vw; max-width: 96%; height: 7.6vh; padding: 0 1vw; font-size: max(2.2vw, 3.6vh); line-height: 1; color: var(--ptp-ink);
   background: #fff; border: 0.3vw solid var(--ptp-ink); border-radius: 1vw; box-shadow: inset 0 -0.8vh 0 var(--player), 0 0.5vh 0 var(--ptp-ink);
 }
-.ptp__name b { font-weight: 400; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-bottom: 0.6vh; }
+/* A name is never cut: one too long for its tag shrinks to fit, down to three quarters, and then takes two lines. */
+.ptp__name b {
+  --ptp-full: max(2.2vw, 3.6vh);
+  --ptp-room: calc(84.5vw / var(--ptp-n) - 5.3vw);
+  font-weight: 400; min-width: 0; padding-bottom: 0.6vh; overflow-wrap: anywhere; text-align: center;
+  font-size: clamp(var(--ptp-full) * 0.75, var(--ptp-room) / (var(--ptp-len) * 0.58), var(--ptp-full));
+}
 .ptp__seat[data-pose='hold'] .ptp__name, .ptp__seat[data-pose='panic'] .ptp__name { background: var(--ptp-sun); }
 /* The shield is drawn at twice its box, which the sprite's empty border overhangs. */
 .ptp__badge { flex: none; width: 4.4vw; margin: 0 -1.1vw 0.6vh; }

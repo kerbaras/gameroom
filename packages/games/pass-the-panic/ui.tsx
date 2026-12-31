@@ -124,7 +124,8 @@ export const passThePanicUi: GameUi<TvView> = {
     const name = (id: string | null) => byId.get(id ?? '')?.name ?? 'Someone';
     const bombs = bombsOf(view);
     const live = bombs.filter(({ boom }) => !boom);
-    const heat = Math.max(...(live.length ? live : bombs).map((bomb) => bomb.heat));
+    // The last bomb's glow lasts through its blast, and is gone by the time the winner is called.
+    const heat = view.phase === 'done' ? 0 : Math.max(...(live.length ? live : bombs).map((bomb) => bomb.heat));
     const swell = live.some((bomb) => bomb.swell);
     const said = call(view, name, t);
     const left = view.startsAt - t;
@@ -161,7 +162,7 @@ export const passThePanicUi: GameUi<TvView> = {
                 </span>
                 <span className="ptp__name">
                   {standing && <Badge className="ptp__badge" ready={view.shields[p.id] ?? false} />}
-                  <b>{p.name}</b>
+                  <b style={{ '--ptp-len': [...p.name].length } as CSSProperties}>{p.name}</b>
                 </span>
               </div>
             );
