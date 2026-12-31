@@ -6,7 +6,8 @@ import { useTicker } from '@tapup/engine/client/clock';
 import { EffectSprite, PropSprite, useEffects } from '@tapup/engine/client/sprites';
 import { APPROACH, LANE_H, SKY_H, laneMap, paintLane, paintSky, paintSweep } from './art';
 import { RELEASE_MS, SWEEP_MS, frameDone, scoreOf, type Bowler, type Shot, type boardwalkBowl } from './logic';
-import { FRAME_MS, HEAD_PIN_X, LANE_END, PIN_COUNT, PIN_SPOTS, pinsIn, roll, type Body, type Throw } from './physics';
+import { FRAME_MS, HEAD_PIN_X, LANE_END, PIN_COUNT, PIN_SPOTS, bumperY, pinsIn, roll, type Body, type Spot, type Throw } from './physics';
+import { RACKS, setupOf } from './racks';
 import './boardwalk-bowl.css';
 
 type TvView = ReturnType<typeof boardwalkBowl.tvView>;
@@ -39,7 +40,8 @@ function callOf(shot: Shot): string {
   return fell === 0 ? 'Miss' : String(fell);
 }
 
-type Spot = { x: number; y: number };
+/** How long a bumper stays lit once a ball has hit it. */
+const LIT_MS = 260;
 const SPOTS = Array.from({ length: PIN_COUNT }, (_, spot) => spot);
 /** The middle of the pin deck, in lane widths, where a strike goes off. */
 const DECK_MIDDLE: Spot = { x: (HEAD_PIN_X + LANE_END) / 2, y: 0 };
@@ -48,20 +50,22 @@ const DECK_MIDDLE: Spot = { x: (HEAD_PIN_X + LANE_END) / 2, y: 0 };
  * One lane: the boards on a canvas, and over them the kit's pins and ball, moved through the bowler's latest throw as
  * it is replayed. Pins that go over kick up dust, the first hit lands with an impact and a cleared deck bursts.
  */
-function LaneView({ bowler, avatar, open, now }: { bowler: Bowler; avatar: Avatar; open: boolean; now: () => number }) {
+function LaneView({ bowler, avatar, open, view, now }: { bowler: Bowler; avatar: Avatar; open: boolean; view: TvView; now: () => number }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const ball = useRef<HTMLSpanElement>(null);
   const pins = useRef<Array<HTMLSpanElement | null>>([]);
+  const bumpers = useRef<Array<HTMLSpanElement | null>>([]);
   const { live, start, end } = useEffects<Spot>();
-  const latest = useRef({ bowler, open, now });
-  latest.current = { bowler, open, now };
+  const latest = useRef({ bowler, open, view, now });
+  latest.current = { bowler, open, view, now };
 
   useEffect(() => {
     const el = canvas.current!;
     const g = el.getContext('2d')!;
     const lane = document.createElement('canvas');
     let painted = 0;
-    let replay: { n: number; frames: Body[][]; spots: number[]; fallen: Set<number>; landed: boolean } | null = null;
+    let paintedFrame = -1;
+    let replay: { n: number; frames: Body[][]; spots: number[]; fallen: Set<number>; bumps: Array<{ bumper: number; ms: number }>; bumped: number; landed: boolean } | null = null;
     let raf = 0;
 
     const resize = () => {
@@ -70,7 +74,7 @@ function LaneView({ bowler, avatar, open, now }: { bowler: Bowler; avatar: Avata
       if (!width || width === painted) return;
       el.width = lane.width = painted = width;
       el.height = lane.height = LANE_H;
-      paintLane(lane.getContext('2d')!, width);
+      paintedFrame = -1;
     };
     const watcher = new ResizeObserver(resize);
     watcher.observe(el);
@@ -89,7 +93,11 @@ function LaneView({ bowler, avatar, open, now }: { bowler: Bowler; avatar: Avata
     const draw = () => {
       raf = requestAnimationFrame(draw);
       if (!painted) return;
-      const { bowler: b, open: canBowl, now: clock } = latest.current;
+      const { bowler: b, open: canBowl, view: v, now: clock } = latest.current;
+      const setup = setupOf(v.lane, v.frame);
+      const rack = setup.rack ?? PIN_SPOTS;
+      if (paintedFrame !== v.frame) paintLane(lane.getContext('2d')!, painted, v.lane, setup);
+      paintedFrame = v.frame;
       const map = laneMap(painted);
       const onLane = ({ x, y }: Spot): Spot => ({ x: map.x(x), y: map.y(y) });
       /** A lane position as fractions of the lane's box, to start an effect at. */
@@ -97,22 +105,27 @@ function LaneView({ bowler, avatar, open, now }: { bowler: Bowler; avatar: Avata
       const shot = b.shot;
       const t = shot ? clock() - shot.at - RELEASE_MS : Infinity;
       g.drawImage(lane, 0, 0);
+      setup.bumpers?.forEach((bumper, i) => {
+        const hit = replay?.n === shot?.n && replay?.bumps.some((bump) => bump.bumper === i && t >= bump.ms && t < bump.ms + LIT_MS);
+        put(bumpers.current[i]!, onLane({ x: bumper.x, y: bumperY(bumper, clock() - v.startsAt) }), hit ? 'lit' : 'up');
+      });
       if (!shot || t < 0 || t >= shot.ms + SWEEP_MS) {
         // Between balls: the pins as they stand, or as they stood while the bowler runs up.
         const standing = shot && t < 0 ? shot.before : b.standing;
-        SPOTS.forEach((spot) => put(pins.current[spot]!, standing & (1 << spot) ? onLane(PIN_SPOTS[spot]!) : null));
+        SPOTS.forEach((spot) => put(pins.current[spot]!, standing & (1 << spot) ? onLane(rack[spot]!) : null));
         // A ball waits on the approach for the bowler's next throw.
         put(ball.current, canBowl && t >= 0 ? { x: APPROACH - 7, y: LANE_H - 8 } : null);
         return;
       }
       const index = Math.floor(t / FRAME_MS);
       if (replay?.n !== shot.n) {
-        const rolled = roll(shot, shot.before, true);
-        replay = { n: shot.n, frames: rolled.frames, spots: rolled.pins, fallen: new Set(), landed: false };
+        const rolled = roll(shot, shot.before, true, { ...setup, from: shot.at - v.startsAt + RELEASE_MS });
+        replay = { n: shot.n, frames: rolled.frames, spots: rolled.pins, fallen: new Set(), bumps: rolled.bumps, bumped: 0, landed: false };
         // A lane first seen part way through a roll shows where things are, without replaying what was missed.
         if (t > 4 * FRAME_MS) {
           const missed = rolled.frames[Math.min(rolled.frames.length - 1, index)]!;
           rolled.pins.forEach((spot, i) => missed[i + 1]!.fallen && replay!.fallen.add(spot));
+          replay.bumped = rolled.bumps.filter(({ ms }) => t >= ms).length;
           replay.landed = t >= shot.ms;
         }
       }
@@ -122,6 +135,7 @@ function LaneView({ bowler, avatar, open, now }: { bowler: Bowler; avatar: Avata
       if (swept !== null && swept < LANE_END + 0.2) paintSweep(g, painted, swept);
 
       const rolling = frame[0]!;
+      for (let bump = replay.bumps[replay.bumped]; bump && t >= bump.ms; bump = replay.bumps[++replay.bumped]) start('impact', within(rolling));
       put(ball.current, rolling.gone ? null : onLane(rolling), 'rolling');
       SPOTS.forEach((spot) => {
         // The ball is first in a frame, then the pins that stood for this throw.
@@ -158,6 +172,9 @@ function LaneView({ bowler, avatar, open, now }: { bowler: Bowler; avatar: Avata
             <PropSprite name="pin" />
           </span>
         ))}
+        {setupOf(view.lane, view.frame).bumpers?.map((_, i) => (
+          <span key={i} ref={(el) => { bumpers.current[i] = el; }} className="bwl__bumper" data-testid="bwl-bumper" data-state="off" />
+        ))}
         <span ref={ball} className="bwl__ball" data-state="off">
           <PropSprite name="ball" color={avatar.color} play={rolling} />
         </span>
@@ -178,7 +195,7 @@ function LaneView({ bowler, avatar, open, now }: { bowler: Bowler; avatar: Avata
 /** The kit's palms and lamps along the boardwalk's rail, placed in boardwalk-bowl.css. */
 const FIXTURES = ['palm-a', 'lamp-a', 'lamp-b', 'palm-b'];
 
-function Sky() {
+function Sky({ look }: { look: TvView['lane'] }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const el = canvas.current!;
@@ -187,13 +204,13 @@ function Sky() {
       if (!box.height) return;
       el.width = Math.round((SKY_H * box.width) / box.height);
       el.height = SKY_H;
-      paintSky(el.getContext('2d')!, el.width);
+      paintSky(el.getContext('2d')!, el.width, look);
     };
     const watcher = new ResizeObserver(paint);
     watcher.observe(el);
     paint();
     return () => watcher.disconnect();
-  }, []);
+  }, [look]);
   return <canvas ref={canvas} className="bwl__sky-art" />;
 }
 
@@ -235,7 +252,7 @@ function Lane({ player, bowler, view, best, final, now }: { player: Player; bowl
     >
       <span className="bwl__name">{player.name}</span>
       <span className="bwl__lane">
-        <LaneView bowler={bowler} avatar={player.avatar} open={open} now={now} />
+        <LaneView bowler={bowler} avatar={player.avatar} open={open} view={view} now={now} />
         <span className="bwl__bowler">
           <AvatarSprite
             key={action === 'bowl' ? `bowl${shot!.n}` : action}
@@ -292,13 +309,16 @@ export const boardwalkBowlUi: GameUi<never, TvView> = {
           ? 'Final scores!'
           : `Frame ${view.frame + 1} of ${view.frames}`;
     return (
-      <div className="bwl">
+      <div className={`bwl${view.lane ? ` bwl--${view.lane}` : ''}`} data-testid="bwl">
         <div className="bwl__sky">
-          <Sky />
+          <Sky look={view.lane} />
           {FIXTURES.map((fixture) => (
             <span key={fixture} className={`bwl__fixture bwl__fixture--${fixture}`} />
           ))}
-          <p className="bwl__headline">{headline}</p>
+          <p className="bwl__headline">
+            {headline}
+            {view.lane === 'racks' && view.phase !== 'over' && <small className="bwl__rack">{RACKS[view.frame]!.name}</small>}
+          </p>
           {view.phase === 'bowling' && (
             <p className={`bwl__clock${view.until - t < 10_000 ? ' bwl__clock--late' : ''}`}>{secondsLeft(view.until, t)}</p>
           )}

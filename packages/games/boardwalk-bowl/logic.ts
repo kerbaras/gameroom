@@ -1,5 +1,12 @@
 import { fling, game, type World } from '@tapup/engine';
 import { ALL_PINS, PIN_COUNT, pinsIn, roll } from './physics';
+import { setupOf, type Alleys } from './racks';
+
+export const LEVELS: Array<{ id: string; name: string; is: { lane?: Alleys } }> = [
+  { id: 'boardwalk', name: 'Ten Pins', is: {} },
+  { id: 'racks', name: 'Trick Racks', is: { lane: 'racks' } },
+  { id: 'bumpers', name: 'Bumper Lane', is: { lane: 'bumpers' } },
+];
 
 export const FRAMES = 5;
 const READY_MS = 3_500;
@@ -52,6 +59,8 @@ interface Alley {
   until: number;
   /** The last ball has come to rest. */
   done: boolean;
+  /** What is on the lanes, when it is not the plain ten pins. */
+  lane?: Alleys;
 }
 
 type Lanes = World<Alley, Bowler>;
@@ -100,8 +109,9 @@ export const boardwalkBowl = game({
   blurb: 'Swing your phone to bowl. Five frames, most pins wins.',
   players: [1, 8],
 })
-  .world<Alley, Bowler>({
-    map: () => ({ phase: 'ready', frame: 0, until: 0, done: false }),
+  .levels(LEVELS)
+  .world<Alley, Bowler>((level) => ({
+    map: () => ({ phase: 'ready', frame: 0, until: 0, done: false, ...level }),
     spawn: () => ({ frames: [], standing: ALL_PINS, shot: null, readyAt: 0 }),
     leave(world, playerId, { t }) {
       delete world.bodies[playerId];
@@ -124,7 +134,7 @@ export const boardwalkBowl = game({
         }
       },
     },
-  })
+  }))
   .round({
     readyMs: READY_MS,
     // Longer than five frames can take; the last ball ends the game.
@@ -141,7 +151,7 @@ export const boardwalkBowl = game({
     const before = bowler.standing;
     // In the last frame a cleared deck is set again, so a later ball can be a first ball too.
     const fresh = balls.length === 0 || bowler.shot?.after === 0;
-    const { standing: after, ms } = roll({ power, aim }, before);
+    const { standing: after, ms } = roll({ power, aim }, before, false, { ...setupOf(map.lane, map.frame), from: t + RELEASE_MS });
     balls.push(pinsIn(before) - pinsIn(after));
     bowler.shot = { n: (bowler.shot?.n ?? 0) + 1, at: t, power, aim, before, after, fresh, ms };
     bowler.readyAt = t + RELEASE_MS + ms + SWEEP_MS;
@@ -151,7 +161,9 @@ export const boardwalkBowl = game({
   })
   .seats({ bowl: ['bowl'], watch: [] })
   .build({
-    tv: ({ map: { phase, frame, until }, bodies }, { startsAt }) => ({
+    tv: ({ map: { phase, frame, until, lane }, bodies }, { startsAt }) => ({
+      lane,
+      startsAt,
       phase,
       frame,
       frames: FRAMES,

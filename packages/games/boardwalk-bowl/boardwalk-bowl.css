@@ -5,6 +5,8 @@
   flex: 1; display: flex; flex-direction: column; overflow: hidden; background: #2a1c63; color: #fff;
   font-family: var(--font-display);
 }
+.bwl--racks { --bwl-floor: url('./art/sand.png') 0 0 / 16vh 16vh; }
+.bwl--bumpers { --bwl-floor: url('./art/stone.png') 0 0 / 16vh 16vh; }
 .bwl__sky { flex: 1; min-height: 20vh; position: relative; display: grid; place-items: center; border-bottom: 0.7vh solid var(--bwl-ink); }
 .bwl__sky-art, .bwl__canvas { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; }
 .bwl__headline {
@@ -12,6 +14,7 @@
   font-variant-numeric: tabular-nums; -webkit-text-stroke: 1vw var(--bwl-ink); paint-order: stroke fill;
   text-shadow: 0 0.7vh 0 var(--bwl-ink);
 }
+.bwl__rack { display: block; margin-top: 0.6vh; font-size: 3vw; color: #fff8ec; -webkit-text-stroke-width: 0.8vw; }
 .bwl__clock {
   position: absolute; right: 2vw; top: 50%; transform: translateY(-50%); margin: 0; min-width: 6vw; padding: 0.4vh 1vw;
   box-sizing: border-box; text-align: center; font-size: 3.6vw; line-height: 1.2; font-variant-numeric: tabular-nums;
@@ -25,7 +28,7 @@
   --gap: 1vh;
   --lane: min(19vh, (72vh - (var(--lanes) - 1) * var(--gap)) / var(--lanes));
   list-style: none; margin: 0; padding: 2vh 1.5vw 2.4vh; display: flex; flex-direction: column; gap: var(--gap);
-  background: url('./art/deck.png') 0 0 / 8vh 8vh; image-rendering: pixelated;
+  background: var(--bwl-floor, url('./art/deck.png') 0 0 / 8vh 8vh); image-rendering: pixelated;
 }
 /* Palms and lamps stand on the rail between the sky and the deck: eight frames in a strip, 80 by 96 each, with the
    foot of the fixture a sixth of the way up. */
@@ -64,13 +67,19 @@
 /* Pins, the ball and their effects, placed over the canvas by ui.tsx. A sprite's box is 44 kit pixels square, so the
    pins share the bowler's pixel size; a pin's foot is 9 pixels under the middle of its box. */
 .bwl__things { position: absolute; inset: 0; pointer-events: none; }
-.bwl__pin, .bwl__ball, .bwl__fx { position: absolute; aspect-ratio: 1; }
+.bwl__pin, .bwl__ball, .bwl__bumper, .bwl__fx { position: absolute; aspect-ratio: 1; }
 .bwl__pin .sprite, .bwl__ball .sprite, .bwl__fx .sprite, .bwl__scuff .sprite, .bwl__prize .sprite { display: block; width: 100%; height: 100%; overflow: visible; }
 .bwl__pin { height: 66%; transform: translate(-50%, -68%); filter: drop-shadow(0 0.3vh 0 rgb(27 13 60 / 0.4)); }
 .bwl__pin[data-state='down'] { transform: translate(-50%, -50%) rotate(90deg); filter: none; }
 .bwl__ball { height: 44%; transform: translate(-50%, -56%); filter: drop-shadow(0 0.3vh 0 rgb(27 13 60 / 0.4)); }
-.bwl__pin[data-state='off'], .bwl__ball[data-state='off'] { display: none; }
+/* Two pictures side by side, dark and lit; its skirt is 10 pixels under the middle of its box. */
+.bwl__bumper {
+  height: 58%; transform: translate(-50%, -73%); background: url('./art/bumper.png') 0 0 / 200% 100%; image-rendering: pixelated;
+}
+.bwl__bumper[data-state='lit'] { background-position-x: 100%; }
+.bwl__pin[data-state='off'], .bwl__ball[data-state='off'], .bwl__bumper[data-state='off'] { display: none; }
 .bwl__fx { height: 110%; transform: translate(-50%, -50%); z-index: 99; }
+.bwl--bumpers .bwl__fx--impact { height: 66%; }
 .bwl__fx--dust { height: 34%; z-index: 98; }
 /* The winner's trophy stands on the lane under a fall of confetti. */
 .bwl__prize { position: absolute; left: 62%; top: 50%; height: 110%; aspect-ratio: 1; transform: translate(-50%, -50%); z-index: 99; }
