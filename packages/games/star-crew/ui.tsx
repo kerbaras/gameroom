@@ -2,7 +2,7 @@ import { useEffect, useRef, type CSSProperties } from 'react';
 import type { GameUi } from '@tapup/engine/game-sdk';
 import { AvatarSprite } from '@tapup/engine/client/avatar';
 import { useTicker } from '@tapup/engine/client/clock';
-import { JOBS, PLAY_MS, SKY_H, WAVES, stationOf, timeline, type starCrew } from './logic';
+import { BOSS, JOBS, KINDS, PLAY_MS, SKY_H, WAVES, stationOf, timeline, type starCrew } from './logic';
 import { LIVERY, createScene } from './scene';
 import './star-crew.css';
 
@@ -30,13 +30,15 @@ export const starCrewUi: GameUi<never, TvView> = {
     const t = now() - view.startsAt;
     const { wave, phase, until } = timeline(t);
     const left = secondsLeft(until, t);
+    /** The boss, while it is flying in. */
+    const incoming = view.foes.some(([, kind, x]) => KINDS[kind!] === 'boss' && x! > BOSS.x);
     const banner =
-      phase === 'ready' ? `${left}` : phase === 'over' ? 'Mission complete!' : phase === 'swap' ? 'Swap seats!' : t - (until - 24_000) < 900 ? 'Go!' : '';
+      phase === 'ready' ? `${left}` : phase === 'over' ? 'Mission complete!' : phase === 'swap' ? 'Swap seats!' : t - (until - 24_000) < 900 ? 'Go!' : incoming ? 'Boss!' : '';
     const byId = new Map(players.map((p) => [p.id, p]));
     /** Words go in whichever half of the sky the ships are not in, so they never cover the crew. */
     const shipsLow = view.ships.reduce((sum, ship) => sum + ship.y, 0) / Math.max(1, view.ships.length) > SKY_H / 2 - 0.2;
     return (
-      <div className="sc" data-phase={phase}>
+      <div className="sc" data-phase={phase} data-sector={view.sector ?? 'patrol'} data-boss={view.foes.find(([, kind]) => KINDS[kind!] === 'boss')?.[6]}>
         <canvas ref={canvas} className="sc__sky" data-testid="sc-sky" />
         <p className="sc__wave" data-testid="sc-wave">
           Wave {Math.min(WAVES, wave + 1)}/{WAVES}
