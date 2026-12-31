@@ -1,6 +1,7 @@
 import { defineGame, type Ctx, type GameDef, type Player } from './game-sdk';
 import { areasOf, controlInput, MAX_CONTROLS, type Aim, type Control, type ControlInput, type Controls, type ControlValues, type PickOption, type Written } from './controls';
 import type { Stroke } from './ink';
+import { forLevel, leveled, type LevelDef, type PerLevel } from './levels';
 import { LATE_MS, type GameInfo, type HandDie, type PhoneText, type PhoneView, type Returned, type Secret, type Signal, type Timer } from './game';
 
 /** What a game may ask of the engine. The clock and the results are the phases' business. */
@@ -101,9 +102,21 @@ interface State<Table, Phase extends string> extends TableClock<Phase> {
 
 type Handler<Table> = (table: Table, playerId: string, value: never, ctx: TableCtx) => void;
 
-interface Spec<Table, Phase extends string> {
-  table: TableDef<Table>;
-  phases: Record<Phase, PhaseDef<Table, Phase>>;
+interface Views<Table, Phase extends string, TvV> {
+  /** Public. Nothing secret goes in here. */
+  tv(table: Table, clock: TableClock<Phase>): TvV;
+  /** Private to one player. */
+  phone(table: Table, playerId: string, clock: TableClock<Phase>): TablePhone;
+  /** Private to one player: what the game's `Scene` draws on their phone. */
+  scene?(table: Table, playerId: string, clock: TableClock<Phase>): unknown;
+  /** The game's `GameUi` has an `ahead`, which works from what `phone` returns as `ahead`. */
+  ahead?: true;
+}
+
+interface Spec<Table, Phase extends string, Is> {
+  table: PerLevel<Is, TableDef<Table>>;
+  phases: PerLevel<Is, Record<Phase, PhaseDef<Table, Phase>>>;
+  levels?: LevelDef<Is>[];
   controls: Record<string, Control>;
   handlers: Record<string, Handler<Table>>;
 }
@@ -112,10 +125,10 @@ interface Spec<Table, Phase extends string> {
 const STAYS = new Set<Control['kind']>(['peek', 'write', 'pick']);
 
 /** A game played in phases around one table: turns, quizzes, votes. Started by `game(info).table(…)`. */
-export class TableBuilder<Table, Phase extends string> {
+export class TableBuilder<Table, Phase extends string, Is = undefined> {
   constructor(
     private readonly info: GameInfo,
-    private readonly spec: Spec<Table, Phase>,
+    private readonly spec: Spec<Table, Phase, Is>,
   ) {}
 
   /** Declares a control and says what it does. It runs only for a player who `acts` in a phase that has the control. */
@@ -123,7 +136,7 @@ export class TableBuilder<Table, Phase extends string> {
     name: string,
     control: C,
     on: (table: Table, playerId: string, value: ControlValues[C['kind']], ctx: TableCtx) => void,
-  ): TableBuilder<Table, Phase> {
+  ): TableBuilder<Table, Phase, Is> {
     const { controls, handlers } = this.spec;
     if (name in controls) throw new Error(`${this.info.id}: two controls are named "${name}"`);
     return new TableBuilder(this.info, {
@@ -133,18 +146,15 @@ export class TableBuilder<Table, Phase extends string> {
     });
   }
 
-  build<TvV>(views: {
-    /** Public. Nothing secret goes in here. */
-    tv(table: Table, clock: TableClock<Phase>): TvV;
-    /** Private to one player. */
-    phone(table: Table, playerId: string, clock: TableClock<Phase>): TablePhone;
-    /** Private to one player: what the game's `Scene` draws on their phone. */
-    scene?(table: Table, playerId: string, clock: TableClock<Phase>): unknown;
-    /** The game's `GameUi` has an `ahead`, which works from what `phone` returns as `ahead`. */
-    ahead?: true;
-  }): GameDef<State<Table, Phase>, ControlInput, TvV, PhoneView> & { controls: Controls } {
+  build<TvV>(views: Views<Table, Phase, TvV>) {
+    return leveled(this.info.id, this.spec.levels, (level) => this.make(views, level));
+  }
+
+  private make<TvV>(views: Views<Table, Phase, TvV>, level: Is): GameDef<State<Table, Phase>, ControlInput, TvV, PhoneView> & { controls: Controls } {
     const { id, name, blurb, players: [minPlayers, maxPlayers] } = this.info;
-    const { table: tableDef, phases, controls, handlers } = this.spec;
+    const { controls, handlers } = this.spec;
+    const tableDef = forLevel(this.spec.table, level);
+    const phases = forLevel(this.spec.phases, level);
     if (!Object.keys(controls).length) throw new Error(`${id}: a game needs a control`);
     for (const [phase, { controls: names = [] }] of Object.entries<PhaseDef<Table, Phase>>(phases)) {
       for (const control of names) if (!(control in controls)) throw new Error(`${id}: ${phase} has no control named "${control}"`);

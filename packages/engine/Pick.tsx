@@ -1,4 +1,4 @@
-import { useEffect, useState, type FC } from 'react';
+import { useEffect, useId, useState, type FC } from 'react';
 import { AvatarSprite } from './client/avatar';
 import { GestureSurface } from './client/gestures';
 import { CueSprite } from './client/sprites';
@@ -22,6 +22,7 @@ export function PickSurface({ label, options, chosen, shown, onShow, turn, disab
   // Shown as locked from the swipe on, before the server's view says so. An option taken away in between was never chosen.
   const [cast, setCast] = useState<string>();
   useEffect(() => setCast(undefined), [turn, chosen]);
+  const pictureId = useId();
   const pick = chosen ?? options.find((option) => option.id === cast)?.id;
   const at = Math.max(0, options.findIndex((option) => option.id === (pick ?? shown)));
   const option = options[at];
@@ -52,12 +53,13 @@ export function PickSurface({ label, options, chosen, shown, onShow, turn, disab
         data-testid="gesture"
         data-state={locked ? 'locked' : off ? 'off' : 'open'}
         aria-label={locked ? `${option.label}, locked in` : off ? `${option.label}. Swipe left or right to look at the others` : `${option.label}. Swipe left or right to change, swipe up or activate: ${label}`}
+        aria-describedby={Picture && pictureId}
         disabled={locked}
         onSwipe={(dir) => (dir === 'up' ? choose() : dir === 'left' ? turnBy(1) : dir === 'right' && turnBy(-1))}
       >
         {locked ? <i className="controller__lock" aria-hidden /> : !off && <CueSprite name="swipeUp" className="controller__cue" />}
         {option.avatar && <AvatarSprite className="controller__face" avatar={option.avatar} action={locked ? 'cheer' : 'idle'} play label={option.label} />}
-        {Picture && <span className="controller__picture" data-testid="controller-picture" data-id={option.id}><Picture id={option.id} /></span>}
+        {Picture && <span id={pictureId} className="controller__picture" data-testid="controller-picture" data-id={option.id}><Picture id={option.id} /></span>}
         <span className="controller__option" data-testid="controller-option">{option.label}</span>
         <span className="controller__dots" aria-hidden>
           {options.map(({ id }) => <i key={id} className={id === option.id ? 'on' : undefined} />)}

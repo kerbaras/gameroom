@@ -35,7 +35,7 @@ export function playGame<S, In, TvV, PadV>(
   def: GameDef<S, In, TvV, PadV>,
   players: number | string[] | SavedGame,
   script: (game: Played<In, TvV, PadV>) => void,
-  opts: { seed?: number; startAt?: number } = {},
+  opts: { seed?: number; startAt?: number; level?: string } = {},
 ): Played<In, TvV, PadV> {
   const saved = typeof players === 'object' && !Array.isArray(players) ? players : undefined;
   const count = saved ? saved.players.length + Object.keys(saved.left).length : players;
@@ -96,6 +96,7 @@ export function playGame<S, In, TvV, PadV>(
       ended: (scores, left) => void Object.assign(game, { scores, left }),
     },
     BigInt(opts.seed ?? 1),
+    opts.level,
   );
 
   script(game);

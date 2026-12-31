@@ -374,7 +374,7 @@ describe('Toybox Tussle', () => {
     });
   });
 
-  it('ranks a player who left with the stars they had', () => {
+  it('ranks a player who left with the stars they had, below the player who won by it', () => {
     const game = play(2, (g) => {
       while (g.tv().stars[0] === 0) {
         if (turn(g) === 0) step(g, (_t, node) => (node === 1 || node === 3) && !g.tv().spots[node]);
@@ -384,6 +384,6 @@ describe('Toybox Tussle', () => {
       g.advance(DONE_MS);
     });
     expect(game.left).toEqual({ p1: 1 });
-    expect(Object.keys(game.scores!)).toEqual(['p2']);
+    expect(game.scores).toEqual({ p2: STARS_TO_WIN });
   });
 });

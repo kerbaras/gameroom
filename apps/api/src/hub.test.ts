@@ -136,6 +136,40 @@ describe('Hub', () => {
     hub.handle(host.conn, { t: 'menu', d: { action: 'focus', gameId: 'count-up' } });
     expect(tv.last('room')!.d.focus).toBe('count-up');
   });
+  it('picks a level of a game for the host, remembers it per game, and starts the game on it', () => {
+    vi.useFakeTimers();
+    const { hub, tv, code } = setup();
+    const host = fakeConn();
+    const guest = fakeConn();
+    hub.handle(host.conn, { t: 'pad.hello', d: { code, name: 'Ann' } });
+    hub.handle(guest.conn, { t: 'pad.hello', d: { code, name: 'Bob' } });
+    const room = () => tv.last('room')!.d;
+
+    hub.handle(host.conn, { t: 'menu', d: { action: 'focus', gameId: 'updraft' } });
+    expect(room()).toMatchObject({ focus: 'updraft', levels: {} });
+    // Not the host's to pick, not a level of this game, and a game that has none.
+    hub.handle(guest.conn, { t: 'menu', d: { action: 'focus', gameId: 'updraft', level: 'quake' } });
+    hub.handle(host.conn, { t: 'menu', d: { action: 'focus', gameId: 'updraft', level: 'no-such-level' } });
+    expect(room().levels).toEqual({});
+    hub.handle(host.conn, { t: 'menu', d: { action: 'focus', gameId: 'count-up', level: 'quake' } });
+    expect(room()).toMatchObject({ focus: 'count-up', levels: {} });
+
+    hub.handle(host.conn, { t: 'menu', d: { action: 'focus', gameId: 'updraft', level: 'narrows' } });
+    expect(room()).toMatchObject({ focus: 'updraft', levels: { updraft: 'narrows' } });
+    // Moving away and back keeps the level.
+    hub.handle(host.conn, { t: 'menu', d: { action: 'focus', gameId: 'count-up' } });
+    hub.handle(host.conn, { t: 'menu', d: { action: 'focus', gameId: 'updraft' } });
+    expect(room()).toMatchObject({ focus: 'updraft', levels: { updraft: 'narrows' } });
+
+    hub.handle(host.conn, { t: 'menu', d: { action: 'start', gameId: 'updraft', level: 'quake' } });
+    expect(room()).toMatchObject({ phase: 'playing', gameId: 'updraft', levels: { updraft: 'quake' } });
+    vi.advanceTimersByTime(LOAD_CAP_MS);
+    const { course } = tv.last('view')!.d.v as { course: Array<{ half: number; sway?: number }> };
+    expect(course.filter((mark) => mark.half > 0)).toHaveLength(26);
+    expect(course.some((mark) => mark.sway)).toBe(true);
+    vi.useRealTimers();
+  });
+
   describe('when the host disconnects', () => {
     afterEach(() => vi.useRealTimers());
 
@@ -563,7 +597,7 @@ describe('Hub', () => {
     afterEach(() => vi.useRealTimers());
 
     /** Count Up 10 s in with three taps from Bob, then a new server that has only what was stored; the old one is left to run out. */
-    function restarted({ withGame = true, expired = false } = {}) {
+    function restarted({ withGame = true, expired = false, reshaped = false } = {}) {
       vi.useFakeTimers();
       const before = setup();
       const tokens = ['Ann', 'Bob'].map((name) => {
@@ -577,6 +611,9 @@ describe('Hub', () => {
       const view = before.tv.last('view')!.d;
       const room = structuredClone(before.store.get(before.code)!);
       const saved = withGame ? structuredClone(before.hub.gameOf(before.code)!.save()!) : undefined;
+
+      // The deploy came with a version that keeps its state in another shape.
+      if (reshaped) saved!.state = { taps: {} };
 
       const store = new RoomStore();
       const hub = new Hub(store);
@@ -613,6 +650,36 @@ describe('Hub', () => {
       expect(tv.last('room')!.d).toMatchObject({ phase: 'results', results: { [bobId]: 5 } });
     });
 
+    it('keeps the level a game was started on, with what was stored of the game and without', () => {
+      vi.useFakeTimers();
+      const before = setup();
+      const host = fakeConn();
+      const guest = fakeConn();
+      before.hub.handle(host.conn, { t: 'pad.hello', d: { code: before.code, name: 'Ann' } });
+      before.hub.handle(guest.conn, { t: 'pad.hello', d: { code: before.code, name: 'Bob' } });
+      before.hub.handle(host.conn, { t: 'menu', d: { action: 'start', gameId: 'updraft', level: 'quake' } });
+      vi.advanceTimersByTime(LOAD_CAP_MS + 5_000);
+      const gates = (view: unknown) => (view as { course: Array<{ half: number }> }).course.filter((mark) => mark.half > 0).length;
+      const view = before.tv.last('view')!.d.v;
+      expect(gates(view)).toBe(26);
+      const saved = structuredClone(before.hub.gameOf(before.code)!.save()!);
+
+      for (const game of [saved, undefined]) {
+        const room = structuredClone(before.store.get(before.code)!);
+        const store = new RoomStore();
+        const hub = new Hub(store);
+        store.adopt(room);
+        hub.resume(room, game);
+        const tv = fakeConn();
+        hub.handle(tv.conn, { t: 'tv.hello', d: { tvToken: room.tvToken } });
+        // Without a stored game it is launched again after the grace.
+        if (!game) vi.advanceTimersByTime(RESUME_GRACE_MS + LOAD_CAP_MS + 5_000);
+        expect(tv.last('room')!.d).toMatchObject({ phase: 'playing', gameId: 'updraft', levels: { updraft: 'quake' } });
+        expect(gates(tv.last('view')!.d.v)).toBe(26);
+        if (game) expect(tv.last('view')!.d.v).toEqual(view);
+      }
+    });
+
     it('tells the game only about the phones that did not come back', () => {
       const { hub, hello } = restarted();
       const game = hub.gameOf(hello()[0]!.last('welcome')!.d.code)!;
@@ -633,8 +700,11 @@ describe('Hub', () => {
       expect(tv.last('room')!.d).toMatchObject({ phase: 'playing' });
     });
 
-    it('starts the game again when it was cut short before it was first saved', () => {
-      const { hub, tv, hello } = restarted({ withGame: false });
+    it.each([
+      ['it was cut short before it was first saved', { withGame: false }],
+      ['the new version cannot show what the old one saved', { reshaped: true }],
+    ])('starts the game again when %s', (_why, how) => {
+      const { hub, tv, hello } = restarted(how);
       // The TV is back and has the game's code before any phone is.
       vi.advanceTimersByTime(LAUNCH_MS);
       hub.handle(tv.conn, { t: 'loaded', d: { gameId: 'count-up' } });

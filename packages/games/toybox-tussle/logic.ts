@@ -277,7 +277,12 @@ export const toyboxTussle = game({
       // Their toys go home with them and their toy box closes. The stars they took stay taken.
       s.spots = s.spots.map((top) => (top?.side === side ? null : top));
       const left = s.sides.filter((id) => id !== null);
-      if (left.length === 1) return finish(s, sideOf(s, left[0]!), 'left');
+      if (left.length === 1) {
+        // Nobody who left ranks above the one who stayed.
+        const last = sideOf(s, left[0]!);
+        s.stars[last] = Math.max(s.stars[last]!, STARS_TO_WIN);
+        return finish(s, last, 'left');
+      }
       if (s.side === side) s.moved = 'on';
     },
   })

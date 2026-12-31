@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { playGame } from '@tapup/engine/testing';
 import type { ControlInput } from '@tapup/engine';
-import { GATES, RUN_MS, STEP_MS, stepFlyer, updraft, type Flyer, type Mark } from './logic';
+import { LEVELS, STEP_MS, heightOf, runMs, stepFlyer, updraft, type Flyer, type Mark } from './logic';
 
 type Game = Parameters<Parameters<typeof playGame<unknown, ControlInput, TvView, unknown>>[2]>[0];
 interface TvView {
@@ -14,7 +14,11 @@ interface TvView {
 const climb = (hold: boolean, at: number): ControlInput => ({ control: 'climb', value: hold, at });
 
 const READY = 4_000;
-const WHOLE_RUN = READY + RUN_MS + 2_500;
+const [BREEZE, NARROWS, QUAKE] = LEVELS.map((level) => level.is) as [(typeof LEVELS)[0]['is'], (typeof LEVELS)[1]['is'], (typeof LEVELS)[2]['is']];
+const { gates: GATES } = BREEZE;
+const RUN_MS = runMs(BREEZE);
+const PHOTO = 2_500;
+const WHOLE_RUN = READY + RUN_MS + PHOTO;
 
 /** Flies player `i` at the next mark ahead, deciding every `everyMs` and reaching the server `lagMs` late. */
 function autopilot(g: Game, i: number, everyMs: number, lagMs = 0) {
@@ -28,7 +32,7 @@ function autopilot(g: Game, i: number, everyMs: number, lagMs = 0) {
     if (f && mark) {
       // Aim for where the plane will be once it has stopped, not where it is.
       const coast = f.y + f.v * 0.25;
-      pending.push({ due: g.now() + lagMs, hold: coast < mark.y, at: ++clock });
+      pending.push({ due: g.now() + lagMs, hold: coast < heightOf(mark, g.tv().t), at: ++clock });
     }
     while (pending[0] && pending[0].due <= g.now()) {
       const { hold, at } = pending.shift()!;
@@ -38,16 +42,16 @@ function autopilot(g: Game, i: number, everyMs: number, lagMs = 0) {
   };
 }
 
-function flyWith(seed: number, lagMs: number, players = 2) {
+function flyWith(seed: number, lagMs: number, players = 2, level?: string) {
   return playGame(
     updraft,
     players,
     (g) => {
       g.advance(READY);
       const pilot = autopilot(g as unknown as Game, 0, 100, lagMs);
-      while (g.scores === null && g.now() < 1_000_000 + WHOLE_RUN + 1_000) pilot();
+      while (g.scores === null && g.now() < 1_000_000 + 2 * WHOLE_RUN) pilot();
     },
-    { seed },
+    { seed, level },
   );
 }
 
@@ -222,6 +226,64 @@ describe('Updraft', () => {
       g.rawInput(0, { control: 'climb', value: true, at: -4 });
       g.rawInput(0, null);
       expect(g.pad(0)).toMatchObject({ held: [] });
+    });
+  });
+
+  describe('levels', () => {
+    it('names three courses for the console, and a room that picks none flies the first', () => {
+      expect(updraft.levels).toEqual([
+        { id: 'breeze', name: 'Breeze' },
+        { id: 'narrows', name: 'Narrows' },
+        { id: 'quake', name: 'Quake' },
+      ]);
+      const course = (level?: string) => playGame(updraft, 2, () => {}, { level }).tv().course;
+      expect(course()).toEqual(course('breeze'));
+      expect(course('no-such-level')).toEqual(course('breeze'));
+    });
+
+    it.each([
+      ['breeze', BREEZE],
+      ['narrows', NARROWS],
+      ['quake', QUAKE],
+    ])('%s has its own gates and its own length, and ends on its own clock', (level, is) => {
+      const game = playGame(
+        updraft,
+        2,
+        (g) => {
+          const gates = g.tv().course.filter((m) => m.half > 0);
+          expect(gates).toHaveLength(is.gates);
+          expect(gates[0]!.half).toBeCloseTo(is.wide);
+          expect(gates.at(-1)!.half).toBeCloseTo(is.narrow);
+          expect(gates[1]!.at - gates[0]!.at).toBe(is.everyMs);
+          expect(gates.every((m) => (m.sway ?? 0) === is.sway)).toBe(true);
+          g.advance(READY + runMs(is) + PHOTO - 1);
+          expect(g.scores).toBeNull();
+          g.advance(1);
+        },
+        { level },
+      );
+      expect(game.scores).not.toBeNull();
+    });
+
+    it('each course is harder than the one before, and none asks for more than a careful pilot can do', () => {
+      const bumps = (level: string, lagMs: number) => [1, 2, 3, 4].reduce((sum, seed) => sum + flyWith(seed, lagMs, 2, level).tv().flyers.p1!.bumps, 0);
+      const levels = LEVELS.map((level) => level.id);
+      expect(levels.map((level) => bumps(level, 0))).toEqual([0, 0, 0]);
+      const late = levels.map((level) => bumps(level, 250));
+      expect(late).toEqual([...late].sort((a, b) => a - b));
+      expect(new Set(late).size).toBe(3);
+    });
+
+    it('a swaying gate is threaded where it is when the flyer gets there, not where it started', () => {
+      const mark: Mark = { at: 2_000, y: 0.5, half: 0.1, sway: 0.2 };
+      // The moment the opening is at its highest.
+      const t = Array.from({ length: 150 }, (_, i) => i * STEP_MS).reduce((best, at) => (heightOf(mark, at) > heightOf(mark, best) ? at : best));
+      const flyer = (y: number): Flyer => ({ y, v: 0, hold: false, lead: mark.at - t, score: 0, streak: 0, next: 0, bumps: 0, bumpedAt: -1 });
+      const [high, level] = [flyer(0.7), flyer(0.5)];
+      stepFlyer(high, [mark], t - STEP_MS);
+      stepFlyer(level, [mark], t - STEP_MS);
+      expect(high).toMatchObject({ streak: 1, bumps: 0 });
+      expect(level).toMatchObject({ streak: 0, bumps: 1 });
     });
   });
 });
