@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { ControlInput, PhoneView } from '@tapup/engine';
 import { playGame } from '@tapup/engine/testing';
-import { buildCourse, CEILING, MAX_RISE, MAX_SPEED, paperPlanes, RING_R, RINGS, STALE_MS, STALL_SPEED, STEP_MS, STORM_R, stepPlane, type Mark, type Plane } from './logic';
+import { buildCourse, CEILING, isRock, LEVELS, MAX_RISE, MAX_SPEED, paperPlanes, RING_R, RINGS, SKIES, STALE_MS, STALL_SPEED, STEP_MS, STORM_R, stepPlane, type Mark, type Plane, type SkyId } from './logic';
 
 interface TvView {
   startsAt: number;
   t: number;
   seed: number;
+  sky?: SkyId;
   planes: Record<string, Plane>;
   over: boolean;
 }
@@ -19,7 +20,7 @@ const plane = (over: Partial<Plane> = {}): Plane => ({ x: 0, y: 60, v: 22, pitch
 /** Flies player `i` at the middle of the next ring, deciding every `everyMs` and reaching the server `lagMs` late. */
 function autopilot(g: Game, i: number, everyMs: number, lagMs = 0) {
   const id = g.players[i]!.id;
-  const course = buildCourse(g.tv().seed);
+  const course = buildCourse(g.tv().seed, SKIES[g.tv().sky ?? 'lakeside']);
   const pending: Array<{ due: number; steer: number; at: number }> = [];
   return () => {
     const p = g.tv().planes[id];
@@ -301,5 +302,150 @@ describe('paper planes', () => {
       g.advance(READY + 120_000 + 200);
     });
     expect(g.scores).not.toBeNull();
+  });
+});
+
+/** What the autopilot and a level plane scored on `SEEDS`, and how course 7 opened, on main before there were skies. */
+const LAKESIDE_BEFORE = [
+  { p1: 589.8, p2: 363.6 },
+  { p1: 360, p2: 248 },
+  { p1: 572.9, p2: 404.3 },
+  { p1: 596.2, p2: 369.3 },
+  { p1: 843.2, p2: 346.9 },
+  { p1: 412.6, p2: 329.8 },
+  { p1: 700.9, p2: 325.6 },
+  { p1: 660.7, p2: 329.8 },
+];
+const COURSE_BEFORE = [
+  { x: 70, y: 51, storm: false },
+  { x: 117.73409506306052, y: 39.115248636342585, storm: false },
+  { x: 186.27224771864712, y: 42.115248636342585, storm: false },
+  { x: 215.57746459916234, y: 53.40282846032642, storm: true },
+];
+
+describe('the skies', () => {
+  const HARDER: SkyId[] = ['storm-front', 'canyon'];
+  const rings = (course: Mark[]) => course.filter((m) => !m.storm);
+  const clouds = (course: Mark[]) => course.filter((m) => m.storm);
+  /** One aimed flight and one level one, over `sky`. */
+  const flight = (sky: SkyId | undefined, seed: number, lagMs = 0) => playGame(paperPlanes, 2, (g: Game) => finish(g, autopilot(g, 0, 100, lagMs)), { seed, level: sky });
+
+  it('are the Lakeside, the Storm Front and the Canyon, in that order', () => {
+    expect(paperPlanes.levels).toEqual([
+      { id: 'lakeside', name: 'Lakeside' },
+      { id: 'storm-front', name: 'Storm Front' },
+      { id: 'canyon', name: 'Canyon' },
+    ]);
+    expect(LEVELS.map((l) => l.is)).toEqual(Object.keys(SKIES));
+  });
+
+  it('fly the Lakeside when no sky, or one that is not known, was picked', () => {
+    for (const seed of SEEDS) {
+      const picked = flight('lakeside', seed);
+      expect(buildCourse(seed, SKIES.lakeside)).toEqual(buildCourse(seed));
+      for (const other of [undefined, 'nowhere' as SkyId]) {
+        const g = flight(other, seed);
+        expect(g.scores).toEqual(picked.scores);
+        expect(g.tv()).toEqual(picked.tv());
+      }
+    }
+  });
+
+  it('keep the Lakeside as the game was: these flights were flown before there were skies', () => {
+    expect(SEEDS.map((seed) => flight(undefined, seed).scores)).toEqual(LAKESIDE_BEFORE);
+    expect(buildCourse(7).slice(0, 4)).toEqual(COURSE_BEFORE);
+  });
+
+  it('lay every ring and cloud under the roof, in flying order, with no climb a glide cannot make', () => {
+    for (const id of HARDER) {
+      for (const seed of SEEDS) {
+        const course = buildCourse(seed, SKIES[id]);
+        expect(rings(course)).toHaveLength(RINGS);
+        for (const [i, m] of course.entries()) {
+          expect(m.y - (m.storm ? STORM_R : RING_R)).toBeGreaterThan(0);
+          expect(m.y + (m.storm ? STORM_R : RING_R)).toBeLessThan(SKIES[id].roof);
+          if (i) expect(m.x).toBeGreaterThan(course[i - 1]!.x);
+          if (!m.storm) continue;
+          const [a, b] = [course[i - 1]!, course[i + 1]!];
+          const line = a.y + ((b.y - a.y) * (m.x - a.x)) / (b.x - a.x);
+          expect(Math.abs(m.y - line)).toBeGreaterThan(STORM_R);
+        }
+        const all = rings(course);
+        for (let i = 1; i < all.length; i++) expect(all[i]!.y - all[i - 1]!.y).toBeLessThanOrEqual(MAX_RISE + 1e-9);
+      }
+    }
+  });
+
+  it('put a cloud before nearly every ring of the Storm Front, and its rings further apart', () => {
+    for (const seed of SEEDS) {
+      const [lake, front] = [buildCourse(seed), buildCourse(seed, SKIES['storm-front'])];
+      expect(clouds(front).length).toBeGreaterThan(clouds(lake).length * 1.4);
+      expect(clouds(front).length).toBeGreaterThan(RINGS * 0.7);
+      expect(rings(front)[RINGS - 1]!.x).toBeGreaterThan(rings(lake)[RINGS - 1]!.x * 1.03);
+    }
+  });
+
+  it('roof the Canyon with rock that stops a plane and takes its speed', () => {
+    expect(HARDER.map((id) => isRock(SKIES[id]))).toEqual([false, true]);
+    expect(isRock(SKIES.lakeside)).toBe(false);
+    const { roof } = SKIES.canyon;
+    const scraping = plane({ steer: 1, heard: 1e9, y: roof - 1 });
+    const open = plane({ steer: 1, heard: 1e9, y: roof - 1 });
+    for (let t = 0; t < 1_000; t += STEP_MS) {
+      stepPlane(scraping, [], t, SKIES.canyon);
+      stepPlane(open, [], t);
+    }
+    expect(scraping.y).toBe(roof);
+    expect(open.y).toBeGreaterThan(roof);
+    expect(scraping.scrapes).toBeGreaterThan(10);
+    expect(open.scrapes).toBeUndefined();
+    expect(scraping.v).toBeLessThan(open.v - 3);
+  });
+
+  it('never scrape a plane on the open sky', () => {
+    const p = plane({ steer: 1, heard: 1e9, y: CEILING - 1 });
+    for (let t = 0; t < 1_000; t += STEP_MS) stepPlane(p, [], t, SKIES['storm-front']);
+    expect(p.y).toBe(CEILING);
+    expect(p.scrapes).toBeUndefined();
+  });
+
+  it('are flown through the rings on every course, also by a phone whose tilts arrive 400 ms late', () => {
+    for (const id of HARDER) {
+      for (const lag of [0, 400]) {
+        let [aimed, level] = [0, 0];
+        for (const seed of SEEDS) {
+          const g = flight(id, seed, lag);
+          expect(g.tv().sky).toBe(id);
+          expect(g.tv().planes.p1!.rings).toBeGreaterThanOrEqual(3);
+          aimed += g.scores!.p1!;
+          level += g.scores!.p2!;
+        }
+        expect(aimed).toBeGreaterThan(level * 1.3);
+      }
+    }
+  });
+
+  it('are harder than the Lakeside: the same pilot flies less far over them', () => {
+    const far = (id: SkyId) => SEEDS.reduce((sum, seed) => sum + flight(id, seed).scores!.p1!, 0);
+    expect(far('storm-front')).toBeLessThan(far('lakeside'));
+    expect(far('canyon')).toBeLessThan(far('lakeside'));
+  });
+
+  it('tell the phone the same thing over every sky', () => {
+    const pads = LEVELS.map(({ id }) => {
+      let pad: unknown;
+      playGame(
+        paperPlanes,
+        1,
+        (g: Game) => {
+          g.advance(READY + 500);
+          pad = { ...g.pad(0), startsAt: 0, finishAt: 0 };
+        },
+        { level: id },
+      );
+      return pad;
+    });
+    expect(pads[1]).toEqual(pads[0]);
+    expect(pads[2]).toEqual(pads[0]);
   });
 });

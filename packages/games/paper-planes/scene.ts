@@ -1,13 +1,14 @@
 import { avatarCanvas } from '@tapup/engine/client/avatar';
 import { CELL, clips, frameAt, type Action, type Avatar } from '@tapup/engine/avatar';
 import type { Player } from '@tapup/shared/protocol';
-import { buildCourse, CEILING, climbOf, RING_R, STALL_SPEED, STEP_MS, STORM_R, stepPlane, type Mark, type Plane } from './logic';
+import { buildCourse, CEILING, climbOf, isRock, RING_R, skyOf, STALL_SPEED, STEP_MS, STORM_R, stepPlane, type Mark, type Plane, type SkyId } from './logic';
 import { sprite } from './sprites';
 
 export interface SceneView {
   startsAt: number;
   t: number;
   seed: number;
+  sky?: SkyId;
   planes: Record<string, Plane>;
   over: boolean;
 }
@@ -35,6 +36,8 @@ const QUEUE_MS = 1_200;
 const OVERLAP = 9;
 const SPREAD = { back: 17, up: 5 };
 const POP_MS = 900;
+/** A plane sliding along the roof says so this often. */
+const SCRAPE_EVERY_MS = 1_100;
 /** How long the speed lines trail a plane out of a ring. */
 const BOOST_MS = 650;
 /**
@@ -82,7 +85,7 @@ const noise = (n: number) => {
 /** Draws the glide from the side. Flies the planes on from the last view so they move every frame. */
 export function createScene(canvas: HTMLCanvasElement) {
   const g = canvas.getContext('2d')!;
-  const seenOf = new Map<string, { rings: number; storms: number; down: boolean; boostUntil: number }>();
+  const seenOf = new Map<string, { rings: number; storms: number; scrapes: number; scrapedAt: number; down: boolean; boostUntil: number }>();
   let fx: Fx[] = [];
   let pops: Pop[] = [];
   let course: Mark[] = [];
@@ -182,9 +185,10 @@ export function createScene(canvas: HTMLCanvasElement) {
         canvas.height = Math.round(h * ratio);
       }
       g.setTransform(ratio, 0, 0, ratio, 0, 0);
+      const sky = skyOf(view.sky);
       if (view.seed !== seed) {
         seed = view.seed;
-        course = buildCourse(seed);
+        course = buildCourse(seed, sky);
         camera = Number.NaN;
         fx = [];
         pops = [];
@@ -196,7 +200,7 @@ export function createScene(canvas: HTMLCanvasElement) {
       const ahead = view.over ? 0 : Math.max(0, Math.min(t - view.t, 1_000));
       const planes = Object.entries(view.planes).map(([id, p]): [string, Plane] => [id, { ...p }]);
       let flown = view.t;
-      for (; flown + STEP_MS <= view.t + ahead; flown += STEP_MS) for (const [, p] of planes) stepPlane(p, course, flown);
+      for (; flown + STEP_MS <= view.t + ahead; flown += STEP_MS) for (const [, p] of planes) stepPlane(p, course, flown, sky);
       const rest = (view.t + ahead - flown) / 1000;
       for (const [, p] of planes) if (p.downAt < 0 && t > 0) p.x += p.v * rest;
 
@@ -212,6 +216,24 @@ export function createScene(canvas: HTMLCanvasElement) {
       const toY = (y: number) => h * WATER - y * m;
 
       backdrop(w, h, (camera + shown) * m * FAR);
+
+      // A storm front dims the dusk and rains across it, slanted the way the planes are flying.
+      if (sky.rain) {
+        g.fillStyle = 'rgb(38 28 84 / 0.42)';
+        g.fillRect(0, 0, w, h * WATER);
+        g.lineCap = 'round';
+        g.lineWidth = Math.max(1, h * 0.003);
+        for (let i = 0; i < 90; i++) {
+          const fall = (now / (520 + noise(i * 4.7) * 260) + noise(i * 1.3)) % 1;
+          const x = ((noise(i * 8.9) * 1.3 - fall * 0.22 - (camera * m * 0.9) / w) % 1.3 + 1.3) % 1.3 * w;
+          const y = fall * h * WATER;
+          g.strokeStyle = `rgb(205 214 255 / ${0.18 + noise(i * 2.1) * 0.22})`;
+          g.beginPath();
+          g.moveTo(x, y);
+          g.lineTo(x - h * 0.012, y + h * 0.045);
+          g.stroke();
+        }
+      }
 
       // Gulls drift along the far shore, slower than the planes pass them.
       for (let i = Math.floor((camera * 0.5) / 90) - 1; i < (camera * 0.5 + shown) / 90 + 1; i++) {
@@ -229,13 +251,30 @@ export function createScene(canvas: HTMLCanvasElement) {
         g.lineWidth = Math.max(1, h * 0.004);
         for (let i = Math.floor((camera * 1.6) / 46) - 1; i < (camera * 1.6 + shown) / 46 + 1; i++) {
           const x = (i * 46 + noise(i) * 30 - camera * 1.6) * m;
-          const y = toY(6 + noise(i * 5.3) * (CEILING - 6));
+          const y = toY(6 + noise(i * 5.3) * (sky.roof - 6));
           g.strokeStyle = `rgb(255 255 255 / ${0.12 + noise(i * 9.1) * 0.2})`;
           g.beginPath();
           g.moveTo(x, y);
           g.lineTo(x + (4 + noise(i * 2.9) * 7) * m, y);
           g.stroke();
         }
+      }
+
+      // A canyon's roof: the hill's own rock, hanging over the whole flight.
+      const rock = isRock(sky) && sprite('cliff');
+      if (rock) {
+        const side = Math.round(HILL.tile * m);
+        const under = Math.round(toY(sky.roof));
+        g.imageSmoothingEnabled = false;
+        for (let col = Math.floor(camera / HILL.tile) - 1; toX(col * HILL.tile) < w; col++) {
+          for (let row = 0; under - row * side > 0; row++) {
+            // The lowest row has no ground under it (see the hill's autotile mask below).
+            const mask = row ? 15 : 11;
+            const variant = Math.floor(noise(col * 5.3 + row * 9.7) * 4);
+            g.drawImage(rock, mask * TILE, variant * TILE, TILE, TILE, Math.round(toX(col * HILL.tile)), under - (row + 1) * side, side + 1, side);
+          }
+        }
+        g.imageSmoothingEnabled = true;
       }
 
       // The lake in front of the painted shore.
@@ -324,17 +363,23 @@ export function createScene(canvas: HTMLCanvasElement) {
         let x = toX(p.x - seat * QUEUE * Math.max(0, 1 - t / QUEUE_MS));
         let y = toY(p.y) + (down ? Math.sin(now / 420 + p.x) * 0.5 * m : 0);
         const was = seenOf.get(id);
+        const scrapes = p.scrapes ?? 0;
+        let scrapedAt = was?.scrapedAt ?? 0;
         if (was) {
           if (p.rings > was.rings) {
             fx.push({ name: 'star', x: p.x, y: p.y, at: now });
             pops.push({ text: 'Whoosh!', x: p.x, y: p.y + 26, at: now });
           }
           if (p.storms > was.storms) pops.push({ text: 'Zap!', x: p.x, y: p.y + 26, at: now });
+          if (scrapes > was.scrapes && now - was.scrapedAt > SCRAPE_EVERY_MS) {
+            scrapedAt = now;
+            pops.push({ text: 'Scrape!', x: p.x, y: p.y - 12, at: now });
+          }
           if (down && !was.down) {
             fx.push({ name: 'splash', x: p.x, y: 3, at: now });
           }
         }
-        seenOf.set(id, { rings: p.rings, storms: p.storms, down, boostUntil: was && p.rings > was.rings ? now + BOOST_MS : (was?.boostUntil ?? 0) });
+        seenOf.set(id, { rings: p.rings, storms: p.storms, scrapes, scrapedAt, down, boostUntil: was && p.rings > was.rings ? now + BOOST_MS : (was?.boostUntil ?? 0) });
 
         // Planes on the very same path fly in formation, each a little back and up, so nobody hides behind anybody.
         const wing = t < QUEUE_MS ? 0 : drawn.filter((d) => Math.abs(d.x - x) < OVERLAP * m && Math.abs(d.y - y) < OVERLAP * m).length;

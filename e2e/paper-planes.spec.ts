@@ -12,7 +12,13 @@ const lift = (pad: Locator) => pad.dispatchEvent('pointerup', finger);
 const hold = (phone: Page, beta: number) =>
   phone.evaluate((beta) => void window.dispatchEvent(new DeviceOrientationEvent('deviceorientation', { alpha: 0, beta, gamma: 0 })), beta);
 
-async function startPaperPlanes(browser: Parameters<typeof openTv>[0], transport?: Transport) {
+/** Where the run leaves its pictures of the TV, when asked for them. */
+const SHOTS = process.env.LEVEL_SHOTS;
+const shot = async (tv: Page, name: string) => {
+  if (SHOTS) await tv.screenshot({ path: `${SHOTS}/${name}.png` });
+};
+
+async function startPaperPlanes(browser: Parameters<typeof openTv>[0], transport?: Transport, swipesUp = 0) {
   const { tv, joinUrl } = await openTv(browser, transport);
   // Ann refuses motion and steers by touch; Bob allows it and tilts.
   const ann = await openPhone(browser, joinUrl, 'Ann', transport, true);
@@ -22,6 +28,8 @@ async function startPaperPlanes(browser: Parameters<typeof openTv>[0], transport
   await expectSeats(tv, ['Ann', 'Bob']);
   const looks = await tv.getByTestId('seat').locator('.avatar').evaluateAll((seats) => seats.map((seat) => seat.getAttribute('data-avatar')));
   await chooseGame(ann, 'Paper Planes');
+  for (let i = 0; i < swipesUp; i++) await gesture(ann.getByTestId('gesture'), 'up');
+  if (swipesUp) await shot(tv, `paper-planes-pick-${swipesUp}`);
   await gesture(ann.getByTestId('gesture'));
   await expect(tv.getByTestId('stage')).toHaveAttribute('data-game', 'paper-planes');
   return { tv, ann, bob, looks };
@@ -124,5 +132,34 @@ for (const transport of ['ws', 'sse'] as const) {
     expect(await metres(flier(tv, 'Ann'))).toBe(annFlew);
     await expect(tv.getByTestId('stage')).toHaveCount(0, { timeout: 10_000 });
     await expect(tv.getByTestId('results')).toBeVisible();
+  });
+}
+
+for (const [swipesUp, sky, name] of [[0, 'lakeside', 'Lakeside'], [1, 'storm-front', 'Storm Front'], [2, 'canyon', 'Canyon']] as const) {
+  test(`Paper Planes: the ${name} is flown from the level the host picked, with the same controls`, async ({ browser }) => {
+    test.setTimeout(150_000);
+    const { tv, ann, bob } = await startPaperPlanes(browser, undefined, swipesUp);
+    await expect(tv.getByTestId('pln-sky')).toHaveAttribute('data-sky', sky);
+    const annPad = ann.getByTestId('gesture');
+    const bobPad = bob.getByTestId('gesture');
+    await hold(bob, 40);
+    // The phones are what they are over every sky.
+    await expect(annPad).toHaveAccessibleName('Hold the top to climb, the bottom to dive');
+    await expect(bobPad).toHaveAccessibleName('Tilt back to climb, forward to dive');
+    expect(await buttonCount(bob)).toBe(0);
+    await shot(tv, `paper-planes-${sky}-hill`);
+
+    // Ann noses up off the hill, which under the Canyon's roof is a scrape; Bob glides level.
+    await expect.poll(() => metres(flier(tv, 'Bob')), { timeout: 15_000 }).toBeGreaterThan(5);
+    await touchDown(annPad, 0.1);
+    await tv.waitForTimeout(1_600);
+    await shot(tv, `paper-planes-${sky}-climb`);
+    await lift(annPad);
+    for (const part of ['early', 'middle', 'late']) {
+      await tv.waitForTimeout(3_000);
+      await shot(tv, `paper-planes-${sky}-${part}`);
+    }
+
+    await expect(tv.getByTestId('results')).toBeVisible({ timeout: 120_000 });
   });
 }
