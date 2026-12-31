@@ -146,7 +146,6 @@ export const wordBomb = game({
       t.order.splice(seat, 1);
       for (const record of [t.names, t.lives, t.words]) delete record[playerId];
       if (t.boom?.playerId === playerId) t.boom = null;
-      if (t.last?.playerId === playerId) t.last = null;
       // The seat before the one that left: the next turn then goes to whoever moved into it.
       if (seat <= t.turn) t.turn--;
       if (alive(t).length < 2) t.passed = true;
