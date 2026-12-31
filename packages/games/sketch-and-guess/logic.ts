@@ -39,10 +39,12 @@ export function isClose(guess: string, word: string): boolean {
   return short.slice(i + skip) === long.slice(i + 1);
 }
 
-/** A near miss, or the word among others, as in "the skull": on the TV it would tell everyone. */
+/** The word or a near miss of it, alone or among other words, as in "the skull" or "a skul?": on the TV it would tell everyone. */
 export function givesAway(guess: string, word: string): boolean {
   const said = guess.split(/[^\p{L}\p{M}]+/u).map(normalize);
-  return isClose(normalize(guess), word) || said.some((_, from) => said.slice(from).some((_, more) => said.slice(from, from + more + 1).join('') === word));
+  // Every run of words in a row, so "ice creams" is found for ICECREAM.
+  const runs = said.flatMap((_, from) => said.slice(from).map((_, more) => said.slice(from, from + more + 1).join('')));
+  return runs.some((run) => run === word || isClose(run, word));
 }
 
 /** Letters revealed while drawing: none for short words, so there is always something to guess. */

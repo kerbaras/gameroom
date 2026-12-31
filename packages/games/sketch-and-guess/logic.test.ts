@@ -59,15 +59,25 @@ describe('guess matching', () => {
     expect(isClose('cat', 'bat')).toBe(false);
   });
 
-  it('finds the word among others, but not inside another word or one like it', () => {
+  it('finds the word among others, but not inside another word', () => {
     expect(givesAway('the skull', 'skull')).toBe(true);
     expect(givesAway('skul!', 'skull')).toBe(true);
-    expect(givesAway('can’t tell, a dog?', 'bell')).toBe(false);
     expect(givesAway('Big ice-cream cone', 'icecream')).toBe(true);
     expect(givesAway('my cat', 'cat')).toBe(true);
     expect(givesAway('scatter', 'cat')).toBe(false);
     expect(givesAway('ice', 'icecream')).toBe(false);
     expect(givesAway('1234', 'skull')).toBe(false);
+  });
+
+  it('finds a near miss among other words, as it does alone', () => {
+    expect(givesAway('is it a rings maybe', 'ring')).toBe(true);
+    expect(givesAway('is it a doors maybe', 'door')).toBe(true);
+    expect(givesAway('is it a lightnings maybe', 'lightning')).toBe(true);
+    expect(givesAway('a lightnin bolt?', 'lightning')).toBe(true);
+    expect(givesAway('some ice creams', 'icecream')).toBe(true);
+    expect(givesAway('can’t tell, a dog?', 'bell')).toBe(true);
+    expect(givesAway('is it a bees maybe', 'bee')).toBe(false);
+    expect(givesAway('a wedding maybe', 'ring')).toBe(false);
   });
 });
 
