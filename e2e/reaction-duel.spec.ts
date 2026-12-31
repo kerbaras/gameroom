@@ -202,20 +202,26 @@ for (const [swipesUp, level, trick] of [[0, 'green-light', 'none'], [1, 'decoys'
       await lit('wait', 'decoy');
       await expect(pad(ann)).toHaveAccessibleName('Tap on green');
       await expect(ann.locator('.controller__note')).toHaveText(trick === 'none' ? 'Wait for green…' : 'Watch the TV');
-      if (round === 1) await shot('wait');
+      if (round === 1) {
+        // The launch card is on its way out.
+        await tv.waitForTimeout(400);
+        await shot('wait');
+      }
       const falls = (await lit('decoy', 'go')) === 'decoy' && !fooled;
       if (falls) {
         // Bob falls for the first colour, which is no news to the phones of the others.
         const call = await tv.locator('.rd__call').innerText();
         expect(call).toMatch(trick === 'lies' ? /^TAP!$/ : /^(Blue|Purple|Pink|Yellow)!$/);
-        await Promise.all([shot('decoy'), tv.waitForTimeout(200).then(() => gesture(pad(bob)))]);
+        await tv.waitForTimeout(200);
+        await Promise.all([shot('decoy'), gesture(pad(bob))]);
         await expect(bob.locator('.controller')).toContainText('Fooled!');
         await expect(ann.locator('.controller__note')).toHaveText('Watch the TV');
         fooled = true;
       }
       await lit('go');
       // Quicker than a person can react counts as a false start.
-      await Promise.all([tv.waitForTimeout(200), round === 1 && shot('go')]);
+      await tv.waitForTimeout(200);
+      if (round === 1) await shot('go');
       // Whoever fell for a colour has nothing left to tap.
       await Promise.all(phones.filter((phone) => !falls || phone !== bob).map((phone) => gesture(pad(phone))));
       await expect(light).toHaveAttribute('data-state', 'reveal', { timeout: 10_000 });
