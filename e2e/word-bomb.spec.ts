@@ -111,6 +111,16 @@ test('a full room with long names and a long word fits the TV, and the blast nev
     });
 
   const field = phones[holder]!.getByTestId('controller-field');
+  // The asked letters light up inside the word, on the same row as the rest of it.
+  const prompt = (await tv.getByTestId('wb-prompt').innerText()).toLowerCase();
+  await field.fill(`was${prompt}was`);
+  await expect(tv.getByTestId('wb-typing')).toHaveText(`was${prompt}was`);
+  const rows = await tv.getByTestId('wb-typing').evaluate((el) => {
+    const letters = document.createRange();
+    letters.selectNodeContents(el);
+    return Math.round(letters.getBoundingClientRect().height / el.querySelector('mark')!.getBoundingClientRect().height);
+  });
+  expect(rows).toBe(1);
   await field.fill('w'.repeat(30));
   await expect(tv.getByTestId('wb-typing')).toHaveText('w'.repeat(30));
   for (const screen of SCREENS) {
