@@ -172,7 +172,8 @@ function claimPatches(s: Table, side: number): number {
       won += patch.stars;
     }
   });
-  s.stars[side]! += won;
+  // The count stops at the goal: a last patch worth more than the gems still missing does not read "10 / 8".
+  s.stars[side] = Math.min(STARS_TO_WIN, s.stars[side]! + won);
   return won;
 }
 
