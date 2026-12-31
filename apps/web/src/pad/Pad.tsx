@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useLiveBuild } from '../build';
 import { gameById } from '../catalog';
 import { NAME_MAX, cleanName, clipName } from '@tapup/shared/protocol';
 import { AvatarSprite } from '@tapup/engine/client/avatar';
@@ -61,6 +62,8 @@ export function Pad({ code }: { code: string }) {
   }, [gone, code]);
 
   useZoomLock(room?.phase === 'playing');
+  // Not on the join screen, where a reload would take the name being typed.
+  useLiveBuild(status, room && seated && room.phase !== 'playing' ? room.phase : null);
 
   // An engine game's phone is drawn from its controls, which the catalog already has: only the other games, and those with
   // a picture of their own to draw, are fetched.
@@ -203,7 +206,7 @@ export function Pad({ code }: { code: string }) {
     </>
   );
   const style = { '--player': me.color } as React.CSSProperties;
-  const menu = (d: { action: 'focus' | 'start'; gameId: string } | { action: 'end' } | { action: 'lobby' }) =>
+  const menu = (d: { action: 'focus' | 'start'; gameId: string; level?: string } | { action: 'end' } | { action: 'lobby' }) =>
     link?.send({ t: 'menu', d });
 
   if (room!.phase === 'playing') {
@@ -295,8 +298,8 @@ export function Pad({ code }: { code: string }) {
           <Remote
             room={room!}
             disabled={offline}
-            onFocus={(gameId) => menu({ action: 'focus', gameId })}
-            onStart={(gameId) => menu({ action: 'start', gameId })}
+            onFocus={(gameId, level) => menu({ action: 'focus', gameId, level })}
+            onStart={(gameId, level) => menu({ action: 'start', gameId, level })}
           />
         </>
       ) : (
