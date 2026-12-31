@@ -363,6 +363,75 @@ describe('Pass the Panic', () => {
       expect(g.tv().flight).toBeNull();
     });
   });
+
+  it('keeps a swipe made while the bomb is flying at the player, and sends it once their hands are free', () => {
+    play(4, (g) => {
+      g.advance(READY + HOLD_MS);
+      const a = holder(g);
+      act(g, a, 'right');
+      const b = (a + 1) % 4;
+      const flight = g.tv().flight!;
+      act(g, b, 'left');
+      act(g, b, 'right'); // the latest swipe wins
+      g.advance(flight.landAt - flight.startAt + TICK);
+      expect(holder(g)).toBe(b);
+      expect(g.pad(b).big).toBe('Passing…');
+      g.advance(HOLD_MS);
+      expect(g.tv().flight).toMatchObject({ from: g.players[b]!.id, to: g.players[(b + 1) % 4]!.id });
+    });
+  });
+
+  it('a swipe made at a bomb in the air is forgotten when a shield turns the bomb around', () => {
+    play(4, (g) => {
+      g.advance(READY + HOLD_MS);
+      const a = holder(g);
+      act(g, a, 'right');
+      const b = (a + 1) % 4;
+      act(g, b, 'right');
+      act(g, b, 'shield');
+      g.advance(WRAP_MS + FLIGHT_MS + TICK);
+      expect(holder(g)).toBe(a);
+      // The bomb comes round to them again later: the old swipe is not waiting for it.
+      g.advance(HOLD_MS);
+      act(g, a, 'right');
+      g.advance(WRAP_MS + HOLD_MS + TICK);
+      expect(holder(g)).toBe(b);
+      expect(g.pad(b).big).toBe('Pass it!');
+    });
+  });
+
+  it('with two players standing, left and right are the same short throw', () => {
+    play(2, (g) => {
+      g.advance(READY + HOLD_MS);
+      const times: number[] = [];
+      for (const dir of ['left', 'right', 'left', 'right'] as const) {
+        act(g, holder(g), dir);
+        const flight = g.tv().flight!;
+        times.push(flight.landAt - flight.startAt);
+        g.advance(FLIGHT_MS + HOLD_MS + TICK);
+        expect(g.tv().flight).toBeNull();
+      }
+      expect(times).toEqual([FLIGHT_MS, FLIGHT_MS, FLIGHT_MS, FLIGHT_MS]);
+    });
+  });
+
+  it('gives whoever takes over a leaver\'s bomb time to pass it on, however little fuse was left', () => {
+    play(4, (g) => {
+      g.advance(READY);
+      const a = holder(g);
+      // Nobody passes: the holder walks out just before the fuse runs out.
+      for (let i = 0; i < 4_000 && !g.tv().swell; i++) g.advance(10);
+      expect(g.tv().swell).toBe(true);
+      g.leave(a);
+      const heir = holder(g);
+      expect(heir).toBeGreaterThanOrEqual(0);
+      expect(g.tv().swell).toBe(false);
+      g.advance(HOLD_MS + TICK);
+      expect(holder(g)).toBe(heir);
+      act(g, heir, 'right');
+      expect(g.tv().flight?.from).toBe(g.players[heir]!.id);
+    });
+  });
 });
 
 /** When each bomb of a round goes live and off, with nobody touching them. */
@@ -398,6 +467,61 @@ describe('levels', () => {
         old.input(a, { control: 'pass', value: a === 3 ? 'left' : 'right', at: old.now() });
         const { startAt, landAt } = old.tv().flight!;
         expect(landAt - startAt).toBe(FLIGHT_MS);
+      }, { startAt: g.now() });
+    });
+  });
+
+  it.each(['short-fuse', 'double-trouble'])('%s keeps a swipe made while the bomb is flying at the player', (level) => {
+    const { holdMs } = LEVELS.find(({ id }) => id === level)!.is.pace;
+    // Five, so that Double Trouble has both bombs out and still free hands to throw at.
+    play(5, (g) => {
+      g.advance(READY + holdMs);
+      const a = owners(g)[0]!;
+      act(g, seatOf(g, a), 'right');
+      const flight = [g.tv(), g.tv().second].find((bomb) => bomb?.flight?.from === a)!.flight!;
+      const b = seatOf(g, flight.to);
+      act(g, b, 'right');
+      // A landing between two ticks is seen on the next one.
+      g.advance(flight.landAt - flight.startAt + 2 * TICK);
+      expect(g.pad(b).big).toBe('Passing…');
+      g.advance(holdMs);
+      expect([g.tv(), g.tv().second].some((bomb) => bomb?.flight?.from === flight.to)).toBe(true);
+    }, 1, level);
+  });
+
+  it.each(['short-fuse', 'double-trouble'])('%s: with two players standing, left and right are the same short throw', (level) => {
+    const { holdMs, flightMs } = LEVELS.find(({ id }) => id === level)!.is.pace;
+    play(2, (g) => {
+      g.advance(READY + holdMs);
+      const times: number[] = [];
+      for (const dir of ['left', 'right'] as const) {
+        act(g, holder(g), dir);
+        const flight = g.tv().flight!;
+        times.push(flight.landAt - flight.startAt);
+        g.advance(flightMs + holdMs + TICK);
+        expect(g.tv().flight).toBeNull();
+      }
+      expect(times).toEqual([flightMs, flightMs]);
+    }, 1, level);
+  });
+
+  it('a bomb saved in the air before swipes at it were kept lands and is held as before', () => {
+    play(4, (g) => {
+      g.advance(READY + HOLD_MS);
+      const a = holder(g);
+      act(g, a, 'right');
+      const { to, startAt, landAt } = g.tv().flight!;
+      const saved = JSON.parse(JSON.stringify(g.save()), (key, value) => (key === 'early' ? undefined : value));
+      expect(JSON.stringify(saved)).not.toContain('early');
+      playGame(passThePanic, saved, (old) => {
+        const b = seatOf(g, to);
+        old.advance(landAt - startAt + TICK);
+        expect(old.tv()).toMatchObject({ holder: to, flight: null });
+        old.advance(HOLD_MS);
+        expect(old.tv()).toMatchObject({ holder: to, flight: null });
+        expect(old.pad(b).big).toBe('Pass it!');
+        old.input(b, { control: 'pass', value: 'right', at: old.now() });
+        expect(old.tv().flight?.from).toBe(to);
       }, { startAt: g.now() });
     });
   });
