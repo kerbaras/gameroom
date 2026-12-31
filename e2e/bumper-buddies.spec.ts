@@ -13,7 +13,14 @@ async function ram(phone: Page, ms: number) {
   await surface.dispatchEvent('pointerup', { ...pointer, ...at });
 }
 
-test('Bumper Buddies: holding charges, letting go launches, and the game plays to results', async ({ browser }) => {
+/** Where the run leaves its pictures of the TV, when asked for them. */
+const SHOTS = process.env.LEVEL_SHOTS;
+const shot = async (tv: Page, name: string) => {
+  if (SHOTS) await tv.screenshot({ path: `${SHOTS}/${name}.png` });
+};
+const FLOATS = ['Float', 'Ice Floe', 'Donut'];
+
+for (const [ups, level] of FLOATS.entries()) test(`Bumper Buddies on the ${level}: holding charges, letting go launches, and the game plays to results`, async ({ browser }) => {
   test.setTimeout(240_000);
   const { tv, joinUrl } = await openTv(browser);
   // Motion access refused: the game is played by touch alone.
@@ -23,8 +30,14 @@ test('Bumper Buddies: holding charges, letting go launches, and the game plays t
   const looks = await tv.getByTestId('seat').locator('.avatar').evaluateAll((els) => els.map((el) => el.getAttribute('data-avatar')));
 
   await chooseGame(ann, 'Bumper Buddies');
+  await expect(tv.locator('.home__tile--focus [data-testid="home-level"]')).toHaveText(FLOATS);
+  for (let i = 0; i < ups; i++) await gesture(ann.getByTestId('gesture'), 'up');
+  await expect(tv.locator('.home__tile--focus [data-testid="home-level"][aria-current="true"]')).toHaveText(level);
+  await shot(tv, `${ups + 1}-picked`);
   await gesture(ann.getByTestId('gesture'));
+  await expect(tv.getByTestId('launch-level')).toHaveText(level);
   await expect(tv.getByTestId('stage')).toHaveAttribute('data-game', 'bumper-buddies');
+  await expect(tv.getByTestId('bump')).toHaveAttribute('data-float', FLOATS[ups]!.toLowerCase().replace(' ', '-'));
   const buddies = tv.getByTestId('bump-buddy');
   await expect(buddies).toHaveCount(2);
   // Each score chip is the character that player built on their phone.
@@ -36,6 +49,7 @@ test('Bumper Buddies: holding charges, letting go launches, and the game plays t
     return at as [number, number];
   };
   await expect(tv.getByTestId('bump')).toHaveAttribute('data-phase', 'play', { timeout: 10_000 });
+  await shot(tv, `${ups + 1}-play`);
   const annFrom = await spot(0);
   await ann.getByTestId('gesture').dispatchEvent('pointerdown', pointer);
   await expect(ann.getByTestId('controller-fill').locator('span')).toHaveAttribute('style', /width: ?100%/, { timeout: 5_000 });
