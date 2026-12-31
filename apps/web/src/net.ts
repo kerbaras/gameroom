@@ -213,14 +213,16 @@ export function connect(handlers: LinkHandlers): Link {
       },
       onMessage(raw) {
         lastHeard = Date.now();
+        let json: unknown;
         try {
-          const msg = ServerMsg.safeParse(JSON.parse(raw));
-          if (!msg.success) return console.warn('dropped invalid message', raw);
-          if (transport === mine) heard(msg.data);
-          handlers.onMessage(msg.data);
+          json = JSON.parse(raw);
         } catch {
-          console.warn('dropped non-JSON message');
+          return console.warn('dropped non-JSON message', raw);
         }
+        const msg = ServerMsg.safeParse(json);
+        if (!msg.success) return console.warn('dropped invalid message', raw);
+        if (transport === mine) heard(msg.data);
+        handlers.onMessage(msg.data);
       },
       onClose() {
         if (done) return;
