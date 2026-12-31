@@ -554,8 +554,9 @@ export const starCrew = game({
     ship.triggerAt = ctx.madeAt;
     // A gunner who turned the cannon in the same stall fires once it has turned as far as it had for them.
     const aim = jobOf(world, pilot, world.map.wave) === 'gun' ? ship.turns?.a?.filter(({ made }) => made <= ctx.madeAt).at(-1) : undefined;
-    const due = aim && ctx.madeAt < aim.got + REACT_MS ? aim.at + ctx.madeAt - aim.made : 0;
-    if (due > world.map.t) (ship.shots ??= []).push(due);
+    const turning = aim && (aim.v || aim.at > world.map.t) && ctx.madeAt < aim.got + REACT_MS;
+    const due = turning ? aim.at + ctx.madeAt - aim.made : 0;
+    if (due > world.map.t && due < until) ship.shots = [...(ship.shots ?? []), due].sort((a, b) => a - b);
     else shoot(world.map, ship, lateBy(world.map, ctx));
   })
   .seats({

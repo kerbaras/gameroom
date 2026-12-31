@@ -315,19 +315,44 @@ describe('Star Crew', () => {
     });
   });
 
-  it('fires taps that a stall delivered with the aim they were made during the way the cannon had turned by then', () => {
-    play(3, (g) => {
-      g.advance(READY + 500);
-      const [gun, pressed] = [at(g, 'gun'), g.now()];
-      g.advance(1_000);
-      for (const [way, v, after] of [['fire', 1, -50], ['rot', 1, 0], ['fire', 1, 200], ['rot', 0, 400], ['fire', 1, 500]] as const) g.input(gun, input(way, v, pressed + after));
-      const angles = new Map<number, number>();
-      for (let i = 0; i < 12; i++) {
-        g.advance(50);
-        for (const [id, , , vx, vy] of g.tv().bolts) angles.set(id!, Math.atan2(vy!, vx!));
-      }
+  describe('taps that a stall delivered with the aim they were made during', () => {
+    /** Which way the bolts went that the TV saw, in seconds of turning the cannon, for what a gunner did. */
+    const angles = (stall: number, moves: Array<[Way, number, number]>, before: Array<[Way, number]> = []) => {
+      const seen = new Map<number, number>();
+      play(3, (g) => {
+        g.advance(READY + 500);
+        const [gun, began] = [at(g, 'gun'), g.now()];
+        for (const [way, v] of before) g.input(gun, input(way, v, began));
+        g.advance(stall);
+        for (const [way, v, after] of moves) g.input(gun, input(way, v, began + after));
+        for (let i = 0; i < 16; i++) {
+          for (const [id, , , vx, vy] of g.tv().bolts) seen.set(id!, Math.atan2(vy!, vx!));
+          g.advance(50);
+        }
+      });
+      return [...seen.values()].map((a) => Math.round((a / TURN_SPEED) * 10) / 10);
+    };
+
+    it('go the way the cannon had turned by then, whatever order they arrive in', () => {
       // The first was made before the cannon turned, and has long left the sky.
-      expect([...angles.values()].map((a) => Math.round(a * 10) / 10)).toEqual([0.2, 0.4].map((s) => Math.round(s * TURN_SPEED * 10) / 10));
+      expect(angles(1_000, [['fire', 1, -50], ['rot', 1, 0], ['fire', 1, 200], ['rot', 0, 400], ['fire', 1, 500]])).toEqual([0.2, 0.4]);
+      expect(angles(1_000, [['rot', 1, 0], ['rot', 0, 400], ['fire', 1, 500], ['fire', 1, 200]])).toEqual([0.2, 0.4]);
+    });
+
+    it('go the way the TV showed when only the lift of the aim was stalled', () => {
+      expect(angles(600, [['rot', 0, 250], ['fire', 1, 300]], [['rot', 1]])).toEqual([0.3]);
+    });
+
+    it('are fired before the wave ends', () => {
+      play(3, (g) => {
+        g.advance(READY + WAVE_MS - 500);
+        const [gun, began] = [at(g, 'gun'), g.now()];
+        g.advance(400);
+        g.input(gun, input('rot', 1, began));
+        g.input(gun, input('fire', 1, began + 200));
+        g.advance(WAVE_MS / 2);
+        expect(g.tv().ships[0]!.firedAt).toBe(WAVE_MS - 100);
+      });
     });
   });
 
