@@ -26,11 +26,22 @@
 .ptp-badge .sprite { display: block; width: 100%; overflow: visible; }
 .ptp-badge[data-ready='false'] { filter: grayscale(1); opacity: 0.45; }
 .ptp__sky { position: absolute; inset: 0; background: url('./art/dusk.webp') center 78% / cover no-repeat; }
+/* The same meadow at other hours: Short Fuse in the last blaze of the sun, Double Trouble at night. */
+.ptp[data-sky='blaze'] .ptp__sky {
+  background: linear-gradient(#e8761c, #ffd84a) center / cover, url('./art/dusk.webp') center 78% / cover no-repeat; background-blend-mode: hard-light;
+}
+.ptp[data-sky='night'] .ptp__sky {
+  background: linear-gradient(#3a4cb0, #6f86ea) center / cover, url('./art/dusk.webp') center 78% / cover no-repeat; background-blend-mode: multiply;
+}
+/* Moonlight around the bombs, which are as dark as the sky. */
+.ptp[data-sky='night'] .ptp__bomb {
+  filter: drop-shadow(var(--ptp-px) 0 0 #dfe6ff) drop-shadow(calc(-1 * var(--ptp-px)) 0 0 #dfe6ff) drop-shadow(0 var(--ptp-px) 0 #dfe6ff) drop-shadow(0 calc(-1 * var(--ptp-px)) 0 #dfe6ff);
+}
 /* The sky reddens with the bomb. */
 .ptp__glow { position: absolute; inset: 0; background: #ff2d55; opacity: 0; transition: opacity 0.5s; mix-blend-mode: soft-light; }
 .ptp[data-heat='1'] .ptp__glow { opacity: 0.35; }
 .ptp[data-heat='2'] .ptp__glow, .ptp[data-swell='true'] .ptp__glow { opacity: 0.9; animation: ptp-throb 0.4s steps(2) infinite; }
-.ptp[data-phase='boom'] { animation: ptp-quake 0.5s steps(6); }
+.ptp[data-phase='boom'], .ptp[data-quake] { animation: ptp-quake 0.5s steps(6); }
 
 .ptp__title {
   position: absolute; top: 3vh; left: 3vw; font-size: 3.6vw; line-height: 1; rotate: -4deg; color: var(--ptp-sun);
@@ -45,7 +56,9 @@
   font-size: 3.2vw; line-height: 1.2; color: var(--ptp-ink); background: #fff; border: 0.45vw solid var(--ptp-ink); border-radius: 1.6vw; box-shadow: 0 0.7vw 0 var(--ptp-ink);
 }
 .ptp[data-heat='2'] .ptp__call, .ptp[data-swell='true'] .ptp__call { background: var(--ptp-sun); }
-.ptp[data-phase='boom'] .ptp__call { background: #ff5468; color: #fff; }
+/* Two names in one call. */
+.ptp__call[data-long] { font-size: 2.4vw; }
+.ptp .ptp__call[data-out] { background: #ff5468; color: #fff; }
 
 /* ---- The row: everyone stands on the grass, left to right ---- */
 .ptp__row { position: absolute; left: 4vw; right: 4vw; bottom: 0; height: 100vh; display: flex; align-items: flex-end; }
@@ -82,9 +95,9 @@
   position: absolute; width: calc(72 * var(--ptp-px)); aspect-ratio: 1; background-image: url('./art/bat.png'); animation-duration: 0.5s;
   left: calc(var(--ptp-x) * 100% - 25 * var(--ptp-px)); bottom: calc(var(--ptp-paws) + var(--ptp-size) * 1.05 - 6 * var(--ptp-px) + var(--ptp-away) * 90vh);
 }
-.ptp[data-heat='1'] .ptp__bomb .ptp-bomb { animation: ptp-tick 0.4s steps(2) infinite; }
-.ptp[data-heat='2'] .ptp__bomb .ptp-bomb { animation: ptp-rattle 0.1s steps(2) infinite; }
-.ptp[data-swell='true'] .ptp__bomb .ptp-bomb { animation: ptp-swell 0.35s ease-in forwards; }
+.ptp__bomb[data-heat='1'] .ptp-bomb { animation: ptp-tick 0.4s steps(2) infinite; }
+.ptp__bomb[data-heat='2'] .ptp-bomb { animation: ptp-rattle 0.1s steps(2) infinite; }
+.ptp__bomb[data-swell='true'] .ptp-bomb { animation: ptp-swell 0.35s ease-in forwards; }
 
 /* The blast flies a little past its box, and stays between the screen's sides for whoever stands at an end. */
 .ptp__blast {

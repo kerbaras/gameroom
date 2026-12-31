@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ControlInput, PhoneView } from '@tapup/engine';
 import { playGame, type Played } from '@tapup/engine/testing';
-import { BOOM_MS, CATCH_MS, FLIGHT_MS, HOLD_MS, LAG_MS, WRAP_MS, fuseFor, neighbour, passThePanic, type Dir } from './logic';
+import { APART_MS, BOOM_MS, CATCH_MS, FLIGHT_MS, HOLD_MS, LAG_MS, LEVELS, WRAP_MS, fuseFor, neighbour, passThePanic, type Dir } from './logic';
 
 type Game = Played<ControlInput, ReturnType<typeof passThePanic.tvView>, PhoneView>;
 
@@ -9,7 +9,7 @@ type Game = Played<ControlInput, ReturnType<typeof passThePanic.tvView>, PhoneVi
 const TICK = 50;
 /** To just after the first bomb goes live. */
 const READY = 4_000 + TICK;
-const play = (players: number, script: (g: Game) => void, seed = 1) => playGame(passThePanic, players, script, { seed });
+const play = (players: number, script: (g: Game) => void, seed = 1, level?: string) => playGame(passThePanic, players, script, { seed, level });
 const seatOf = (g: Game, id: string | null | undefined) => g.players.findIndex((p) => p.id === id);
 const holder = (g: Game) => seatOf(g, g.tv().holder);
 const act = (g: Game, player: number, what: Dir | 'shield', at = g.now()) =>
@@ -362,5 +362,139 @@ describe('Pass the Panic', () => {
       expect(holder(g)).toBe((b + 1) % 4);
       expect(g.tv().flight).toBeNull();
     });
+  });
+});
+
+/** When each bomb of a round goes live and off, with nobody touching them. */
+function blasts(g: Game): number[] {
+  const live = g.tv().startsAt;
+  const at = new Set<number>();
+  for (let i = 0; i < 900 && g.tv().phase !== 'boom'; i++) {
+    g.advance(TICK);
+    for (const bomb of [g.tv(), g.tv().second]) if (bomb?.boom) at.add(bomb.boomAt - live);
+  }
+  return [...at];
+}
+/** Everyone with a bomb in hand or coming at them, once for each bomb. */
+const owners = (g: Game) =>
+  [g.tv(), g.tv().second].flatMap((bomb) => (bomb && !bomb.boom ? (bomb.flight?.to ?? bomb.holder ?? []) : []));
+
+describe('levels', () => {
+  it('starts on Classic: one bomb on today\'s fuse, and a round saved before there were levels goes on as one', () => {
+    expect(LEVELS.map(({ name }) => name)).toEqual(['Classic', 'Short Fuse', 'Double Trouble']);
+    const run = (level?: string) => {
+      const seen: unknown[] = [];
+      play(5, (g) => { while (!g.scores) { g.advance(200); seen.push(g.tv()); } }, 3, level);
+      return seen;
+    };
+    expect(run('classic')).toEqual(run());
+    play(4, (g) => {
+      g.advance(READY + HOLD_MS);
+      const a = holder(g);
+      const saved = JSON.parse(JSON.stringify(g.save()), (key, value) => (key === 'pace' || key === 'sky' ? undefined : value));
+      playGame(passThePanic, saved, (old) => {
+        old.advance(TICK);
+        expect(old.tv()).toMatchObject({ sky: 'dusk', second: null, holder: g.players[a]!.id });
+        old.input(a, { control: 'pass', value: a === 3 ? 'left' : 'right', at: old.now() });
+        const { startAt, landAt } = old.tv().flight!;
+        expect(landAt - startAt).toBe(FLIGHT_MS);
+      }, { startAt: g.now() });
+    });
+  });
+
+  it('Short Fuse blows in half the time, and frees the hands and throws faster', () => {
+    for (let seed = 1; seed <= 20; seed++) {
+      let classic: number[] = [];
+      play(4, (g) => { classic = blasts(g); }, seed);
+      play(4, (g) => {
+        const [short] = blasts(g);
+        expect(Math.abs(short! - LAG_MS - (classic[0]! - LAG_MS) / 2)).toBeLessThanOrEqual(10);
+      }, seed, 'short-fuse');
+    }
+    play(4, (g) => {
+      g.advance(READY + 500);
+      const a = holder(g);
+      act(g, a, a === 3 ? 'left' : 'right');
+      const { startAt, landAt } = g.tv().flight!;
+      expect(landAt - startAt).toBe(380);
+    }, 1, 'short-fuse');
+  });
+
+  it('Double Trouble has two bombs apart in time, in the hands of two players, until two are left', () => {
+    for (let seed = 1; seed <= 20; seed++) {
+      const g = play(5, (g) => {
+        expect(new Set(owners(g)).size).toBe(2);
+        const at = blasts(g);
+        expect(at).toHaveLength(2);
+        expect(at[1]! - at[0]!).toBeGreaterThanOrEqual(APART_MS);
+        expect(g.tv().out).toHaveLength(2);
+        g.advance(BOOM_MS + TICK);
+        expect(new Set(owners(g)).size).toBe(2);
+        blasts(g);
+        expect(g.tv().phase).not.toBe('done');
+        g.advance(3 * BOOM_MS);
+      }, seed, 'double-trouble');
+      expect(Object.values(g.scores!).sort()).toEqual([0, 1, 2, 3, 4]);
+    }
+    play(2, (g) => {
+      expect(g.tv().second).toBeNull();
+      expect(blasts(g)[0]).toBeLessThan(8_000);
+    }, 1, 'double-trouble');
+  });
+
+  it('Double Trouble throws past whoever has their hands full, and names on the phone who it goes to', () => {
+    // Three in a row and two bombs: only one of them ever has free hands.
+    for (let seed = 1; seed <= 10; seed++) {
+      play(3, (g) => {
+        g.advance(READY + HOLD_MS);
+        const [a] = owners(g);
+        const free = g.players.find(({ id }) => !owners(g).includes(id))!;
+        expect(g.pad(seatOf(g, a)).note).toBe(`← ${free.name} · ${free.name} →`);
+        act(g, seatOf(g, a), 'left');
+        expect(owners(g)).toContain(free.id);
+        expect(new Set(owners(g)).size).toBe(2);
+      }, seed, 'double-trouble');
+    }
+  });
+
+  it('Double Trouble: a bomb deflected at a thrower who has the other one by now goes to the next free hands', () => {
+    play(3, (g) => {
+      g.advance(READY + HOLD_MS);
+      const [a, b] = owners(g) as [string, string];
+      const c = g.players.find(({ id }) => id !== a && id !== b)!.id;
+      act(g, seatOf(g, a), 'right'); // to C, the only one free
+      act(g, seatOf(g, b), 'right'); // to A, now free
+      act(g, seatOf(g, c), 'shield');
+      expect(owners(g).sort()).toEqual([a, c].sort());
+      g.advance(WRAP_MS + TICK);
+      expect(owners(g).sort()).toEqual([a, b].sort());
+      expect(shield(g, seatOf(g, c))).toBe(false);
+    }, 1, 'double-trouble');
+  });
+
+  it('Double Trouble never gives one player two bombs nor loses one, whatever people do and whoever leaves', () => {
+    for (let seed = 1; seed <= 60; seed++) {
+      let r = seed * 48271;
+      const rnd = () => (r = (r * 16807) % 2147483647) / 2147483647;
+      const g = play(3 + (seed % 6), (g) => {
+        const gone = new Set<number>();
+        for (let i = 0; i < 3_000 && !g.scores; i++) {
+          g.advance(100);
+          if (g.scores) break;
+          const who = Math.floor(rnd() * g.players.length);
+          if (gone.has(who)) continue;
+          if (rnd() < 0.004) { gone.add(who); g.leave(who); }
+          else if (rnd() < 0.7) act(g, who, rnd() < 0.6 ? (rnd() < 0.5 ? 'left' : 'right') : 'shield', g.now() - Math.floor(rnd() * LAG_MS));
+          if (g.scores || !['ready', 'play'].includes(g.tv().phase)) continue;
+          const had = owners(g);
+          const standing = g.tv().seats.length - g.tv().out.length;
+          expect(new Set(had).size).toBe(had.length);
+          expect(had.length).toBeGreaterThan(0);
+          expect(had.length).toBeLessThan(standing);
+          for (const id of had) expect(g.tv().out).not.toContain(id);
+        }
+      }, seed, 'double-trouble');
+      expect(g.scores).not.toBeNull();
+    }
   });
 });
