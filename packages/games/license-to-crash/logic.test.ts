@@ -258,6 +258,21 @@ describe('License to Crash', () => {
     });
   });
 
+  it.each(TRACKS)('on $name a car still racing when the time is up scores the same for each lap it did', (track) => {
+    const game = playGame(licenseToCrash, 2, (g) => {
+      g.advance(4_000);
+      driveUntil(g, 125_000, () => car(g).lap === 1, () => chase(g, 0, [0, 1], insideOf(track)));
+      expect(car(g).lap).toBe(1);
+      // They stop just over the line, and sit there until the time is up.
+      const feet = [0, 1].find((p) => seat(g, p) === 'pedals')!;
+      pedal(g, feet, -1);
+      g.advance(600);
+      pedal(g, feet, 0);
+      g.advance(125_000);
+    }, { level: track.id });
+    expect(game.scores!.p1).toBe(16);
+  });
+
   it('on Figure Eight a car that turns at the crossing instead of going round the far loop gets no lap for it', () => {
     const [, eight] = TRACKS as [Track, Track];
     playGame(licenseToCrash, 2, (g) => {

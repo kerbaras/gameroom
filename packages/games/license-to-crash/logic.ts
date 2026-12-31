@@ -31,7 +31,8 @@ const HIT_MS = 600;
 /** How long the phone shouts about a seat swap. */
 const SWAP_MS = 2_500;
 const PLACE_POINTS = [100, 70, 50, 40];
-const CHECKPOINT_POINTS = 4;
+/** What a lap is worth to a car that does not finish, shared between the circuit's checkpoints. */
+const LAP_POINTS = 16;
 const STUNT_POINTS = 10;
 
 /** One control over time, oldest first: it was `v` from `at` on. */
@@ -356,7 +357,7 @@ export const licenseToCrash = game({
     score(driver, { map }) {
       const { m } = carOf(map, driver);
       const place = order(map).findIndex((car) => car.id === driver.car);
-      return (m.finishedAt ? PLACE_POINTS[place]! : m.passed * CHECKPOINT_POINTS) + m.stunts * STUNT_POINTS;
+      return (m.finishedAt ? PLACE_POINTS[place]! : Math.round((m.passed / trackOf(map.track).checkpoints.length) * LAP_POINTS)) + m.stunts * STUNT_POINTS;
     },
   })
   .control('steer', walk('x', 'Hold a side to steer'), (driver, way, { map }, { madeAt }) => set(driver, 'steer', way, map, madeAt))
