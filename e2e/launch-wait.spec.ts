@@ -1,5 +1,5 @@
 import { expect, type Browser, type Page } from '@playwright/test';
-import { chooseGame, expectSeats, gesture, openPhone, openTv, test } from './harness';
+import { chooseGame, endGame, expectSeats, gesture, openPhone, openTv, test } from './harness';
 
 /** Ann and Bob in a room, Bob on a link so slow that Heist's code reaches his phone only when `arrive` is called. */
 async function roomWithSlowPhone(browser: Browser) {
@@ -16,7 +16,7 @@ async function roomWithSlowPhone(browser: Browser) {
   await chooseGame(ann, 'Heist');
   await gesture(ann.getByTestId('gesture'));
   await expect(tv.getByTestId('stage')).toHaveAttribute('data-game', 'heist');
-  return { tv, bob, arrive, joinUrl };
+  return { tv, ann, bob, arrive, joinUrl };
 }
 
 const onStage = (tv: Page) => tv.locator('.stage > *');
@@ -74,4 +74,20 @@ test('a phone that joins once the game has begun is told it plays the next one',
   await expect(cat.getByText('A game is running. You are in the next one.')).toBeVisible();
   await expect(cat.getByTestId('in')).toContainText("You're in, Cat!");
   await expect(cat.getByTestId('pad-starting')).toHaveCount(0);
+});
+
+test('a phone that joined mid game and is left as the host can still end it', async ({ browser }) => {
+  const { tv, ann, bob, arrive, joinUrl } = await roomWithSlowPhone(browser);
+  arrive();
+  await expect(onStage(tv)).not.toHaveCount(0);
+  const cat = await openPhone(browser, joinUrl, 'Cat');
+  await expect(cat.getByText('A game is running. You are in the next one.')).toBeVisible();
+  await expect(cat.getByRole('button', { name: 'End game' })).toHaveCount(0);
+
+  // Everyone who was playing leaves, so once the host's grace runs out the room is Cat's to run.
+  await ann.close();
+  await bob.close();
+  await expect(cat.getByRole('button', { name: 'End game' })).toBeVisible({ timeout: 15_000 });
+  await endGame(cat);
+  await expect(tv.getByTestId('stage')).toHaveCount(0);
 });

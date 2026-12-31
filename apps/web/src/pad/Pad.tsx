@@ -221,10 +221,18 @@ export function Pad({ code }: { code: string }) {
     </>
   );
 
+  /** The host can end a running game from any screen of it, also one they are only waiting on. */
+  const end = isHost && (
+    <HoldButton className="end" data-testid="end-game" aria-label="End game" onHeld={() => menu({ action: 'end' })}>
+      Hold to end
+    </HoldButton>
+  );
+
   // Joined while a game runs: seated as in the lobby, where this phone waits next, and not in the game's colours.
   if (room!.phase === 'playing' && room!.sittingOut.includes(me.id)) {
     return (
       <main className="pad pad--in" style={style}>
+        {end}
         {seat}
         <p className="in__sub">A game is running. You are in the next one.</p>
         <p className="in__count">
@@ -240,11 +248,7 @@ export function Pad({ code }: { code: string }) {
     const send = (d: unknown) => link?.send({ t: 'input', d });
     return (
       <main className="pad pad--game" style={style}>
-        {isHost && (
-          <HoldButton className="end" data-testid="end-game" aria-label="End game" onHeld={() => menu({ action: 'end' })}>
-            Hold to end
-          </HoldButton>
-        )}
+        {end}
         {controls && view !== null ? (
           <div className="pad__game" data-game={room!.gameId}>
             <Controller controls={controls} view={view as PhoneView} send={send} now={serverNow} Scene={ui?.Scene} Option={ui?.Option} ahead={ui?.ahead} />
