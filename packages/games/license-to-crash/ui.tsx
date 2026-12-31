@@ -8,7 +8,7 @@ import { kit } from './kit';
 import { LAPS, licenseToCrash } from './logic';
 import { GROUND_H, GROUND_W, PX, paintIsland } from './scene';
 import { carCell, carFrame, fixtures, sheetUrl, usePainted, viewOf, type Model, type View } from './sprites';
-import { CRATES, Surface, TRAFFIC_COUNT, WORLD_H, WORLD_W, surfaceAt, trafficAt } from './track';
+import { Surface, WORLD_H, WORLD_W, trackOf, type Track } from './track';
 import './license-to-crash.css';
 
 type TvView = ReturnType<typeof licenseToCrash.tvView>;
@@ -20,7 +20,7 @@ const secondsLeft = (until: number, now: number) => Math.max(0, Math.ceil((until
 const vars = (v: Record<string, string | number>) => v as CSSProperties;
 
 /** The island and its circuit: the kit's tiles and fixtures, painted at the kit's size and kept moving on its clips. */
-function Island() {
+function Island({ track }: { track: Track }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const c = canvas.current?.getContext('2d');
@@ -28,12 +28,12 @@ function Island() {
     const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     let painted = false;
     const paint = () => {
-      if (!painted || !still) painted = paintIsland(c, still ? 0 : performance.now());
+      if (!painted || !still) painted = paintIsland(c, still ? 0 : performance.now(), track);
     };
     paint();
     const id = window.setInterval(paint, 107);
     return () => clearInterval(id);
-  }, []);
+  }, [track]);
   return <canvas ref={canvas} className="ltc__ground" width={GROUND_W} height={GROUND_H} aria-hidden />;
 }
 
@@ -96,6 +96,9 @@ export const licenseToCrashUi: GameUi<TvView> = {
     useTicker(50);
     const t = now();
     const waiting = t < view.startsAt;
+    // A TV page from before there were circuits is sent none: it is on the first.
+    const track = trackOf(view.track);
+    const { crates, board: spots } = track;
     const who = (id: string | null): Player | undefined => players.find((p) => p.id === id);
     const board = [...view.cars].sort((a, b) => a.place - b.place);
     const views = useRef(new Map<string, View>());
@@ -112,7 +115,7 @@ export const licenseToCrashUi: GameUi<TvView> = {
       const { view: was, dustAt } = seen.current;
       seen.current.view = view;
       view.crates.forEach((whole, i) => {
-        if (!whole && was.crates[i]) fx.start('burst', { x: CRATES[i]![0], y: CRATES[i]![1], size: 12 });
+        if (!whole && was.crates[i]) fx.start('burst', { x: crates[i]![0], y: crates[i]![1], size: 12 });
       });
       for (const car of view.cars) {
         const before = was.cars.find((c) => c.id === car.id);
@@ -121,7 +124,8 @@ export const licenseToCrashUi: GameUi<TvView> = {
         if (car.wet && !before.wet) fx.start('splash', { x: car.x, y: car.y, size: 16 });
         if (!car.air && before.air) fx.start('landing', { x: car.x, y: car.y + 1, size: 13 });
         if (car.done && !before.done) fx.start('confetti', { x: car.x, y: car.y - 5, size: 22 });
-        const loose = !car.air && !car.wet && Math.abs(car.v) > 8 && surfaceAt(car.x, car.y) !== Surface.Road;
+        // Clay throws dust up everywhere; tarmac only off the road.
+        const loose = !car.air && !car.wet && Math.abs(car.v) > 8 && (track.road === 'clay' || track.surfaceAt(car.x, car.y) !== Surface.Road);
         if (loose && view.t - (dustAt.get(car.id) ?? 0) >= 240) {
           dustAt.set(car.id, view.t);
           fx.start('dust', { x: car.x - Math.cos(car.a) * 3, y: car.y - Math.sin(car.a) * 3 + 1, size: 9 });
@@ -130,16 +134,16 @@ export const licenseToCrashUi: GameUi<TvView> = {
     }, [view]);
 
     return (
-      <div className="ltc">
+      <div className="ltc" data-testid="ltc" data-track={track.id}>
         <div className="ltc__world" style={vars({ '--w': WORLD_W, '--h': WORLD_H, '--px': 1 / PX })}>
-          <Island />
+          <Island track={track} />
 
-          {CRATES.map(([x, y], i) => view.crates[i] && <div key={i} className="ltc__crate" data-testid="ltc-crate" style={{ ...at(x, y), ...CRATE }} />)}
+          {crates.map(([x, y], i) => view.crates[i] && <div key={i} className="ltc__crate" data-testid="ltc-crate" style={{ ...at(x, y), ...CRATE }} />)}
 
-          {Array.from({ length: TRAFFIC_COUNT }, (_, i) => {
-            const kart = trafficAt(i, t - view.startsAt);
+          {Array.from({ length: track.trafficCount }, (_, i) => {
+            const kart = track.trafficAt(i, t - view.startsAt);
             return (
-              <div key={i} className="ltc__traffic" style={{ ...at(kart.x, kart.y), zIndex: depth(kart.y), ...vars({ '--a': `${kart.a}rad` }) }}>
+              <div key={i} className="ltc__traffic" data-testid="ltc-traffic" style={{ ...at(kart.x, kart.y), zIndex: depth(kart.y), ...vars({ '--a': `${kart.a}rad` }) }}>
                 <span className="ltc__shadow" />
                 <Ride model="kart" view={facing(`traffic${i}`, kart.a)} frame={waiting ? 0 : Math.floor(t / 100)} front={sheetUrl('kart-crew')} />
               </div>
@@ -197,7 +201,10 @@ export const licenseToCrashUi: GameUi<TvView> = {
             </span>
           ))}
 
-          <section className="ltc__board">
+          <section
+            className="ltc__board"
+            style={spots && vars({ '--logo-x': spots.logo[0], '--logo-y': spots.logo[1], '--places-x': spots.places[0], '--places-y': spots.places[1], '--clock-x': spots.clock[0], '--clock-y': spots.clock[1] })}
+          >
             <h1 className="ltc__logo">
               License <span>to</span> Crash
             </h1>
