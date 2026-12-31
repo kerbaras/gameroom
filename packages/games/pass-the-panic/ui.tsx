@@ -1,4 +1,4 @@
-import { Fragment, type CSSProperties } from 'react';
+import { Fragment, useLayoutEffect, useRef, type CSSProperties } from 'react';
 import type { GameUi, Player } from '@tapup/engine/game-sdk';
 import type { Action } from '@tapup/engine/avatar';
 import { AvatarSprite } from '@tapup/engine/client/avatar';
@@ -115,6 +115,45 @@ function call(view: TvView, name: (id: string | null) => string, t: number): str
   return callOne(view, live[0] ?? view, name, t);
 }
 
+/** Below this share of its full size a name breaks in the middle instead of shrinking further on one line. */
+const NAME_MIN_SCALE = 0.75;
+
+/** A name on its tag, fitted to the room the tag has: the more players, the narrower the tags. */
+function Name({ name }: { name: string }) {
+  const ref = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    // Glyph widths round to whole pixels, so text does not shrink exactly with its size: measure again.
+    const shrink = (from: number, floor: number) => {
+      let scale = from;
+      for (let pass = 0; pass < 4; pass++) {
+        el.style.setProperty('--ptp-fit', String(Math.max(scale, floor)));
+        if (el.scrollWidth <= el.clientWidth || scale < floor) break;
+        scale *= (el.clientWidth - 1) / el.scrollWidth;
+      }
+      return scale;
+    };
+    const fit = () => {
+      el.removeAttribute('data-wrap');
+      if (shrink(1, NAME_MIN_SCALE) >= NAME_MIN_SCALE) return;
+      el.setAttribute('data-wrap', '');
+      shrink(NAME_MIN_SCALE, 0);
+    };
+    const watcher = new ResizeObserver(fit);
+    watcher.observe(el);
+    return () => watcher.disconnect();
+  }, [name]);
+  const letters = [...name];
+  const half = Math.ceil(letters.length / 2);
+  return (
+    <b ref={ref}>
+      <span>{letters.slice(0, half).join('')}</span>
+      <span>{letters.slice(half).join('')}</span>
+    </b>
+  );
+}
+
 export const passThePanicUi: GameUi<TvView> = {
   Tv({ view, players, now }) {
     useTicker(33);
@@ -162,7 +201,7 @@ export const passThePanicUi: GameUi<TvView> = {
                 </span>
                 <span className="ptp__name">
                   {standing && <Badge className="ptp__badge" ready={view.shields[p.id] ?? false} />}
-                  <b style={{ '--ptp-len': [...p.name].length } as CSSProperties}>{p.name}</b>
+                  <Name name={p.name} />
                 </span>
               </div>
             );
