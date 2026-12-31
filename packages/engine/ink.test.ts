@@ -82,6 +82,12 @@ describe('drag', () => {
     expect(drag(line, 4, [300, 200], [205, 200])).toEqual([...line, { c: 4, p: encodePoint(GRID, 200) + encodePoint(205, 200) }]);
   });
 
+  it('keeps drawing after the finger comes back, wherever on the grid it lands', () => {
+    const to = [0.1 + 0.2 + 100.2, 7.5] as const;
+    const back = drag([], 0, [-3, 7.5], to);
+    expect(drag(back, 0, to, [150, 7.5])).toEqual([{ c: 0, p: encodePoint(0, 7.5) + encodePoint(...to) + encodePoint(150, 7.5) }]);
+  });
+
   it('inks only the part on the paper of a move from one side to the other', () => {
     expect(drag([], 1, [-50, 40], [GRID + 50, 40])).toEqual([{ c: 1, p: encodePoint(0, 40) + encodePoint(GRID, 40) }]);
     expect(drag([], 1, [-10, 15], [15, -10])).toEqual([{ c: 1, p: encodePoint(0, 5) + encodePoint(5, 0) }]);

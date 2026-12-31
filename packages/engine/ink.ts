@@ -59,7 +59,8 @@ export function onPaper(from: Spot, to: Spot): [Spot, Spot] | null {
   }
   if (enter > leave) return null;
   const at = (t: number): Spot => [from[0] + (to[0] - from[0]) * t, from[1] + (to[1] - from[1]) * t];
-  return [at(enter), at(leave)];
+  // An end that is on the paper is given back as it came, not worked out again and a hair off.
+  return [enter === 0 ? from : at(enter), leave === 1 ? to : at(leave)];
 }
 
 /**
