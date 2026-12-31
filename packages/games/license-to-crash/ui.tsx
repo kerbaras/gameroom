@@ -154,7 +154,8 @@ export const licenseToCrashUi: GameUi<TvView> = {
             const [driver, mate] = [who(car.wheel), who(car.pedals)];
             if (!driver) return null;
             const owner = who(car.owner) ?? driver;
-            const bang = car.hitAt > 0 && t - car.hitAt < BANG_MS;
+            // A crash is timed on the race clock, which starts with the race.
+            const bang = car.hitAt > 0 && t - view.startsAt - car.hitAt < BANG_MS;
             const state = car.wet ? 'wet' : car.air ? 'air' : bang ? 'bang' : car.done ? 'done' : 'drive';
             const model: Model = mate ? 'rallyCar' : 'kart';
             const looks = facing(`car${car.id}`, car.a);
