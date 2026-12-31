@@ -65,7 +65,7 @@ test('a file is left behind two days after the build that replaced it, however l
 
 test('a deploy that cannot fetch an old file stops instead of losing it; a name that is no file name is not fetched', async () => {
   const first = await build({ 'count-up-A.js': 'a' });
-  await writeFile(join(first, MANIFEST), JSON.stringify({ files: { 'count-up-A.js': 0, '../index.html': 0 } }));
+  await writeFile(join(first, MANIFEST), JSON.stringify({ files: { 'count-up-A.js': 0, '../index.html': 0 }, updates: true }));
   const second = await build({ 'count-up-B.js': 'b' });
   await expect(keepOldAssets({ dir: second, site, now: 1, fetch: siteOf(first, ['/assets/count-up-A.js']) })).rejects.toThrow('503');
   expect(await keepOldAssets({ dir: second, site, now: 1, fetch: siteOf(first) })).toEqual(['count-up-A.js']);
