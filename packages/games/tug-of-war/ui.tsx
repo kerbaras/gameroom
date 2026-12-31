@@ -3,7 +3,7 @@ import type { GameUi, Player } from '@tapup/engine/game-sdk';
 import type { Action } from '@tapup/engine/avatar';
 import { AvatarSprite } from '@tapup/engine/client/avatar';
 import { useTicker } from '@tapup/engine/client/clock';
-import { COUNT_IN, SETTLE_MS, TEAM, WORD, ahead, type Team, type tugOfWar } from './logic';
+import { COUNT_IN, SETTLE_MS, TEAM, WORD, ahead, spellAt, type Team, type tugOfWar } from './logic';
 import './tug-of-war.css';
 
 type Round = ReturnType<typeof tugOfWar.tvView>;
@@ -17,9 +17,23 @@ function phaseOf(view: Round, t: number): TvView['phase'] {
 
 /** The beat last rung at `t` (negative through the count-in) and how far into it `t` is, from 0 to 1. */
 function pulse(view: Round, t: number): { beat: number; into: number } {
-  const beats = (t - view.startsAt) / view.beatMs;
-  return { beat: Math.floor(beats), into: beats - Math.floor(beats) };
+  const spell = spellAt(view, t - view.startsAt);
+  const beats = (t - view.startsAt - spell.at) / spell.beatMs;
+  return { beat: spell.beat + Math.floor(beats), into: beats - Math.floor(beats) };
 }
+
+/** How long before a new beat the TV warns of it, and how long after it says so. */
+const WARN_MS = 1_440;
+const TOLD_MS = 900;
+
+/** Which way the beat is about to change at `t`, or just has. */
+function turnOf({ spells = [], startsAt, endsAt }: Round, t: number): { way: 'faster' | 'slower'; now: boolean } | null {
+  const at = spells.findIndex((spell) => spell.at > 0 && t >= startsAt + spell.at - WARN_MS && t < startsAt + spell.at + TOLD_MS);
+  const [before, after] = [spells[at - 1], spells[at]];
+  if (!before || !after || startsAt + after.at >= endsAt) return null;
+  return { way: after.beatMs < before.beatMs ? 'faster' : 'slower', now: t >= startsAt + after.at };
+}
+const TURN = { faster: ['Speeding up…', 'Faster!'], slower: ['Slowing down…', 'Slower!'] } as const;
 
 /** Runs `ring` once for every new beat while `on`. */
 function useBeat(beat: number, on: boolean, ring: (beat: number) => void): void {
@@ -137,7 +151,9 @@ export const tugOfWarUi: GameUi<never, Round> = {
     const view: TvView = { ...round, phase, winner, wins };
     const { beat, into } = pulse(view, t);
     const drum = useDrum();
-    useBeat(beat, view.phase !== 'won', (b) => drum(b === 0));
+    // The higher note opens the pulling, and every new beat.
+    useBeat(beat, view.phase !== 'won', (b) => drum(b === 0 || !!view.spells?.some((spell) => spell.beat === b)));
+    const turn = view.phase === 'pull' ? turnOf(view, t) : null;
     const sides = ([0, 1] as const).map((team) => players.filter((p) => view.teams[p.id] === team));
     const headline =
       view.phase === 'ready'
@@ -145,12 +161,20 @@ export const tugOfWarUi: GameUi<never, Round> = {
           ? `Round ${view.round}: feel the beat…`
           : 'Ready…'
         : view.phase === 'pull'
-          ? 'Tap on the beat!'
+          ? turn
+            ? TURN[turn.way][turn.now ? 1 : 0]
+            : 'Tap on the beat!'
           : view.winner === null
             ? 'Dead level!'
             : `Team ${TEAM[view.winner]} takes round ${view.round}!`;
     return (
-      <div className="tug" data-phase={view.phase} data-testid="tug" data-rope={view.rope.toFixed(3)}>
+      <div
+        className={`tug tug--${view.look}`}
+        data-phase={view.phase}
+        data-turn={turn ? `${turn.way}${turn.now ? '-now' : ''}` : undefined}
+        data-testid="tug"
+        data-rope={view.rope.toFixed(3)}
+      >
         <header className="tug__top">
           {([0, 1] as const).map((team) => (
             <p className="tug__team" data-team={team} data-testid="tug-wins" data-wins={view.wins[team]} key={team}>
@@ -168,13 +192,14 @@ export const tugOfWarUi: GameUi<never, Round> = {
             {view.phase === 'ready' && beat < 0 && <b className="tug__count">{-beat}</b>}
           </div>
         </header>
-        <p className="tug__headline" data-testid="tug-headline">
+        <p className="tug__headline" data-testid="tug-headline" key={turn?.now ? 'turn' : 'line'}>
           {headline}
         </p>
         {view.phase === 'pull' && (
           <p className="tug__clock">{Math.max(0, Math.ceil((view.endsAt - t) / 1000))}</p>
         )}
         <div className="tug__scene">
+          {view.look === 'volcano' && turn?.now && <i className="tug__glow" />}
           <i className="tug__prop tug__prop--oak" />
           <i className="tug__prop tug__prop--bush" />
           <i className="tug__prop tug__prop--lamp tug__prop--lampl" key={`l${beat}`} />
