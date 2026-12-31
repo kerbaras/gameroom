@@ -40,17 +40,19 @@ describe('moving to a build', () => {
   it('reloads once for a build, and again for the one after it', () => {
     const reload = vi.fn();
     const kept = store();
-    expect(moveTo('/assets/index-BBB.js', reload, kept)).toBe(true);
+    expect(moveTo('/assets/index-BBB.js', reload, () => kept)).toBe(true);
     // The reload brought the old page back: asking again would never end.
-    expect(moveTo('/assets/index-BBB.js', reload, kept)).toBe(false);
-    expect(moveTo('/assets/index-CCC.js', reload, kept)).toBe(true);
+    expect(moveTo('/assets/index-BBB.js', reload, () => kept)).toBe(false);
+    expect(moveTo('/assets/index-CCC.js', reload, () => kept)).toBe(true);
     expect(reload).toHaveBeenCalledTimes(2);
   });
 
   it('stays on the page when it cannot remember having reloaded', () => {
     const reload = vi.fn();
     const blocked = { getItem: () => null, setItem: () => { throw new DOMException('blocked'); } };
-    expect(moveTo('/assets/index-BBB.js', reload, blocked)).toBe(false);
+    expect(moveTo('/assets/index-BBB.js', reload, () => blocked)).toBe(false);
+    // Some browsers refuse the storage itself, not the write.
+    expect(moveTo('/assets/index-BBB.js', reload, () => { throw new DOMException('denied', 'SecurityError'); })).toBe(false);
     expect(reload).not.toHaveBeenCalled();
   });
 });

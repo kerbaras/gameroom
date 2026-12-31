@@ -25,8 +25,14 @@ export async function liveBuild(fetch: typeof globalThis.fetch = globalThis.fetc
  * Loads the page again to reach `build`, once per build: a site that still hands out the page before must not be
  * asked for it without end. Returns whether it did.
  */
-export function moveTo(build: string, reload: () => void = () => location.reload(), store: Pick<Storage, 'getItem' | 'setItem'> = sessionStorage): boolean {
+export function moveTo(
+  build: string,
+  reload: () => void = () => location.reload(),
+  // Asked for inside the `try`: a browser that blocks storage throws on the read of `sessionStorage` itself.
+  storage: () => Pick<Storage, 'getItem' | 'setItem'> = () => sessionStorage,
+): boolean {
   try {
+    const store = storage();
     if (store.getItem(MOVED_TO) === build) return false;
     store.setItem(MOVED_TO, build);
   } catch {
