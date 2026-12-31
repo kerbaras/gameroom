@@ -220,7 +220,7 @@ const PLANS: Plan[] = [
     checkpoints: [LINE, cellAt(8, 0), cellAt(8, 4), cellAt(6, 4), cellAt(2, 4), cellAt(0, 4)],
     traffic: [0.2, 0.36, 0.52, 0.68, 0.84],
     pennants: [rightOf(cellAt(8, 0)), rightOf(cellAt(8, 4)), below(cellAt(6, 4)), below(cellAt(2, 4)), leftOf(cellAt(0, 4))],
-    sign: above([cellAt(6, 4)[0] - 1, cellAt(6, 4)[1] - 1]),
+    sign: [cellAt(5, 3)[0] + 3, cellAt(5, 3)[1] + 3],
     clear: [[20, 20, 56, 38], [98, 20, 136, 38], [68, 53, 92, 66]],
     board: { logo: [23, 22], places: [100, 21], clock: [80, 57] },
   },
