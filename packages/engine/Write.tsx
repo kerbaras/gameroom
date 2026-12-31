@@ -59,7 +59,10 @@ export function WriteSurface({ label, max, share, back, turn, disabled, alone, f
       flush.current?.();
     }, SHARE_MS);
   }, [text, share, disabled]);
-  useEffect(() => () => clearTimeout(due.current), []);
+  useEffect(() => () => {
+    clearTimeout(due.current);
+    due.current = undefined;
+  }, []);
   const ready = !disabled && !!text.trim();
   return (
     <form

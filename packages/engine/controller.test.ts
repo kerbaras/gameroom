@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, createElement } from 'react';
+import { act, createElement, StrictMode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { pick, write, type ControlInput, type Controls, type PhoneView } from '.';
@@ -22,8 +22,9 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+// In strict mode, as the app runs while it is being worked on: every effect is set up, torn down and set up again.
 const show = (controls: Controls, view: Partial<PhoneView>) =>
-  act(() => root.render(createElement(Controller, { controls, view: { ...VIEW, ...view }, send: (input) => sent.push(input), now: () => Date.now() })));
+  act(() => root.render(createElement(StrictMode, null, createElement(Controller, { controls, view: { ...VIEW, ...view }, send: (input) => sent.push(input), now: () => Date.now() }))));
 const wait = (ms: number) => act(() => vi.advanceTimersByTime(ms));
 const field = () => document.querySelector<HTMLInputElement>('[data-testid="controller-field"]')!;
 const deck = () => document.querySelector<HTMLElement>('[data-testid="gesture"]')!;
