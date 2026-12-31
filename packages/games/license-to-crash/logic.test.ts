@@ -231,6 +231,29 @@ describe('License to Crash', () => {
     expect(playGame(licenseToCrash, 2, () => {}, { level: 'dirt' }).tv()).toMatchObject({ track: 'dirt', crates: [true, true, true, true, true, true] });
   });
 
+  it('a race saved before there were circuits goes on round Lagoon Loop, to the finish', () => {
+    let saved: ReturnType<Game['save']> = null;
+    let at = 0;
+    playGame(licenseToCrash, 2, (g) => {
+      g.advance(4_000);
+      driveUntil(g, 60_000, () => car(g).lap === 1, () => chase(g, 0, [0, 1], INSIDE));
+      saved = structuredClone(g.save());
+      at = g.now();
+    });
+    // As the build before stored it: no circuit on the race, no level on the game.
+    const old = saved!.state as { level?: string; world: { map: { track?: string } } };
+    delete old.level;
+    delete old.world.map.track;
+    const game = playGame(licenseToCrash, saved!, (g) => {
+      g.advance(TICK_MS);
+      expect(g.tv()).toMatchObject({ track: 'loop', crates: [true, true, true] });
+      expect(car(g).lap).toBe(1);
+      driveUntil(g, 125_000, () => false, () => chase(g, 0, [0, 1], INSIDE));
+    }, { startAt: at });
+    expect(game.tv().cars[0]).toMatchObject({ lap: LAPS, done: true });
+    expect(game.scores).toEqual({ p1: 100, p2: 100 });
+  });
+
   it.each(TRACKS)('on $name the grid is on the road with no traffic on it, and a crew that follows the road finishes three laps', (track) => {
     const game = playGame(licenseToCrash, 8, (g) => {
       for (const { x, y } of g.tv().cars) {
