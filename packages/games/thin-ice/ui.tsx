@@ -3,7 +3,7 @@ import type { GameUi } from '@tapup/engine/game-sdk';
 import { AvatarSprite } from '@tapup/engine/client/avatar';
 import { useTicker } from '@tapup/engine/client/clock';
 import { useFit } from '@tapup/engine/client/fit';
-import { ROUNDS } from './logic';
+import { CRACKS, ROUNDS } from './logic';
 import { createScene, type SceneView } from './scene';
 import './thin-ice.css';
 
@@ -25,6 +25,13 @@ function Name({ name }: { name: string }) {
   );
 }
 
+/** The first round's line under the countdown: the controls, and what this rink does that the open one does not. */
+const how = ({ cracks = CRACKS, tiles, startsAt }: SceneView) =>
+  cracks < CRACKS
+    ? 'Swipe to hop, tap to stomp. Thin ice: it breaks at the second crack.'
+    : tiles.some(([, goneAt]) => goneAt && goneAt < startsAt)
+      ? 'Swipe to hop, tap to stomp. Swipe at a hole to leap it.'
+      : 'Swipe to hop, tap to stomp. Every step cracks the ice.';
 const secondsLeft = (until: number, now: number) => Math.max(0, Math.ceil((until - now) / 1000));
 
 export const thinIceUi: GameUi<never, TvView> = {
@@ -69,7 +76,15 @@ export const thinIceUi: GameUi<never, TvView> = {
     }, [banner]);
     return (
       <div className="ti">
-        <canvas ref={canvas} className="ti__lake" data-testid="ti-lake" />
+        <canvas
+          ref={canvas}
+          className="ti__lake"
+          data-testid="ti-lake"
+          data-cols={view.cols}
+          data-rows={view.rows}
+          data-cracks={view.cracks}
+          data-holes={view.tiles.flatMap(([, goneAt], i) => (goneAt && goneAt < view.startsAt ? [i] : [])).join(' ')}
+        />
         <ol className={`ti__board${cast.length > PILL_ROW ? ' ti__board--full' : ''}`}>
           {cast.map((p) => {
             const k = view.skaters[p.id]!;
@@ -102,7 +117,7 @@ export const thinIceUi: GameUi<never, TvView> = {
         )}
         {waiting && (
           <p className="ti__how">
-            Round {view.round} of {ROUNDS} · {view.round === 1 ? 'Swipe to hop, tap to stomp. Every step cracks the ice.' : 'Last one dry wins'}
+            Round {view.round} of {ROUNDS} · {view.round > 1 ? 'Last one dry wins' : how(view)}
           </p>
         )}
       </div>

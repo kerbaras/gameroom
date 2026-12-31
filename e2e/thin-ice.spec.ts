@@ -1,5 +1,11 @@
-import { expect, type Locator } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 import { buttonCount, chooseGame, expectSeats, gesture, openPhone, openTv, test } from './harness';
+
+/** Where the run leaves its pictures of the TV, when asked for them. */
+const SHOTS = process.env.LEVEL_SHOTS;
+const shot = async (tv: Page, name: string) => {
+  if (SHOTS) await tv.screenshot({ path: `${SHOTS}/${name}.png` });
+};
 
 const tileOf = async (skater: Locator) => [Number(await skater.getAttribute('data-x')), Number(await skater.getAttribute('data-y'))];
 
@@ -82,3 +88,96 @@ test('Thin Ice with a full room: every score pill shows its whole name, and the 
   const banner = await tv.getByTestId('ti-banner').boundingBox();
   expect(banner!.y).toBeGreaterThanOrEqual(Math.max(...pills.map((pill) => pill.bottom)));
 });
+
+const WAYS = [['left', -1, 0], ['right', 1, 0], ['up', 0, -1], ['down', 0, 1]] as const;
+type Way = (typeof WAYS)[number];
+const RINKS = [
+  { name: 'Open Rink', ups: 0, cracks: '3', holes: 0, thawS: 20, how: 'Every step cracks the ice.' },
+  { name: 'Fishing Holes', ups: 1, cracks: '3', holes: 6, thawS: 20, how: 'Swipe at a hole to leap it.' },
+  { name: 'Spring Melt', ups: 2, cracks: '2', holes: 0, thawS: 10, how: 'Thin ice: it breaks at the second crack.' },
+];
+
+for (const rink of RINKS) {
+  test(`Thin Ice, ${rink.name}: picked on the TV, skated with the same swipes and taps, to the results`, async ({ browser }) => {
+    test.setTimeout(150_000);
+    const { tv, joinUrl } = await openTv(browser);
+    const phones: Page[] = [];
+    for (const name of ['Ann', 'Bob', 'Cleo', 'Dan']) phones.push(await openPhone(browser, joinUrl, name, undefined, true));
+    await expectSeats(tv, ['Ann', 'Bob', 'Cleo', 'Dan']);
+    const [ann] = phones as [Page];
+    const remote = ann.getByTestId('gesture');
+    await chooseGame(ann, 'Thin Ice');
+    const levels = tv.locator('.home__tile--focus [data-testid="home-level"]');
+    await expect(levels).toHaveText(RINKS.map((r) => r.name));
+    for (let i = 0; i < rink.ups; i++) await gesture(remote, 'up');
+    await expect(levels.and(tv.locator('[aria-current="true"]'))).toHaveText(rink.name);
+    await shot(tv, `thin-ice-pick-${rink.ups + 1}`);
+    await gesture(remote);
+
+    await expect(tv.getByTestId('stage')).toHaveAttribute('data-game', 'thin-ice');
+    const lake = tv.getByTestId('ti-lake');
+    const skaters = tv.getByTestId('ti-skater');
+    await expect(lake).toHaveAttribute('data-cracks', rink.cracks);
+    await expect(tv.locator('.ti__how')).toContainText(rink.how);
+    const [cols, rows] = [Number(await lake.getAttribute('data-cols')), Number(await lake.getAttribute('data-rows'))];
+    expect([cols, rows]).toEqual([8, 5]);
+    const holes = ((await lake.getAttribute('data-holes')) ?? '').split(' ').filter(Boolean).map(Number);
+    // The rink for four is 8 by 5, and a seventh of it is cut.
+    expect(holes).toHaveLength(rink.holes);
+    const starts = await Promise.all([0, 1, 2, 3].map((i) => tileOf(skaters.nth(i))));
+    // Nobody starts in a hole or beside one.
+    for (const hole of holes)
+      for (const [x, y] of starts) expect(Math.abs(x! - (hole % cols)) + Math.abs(y! - Math.floor(hole / cols))).toBeGreaterThan(1);
+
+    // The phone is the same on every rink.
+    const pad = ann.getByTestId('gesture');
+    await expect(pad).toHaveAccessibleName('Swipe to hop. Tap to stomp');
+    for (const phone of phones) expect(await buttonCount(phone)).toBeLessThanOrEqual(2);
+    await tv.waitForTimeout(1_200);
+    await shot(tv, `thin-ice-ready-${rink.ups + 1}`);
+
+    await expect(tv.getByTestId('ti-banner')).toHaveText('Go!', { timeout: 10_000 });
+    const went = Date.now();
+    // Ann and Cleo each keep to a path of ice nobody else stands on, a hop every 1.1 s; Bob and Dan stand still and go in.
+    const trod = new Set(starts.map(([x, y]) => `${x},${y}`));
+    const open = (x: number, y: number) => x >= 0 && y >= 0 && x < cols && y < rows && !trod.has(`${x},${y}`) && !holes.includes(y * cols + x);
+    const pathFrom = (x: number, y: number, hops: number): Way[] | undefined => {
+      if (!hops) return [];
+      for (const way of WAYS) {
+        const [tx, ty] = [x + way[1], y + way[2]];
+        if (!open(tx, ty)) continue;
+        trod.add(`${tx},${ty}`);
+        const rest = pathFrom(tx, ty, hops - 1);
+        if (rest) return [way, ...rest];
+        trod.delete(`${tx},${ty}`);
+      }
+      return undefined;
+    };
+    const paths = [0, 2].map((i) => [i, pathFrom(starts[i]![0]!, starts[i]![1]!, 12) ?? []] as const);
+    const melting = tv.getByTestId('ti-banner').filter({ hasText: 'The ice is melting!' });
+    let meltedAt = 0;
+    let shown = 0;
+    const over = tv.getByTestId('ti-banner').filter({ hasText: /stays dry|soaked/ });
+    while (!meltedAt && Date.now() - went < 26_000 && !(await over.count())) {
+      for (const [i, path] of paths) {
+        const way = path[shown];
+        if (way) await gesture(phones[i]!.getByTestId('gesture'), way[0]);
+      }
+      if (await melting.count()) meltedAt = Date.now() - went;
+      if (++shown === 3) await shot(tv, `thin-ice-play-${rink.ups + 1}`);
+      await tv.waitForTimeout(1_100);
+      if (!meltedAt && (await melting.count())) meltedAt = Date.now() - went;
+    }
+    if (meltedAt) {
+      await tv.waitForTimeout(700);
+      await shot(tv, `thin-ice-thaw-${rink.ups + 1}`);
+    }
+    // Spring Melt thaws at 10 s; the others not before 20 s.
+    if (rink.thawS === 10) expect(meltedAt).toBeGreaterThan(9_000);
+    if (rink.thawS === 10) expect(meltedAt).toBeLessThan(14_000);
+    if (rink.thawS === 20 && meltedAt) expect(meltedAt).toBeGreaterThan(19_000);
+
+    await expect(tv.getByTestId('results')).toBeVisible({ timeout: 120_000 });
+    await expect(tv.getByTestId('results')).toContainText('Ann');
+  });
+}
