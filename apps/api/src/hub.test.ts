@@ -688,7 +688,7 @@ describe('Hub', () => {
     afterEach(() => vi.useRealTimers());
 
     /** Count Up 10 s in with three taps from Bob, then a new server that has only what was stored; the old one is left to run out. */
-    function restarted({ withGame = true, expired = false, reshaped = false } = {}) {
+    function restarted({ withGame = true, expired = false, reshaped = false, open = false } = {}) {
       vi.useFakeTimers();
       const before = setup();
       const tokens = ['Ann', 'Bob'].map((name) => {
@@ -711,8 +711,14 @@ describe('Hub', () => {
       // Bob's seat ran out after the game was last saved.
       if (expired) room.seats = room.seats.filter((seat) => seat.id !== tokens[1]!.playerId);
       store.adopt(room);
-      store.tvLeft(room);
-      for (const seat of room.seats) store.padLeft(room, seat.id);
+      const kept = [fakeConn(), ...room.seats.map(() => fakeConn())];
+      if (open) {
+        hub.adopt(kept[0]!.conn, { role: 'tv', code: room.code });
+        for (const [i, seat] of room.seats.entries()) hub.adopt(kept[i + 1]!.conn, { role: 'pad', code: room.code, seatId: seat.id });
+      } else {
+        store.tvLeft(room);
+        for (const seat of room.seats) store.padLeft(room, seat.id);
+      }
       hub.resume(room, saved);
       const tv = fakeConn();
       const hello = () =>
@@ -722,7 +728,7 @@ describe('Hub', () => {
           return phone;
         });
       hub.handle(tv.conn, { t: 'tv.hello', d: { tvToken: room.tvToken } });
-      return { hub, tv, hello, view, bobId: tokens[1]!.playerId! };
+      return { hub, tv, hello, kept, view, bobId: tokens[1]!.playerId! };
     }
 
     it('goes on with the game where it was, and plays it to the results', () => {
@@ -791,11 +797,23 @@ describe('Hub', () => {
       expect(tv.last('room')!.d).toMatchObject({ phase: 'playing' });
     });
 
-    it.each([
-      ['it was cut short before it was first saved', { withGame: false }],
-      ['the new version cannot show what the old one saved', { reshaped: true }],
-    ])('starts the game again when %s', (_why, how) => {
-      const { hub, tv, hello } = restarted(how);
+    it('goes to the lobby when the new version cannot show what the old one saved', () => {
+      const { hub, tv, hello } = restarted({ reshaped: true });
+      for (const screen of [tv, ...hello()]) expect(screen.last('room')!.d).toMatchObject({ phase: 'lobby', gameId: null });
+      vi.advanceTimersByTime(RESUME_GRACE_MS + LOAD_CAP_MS + 1);
+      expect(tv.last('view')).toBeUndefined();
+      const [ann] = hello();
+      hub.handle(ann!.conn, { t: 'menu', d: { action: 'start', gameId: 'count-up' } });
+      expect(tv.last('room')!.d).toMatchObject({ phase: 'playing', gameId: 'count-up' });
+    });
+
+    it('tells the screens whose connections the deploy left open that they are in the lobby', () => {
+      const { kept } = restarted({ reshaped: true, open: true });
+      expect(kept.map((screen) => screen.last('room')?.d.phase)).toEqual(['lobby', 'lobby', 'lobby']);
+    });
+
+    it('starts the game again when it was cut short before it was first saved', () => {
+      const { hub, tv, hello } = restarted({ withGame: false });
       // The TV is back and has the game's code before any phone is.
       vi.advanceTimersByTime(LAUNCH_MS);
       hub.handle(tv.conn, { t: 'loaded', d: { gameId: 'count-up' } });
