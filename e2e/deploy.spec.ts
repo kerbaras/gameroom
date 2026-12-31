@@ -468,10 +468,7 @@ test('deploy: the TV and the host phone say a held start is on its way, and the 
   await chooseGame(ann, 'Count Up');
 
   // Ann's phone is away over the new page's script for longer than a host is waited for, so Bob becomes the host.
-  await ann.route(`${front}/assets/${next}.js`, async (route) => {
-    await new Promise((resolve) => setTimeout(resolve, 12_000));
-    await route.continue();
-  });
+  await slowScript(ann, next, 12_000);
   // The starts Bob's phone sends, on whichever socket.
   const starts: string[] = [];
   bob.on('websocket', (ws) =>
@@ -518,10 +515,7 @@ test('deploy: the host phone on the results says a held start is on its way, and
 
   // The TV is slow over the new page's script, so the start waits while both phones are back on the results:
   // nothing but the start on its way keeps Ann's button from sending another.
-  await tv.route(`${front}/assets/${next}.js`, async (route) => {
-    await new Promise((resolve) => setTimeout(resolve, 8_000));
-    await route.continue();
-  });
+  await slowScript(tv, next, 8_000);
   const starts: string[] = [];
   ann.on('websocket', (ws) =>
     ws.on('framesent', ({ payload }) => {
