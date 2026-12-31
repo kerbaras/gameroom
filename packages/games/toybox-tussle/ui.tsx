@@ -220,7 +220,7 @@ export const toyboxTussleUi: GameUi<ControlInput, TvView> = {
           {walker && (
             <div
               key={walker.id}
-              className={`tt__walker${homes.includes(walkerNode) ? ' tt__walker--box' : view.spots[walkerNode] ? ' tt__walker--toy' : ''}`}
+              className={`tt__walker${homes.includes(walkerNode) ? ' tt__walker--box' : view.spots[walkerNode] ? ' tt__walker--toy' : ''}${nodes[walkerNode]![0] > MAT_W / 2 ? ' tt__walker--right' : ''}`}
               style={at(walkerNode)}
               data-testid="tt-walker"
               data-node={walkerNode}

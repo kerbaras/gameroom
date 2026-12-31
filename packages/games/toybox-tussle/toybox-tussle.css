@@ -177,6 +177,9 @@
 .tt__held .tt-unit { position: absolute; left: 50%; top: 50%; width: calc(36 * var(--px)); translate: -50% -62%; }
 .tt--flip .tt__held .tt-unit { scale: -1 1; }
 .tt__held .tt-toy__rank { right: calc(-7 * var(--px)); bottom: calc(-7 * var(--px)); width: calc(15 * var(--px)); height: calc(15 * var(--px)); font-size: calc(1.4 * var(--u)); }
+/* On the right of the mat they hold it on the inner side, clear of the toys along the edge. */
+.tt__walker--right .tt__held { left: auto; right: 86%; }
+.tt__walker--right .tt__held .tt-toy__rank { right: auto; left: calc(-7 * var(--px)); }
 /* A toy with nowhere to go, and the bag: the two cards that leave the mover at their toy box. */
 .tt__held--stuck .tt-unit { filter: grayscale(1) opacity(0.55); }
 .tt__held-bag {
