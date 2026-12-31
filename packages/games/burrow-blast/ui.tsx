@@ -5,7 +5,7 @@ import { useTicker } from '@tapup/engine/client/clock';
 import { EffectSprite } from '@tapup/engine/client/sprites';
 import type { Action } from '@tapup/engine/avatar';
 import type { Effect } from '@tapup/engine/sprites';
-import { HEIGHT, MAX_HP, SAMPLE_MS, STEP, WIDTH, type burrowBlast } from './logic';
+import { HEIGHT, MAX_HP, SAMPLE_MS, STEP, WIDTH, verdict, type burrowBlast } from './logic';
 import { FIXTURES, FIXTURE_FRAME_MS, GEAR_FRAME_MS, PIXEL, SCENERY, TILE, TILES, TURF, gearOf, type Gear, type Sheet } from './sprites';
 import './burrow-blast.css';
 
@@ -107,6 +107,10 @@ function muzzle(m: { seat: number; x: number; y: number }, aim: number): { x: nu
 
 /** The drop across a fixture's footing, in world units, past which it is gone. */
 const CLIFF = 9;
+/** The most name chips that fit one row whole; a fuller room gets smaller ones without the health, which stays over each player. */
+const ROW = 6;
+/** How far the ground is drawn past each edge: more than a blast shakes the world. */
+const OVER = 4;
 const CLOUDS = [
   { x: 40, y: 58, drift: 70 },
   { x: 214, y: 78, drift: 96 },
@@ -116,10 +120,12 @@ const CLOUDS = [
 const Ground = memo(function Ground({ terrain, turf }: { terrain: readonly number[]; turf: string }) {
   const top = (i: number) => Math.round((HEIGHT - terrain[i]!) / PIXEL) * PIXEL;
   const outline = terrain.map((_, i) => `${i * STEP - STEP / 2},${top(i)} ${i * STEP + STEP / 2},${top(i)}`).join(' ');
+  // The dirt runs on past both edges of the picture, so the shake of a blast never slides a strip of sky into view.
+  const edges = `${-OVER},${HEIGHT} ${-OVER},${top(0)} ${outline} ${WIDTH + OVER},${top(terrain.length - 1)} ${WIDTH + OVER},${HEIGHT}`;
   return (
     <g data-testid="bb-ground">
-      <polygon points={`${-STEP},${HEIGHT} ${outline} ${WIDTH + STEP},${HEIGHT}`} fill="url(#bb-dirt)" />
-      <polygon points={`${-STEP},${HEIGHT} ${outline} ${WIDTH + STEP},${HEIGHT}`} fill="url(#bb-deep)" />
+      <polygon points={edges} fill="url(#bb-dirt)" />
+      <polygon points={edges} fill="url(#bb-deep)" />
       {terrain.map((_, i) => (
         <svg
           key={i}
@@ -184,7 +190,7 @@ function Scene({ view, players, now }: { view: TvView; players: Map<string, Play
 
       {view.look !== 'hills' && view.wind !== 0 && <Gusts wind={view.wind} />}
 
-      <g key={`world-${view.blast?.n}`} className={shake}>
+      <g className={shake}>
         {land.growth.map(([name, x]) => {
           const under = [view.terrain[col(x - 3)]!, view.terrain[col(x)]!, view.terrain[col(x + 3)]!];
           const base = Math.min(...under);
@@ -319,7 +325,9 @@ function tvStatus(view: TvView, players: Map<string, Player>, now: number) {
   if (out.length) return `${out.join(' and ')} ${out.length > 1 ? 'are' : 'is'} out!`;
   if (view.blast?.kind === 'splash') return 'Splash!';
   if (view.blast?.kind === 'gone') return SCENERY[view.look].lost;
-  return view.blast?.hits.length ? 'Direct hit!' : 'Just dirt.';
+  const said = { dirt: 'Just dirt.', caught: 'Caught in the blast!', direct: 'Direct hit!' } as const;
+  const did = view.blast ? verdict(view.blast, view.turn) : 'dirt';
+  return did === 'own' ? <>{who} hit themselves!</> : said[did];
 }
 
 export const burrowBlastUi: GameUi<TvView> = {
@@ -341,7 +349,7 @@ export const burrowBlastUi: GameUi<TvView> = {
                 {windLabel(view.wind)}
               </p>
             )}
-            <ul className="bb__moles">
+            <ul className={`bb__moles${view.moles.length > ROW ? ' bb__moles--full' : ''}`} style={{ '--seats': view.moles.length } as CSSProperties}>
               {view.moles.map((m) => {
                 const p = byId.get(m.id);
                 return (
@@ -351,7 +359,8 @@ export const burrowBlastUi: GameUi<TvView> = {
                     style={{ '--player': p?.color } as CSSProperties}
                   >
                     {p && <AvatarSprite className="bb__face" avatar={p.avatar} />}
-                    {p?.name} <b>{m.out ? 'out' : m.hp}</b>
+                    <span>{p?.name}</span>
+                    <b>{m.out ? 'out' : m.hp}</b>
                   </li>
                 );
               })}
