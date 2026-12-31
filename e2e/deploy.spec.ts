@@ -338,6 +338,58 @@ test('deploy: a start held for a host whose phone is slow to load the new page s
   await expect(tv.getByTestId('cu-racer').nth(1).locator('.cu__count')).toHaveText('1');
 });
 
+test('deploy: a start whose host is still away when the last wait is over is dropped, and the host starts again once back', async ({ browser }) => {
+  test.skip(process.env.E2E_SERVER !== 'worker', 'the Node server keeps its rooms in memory only');
+  test.setTimeout(120_000);
+  const { tv, ann, bob, screens, next } = await openOldRoom(browser);
+  // A game Bob could play alone, so only Ann being away keeps it from starting.
+  await chooseGame(ann, 'Jetski Dash');
+
+  await ann.route(`${front}/assets/${next}.js`, async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 20_000));
+    await route.continue();
+  });
+  await deployed(...screens);
+  await gesture(ann.getByTestId('gesture'));
+
+  // Ann is back after the 15 seconds a start is held at most: no game began under Bob, the host meanwhile.
+  await expect(ann.locator(`script[src*="${next}"]`)).toBeAttached({ timeout: 40_000 });
+  await expect(ann.getByTestId('remote-game')).toHaveText('Jetski Dash', { timeout: 40_000 });
+  await expect(tv.getByTestId('stage')).toHaveCount(0);
+  for (const screen of screens) expect(await buildOf(screen)).toContain(next);
+
+  await gesture(ann.getByTestId('gesture'));
+  await expect(tv.getByTestId('stage')).toHaveAttribute('data-game', 'jetski-dash');
+  await expect(bob.getByTestId('gesture')).toBeVisible();
+});
+
+test('deploy: a start held for a TV that is slow to load the new page waits for it', async ({ browser }) => {
+  test.skip(process.env.E2E_SERVER !== 'worker', 'the Node server keeps its rooms in memory only');
+  test.setTimeout(90_000);
+  const { tv, ann, screens, next } = await openOldRoom(browser);
+  await chooseGame(ann, 'Count Up');
+
+  // The TV takes longer over the new page's script than the room waits the first time, and is away meanwhile.
+  await tv.route(`${front}/assets/${next}.js`, async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 8_000));
+    await route.continue();
+  });
+  // When the game began, and whether the TV was in the room then, as Ann's phone heard it.
+  let began: { tvConnected: boolean } | undefined;
+  ann.on('websocket', (ws) =>
+    ws.on('framereceived', ({ payload }) => {
+      const msg = JSON.parse(String(payload)) as { t: string; d: { phase?: string; tvConnected: boolean } };
+      if (msg.t === 'room' && msg.d.phase === 'playing') began ??= msg.d;
+    }),
+  );
+  await deployed(...screens);
+  await gesture(ann.getByTestId('gesture'));
+
+  await expect(tv.getByText(/^Tap!/)).toBeVisible({ timeout: 25_000 });
+  expect(began).toEqual(expect.objectContaining({ tvConnected: true }));
+  for (const screen of screens) expect(await buildOf(screen)).toContain(next);
+});
+
 test('deploy: a start held while the host hands over is the new host\'s to change, and still goes ahead by itself', async ({ browser }) => {
   test.skip(process.env.E2E_SERVER !== 'worker', 'the Node server keeps its rooms in memory only');
   test.setTimeout(90_000);
