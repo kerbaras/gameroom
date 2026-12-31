@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ControlInput, PhoneView } from '@tapup/engine';
 import { playGame, type Played } from '@tapup/engine/testing';
-import { COLS, HIDDEN_POINTS, isFloor, MAX_ROUNDS, REVEAL_MS, ROWS, sardines, SEEK_MS, STEP_MS, TURN, vault, type Dir, type Lit, type Spot } from './logic';
+import { COLS, HIDDEN_POINTS, HOUSES, isFloor, LEVELS, LIGHT, MAX_ROUNDS, REVEAL_MS, ROWS, sardines, SEEK_MS, STEP_MS, TURN, vault, type Dir, type HouseId, type Lit, type Spot } from './logic';
 
 type Game = Played<ControlInput, ReturnType<typeof sardines.tvView>, PhoneView>;
 
@@ -298,5 +298,167 @@ describe('sardines', () => {
       g.leave(b!);
       expect(g.tv().phase).toBe('reveal');
     });
+  });
+});
+
+describe('the houses', () => {
+  const SEEDS = [1, 2, 3, 4, 5, 6];
+  const seeded = (seed: number) => {
+    let n = seed * 7919;
+    return () => (n = (n * 1103515245 + 12345) % 2147483648) / 2147483648;
+  };
+  const floor = (grid: string[]) => grid.join('').split('#').length - 1;
+  /**
+   * Three players who always swipe the same way: the hider right, the seekers round the compass. What the TV showed all
+   * game, as a checksum, and the scores.
+   */
+  const print = (house: HouseId | undefined, seed: number) => {
+    const seen: string[] = [];
+    const game = playGame(
+      sardines,
+      3,
+      (g) => {
+        while (!g.scores) {
+          const tv = g.tv();
+          const swipe = (i: number, value: Dir) => g.input(i, { control: 'walk', value, at: g.now() });
+          if (tv.phase === 'hide') swipe(hider(g), 'right');
+          if (tv.phase === 'seek') for (const i of seekers(g)) swipe(i, (['right', 'down', 'left', 'up'] as const)[(Math.floor(g.now() / 3000) + i) % 4]!);
+          seen.push(tv.grid.join('') + JSON.stringify([tv.home, tv.hider, tv.found, tv.pile, tv.lights]));
+          g.advance(510);
+        }
+      },
+      { seed, level: house },
+    );
+    let sum = 0;
+    for (const ch of seen.join('|')) sum = (sum * 31 + ch.charCodeAt(0)) % 1000003;
+    return [sum, ...Object.values(game.scores!)];
+  };
+
+  it('are the Cottage, the Mansion and the Blackout, in that order', () => {
+    expect(sardines.levels).toEqual([
+      { id: 'cottage', name: 'Cottage' },
+      { id: 'mansion', name: 'Mansion' },
+      { id: 'blackout', name: 'Blackout' },
+    ]);
+    expect(LEVELS.map((l) => l.is)).toEqual(Object.keys(HOUSES));
+  });
+
+  it('keep the Cottage as the game was, also when no house, or one that is not known, was picked', () => {
+    // Recorded on main before there were houses.
+    const before = [[871239, 6, 0, 6], [661640, 4, 6, 2], [573751, 2, 6, 2], [716833, 3, 1, 6], [155896, 6, 2, 4], [662292, 6, 2, 4]];
+    for (const house of [undefined, 'cottage', 'nowhere' as HouseId] as const) expect(SEEDS.map((seed) => print(house, seed))).toEqual(before);
+    expect(HOUSES.cottage.light).toBe(LIGHT);
+    for (const seed of SEEDS) expect(vault(seeded(seed), HOUSES.cottage)).toEqual(vault(seeded(seed)));
+  });
+
+  it('build the Mansion with twelve rooms, twice the floor, walled all round and all of it reachable', () => {
+    for (let seed = 1; seed <= 40; seed++) {
+      const { grid, rooms } = vault(seeded(seed), HOUSES.mansion);
+      expect(rooms).toHaveLength(12);
+      expect(grid).toHaveLength(ROWS + 5);
+      expect(grid.every((row) => row.length === COLS + 6)).toBe(true);
+      expect(grid[0]).not.toContain('#');
+      expect(grid.at(-1)).not.toContain('#');
+      expect(grid.every((row) => row[0] === '.' && row.at(-1) === '.')).toBe(true);
+      // `route` throws for a tile it cannot get to.
+      grid.forEach((row, y) => [...row].forEach((tile, x) => tile === '#' && route(grid, rooms[0]!, { x, y })));
+      expect(floor(grid)).toBeGreaterThan(floor(vault(seeded(seed)).grid) * 1.8);
+      // Each room keeps to its own part of the house, so they read as rooms.
+      rooms.forEach((room, i) => {
+        const [gx, gy] = HOUSES.mansion.rooms[i]!;
+        expect(Math.floor((room.x - 1) / 6)).toBe(gx);
+        expect(Math.floor((room.y - 1) / 5)).toBe(gy);
+      });
+    }
+  });
+
+  it('can be searched in time: corner to corner of the Mansion is a walk well inside the seek', () => {
+    for (let seed = 1; seed <= 40; seed++) {
+      const { grid, rooms } = vault(seeded(seed), HOUSES.mansion);
+      // Corners are the far ends of a house, so the walks between them are its longest.
+      const ends = [rooms[0]!, rooms[3]!, rooms[5]!, rooms[10]!];
+      for (const from of ends) for (const to of ends) expect(route(grid, from, to).length * STEP_MS).toBeLessThan(SEEK_MS / 4);
+    }
+  });
+
+  it('plays the Mansion on its bigger map, with the same flashlight, to the same scoring', () => {
+    playGame(
+      sardines,
+      3,
+      (g) => {
+        expect(g.tv().house).toBe('mansion');
+        expect(g.tv().grid).toHaveLength(ROWS + 5);
+        const spot = hide(g, 12);
+        const [first, second] = seekers(g);
+        // Two tiles away the light is not on it yet; one away it is, as in the Cottage.
+        const path = route(g.tv().grid, at(g, first!), spot);
+        walk(g, first!, path.slice(0, -3));
+        expect(g.tv().pile).toBeNull();
+        walk(g, first!, path.slice(-3, -1));
+        expect(g.tv().pile).toEqual(spot);
+        find(g, first!, spot);
+        find(g, second!, spot);
+        expect(g.tv().phase).toBe('reveal');
+        expect(g.tv().gained).toMatchObject({ [g.players[first!]!.id]: 2, [g.players[second!]!.id]: 1, [g.tv().hider]: 0 });
+        expect(lit(g, first!)!.house).toBe('mansion');
+      },
+      { level: 'mansion' },
+    );
+  });
+
+  it('shows the hiding spot in the Blackout only from the tile beside it, on the Cottage\'s own map', () => {
+    expect(HOUSES.blackout.light).toBeLessThan(LIGHT);
+    for (const seed of SEEDS) expect(vault(seeded(seed), HOUSES.blackout)).toEqual(vault(seeded(seed)));
+    const seenFrom = (house: HouseId) => {
+      const seen: number[] = [];
+      playGame(
+        sardines,
+        3,
+        (g) => {
+          const spot = hide(g, 8);
+          const [first] = seekers(g);
+          const tiles = g.tv().grid.flatMap((row, y) => [...row].flatMap((tile, x) => (tile === '#' ? [{ x, y }] : [])));
+          // Everywhere the first seeker can stand, nearest the lamp first, so each walk is short.
+          for (const tile of tiles.filter((tile) => tile.x !== spot.x || tile.y !== spot.y)) {
+            if (Math.hypot(tile.x - spot.x, tile.y - spot.y) > 3) continue;
+            const path = route(g.tv().grid, at(g, first!), tile);
+            // Never over the spot itself: that would squeeze them in.
+            let [x, y] = [at(g, first!).x, at(g, first!).y];
+            const over = path.some((dir) => ((x += STEPS[dir][0]), (y += STEPS[dir][1]), x === spot.x && y === spot.y));
+            if (over) continue;
+            walk(g, first!, path);
+            if (g.tv().pile) seen.push(Math.hypot(tile.x - spot.x, tile.y - spot.y));
+          }
+        },
+        { level: house },
+      );
+      return seen;
+    };
+    const [cottage, blackout] = [seenFrom('cottage'), seenFrom('blackout')];
+    expect(Math.max(...cottage)).toBeGreaterThan(1.4);
+    expect(blackout.length).toBeGreaterThan(0);
+    expect(Math.max(...blackout)).toBe(1);
+    expect(blackout.length).toBeLessThan(cottage.length);
+  });
+
+  it('tell the phones the same thing in every house', () => {
+    const pads = LEVELS.map(({ id }) => {
+      const seen: unknown[] = [];
+      playGame(
+        sardines,
+        3,
+        (g) => {
+          // The hider first: who hides is drawn anew for each house.
+          const pads = () => [hider(g), ...seekers(g)].map((i) => ({ ...g.pad(i), scene: undefined }));
+          seen.push(pads());
+          hide(g, 6);
+          seen.push(pads());
+        },
+        { level: id },
+      );
+      return seen;
+    });
+    expect(pads[1]).toEqual(pads[0]);
+    expect(pads[2]).toEqual(pads[0]);
   });
 });

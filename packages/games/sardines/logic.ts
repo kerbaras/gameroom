@@ -15,6 +15,40 @@ export const REVEAL_MS = 4_500;
 export const MAX_ROUNDS = 4;
 /** How far a flashlight shows the hiding spot, in tiles. */
 export const LIGHT = 1.6;
+
+type Cell = readonly [gx: number, gy: number];
+/** A house to hide in: its rooms, how they are joined, and how far a flashlight reaches in it. */
+export interface House {
+  /** The rooms, by their place on a grid of rooms, in the order a ring of corridors joins them. */
+  rooms: readonly Cell[];
+  /** Corridors across the ring, between two rooms by their place in it. */
+  shortcuts: ReadonlyArray<readonly [number, number]>;
+  light: number;
+}
+const COTTAGE: Pick<House, 'rooms' | 'shortcuts'> = {
+  rooms: [[0, 0], [1, 0], [2, 0], [2, 1], [1, 1], [0, 1]],
+  shortcuts: [[1, 4]],
+};
+export const HOUSES = {
+  cottage: { ...COTTAGE, light: LIGHT },
+  mansion: {
+    // Twelve rooms, four by three, on one ring that winds through all of them.
+    rooms: [[0, 0], [1, 0], [2, 0], [3, 0], [3, 1], [3, 2], [2, 2], [2, 1], [1, 1], [1, 2], [0, 2], [0, 1]],
+    shortcuts: [[1, 8], [2, 7]],
+    light: LIGHT,
+  },
+  blackout: { ...COTTAGE, light: 1 },
+} satisfies Record<string, House>;
+export type HouseId = keyof typeof HOUSES;
+
+export const LEVELS: Array<{ id: HouseId; name: string; is: HouseId }> = [
+  { id: 'cottage', name: 'Cottage', is: 'cottage' },
+  { id: 'mansion', name: 'Mansion', is: 'mansion' },
+  { id: 'blackout', name: 'Blackout', is: 'blackout' },
+];
+
+/** A round from before there were houses was played in the Cottage. */
+export const houseOf = (id?: HouseId): House => HOUSES[id ?? 'cottage'];
 /** What the hider earns for each seeker who never finds them. */
 export const HIDDEN_POINTS = 2;
 
@@ -56,6 +90,8 @@ interface Body extends Walker {
 }
 
 interface Level {
+  /** Absent on a round from before there were houses. */
+  house?: HouseId;
   /** One string per row, `#` for floor. */
   grid: string[];
   home: Spot;
@@ -71,6 +107,7 @@ type Vault = World<Level, Body>;
 
 /** The lit vault, as a phone draws it. */
 export interface Lit {
+  house?: HouseId;
   grid: string[];
   home: Spot;
   phase: Phase;
@@ -82,12 +119,17 @@ export interface Lit {
 
 export const isFloor = (grid: string[], x: number, y: number): boolean => grid[y]?.[x] === '#';
 
-/** Six rooms on a three by two grid, joined in a ring with one shortcut, like the sprite kit's vault. */
-export function vault(rng: () => number): { grid: string[]; rooms: Spot[] } {
+/**
+ * A house's rooms on a grid, joined in a ring with its shortcuts, like the sprite kit's vault: the Cottage is six rooms,
+ * three by two, with one shortcut. A room and its walls take six tiles across and five down, so a bigger house is a bigger map.
+ */
+export function vault(rng: () => number, house: House = HOUSES.cottage): { grid: string[]; rooms: Spot[] } {
   const int = (n: number) => Math.floor(rng() * n);
-  const cells = Array.from({ length: ROWS }, () => Array<boolean>(COLS).fill(false));
+  const across = Math.max(...house.rooms.map(([gx]) => gx)) * 6 + COLS - 12;
+  const down = Math.max(...house.rooms.map(([, gy]) => gy)) * 5 + ROWS - 5;
+  const cells = Array.from({ length: down }, () => Array<boolean>(across).fill(false));
   const rooms: Spot[] = [];
-  for (const [gx, gy] of [[0, 0], [1, 0], [2, 0], [2, 1], [1, 1], [0, 1]] as const) {
+  for (const [gx, gy] of house.rooms) {
     const x = gx * 6 + 1 + int(2);
     const y = gy * 5 + 1;
     const w = 4 + int(2);
@@ -101,7 +143,7 @@ export function vault(rng: () => number): { grid: string[]; rooms: Spot[] } {
     while (y !== b.y) cells[(y += Math.sign(b.y - y))]![x] = true;
   };
   for (let i = 0; i < rooms.length; i++) join(rooms[i]!, rooms[(i + 1) % rooms.length]!);
-  join(rooms[1]!, rooms[4]!);
+  for (const [a, b] of house.shortcuts) join(rooms[a]!, rooms[b]!);
   return { grid: cells.map((row) => row.map((floor) => (floor ? '#' : '.')).join('')), rooms };
 }
 
@@ -162,14 +204,15 @@ export const sardines = game({
   blurb: 'One hides in the dark, the rest search by flashlight. Find them and squeeze in.',
   players: [2, 8],
 })
-  .world<Level, Body>({
+  .levels(LEVELS)
+  .world<Level, Body>((id) => ({
     map(rng, players, _round, before) {
-      const { grid, rooms } = vault(rng);
+      const { grid, rooms } = vault(rng, HOUSES[id]);
       // The first round draws everyone who gets a turn, so one who leaves takes theirs along.
       const left = before ? Object.values(before.bodies).flatMap(({ waits }, i) => (waits ? [i] : [])) : Array.from({ length: players }, (_, i) => i);
       const turns: number[] = [];
       while (left.length && turns.length < MAX_ROUNDS) turns.push(...left.splice(Math.floor(rng() * left.length), 1));
-      return { grid, home: pick(rooms, rng), turns, found: [], done: false };
+      return { house: id, grid, home: pick(rooms, rng), turns, found: [], done: false };
     },
     spawn: (index, _count, { home: { x, y }, turns }, _before, { avatar, color }) => ({
       x, y, fromX: x, fromY: y, movedAt: 0, dir: null, want: null,
@@ -203,7 +246,7 @@ export const sardines = game({
         squeeze(world);
       },
     },
-  })
+  }))
   .round({
     count: MAX_ROUNDS,
     decided: ({ bodies }) => Object.values(bodies).every(({ waits }) => !waits),
@@ -227,12 +270,13 @@ export const sardines = game({
       const lights = searching(world);
       // The hiding spot stays off the TV until a flashlight is on it.
       const spotted =
-        !!spot && (phase === 'reveal' || (phase === 'seek' && lights.some((id) => Math.hypot(bodies[id]!.x - spot.x, bodies[id]!.y - spot.y) <= LIGHT)));
+        !!spot && (phase === 'reveal' || (phase === 'seek' && lights.some((id) => Math.hypot(bodies[id]!.x - spot.x, bodies[id]!.y - spot.y) <= houseOf(map.house).light)));
       return {
         round: clock.round - 1,
         /** The rounds played so far and one for each player still to hide, so one who leaves takes theirs off the count. */
         rounds: clock.round + Object.values(bodies).filter(({ waits }) => waits).length,
         phase,
+        house: map.house,
         endsAt: phase === 'hide' ? clock.startsAt + HIDE_MS : clock.finishAt,
         grid: map.grid,
         home: map.home,
@@ -270,6 +314,7 @@ export const sardines = game({
       const spot = bodies[hiderOf(world)];
       if (!spot || (role === 'seeker' && phase !== 'reveal')) return undefined;
       return {
+        house: map.house,
         grid: map.grid,
         home: map.home,
         phase,
