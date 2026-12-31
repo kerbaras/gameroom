@@ -22,9 +22,40 @@ export const FIELD = LANES * LANE;
 /** A drop falls this far, in this long, to reach the line; it keeps falling at that speed to the ground. */
 export const FALL_PX = 340;
 export const FALL_MS = 2_600;
+
+/** A night to fly: how fast its sky falls and how much of it is rock. */
+export interface Night {
+  /** How long a drop takes to fall `FALL_PX`. */
+  fallMs: number;
+  /** The chance a wave has a rock, at the start of the round and how much more by its end. */
+  rocky: readonly [start: number, more: number];
+  /** How much likelier than on a clear night a rocky wave has a second rock. */
+  second: number;
+  /** The chance, by the end of the round, that a wave with two rocks has a third. */
+  third: number;
+  /** Every this many waves is a shower: rock in every lane but the star's and the one beside it. 0 for none. */
+  shower: number;
+}
+
+export const NIGHTS = {
+  clear: { fallMs: FALL_MS, rocky: [0.2, 0.6], second: 0, third: 0, shower: 0 },
+  meteors: { fallMs: 2_150, rocky: [0.45, 0.5], second: 0.3, third: 0.5, shower: 0 },
+  rockfall: { fallMs: 1_850, rocky: [0.45, 0.5], second: 0.3, third: 0.5, shower: 6 },
+} satisfies Record<string, Night>;
+export type NightId = keyof typeof NIGHTS;
+
+export const LEVELS: Array<{ id: NightId; name: string; is: NightId }> = [
+  { id: 'clear', name: 'Clear Night', is: 'clear' },
+  { id: 'meteors', name: 'Meteor Night', is: 'meteors' },
+  { id: 'rockfall', name: 'Rock Showers', is: 'rockfall' },
+];
+
+/** A round from before there were nights was flown on a clear one. */
+export const nightOf = (id?: NightId): Night => NIGHTS[id ?? 'clear'];
 /** The ground under the line: a drop is gone once its middle reaches it. */
 export const GROUND_PX = 60;
-const GROUND_MS = (GROUND_PX * FALL_MS) / FALL_PX;
+/** How long after the line a drop reaches the ground. */
+const groundMs = (night: Night) => (GROUND_PX * night.fallMs) / FALL_PX;
 /** A ship crosses the field in about a second and a quarter. */
 export const SPEED = 480;
 /** Half a ship, out to its wing tips: as near as its middle comes to an edge of the field. */
@@ -89,6 +120,8 @@ export interface Ship {
 
 /** The whole round's drops, and what became of those a ship touched. */
 interface Sky {
+  /** Absent on a round from before there were nights. */
+  night?: NightId;
   drops: Drop[];
   /** Drops before this index have reached the ground. */
   passed: number;
@@ -101,12 +134,13 @@ const pick = (rng: () => number, n: number) => Math.floor(rng() * n);
 /**
  * The whole sky, decided up front so every screen can draw it ahead of time. Each wave has one
  * star within reach of the previous one; rocks appear more often as the round goes on and aim at
- * where the last star was, so standing still stops being safe.
+ * where the last star was, so standing still stops being safe. A shower is a wall of rock with a gap two lanes
+ * wide: the star falls in it, on the side the last star was, so the way in is the way the ships were going.
  */
-function sky(rng: () => number): Drop[] {
+export function sky(rng: () => number, night: Night = NIGHTS.clear): Drop[] {
   const drops: Drop[] = [];
   let starLane = Math.floor(LANES / 2);
-  for (let at = FIRST_GAP_MS; at <= PLAY_MS; ) {
+  for (let at = FIRST_GAP_MS, wave = 1; at <= PLAY_MS; wave++) {
     const progress = at / PLAY_MS;
     const reach = progress < 0.4 ? 2 : 3;
     const before = starLane;
@@ -114,8 +148,15 @@ function sky(rng: () => number): Drop[] {
     starLane = lo + pick(rng, Math.min(LANES - 1, before + reach) - lo + 1);
     drops.push([starLane, rng() < 0.14 ? 1 : 0, at]);
 
-    const rocks = rng() < 0.2 + 0.6 * progress ? 1 + (rng() < progress ? 1 : 0) : 0;
     const free = Array.from({ length: LANES }, (_, lane) => lane).filter((lane) => lane !== starLane);
+    if (night.shower && wave % night.shower === 0) {
+      const beside = before !== starLane ? starLane + Math.sign(before - starLane) : starLane ? starLane - 1 : 1;
+      for (const lane of free) if (lane !== beside) drops.push([lane, 2, at]);
+      at += Math.round(FIRST_GAP_MS + (LAST_GAP_MS - FIRST_GAP_MS) * progress);
+      continue;
+    }
+    let rocks = rng() < night.rocky[0] + night.rocky[1] * progress ? 1 + (rng() < progress + night.second ? 1 : 0) : 0;
+    if (rocks === 2 && night.third && rng() < night.third * progress) rocks++;
     for (let i = 0; i < rocks; i++) {
       const aimed = i === 0 && before !== starLane && rng() < 0.6;
       const lane = aimed ? before : free[pick(rng, free.length)]!;
@@ -132,13 +173,13 @@ const within = (x: number) => clamp(x, WING, FIELD - WING);
 
 export const dropX = ([lane]: Drop) => (lane + 0.5) * LANE;
 /** How far under the line the middle of a drop is at `t`. */
-export const dropY = ([, , at]: Drop, t: number) => ((t - at) * FALL_PX) / FALL_MS;
+export const dropY = ([, , at]: Drop, t: number, fallMs = FALL_MS) => ((t - at) * FALL_PX) / fallMs;
 
 /** Whether a ship with its middle at `x`, `lift` above the line, touches `drop` at `t`: one of its boxes overlaps the drop's. */
-export function touches(x: number, lift: number, drop: Drop, t: number): boolean {
+export function touches(x: number, lift: number, drop: Drop, t: number, fallMs = FALL_MS): boolean {
   const [half, tall] = SIZE[KINDS[drop[1]]!];
   const across = Math.abs(dropX(drop) - x);
-  const down = dropY(drop, t) + lift;
+  const down = dropY(drop, t, fallMs) + lift;
   return SHIP.some(([wide, top, bottom]) => across < wide + half && down + tall > top && down - tall < bottom);
 }
 
@@ -186,6 +227,8 @@ const TOUCHED_MS = 1_000;
 /** Flies each ship from `t` to `t + STEP_MS`, then gives every drop a ship now touches to the ships touching it. */
 function step(map: Sky, ships: Ship[], t: number): void {
   if (t >= PLAY_MS) return;
+  const { fallMs } = nightOf(map.night);
+  const ground = groundMs(nightOf(map.night));
   const now = t + STEP_MS;
   for (const ship of ships) {
     ship.aim = steered(ship.aim, going(ship, t), STEP_MS);
@@ -195,11 +238,11 @@ function step(map: Sky, ships: Ship[], t: number): void {
     ship.x += clamp(ship.aim - ship.x, -most, most);
   }
   stack(ships);
-  while (map.drops[map.passed] && map.drops[map.passed]![2] + GROUND_MS <= now) map.passed++;
-  for (const i in map.caught) if (Math.max(map.caught[i]!, map.drops[i]![2] + GROUND_MS) <= now - TOUCHED_MS) delete map.caught[i];
-  for (let i = map.passed, drop; (drop = map.drops[i]) && drop[2] - FALL_MS <= now; i++) {
+  while (map.drops[map.passed] && map.drops[map.passed]![2] + ground <= now) map.passed++;
+  for (const i in map.caught) if (Math.max(map.caught[i]!, map.drops[i]![2] + ground) <= now - TOUCHED_MS) delete map.caught[i];
+  for (let i = map.passed, drop; (drop = map.drops[i]) && drop[2] - fallMs <= now; i++) {
     if (i in map.caught) continue;
-    const hit = ships.filter((ship) => touches(ship.x, ship.lift, drop, now));
+    const hit = ships.filter((ship) => touches(ship.x, ship.lift, drop, now, fallMs));
     if (!hit.length) continue;
     const kind = KINDS[drop[1]]!;
     map.caught[i] = now;
@@ -233,15 +276,16 @@ export const starScoop = game({
   blurb: 'Hold a side to fly that way. Scoop the stars, dodge the rocks.',
   players: [1, 8],
 })
-  .world({
-    map: (rng): Sky => ({ drops: sky(rng), passed: 0, caught: {} }),
+  .levels(LEVELS)
+  .world((id) => ({
+    map: (rng): Sky => ({ night: id, drops: sky(rng, NIGHTS[id]), passed: 0, caught: {} }),
     // Ships start spread out so everyone can find theirs.
     spawn: (i, count): Ship => {
       const x = within(((i + 0.5) * FIELD) / count);
       return { x, aim: x, trail: [], dir: 0, heard: 0, row: 0, lift: 0, score: 0, last: null };
     },
     physics: { stepMs: STEP_MS, viewMs: VIEW_MS, step: ({ map, bodies }, t) => step(map, Object.values(bodies), t) },
-  })
+  }))
   .round({ readyMs: READY_MS, playMs: PLAY_MS, outroMs: OUTRO_MS, score: (ship) => ship.score })
   .control('steer', walk('x', 'Hold a side to steer'), (ship, to, _world, { t, madeAt }) => {
     steer(ship, to, Math.min(Math.round(Math.max(0, t - madeAt) / STEP_MS), ship.trail.length - 1));
@@ -254,6 +298,7 @@ export const starScoop = game({
       playUntil: finishAt,
       /** Round ms the ships are shown at. */
       t,
+      night: map.night,
       drops: map.drops,
       caught: map.caught,
       ships: Object.fromEntries(

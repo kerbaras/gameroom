@@ -11,3 +11,4 @@ A sheet is one row of 8 frames. A kit pixel is drawn half a world unit wide (the
 | `gear-<name>.png` | A seat's weapon in the hand: ready, windup, aim, commit, contact, follow, recover, rest |
 | `shot-<name>.png` | What that weapon fires, pointing right |
 | `fixture-<name>.png` | Scenery standing on the ground, clouds, and the buoy left where somebody drowned |
+| `<name>-islands.png`, `<name>-canyon.png` | The same for the other two levels, drawn by `build.ts` with their fixtures |

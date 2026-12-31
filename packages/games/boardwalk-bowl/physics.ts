@@ -40,6 +40,34 @@ export const PIN_SPOTS: ReadonlyArray<{ x: number; y: number }> = [0, 1, 2, 3].f
   Array.from({ length: row + 1 }, (_, k) => ({ x: HEAD_PIN_X + row * ROW_GAP, y: (k - row / 2) * PIN_GAP })),
 );
 
+export type Spot = { x: number; y: number };
+
+/** A post that slides across the lane and back, and how far through that it is when the game starts, from 0 to 1. */
+export interface Bumper {
+  x: number;
+  start: number;
+}
+export const BUMPER_RADIUS = 0.12;
+/** How far from the middle a bumper slides, and how long it takes there and back. */
+const BUMPER_REACH = 0.36;
+const BUMPER_MS = 3_600;
+
+/** Where a bumper is across the lane, `ms` into the game. */
+export function bumperY({ start }: Bumper, ms: number): number {
+  const turn = (ms / BUMPER_MS + start) % 1;
+  return BUMPER_REACH * (Math.abs(turn * 4 - 2) - 1);
+}
+
+/** What stands on a lane besides the ten pins of a plain one. */
+export interface Setup {
+  /** Where the ten pins stand, the same on both sides of the middle. */
+  rack?: readonly Spot[];
+  /** A lane with bumpers has rails too, which keep the ball out of the gutters. */
+  bumpers?: readonly Bumper[];
+  /** For bumpers: when the ball leaves the hand, in ms into the game. */
+  from?: number;
+}
+
 export interface Throw {
   /** 0 is a gentle roll, 1 the hardest. */
   power: number;
@@ -60,6 +88,8 @@ export interface Roll {
   standing: number;
   /** How long the roll takes, until the ball is gone and the pins lie still. */
   ms: number;
+  /** The bumpers the ball ran into, in order, and when. */
+  bumps: Array<{ bumper: number; ms: number }>;
   /** With `record`: the ball then each pin of `before` in spot order, every `FRAME_MS`. */
   frames: Body[][];
   /** With `record`: the spots of the pins in `frames`, in order. */
@@ -104,19 +134,52 @@ function collide(a: Moving, b: Moving): void {
   }
 }
 
-/** The spot across the lane's centre line from this one. */
-const MIRROR: readonly number[] = [0, 1, 2, 3].flatMap((row) =>
-  Array.from({ length: row + 1 }, (_, k) => (row * (row + 1)) / 2 + row - k),
-);
+/** For each spot of a rack, the one across the lane's centre line from it. */
+const mirrorOf = (rack: readonly Spot[]): number[] => rack.map(({ x, y }) => rack.findIndex((spot) => spot.x === x && spot.y === -y));
+const MIRRORS = new Map<readonly Spot[], number[]>();
+
+/** What a ball keeps of its speed off a bumper, though never less than the gentlest roll has. */
+const SPRING = 0.6;
+/** It always rolls on: at least this share of its speed goes down the lane. */
+const ONWARD = 0.8;
+const SIDEWAYS = 0.6;
+
+/** Between rails a ball spent on the pins has no gutter to end in: it never goes slower than this. */
+const CREEP = 1;
+
+/** Sends a ball that hardly goes down the lane any more on its way, a little to one side. */
+function rollOn(ball: Moving, speed: number, side: number): void {
+  if (ball.vx >= ONWARD * speed) return;
+  ball.vx = ONWARD * speed;
+  ball.vy = side * SIDEWAYS * speed;
+}
+
+/** Turns the ball off a bumper standing at `y`, if it has run into it. */
+function bounce(ball: Moving, { x }: Bumper, y: number): boolean {
+  const dx = ball.x - x;
+  const dy = ball.y - y;
+  const d = Math.sqrt(dx * dx + dy * dy);
+  if (d === 0 || d >= BALL_RADIUS + BUMPER_RADIUS) return false;
+  const into = (ball.vx * dx + ball.vy * dy) / d;
+  if (into >= 0) return false;
+  const before = Math.sqrt(ball.vx * ball.vx + ball.vy * ball.vy);
+  const speed = Math.max(SLOWEST, SPRING * before);
+  ball.vx = ((ball.vx - (2 * into * dx) / d) * speed) / before;
+  ball.vy = ((ball.vy - (2 * into * dy) / d) * speed) / before;
+  rollOn(ball, speed, dy < 0 ? -1 : 1);
+  return true;
+}
 
 /**
  * Rolls one ball at the pins of `before` (a bit per spot). A ball to the left is rolled as its mirror
  * image to the right and turned back over, so the two sides of the lane play exactly alike.
  */
-export function roll(shot: Throw, before: number, record = false): Roll {
+export function roll(shot: Throw, before: number, record = false, { rack = PIN_SPOTS, bumpers = [], from = 0 }: Setup = {}): Roll {
+  const mirror = MIRRORS.get(rack) ?? mirrorOf(rack);
+  MIRRORS.set(rack, mirror);
   const flip = shot.aim < 0;
   const side = flip ? -1 : 1;
-  const spotOf = (spot: number) => (flip ? MIRROR[spot]! : spot);
+  const spotOf = (spot: number) => (flip ? mirror[spot]! : spot);
   const snapshot = () => bodies.map(({ x, y, gone, fallen }) => ({ x, y: side * y, gone, fallen }));
   const power = Math.max(0, Math.min(1, shot.power));
   const angle = Math.min(1, Math.abs(shot.aim)) * WIDEST_ANGLE;
@@ -125,11 +188,12 @@ export function roll(shot: Throw, before: number, record = false): Roll {
     x: 0, y: 0, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed,
     r: BALL_RADIUS, m: BALL_MASS, spot: -1, gone: false, fallen: false,
   };
-  const pins: Moving[] = PIN_SPOTS.flatMap((spot, i) =>
+  const pins: Moving[] = rack.flatMap((spot, i) =>
     before & (1 << spotOf(i)) ? [{ ...spot, vx: 0, vy: 0, r: PIN_RADIUS, m: 1, spot: i, gone: false, fallen: false }] : [],
   );
   const bodies = [ball, ...pins];
   const frames: Body[][] = [];
+  const bumps: Roll['bumps'] = [];
   let inGutter = false;
   let steps = 0;
 
@@ -141,6 +205,16 @@ export function roll(shot: Throw, before: number, record = false): Roll {
       body.x += body.vx * STEP;
       body.y += body.vy * STEP;
       if (body === ball) {
+        if (bumpers.length) ball.vx = Math.max(CREEP, ball.vx);
+        if (bumpers.length && Math.abs(ball.y) > 0.5 - BALL_RADIUS && ball.y * ball.vy > 0) {
+          ball.vy = -ball.vy;
+          rollOn(ball, Math.sqrt(ball.vx * ball.vx + ball.vy * ball.vy), Math.sign(ball.vy));
+        }
+        for (const [i, bumper] of bumpers.entries()) {
+          const ms = steps * STEP * 1000;
+          if (bumps.some((bump) => bump.bumper === i) || !bounce(ball, bumper, side * bumperY(bumper, from + ms))) continue;
+          bumps.push({ bumper: i, ms: Math.round(ms) });
+        }
         if (!inGutter && Math.abs(ball.y) > 0.5) {
           inGutter = true;
           ball.y = Math.sign(ball.y) * GUTTER_Y;
@@ -175,7 +249,7 @@ export function roll(shot: Throw, before: number, record = false): Roll {
 
   let standing = 0;
   for (const pin of pins) if (!pin.fallen && !pin.gone) standing |= 1 << spotOf(pin.spot);
-  return { standing, ms: Math.round(steps * STEP * 1000), frames, pins: pins.map((pin) => spotOf(pin.spot)) };
+  return { standing, ms: Math.round(steps * STEP * 1000), bumps, frames, pins: pins.map((pin) => spotOf(pin.spot)) };
 }
 
 export const pinsIn = (mask: number): number => {

@@ -1,6 +1,33 @@
-import { expect } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import { SONGS } from '@tapup/games/conductor/song';
 import { buttonCount, chooseGame, gesture, openPhone, openTv, test } from './harness';
+
+/** A thumb that watches the TV and touches its phone on the frame each note in its lane reaches the line there. */
+async function playAlong(tv: Page, phone: Page, slot: number) {
+  const thumb = `thumb${slot}`;
+  await tv.exposeFunction(thumb, () =>
+    phone.evaluate(() => {
+      const pad = document.querySelector('[data-testid="gesture"]');
+      const init = { pointerId: 1, pointerType: 'touch', isPrimary: true, bubbles: true, clientX: 195, clientY: 400 };
+      pad?.dispatchEvent(new PointerEvent('pointerdown', init));
+      pad?.dispatchEvent(new PointerEvent('pointerup', init));
+    }),
+  );
+  await tv.evaluate(
+    ({ thumb, slot }) => {
+      const tapped = new WeakSet<Element>();
+      requestAnimationFrame(function frame() {
+        for (const note of document.querySelectorAll<HTMLElement>(`[data-testid="seat-${slot}"] .cnd-note`)) {
+          if (tapped.has(note) || parseFloat(note.style.top) < 99.5) continue;
+          tapped.add(note);
+          void (window as unknown as Record<string, () => Promise<void>>)[thumb]!();
+        }
+        requestAnimationFrame(frame);
+      });
+    },
+    { thumb, slot },
+  );
+}
 
 test('Conductor: a player who taps on every cue outscores one who never taps, through to the results', async ({ browser }) => {
   test.setTimeout(150_000);
@@ -25,26 +52,7 @@ test('Conductor: a player who taps on every cue outscores one who never taps, th
 
   await expect(ann.locator('.cnd-pad__cue')).toBeVisible();
 
-  // Ann's thumb: she watches the TV and touches her phone on the frame each of her notes reaches the line there.
-  await tv.exposeFunction('annTaps', () =>
-    ann.evaluate(() => {
-      const pad = document.querySelector('[data-testid="gesture"]')!;
-      const init = { pointerId: 1, pointerType: 'touch', isPrimary: true, bubbles: true, clientX: 195, clientY: 400 };
-      pad.dispatchEvent(new PointerEvent('pointerdown', init));
-      pad.dispatchEvent(new PointerEvent('pointerup', init));
-    }),
-  );
-  await tv.evaluate(() => {
-    const tapped = new WeakSet<Element>();
-    requestAnimationFrame(function frame() {
-      for (const note of document.querySelectorAll<HTMLElement>('[data-testid="seat-0"] .cnd-note')) {
-        if (tapped.has(note) || parseFloat(note.style.top) < 99.5) continue;
-        tapped.add(note);
-        void (window as unknown as { annTaps: () => Promise<void> }).annTaps();
-      }
-      requestAnimationFrame(frame);
-    });
-  });
+  await playAlong(tv, ann, 0);
 
   // Cues fall on the TV only, Ann's taps land, and her phone answers each with a flash.
   await expect(tv.locator('.cnd-note').first()).toBeVisible({ timeout: 10_000 });
@@ -129,5 +137,63 @@ for (const names of [
       // Only the widest name is ever shortened.
       expect(tag.cut, tag.name!).toBe(tag.name === LONG_NAME);
     }
+  });
+}
+
+const BAND = [
+  { name: 'Ann', avatar: { animal: 0, color: 0, outfit: 1, accessory: 1 } },
+  { name: 'Bob', avatar: { animal: 1, color: 3, outfit: 2, accessory: 3 } },
+  { name: 'Cleo', avatar: { animal: 3, color: 2, outfit: 4, accessory: 2 } },
+  { name: 'Dee', avatar: { animal: 4, color: 5, outfit: 3, accessory: 4 } },
+];
+
+for (const [swipesUp, level, stage] of [[0, 'open-mic', 'dusk'], [1, 'headliner', 'headline'], [2, 'lights-out', 'dark']] as const) {
+  test(`Conductor: ${level} is played from the level the host picked, with the same tap`, async ({ browser }) => {
+    test.setTimeout(150_000);
+    const { tv, joinUrl } = await openTv(browser);
+    const shot = async (name: string) => {
+      if (process.env.LEVEL_SHOTS) await tv.screenshot({ path: `${process.env.LEVEL_SHOTS}/conductor-${level}-${name}.png` });
+    };
+    const phones: Page[] = [];
+    for (const { name, avatar } of BAND) {
+      phones.push(await openPhone(browser, joinUrl, name, undefined, false, async (phone) => {
+        await phone.addInitScript((look) => localStorage.setItem('gameroom.avatar', JSON.stringify(look)), avatar);
+      }));
+    }
+    const host = phones[0]!.getByTestId('gesture');
+    await chooseGame(phones[0]!, 'Conductor');
+    for (let i = 0; i < swipesUp; i++) await gesture(host, 'up');
+    await gesture(host);
+
+    const stageNow = tv.locator('.cnd');
+    await expect(stageNow).toHaveAttribute('data-stage', stage);
+    // Everybody plays but Bob, who has lost his phone.
+    for (const slot of [0, 2, 3]) await playAlong(tv, phones[slot]!, slot);
+
+    await expect(tv.locator('.cnd-note').first()).toBeAttached({ timeout: 10_000 });
+    // Only the dark stage hides a cue that is still to come.
+    const hidden = () => tv.locator('.cnd-note:not([data-late])').evaluateAll((notes) => notes.filter((note) => getComputedStyle(note).opacity === '0').length);
+    if (stage === 'dark') await expect.poll(hidden, { timeout: 10_000 }).toBeGreaterThan(0);
+    else expect(await hidden()).toBe(0);
+    for (const phone of phones) await expect(phone.locator('.cnd-pad__instrument')).toBeVisible();
+
+    await tv.waitForTimeout(5_000);
+    await shot('warmup');
+    await expect(stageNow).toHaveAttribute('data-section', 'solo', { timeout: 20_000 });
+    await tv.waitForTimeout(1_500);
+    await shot('solo');
+    await expect(stageNow).toHaveAttribute('data-section', 'chorus', { timeout: 60_000 });
+    await tv.waitForTimeout(2_500);
+    await shot('chorus');
+    if (stage !== 'dark') expect(await hidden()).toBe(0);
+
+    await expect(stageNow).toHaveAttribute('data-phase', 'encore', { timeout: 100_000 });
+    const scores = (await tv.locator('.cnd-seat__name small').allInnerTexts()).map((text) => parseInt(text));
+    for (const slot of [0, 2, 3]) expect(scores[slot], BAND[slot]!.name).toBeGreaterThanOrEqual(80);
+    expect(scores[1]).toBe(0);
+    await tv.waitForTimeout(1_000);
+    await shot('encore');
+    await expect(tv.getByTestId('results')).toBeVisible({ timeout: 15_000 });
+    await expect(tv.getByTestId('result').last()).toContainText('Bob');
   });
 }

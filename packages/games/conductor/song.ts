@@ -68,6 +68,16 @@ export const SONGS: readonly Song[] = [
   { name: 'Lagoon Limbo', bpm: 104, key: 65, chords: [I, IV, ii, V] },
 ];
 
+/** How the band plays a song tonight. The notes are its own; a level sets how fast they come and how many there are. */
+export interface Arrangement {
+  /** Times the song's own bpm. */
+  tempo: number;
+  /** Every section is played one difficulty up, where there is one. */
+  busier: boolean;
+}
+
+export const AS_WRITTEN: Arrangement = { tempo: 1, busier: false };
+
 const STEPS = 8;
 const BEATS = 4;
 
@@ -97,6 +107,8 @@ const VOICES: Record<Instrument, Voice> = {
 
 /** While somebody else solos, the rest of the band keeps one tap on the first beat of each bar. */
 const COMP = ['x.......'];
+const BUSY_COMP = ['x...x...'];
+const LAST_NOTE = COMP;
 
 const WARMUP_BARS = 4;
 const CHORUS_BARS = 4;
@@ -122,10 +134,26 @@ function arrange(players: number): Section[] {
   return sections;
 }
 
+/** The bars `slot` cycles through in a section. */
+function patternOf({ kind, solo }: Section, slot: number, voice: Voice, busier: boolean): string[] {
+  switch (kind) {
+    case 'warmup':
+      return busier ? voice.medium : voice.easy;
+    case 'solo':
+      return solo === slot ? voice.hard : busier ? BUSY_COMP : COMP;
+    case 'chorus':
+      return busier ? voice.hard : voice.medium;
+    case 'finale':
+      return voice.hard;
+    case 'finish':
+      return LAST_NOTE;
+  }
+}
+
 /** The chart of one song for a line-up: `instruments[slot]` is an index into `INSTRUMENTS`. */
-export function buildChart(songIndex: number, instruments: readonly number[]): Chart {
+export function buildChart(songIndex: number, instruments: readonly number[], { tempo, busier } = AS_WRITTEN): Chart {
   const song = SONGS[songIndex % SONGS.length]!;
-  const beatMs = 60_000 / song.bpm;
+  const beatMs = 60_000 / (song.bpm * tempo);
   const barMs = beatMs * BEATS;
   const stepMs = barMs / STEPS;
   const sections = arrange(instruments.length);
@@ -140,18 +168,7 @@ export function buildChart(songIndex: number, instruments: readonly number[]): C
         const bar = section.bar + b;
         const chord = song.chords[bar % song.chords.length]!;
         const tones = [...chord, chord[0]! + 12];
-        const pattern =
-          section.kind === 'finish'
-            ? COMP
-            : section.kind === 'solo'
-              ? section.solo === slot
-                ? voice.hard
-                : COMP
-              : section.kind === 'warmup'
-                ? voice.easy
-                : section.kind === 'chorus'
-                  ? voice.medium
-                  : voice.hard;
+        const pattern = patternOf(section, slot, voice, busier);
         const steps = pattern[b % pattern.length]!;
         let tap = 0;
         for (let step = 0; step < STEPS; step++) {

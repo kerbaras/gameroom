@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { playGame } from '@tapup/engine/testing';
-import { AIM_MAX, BOUNDS, PLAY_MS, SHIP_SPEED, SWAP_MS, WAVE_MS, crewSizes, passedWithin, starCrew, stationOf, timeline, type Station } from './logic';
+import { AIM_MAX, BOSS, BOSS_HIT, BOSS_HP, BOUNDS, LEVELS, PLAY_MS, POINTS, RADIUS, SECTORS, SHIP_SPEED, SWAP_MS, WAVES, WAVE_MS, crewSizes, moveFoe, passedWithin, starCrew, stationOf, timeline, type SectorId, type Station } from './logic';
 
 type Input = Parameters<typeof starCrew.onInput>[3];
 type Game = Parameters<Parameters<typeof playGame<unknown, Input, ReturnType<typeof starCrew.tvView>, ReturnType<typeof starCrew.padView>>>[2]>[0];
 type Way = 'x' | 'y' | 'rot' | 'fire';
 
 const READY = 5_000;
-const play = (players: number, script: (g: Game) => void, seed = 1) => playGame(starCrew, players, script, { seed });
+const play = (players: number, script: (g: Game) => void, seed = 1, level?: SectorId) => playGame(starCrew, players, script, { seed, level });
 /** The index of the player working `station` on the first ship right now. */
 const at = (g: Game, station: Station) =>
   g.players.findIndex((player, i) => g.tv().ships[0]!.crew.includes(player.id) && g.pad(i).seat === station);
@@ -255,6 +255,221 @@ describe('Star Crew', () => {
         biggest = Math.max(biggest, JSON.stringify(g.tv()).length);
       }
       expect(biggest).toBeLessThan(4_000);
+    });
+  });
+
+  describe('the sectors', () => {
+    const SEEDS = [1, 2, 3, 4, 5, 6];
+    const [TANK, DART, BOSS_KIND] = [1, 2, 5];
+    /** Lift-off ms at which the last wave starts. */
+    const LAST = (WAVES - 1) * (WAVE_MS + SWAP_MS);
+    const liftOff = (g: Game) => g.now() - g.tv().startsAt;
+    const bossOf = (g: Game) => g.tv().foes.find((f) => f[1] === BOSS_KIND);
+    /** Nobody touches a phone: what came at the ship (each foe once, by kind), how often it was hit, and what a tank took. */
+    const adrift = (sector: SectorId | undefined, seed: number, players = 2) => {
+      const seen = new Map<number, number>();
+      const hits = new Set<number>();
+      let tank = 0;
+      const game = play(players, (g) => {
+        while (g.scores === null) {
+          g.advance(100);
+          for (const [id, kind, , , , , hp] of g.tv().foes) {
+            seen.set(id!, kind!);
+            if (kind === TANK) tank = Math.max(tank, hp!);
+          }
+          const hitAt = g.tv().ships[0]?.hitAt ?? -1;
+          if (hitAt >= 0) hits.add(hitAt);
+        }
+      }, seed, sector);
+      const count = (kind: number) => [...seen.values()].filter((k) => k === kind).length;
+      return { game, foes: seen.size, tanks: count(TANK), darts: count(DART), bosses: count(BOSS_KIND), hits: hits.size, tank };
+    };
+    const total = <T,>(of: (seed: number) => T, pick: (one: T) => number) => SEEDS.reduce((sum, seed) => sum + pick(of(seed)), 0);
+
+    it('are the Patrol, the Raider Belt and the Mothership, in that order', () => {
+      expect(starCrew.levels).toEqual([
+        { id: 'patrol', name: 'Patrol' },
+        { id: 'raiders', name: 'Raider Belt' },
+        { id: 'mothership', name: 'Mothership' },
+      ]);
+      expect(LEVELS.map((l) => l.is)).toEqual(Object.keys(SECTORS));
+    });
+
+    it('fly the Patrol when no sector, or one that is not known, was picked', () => {
+      for (const seed of SEEDS) {
+        const views = (sector?: SectorId) => {
+          const all: unknown[] = [];
+          const game = play(4, (g) => {
+            while (g.scores === null) {
+              g.advance(700);
+              all.push({ ...g.tv(), sector: undefined }, g.pad(0));
+            }
+          }, seed, sector);
+          return [all, game.scores];
+        };
+        const picked = views('patrol');
+        expect(views(undefined)).toEqual(picked);
+        expect(views('nowhere' as SectorId)).toEqual(picked);
+      }
+    });
+
+    it('keep the Patrol as the game was: these crews scored this before there were sectors', () => {
+      // Recorded on main: a crew of two that works together, and the two ships of a room of six where only the first is flown.
+      const two = SEEDS.map((seed) => play(2, (g) => void crew(g), seed).scores!.p1);
+      const six = SEEDS.map((seed) => {
+        const { scores } = play(6, (g) => void crew(g), seed);
+        return [scores!.p1, scores!.p4];
+      });
+      expect(two).toEqual([805, 965, 1010, 960, 770, 785]);
+      expect(six).toEqual([[855, 0], [800, 0], [1175, 5], [1240, 25], [1120, 0], [1125, 0]]);
+    });
+
+    it('send more at the ship in the Raider Belt, more of it tanks and darts, and its tanks take five bolts', () => {
+      const [patrol, raiders] = (['patrol', 'raiders'] as const).map((sector) => (seed: number) => adrift(sector, seed));
+      expect(total(raiders!, (s) => s.foes)).toBeGreaterThan(total(patrol!, (s) => s.foes) * 1.1);
+      expect(total(raiders!, (s) => s.tanks)).toBeGreaterThan(total(patrol!, (s) => s.tanks) * 1.3);
+      expect(total(raiders!, (s) => s.darts)).toBeGreaterThan(total(patrol!, (s) => s.darts) * 1.3);
+      expect(total(raiders!, (s) => s.hits)).toBeGreaterThan(total(patrol!, (s) => s.hits));
+      for (const seed of SEEDS) {
+        expect(adrift('patrol', seed).tank).toBe(3);
+        expect(adrift('raiders', seed).tank).toBe(5);
+        expect(adrift('raiders', seed).bosses).toBe(0);
+        expect(adrift('patrol', seed).bosses).toBe(0);
+      }
+    });
+
+    it('bring one boss to the Mothership, into the last wave only, with thirty bolts to take for each ship', () => {
+      for (const [players, ships] of [[2, 1], [4, 1], [6, 2]] as const) {
+        expect(adrift('mothership', 1, players).bosses).toBe(1);
+        play(players, (g) => {
+          g.advance(READY + LAST + BOSS.afterMs - 100);
+          expect(bossOf(g)).toBeUndefined();
+          g.advance(200);
+          expect(bossOf(g)![6]).toBe(BOSS_HP * ships);
+        }, 1, 'mothership');
+      }
+    });
+
+    it('fly the boss in to hold its place clear of the ships, drifting up and down, and fire a dart from its nose every so often', () => {
+      play(2, (g) => {
+        g.advance(READY + LAST + BOSS.afterMs + 100);
+        const cameAt = liftOff(g);
+        const darts = new Map<number, number>();
+        let [top, bottom] = [Infinity, -Infinity];
+        while (timeline(liftOff(g)).phase === 'play') {
+          const boss = bossOf(g)!;
+          const [, , x, y] = boss;
+          if (liftOff(g) - cameAt > 3_500) {
+            expect(x).toBe(BOSS.x);
+            [top, bottom] = [Math.min(top, y!), Math.max(bottom, y!)];
+          }
+          // No ship can reach it: it is fought with the cannon.
+          expect(x! - RADIUS[BOSS_KIND]!).toBeGreaterThan(BOUNDS.x1 + 1.25);
+          for (const [id, kind, fx] of g.tv().foes) if (kind === DART && !darts.has(id!)) darts.set(id!, Math.abs(fx! - (BOSS.x - RADIUS[BOSS_KIND]!)) < 0.8 ? liftOff(g) : -1);
+          g.advance(50);
+        }
+        expect(top).toBeGreaterThanOrEqual(BOSS.y0 - 0.1);
+        expect(bottom).toBeLessThanOrEqual(BOSS.y1 + 0.1);
+        expect(bottom - top).toBeGreaterThan(3);
+        // The ones first seen at its nose are its own.
+        const fired = [...darts.values()].filter((at) => at >= 0);
+        expect(fired.length).toBeGreaterThanOrEqual(6);
+        fired.slice(1).forEach((at, i) => expect(at - fired[i]!).toBe(BOSS.shotMs));
+        // The wave ends and it is gone with the rest of the sky, for nothing.
+        g.advance(200);
+        expect(bossOf(g)).toBeUndefined();
+        expect(g.tv().ships[0]!.score).toBe(0);
+      }, 1, 'mothership');
+    });
+
+    it('pay for every bolt that lands on the boss, and for bringing it down', () => {
+      play(2, (g) => {
+        g.advance(READY + LAST + BOSS.afterMs + 4_000);
+        // Level with it, and firing: the cannon points straight ahead.
+        const flashes = new Map<number, number>();
+        let down = false;
+        while (timeline(liftOff(g)).phase === 'play' && !down) {
+          const ship = g.tv().ships[0]!;
+          send(g, 'steer', 'y', Math.sign(Math.round((bossOf(g)![3]! - (ship.y - 0.1)) * 3)));
+          send(g, 'gun', 'fire', 1);
+          g.advance(200);
+          for (const f of g.tv().flashes) if (Math.abs(f.x - BOSS.x) < RADIUS[BOSS_KIND]! + 0.3) flashes.set(f.id, f.pts);
+          down = !bossOf(g);
+        }
+        expect(down).toBe(true);
+        const paid = [...flashes.values()];
+        expect(paid.filter((pts) => pts === BOSS_HIT)).toHaveLength(BOSS_HP - 1);
+        expect(paid.filter((pts) => pts === BOSS_HIT + POINTS[BOSS_KIND]!)).toHaveLength(1);
+        expect(g.tv().ships[0]!.score).toBeGreaterThanOrEqual(BOSS_HP * BOSS_HIT + POINTS[BOSS_KIND]! - 100);
+        // It goes up all over, and does not come back.
+        expect(paid.filter((pts) => pts === 0).length).toBeGreaterThanOrEqual(4);
+        g.advance(BOSS.shotMs * 2);
+        expect(bossOf(g)).toBeUndefined();
+      }, 1, 'mothership');
+    });
+
+    it('a crew that works together brings the boss down on most skies, and scores in every sector', () => {
+      let down = 0;
+      for (const seed of SEEDS) {
+        expect(play(2, (g) => void crew(g), seed, 'raiders').scores!.p1).toBeGreaterThan(300);
+        let seen = false;
+        const game = play(2, (g) => {
+          // The crew flies itself a step at a time; the sky is watched between its presses.
+          const advance = g.advance;
+          g.advance = (ms) => {
+            advance(ms);
+            seen ||= g.tv().flashes.some((f) => f.pts === BOSS_HIT + POINTS[BOSS_KIND]!);
+          };
+          crew(g);
+        }, seed, 'mothership');
+        expect(game.scores!.p1).toBeGreaterThan(300);
+        if (seen) down++;
+      }
+      expect(down).toBeGreaterThanOrEqual(4);
+    });
+
+    it('the same presses score about the same against the boss when the internet delivers them late', () => {
+      for (const seed of [1, 2, 3]) {
+        let pressed: ReturnType<typeof crew> = [];
+        const onTime = play(4, (g) => void (pressed = crew(g)), seed, 'mothership').scores!.p1!;
+        const late = (lag: number) => play(4, (g) => {
+          for (const { i, input } of pressed) {
+            if (input.at + lag > g.now()) g.advance(input.at + lag - g.now());
+            if (g.scores === null) g.input(i, input);
+          }
+          while (g.scores === null) g.advance(500);
+        }, seed, 'mothership').scores!.p1!;
+        expect(late(40)).toBe(onTime);
+        for (const lag of [200, 300]) expect(late(lag)).toBeGreaterThan(onTime * 0.7);
+      }
+    });
+
+    it('moves the boss on the TV as the server does: in to its place, then between the ends of its beat', () => {
+      const boss = { k: BOSS_KIND, x: BOSS.x + 0.1, y: BOSS.y1 - 0.01, vx: -BOSS.speed, vy: BOSS.drift };
+      moveFoe(boss, 100);
+      expect(boss).toMatchObject({ x: BOSS.x, vx: 0, vy: -BOSS.drift });
+      // Anything else that low keeps going down.
+      const bug = { k: 0, x: 8, y: BOSS.y1 - 0.01, vx: -2, vy: BOSS.drift };
+      moveFoe(bug, 100);
+      expect(bug.vy).toBe(BOSS.drift);
+    });
+
+    it('tell the phones the same thing in every sector, and keep the views small with the boss in the sky', () => {
+      const pads = LEVELS.map(({ id }) => {
+        const seen: unknown[] = [];
+        let biggest = 0;
+        play(8, (g) => {
+          while (g.scores === null) {
+            g.advance(1_000);
+            seen.push(g.players.map((_, i) => g.pad(i)));
+            biggest = Math.max(biggest, JSON.stringify(g.tv()).length);
+          }
+        }, 1, id);
+        expect(biggest).toBeLessThan(4_000);
+        return seen;
+      });
+      expect(pads[1]).toEqual(pads[0]);
+      expect(pads[2]).toEqual(pads[0]);
     });
   });
 });
