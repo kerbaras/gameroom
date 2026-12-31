@@ -14,7 +14,7 @@ const OUTRO_MS = 3_600;
 export const HOP_MS = 240;
 /** Standing still this long cracks the tile once more. */
 export const STAND_MS = 1_800;
-/** Cracks a tile takes before it starts to break up. */
+/** Cracks a tile takes before it starts to break up, on the first level. */
 export const CRACKS = 3;
 /** From the last crack until the tile is gone. */
 export const BREAK_MS = 900;
@@ -26,9 +26,31 @@ export const LAG_MS = 350;
 /** Falls this close together look like one to the room, so they count as a tie. */
 const TIE_MS = 50;
 export const STOMP_MS = 3_000;
-/** The spring thaw: after this long the ice goes on its own, outside in, so a round always ends. */
+/** The spring thaw on the first level: after this long the ice goes on its own, outside in, so a round always ends. */
 export const THAW_AFTER_MS = 20_000;
-const THAW_GAP_MS = [650, 260] as const;
+/** Tiles a hole cut before the round is never next to: beside one another they would be too wide to leap. */
+const NEXT_TO = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const;
+/** A cut hole has been open water since long before the countdown, so nothing breaks or bobs there on the TV. */
+const CUT_AT = -READY_MS - 60_000;
+
+/** The ice of a rink: how much of it there is to start with, how much it takes, and when it goes. */
+export interface Ice {
+  /** Cracks a tile takes before it starts to break up. */
+  cracks: number;
+  /** The share of the rink that is open water from the start, as fishing holes. */
+  holes: number;
+  thawAfterMs: number;
+  /** The wait between two tiles of the thaw, from its first to its fastest. */
+  thawGapMs: readonly [slow: number, fast: number];
+}
+
+export const LEVELS: Array<{ id: string; name: string; is: Ice }> = [
+  { id: 'open-rink', name: 'Open Rink', is: { cracks: CRACKS, holes: 0, thawAfterMs: THAW_AFTER_MS, thawGapMs: [650, 260] } },
+  // A different rink every round: one tile in seven is a hole to leap or to shove someone into.
+  { id: 'fishing-holes', name: 'Fishing Holes', is: { cracks: CRACKS, holes: 1 / 7, thawAfterMs: THAW_AFTER_MS, thawGapMs: [650, 260] } },
+  // Thin ice that takes a crack less, and a thaw that starts at half the time and eats the rink faster.
+  { id: 'spring-melt', name: 'Spring Melt', is: { cracks: 2, holes: 0, thawAfterMs: 10_000, thawGapMs: [500, 200] } },
+];
 const THROW_FIRST_MS = 1_500;
 export const THROW_MS = 4_000;
 export const BALL_MS = 900;
@@ -90,6 +112,8 @@ interface Rink {
   round: number;
   cols: number;
   rows: number;
+  /** A round saved before there were levels has none: it is on the first. */
+  ice?: Ice;
   tiles: Tile[];
   balls: Ball[];
   thrown: number;
@@ -121,20 +145,46 @@ export function spawns(count: number, cols: number, rows: number): Array<{ x: nu
   return Array.from({ length: count }, (_, i) => ring[Math.floor((i * ring.length) / count)]!);
 }
 
+const iceOf = (rink: Rink): Ice => rink.ice ?? LEVELS[0]!.is;
+
+/**
+ * Which tiles are fishing holes: `share` of the rink, never where someone starts or beside it, never a corner and
+ * never two side by side, so every one can be leapt and everybody's first hop is onto ice.
+ */
+export function holesFor(share: number, cols: number, rows: number, players: number, rng: () => number): Set<number> {
+  const holes = new Set<number>();
+  if (!share) return holes;
+  const starts = spawns(players, cols, rows);
+  const corner = (x: number, y: number) => (x === 0 || x === cols - 1) && (y === 0 || y === rows - 1);
+  const free = Array.from({ length: cols * rows }, (_, i) => i).filter(
+    (i) =>
+      !corner(i % cols, Math.floor(i / cols)) &&
+      starts.every(({ x, y }) => Math.abs(x - (i % cols)) + Math.abs(y - Math.floor(i / cols)) > 1),
+  );
+  for (let want = Math.round(cols * rows * share); want > 0 && free.length; ) {
+    const [i] = free.splice(Math.floor(rng() * free.length), 1) as [number];
+    const [x, y] = [i % cols, Math.floor(i / cols)];
+    if (NEXT_TO.some(([dx, dy]) => x + dx >= 0 && x + dx < cols && holes.has((y + dy) * cols + x + dx))) continue;
+    holes.add(i);
+    want--;
+  }
+  return holes;
+}
+
 const tileAt = ({ cols, rows, tiles }: Rink, x: number, y: number): Tile | undefined =>
   x < 0 || y < 0 || x >= cols || y >= rows ? undefined : tiles[y * cols + x];
 const holds = (tile: Tile | undefined, at: number): boolean => !!tile && (tile.goneAt === 0 || at <= tile.goneAt);
 const dry = ({ bodies }: Lake): Skater[] => Object.values(bodies).filter((k) => k.fellAt === 0);
 
-function breakUp(tile: Tile, t: number): void {
+function breakUp(rink: Rink, tile: Tile, t: number): void {
   if (tile.goneAt) return;
-  tile.cracks = CRACKS;
+  tile.cracks = iceOf(rink).cracks;
   tile.goneAt = t + BREAK_MS;
 }
 
 function crack(rink: Rink, x: number, y: number, t: number): void {
   const tile = tileAt(rink, x, y);
-  if (tile && !tile.goneAt && ++tile.cracks >= CRACKS) breakUp(tile, t);
+  if (tile && !tile.goneAt && ++tile.cracks >= iceOf(rink).cracks) breakUp(rink, tile, t);
 }
 
 /** Decides the round once at most one skater is dry: a point for every player each one outlasted. */
@@ -148,7 +198,7 @@ function settle(lake: Lake, t: number): void {
   for (const k of dry(lake)) {
     const tile = tileAt(map, k.x, k.y);
     // Whoever is left keeps the ice under their feet.
-    if (tile?.goneAt) Object.assign(tile, { cracks: CRACKS - 1, goneAt: 0 });
+    if (tile?.goneAt) Object.assign(tile, { cracks: iceOf(map).cracks - 1, goneAt: 0 });
   }
 }
 
@@ -213,11 +263,11 @@ function thaw(rink: Rink, t: number, rng: () => number): void {
     .map((tile, i) => ({ tile, d: Math.max(Math.abs((i % cols) - cx) / cx, Math.abs(Math.floor(i / cols) - cy) / cy) }))
     .filter(({ tile }) => tile.goneAt === 0)
     .sort((a, b) => b.d - a.d);
-  const [slow, fast] = THAW_GAP_MS;
-  rink.thawAt = t + Math.max(fast, slow - (t - THAW_AFTER_MS) / 25);
+  const { thawAfterMs, thawGapMs: [slow, fast] } = iceOf(rink);
+  rink.thawAt = t + Math.max(fast, slow - (t - thawAfterMs) / 25);
   if (!far.length) return;
   const rim = far.filter(({ d }) => d > far[0]!.d - 0.2);
-  breakUp(rim[Math.floor(rng() * rim.length)]!.tile, t);
+  breakUp(rink, rim[Math.floor(rng() * rim.length)]!.tile, t);
 }
 
 /** Drops everyone whose tile has been gone for `LAG_MS`, and with them whoever's went at nearly the same moment. */
@@ -257,11 +307,13 @@ export const thinIce = game({
   blurb: 'Swipe to hop, tap to stomp. Every step cracks the ice. Stay dry.',
   players: [2, 8],
 })
-  .world({
-    map(_rng, players, round): Rink {
+  .levels(LEVELS)
+  .world((ice) => ({
+    map(rng, players, round): Rink {
       const { cols, rows } = rinkFor(players);
-      const tiles = Array.from({ length: cols * rows }, () => ({ cracks: 0, goneAt: 0 }));
-      return { round, cols, rows, tiles, balls: [], thrown: 0, thawAt: THAW_AFTER_MS, overAt: 0, left: [] };
+      const holes = holesFor(ice.holes, cols, rows, players, rng);
+      const tiles = Array.from({ length: cols * rows }, (_, i) => ({ cracks: 0, goneAt: holes.has(i) ? CUT_AT : 0 }));
+      return { round, cols, rows, ice, tiles, balls: [], thrown: 0, thawAt: ice.thawAfterMs, overAt: 0, left: [] };
     },
     spawn(i, count, { round, cols, rows }): Skater {
       return {
@@ -280,7 +332,7 @@ export const thinIce = game({
       settle(lake, at);
     },
     physics: { stepMs: STEP_MS, viewMs: VIEW_MS, step: (lake, t, rng) => step(lake, t + STEP_MS, rng) },
-  })
+  }))
   .round({ count: ROUNDS, readyMs: READY_MS, playMs: PLAY_MS, outroMs: OUTRO_MS, score: (k) => k.won, over: ({ map }) => map.overAt > 0 })
   .control('hop', swipe('Swipe to hop'), (k, dir, lake, ctx) => {
     if (ctx.t < 0 || lake.map.overAt || k.fellAt) return;
@@ -308,7 +360,9 @@ export const thinIce = game({
       return {
         round,
         startsAt,
-        thawAt: startsAt + THAW_AFTER_MS,
+        thawAt: startsAt + iceOf(map).thawAfterMs,
+        /** Cracks a tile takes here, for the TV to draw thin ice as thin. */
+        cracks: iceOf(map).cracks,
         overAt: onClock(map.overAt),
         cols: map.cols,
         rows: map.rows,

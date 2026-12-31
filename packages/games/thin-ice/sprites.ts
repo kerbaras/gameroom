@@ -58,9 +58,15 @@ const CRACKS: Array<Array<[number, number]>> = [
   Array.from({ length: 24 }, (_, i) => [4 + i, 16 + ZIG[(i + 3) % ZIG.length]!]),
 ];
 const floes: HTMLCanvasElement[] = [];
-/** One tile of the rink, a floe of the kit's frost with 0, 1 or 2 cracks across it. */
-export function floe(cracks: number): HTMLCanvasElement | undefined {
-  const n = Math.min(Math.max(cracks, 0), CRACKS.length);
+/** How much of the lake shows through thin ice. */
+const THIN = 0.38;
+/**
+ * One tile of the rink, a floe of the kit's frost with 0, 1 or 2 cracks across it. A `thin` one lets the water
+ * under it show through everywhere but its rim.
+ */
+export function floe(cracks: number, thin = false): HTMLCanvasElement | undefined {
+  const drawn = Math.min(Math.max(cracks, 0), CRACKS.length);
+  const n = drawn + (thin ? CRACKS.length + 1 : 0);
   const frost = sheet('terrain-top');
   if (!frost) return undefined;
   if (!floes[n]) {
@@ -68,7 +74,13 @@ export function floe(cracks: number): HTMLCanvasElement | undefined {
     c.width = c.height = TILE;
     const g = c.getContext('2d')!;
     g.drawImage(frost, ...tile('frost', 0), 0, 0, TILE, TILE);
-    for (const crack of CRACKS.slice(0, n)) {
+    if (thin) {
+      g.globalCompositeOperation = 'destination-out';
+      g.fillStyle = `rgb(0 0 0 / ${THIN})`;
+      g.fillRect(3, 3, TILE - 6, TILE - 6);
+      g.globalCompositeOperation = 'source-over';
+    }
+    for (const crack of CRACKS.slice(0, drawn)) {
       // The kit's frost ink, with its rim light on the far side.
       for (const [colour, dx] of [['#ffffff', 1], ['#353c94', 0]] as const) {
         g.fillStyle = colour;
