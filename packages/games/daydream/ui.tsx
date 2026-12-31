@@ -79,20 +79,19 @@ function tvHeadline(view: TvView, teller: Player | undefined, seconds: number): 
             is the storyteller
           </>
         ),
-        sub: `Choose a card on your phone and give it a clue · ${seconds}`,
+        sub: `Choose a card on your phone and give it a clue\u00a0·\u00a0${seconds}`,
       };
     case 'pick':
       return {
         title: <Clue view={view} teller={teller} />,
-        sub: `Everyone else: flick up ${view.need === 1 ? 'the card that fits' : `${view.need} cards that fit`} the clue · ${seconds}.${waiting}`,
+        sub: `Everyone else: flick up ${view.need === 1 ? 'the card that fits' : `${view.need} cards that fit`} the clue\u00a0·\u00a0${seconds}.${waiting}`,
       };
     case 'vote':
-      return { title: <Clue view={view} teller={teller} />, sub: `Which card is ${name}'s? Vote on your phone · ${seconds}.${waiting}` };
+      return { title: <Clue view={view} teller={teller} />, sub: `Which card is ${name}'s? Vote on your phone\u00a0·\u00a0${seconds}.${waiting}` };
     case 'reveal': {
       const story = view.lineup.findIndex((l) => l.card === view.storyCard);
-      const found = view.lineup[story]?.voters.length ?? 0;
-      const guessers = Object.keys(view.scores).length - 1;
-      const verdict = found === 0 ? 'Nobody found it' : found === guessers ? 'Everybody found it' : `${found} of ${guessers} found it`;
+      const { count, of } = view.found ?? { count: 0, of: 0 };
+      const verdict = count === 0 ? 'Nobody found it' : count === of ? 'Everybody found it' : `${count} of ${of} found it`;
       return { title: <Clue view={view} teller={teller} />, sub: `${name}'s card was number ${story + 1}. ${verdict}.` };
     }
     case 'skip':
