@@ -23,6 +23,11 @@
 }
 .hst__floor { background: url('./art/floor.png') calc(var(--tile) / 15 * 100%) 0 / 1600% 100%; }
 .hst__wall { background: url('./art/wall.png') 0 0 / 100% 100%; margin-top: calc(var(--c) * 0.19); box-shadow: 0 calc(var(--c) * -0.1) 0 #997aca; }
+/* Each building is laid in its own stone: the bank in steel plate, the casino in green baize and red velvet. */
+.hst__vault--bank .hst__floor { background-image: url('./art/floor-bank.png'); }
+.hst__vault--bank .hst__wall { background-image: url('./art/wall-bank.png'); box-shadow: 0 calc(var(--c) * -0.1) 0 #6f8fd6; }
+.hst__vault--casino .hst__floor { background-image: url('./art/floor-casino.png'); }
+.hst__vault--casino .hst__wall { background-image: url('./art/wall-casino.png'); box-shadow: 0 calc(var(--c) * -0.1) 0 #e2607f; }
 .hst__stairs {
   margin: calc(var(--c) * -1.5) 0 0 calc(var(--c) * -0.75); width: calc(var(--c) * 2.5); height: calc(var(--c) * 3);
   background: url('./art/stairs.png') 0 0 / 100% 100%;

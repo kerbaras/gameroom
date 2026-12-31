@@ -1,40 +1,36 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import type { GameUi } from '@tapup/engine/game-sdk';
+import { useState, type CSSProperties } from 'react';
+import type { ControlInput, SwipeDir } from '@tapup/engine';
+import type { GameUi, SceneProps } from '@tapup/engine/game-sdk';
 import { AvatarSprite } from '@tapup/engine/client/avatar';
 import { useTicker } from '@tapup/engine/client/clock';
-import { GestureSurface, type SwipeDir } from '@tapup/engine/client/gestures';
 import { CueSprite, EffectSprite, PropSprite } from '@tapup/engine/client/sprites';
-import { DRAW, HOME, NODES, PATCHES, STARS_TO_WIN, TOYS, type Team, type toyboxTussle } from './logic';
+import { DRAW, STARS_TO_WIN, TOYS, aimNote, aimScene, turnAim, type AimAhead, type ToyHand, type toyboxTussle } from './logic';
+import { MAPS } from './maps';
 import { Unit, type UnitClip } from './unit';
 import './toybox-tussle.css';
 
 type TvView = ReturnType<typeof toyboxTussle.tvView>;
-type PadView = ReturnType<typeof toyboxTussle.padView>;
-type Input = { place: { toy: number; node: number } } | { draw: true } | { cursor: 'bag' | { toy: number; node: number | null } };
 
 /** The card that draws toys instead of dropping one. */
 const BAG = 'bag';
-const DOUBLE_TAP_MS = 500;
 
 const MAT_W = 100;
 const MAT_H = 64;
-const TEAM_NAMES = ['Red Box', 'Blue Box'] as const;
-/** Each team's avatar colour (Cherry, Sky), for the kit props that carry one. */
-const TEAM_COLORS = [7, 3] as const;
-/** The colour of a gem nobody has won yet (Honey). */
+/** The avatar colour of each toy box (Cherry, Sky, Lilac, Honey), for the kit props that carry one. */
+const SIDE_COLORS = [7, 3, 5, 4] as const;
+/** A gem nobody has won yet; the stylesheet takes its colour away. */
 const OPEN_COLOR = 4;
-const at = (node: number): CSSProperties => ({ left: `${NODES[node]![0]}%`, top: `${(NODES[node]![1] / MAT_H) * 100}%` });
 const secondsLeft = (until: number, now: number) => Math.max(0, Math.ceil((until - now) / 1000));
 
 /**
- * A toy on the mat, on its team's pad. It hops onto an empty spot; onto a weaker toy it lands a punch (the sneaky
- * Chick a slash) and the toy underneath is knocked away. `mood` is how it takes the end of the game.
+ * A toy on the mat, on its side's pad. It hops onto an empty spot; onto a weaker toy it lands a punch (the sneaky
+ * Chick a slash) and the toy underneath is knocked away. `flip` turns it to face left. `mood` is how it takes the end of the game.
  */
-function Toy({ toy, team, covered, mood }: { toy: number; team: Team; covered?: number; mood?: UnitClip }) {
+function Toy({ toy, side, flip, covered, mood }: { toy: number; side: number; flip: boolean; covered?: number; mood?: UnitClip }) {
   const [clip, setClip] = useState<UnitClip>(covered === undefined ? 'jump' : 'punch');
   const [knocked, setKnocked] = useState(covered !== undefined);
   return (
-    <span className={`tt-toy tt-toy--${team}`} data-toy={toy}>
+    <span className={`tt-toy tt-toy--${side}${flip ? ' tt-toy--flip' : ''}`} data-toy={toy}>
       {knocked && <Unit className="tt-toy__unit tt-toy__unit--out" toy={covered!} clip="hit" play onEnd={() => setKnocked(false)} />}
       <Unit className="tt-toy__unit" toy={toy} clip={mood ?? clip} play label onEnd={() => setClip('idle')} />
       <EffectSprite className="tt-toy__fx" name={covered === undefined ? 'landing' : toy === 1 ? 'slash' : 'impact'} />
@@ -43,27 +39,58 @@ function Toy({ toy, team, covered, mood }: { toy: number; team: Team; covered?: 
   );
 }
 
-/** A spot in words, for screen readers. */
-function spotName(view: PadView, node: number): string {
-  if (HOME.includes(node)) return 'the other toy box';
-  const top = view.spots[node];
-  if (!top) return 'an empty spot';
-  return `${top.team === view.team ? 'your' : 'their'} ${TOYS[top.toy - 1]!.name}`;
+const cardName = (card: number | typeof BAG, copies: number) =>
+  card === BAG ? 'The toy bag' : `${TOYS[card - 1]!.name}, strength ${card}${copies > 1 ? `, ${copies} in hand` : ''}`;
+
+/** What a tap does now, for screen readers. */
+function aimText({ held, side, spot }: ToyHand): string {
+  if (held === BAG) return `Tap to draw ${DRAW} toys.`;
+  if (!spot) return 'Nowhere to drop it.';
+  const { at, of, box, top } = spot;
+  const where = box ? "a rival's toy box" : top ? `${top.side === side ? 'your' : "a rival's"} ${TOYS[top.toy - 1]!.name}` : 'an empty spot';
+  return `Aimed at ${where}, spot ${at} of ${of}.`;
 }
 
-function ending(view: TvView): string {
+function Card({ card, copies, node, stuck, play }: { card: number | typeof BAG; copies: number; node?: number | null; stuck?: boolean; play?: boolean }) {
+  return (
+    <div
+      className={`tt-pad__card${card === BAG ? ' tt-pad__card--bag' : ''}${stuck ? ' tt-pad__card--stuck' : ''}`}
+      data-testid="tt-pad-card"
+      data-card={card}
+      data-node={node ?? undefined}
+      aria-hidden
+    >
+      {card === BAG ? (
+        <b className="tt-pad__plus">+{DRAW}</b>
+      ) : (
+        <>
+          <Unit toy={card} clip="idle" play={play} />
+          <b className="tt-pad__rank">{card}</b>
+          {copies > 1 && <i className="tt-pad__copies">×{copies}</i>}
+        </>
+      )}
+    </div>
+  );
+}
+
+function ending(view: TvView, nameOf: (side: number) => string): string {
   if (view.winner === null) return 'A draw!';
-  const name = TEAM_NAMES[view.winner];
-  if (view.ending === 'box') return `${name} stormed the toy box!`;
+  const name = nameOf(view.winner);
+  if (view.ending === 'box') return `${name} stormed ${nameOf(MAPS[view.sides.length]!.homes.indexOf(view.last!.node!))}'s toy box!`;
   if (view.ending === 'stars') return `${name} grabbed ${STARS_TO_WIN} gems!`;
-  if (view.ending === 'left') return `${name} wins: the other side went home`;
+  if (view.ending === 'left') return `${name} wins: everyone else went home`;
   return `No moves left: ${name} wins on gems`;
 }
 
-export const toyboxTussleUi: GameUi<Input, TvView, PadView> = {
+export const toyboxTussleUi: GameUi<ControlInput, TvView> = {
   Tv({ view, players, now }) {
     useTicker(250);
     const byId = new Map(players.map((p) => [p.id, p]));
+    const { nodes, homes, patches } = MAPS[view.sides.length]!;
+    const at = (node: number): CSSProperties => ({ left: `${nodes[node]![0]}%`, top: `${(nodes[node]![1] / MAT_H) * 100}%` });
+    /** Whether a side plays from the right half of the mat, facing left. */
+    const onRight = (side: number) => nodes[homes[side]!]![0] > MAT_W / 2;
+    const nameOf = (side: number) => byId.get(view.sides[side] ?? '')?.name ?? 'Someone';
     const seconds = secondsLeft(view.deadline, now());
     const mover = view.last ? byId.get(view.last.by) : undefined;
     const aToy = (toy?: number) => {
@@ -86,19 +113,19 @@ export const toyboxTussleUi: GameUi<Input, TvView, PadView> = {
     const walker = byId.get(stormed ? view.last!.by : (view.turn ?? ''));
     // Null while the player points at the bag, which leaves them standing at their own toy box.
     const aimed = view.cursor;
-    const walkerNode = stormed ? view.last!.node! : (aimed ?? HOME[view.turnTeam]);
+    const walkerNode = stormed ? view.last!.node! : (aimed ?? homes[view.turnSide]!);
 
     return (
-      <div className={`tt tt--turn${view.turnTeam}`} data-phase={view.phase}>
+      <div className={`tt tt--turn${view.turnSide}${onRight(view.turnSide) ? ' tt--flip' : ''}`} data-phase={view.phase} data-map={view.sides.length}>
         <header className="tt__top">
           <div className="tt__middle">
             <h1 className="tt__title">Toybox Tussle</h1>
             <p className="tt__news" data-testid="tt-news">
-              {view.phase === 'done' ? ending(view) : news}
+              {view.phase === 'done' ? ending(view, nameOf) : news}
               {view.phase === 'play' && view.last?.stars ? (
                 <b className="tt__won">
                   +{view.last.stars}
-                  <PropSprite name="gem" color={TEAM_COLORS[view.teams[0].includes(view.last.by) ? 0 : 1]} />
+                  <PropSprite name="gem" color={SIDE_COLORS[view.sides.indexOf(view.last.by)]} />
                 </b>
               ) : null}
             </p>
@@ -109,80 +136,82 @@ export const toyboxTussleUi: GameUi<Input, TvView, PadView> = {
             )}
           </div>
         </header>
-        {([0, 1] as const).map((team) => (
-          <section key={team} className={`tt__team tt__team--${team}${view.phase === 'play' && view.turnTeam === team ? ' tt__team--turn' : ''}`}>
-            <h2 className="tt__team-name">{TEAM_NAMES[team]}</h2>
-            <p className="tt__stars" data-testid={`tt-stars-${team}`}>
-              <PropSprite className="tt__gem" name="gem" color={TEAM_COLORS[team]} play={view.phase === 'play' && view.turnTeam === team} />
-              <b>{view.stars[team]}</b>
-              <small>/ {STARS_TO_WIN}</small>
-            </p>
-            <ul className="tt__crew">
-              {view.teams[team].map((id) => {
+        {[false, true].map((right) => (
+          <div key={String(right)} className={`tt__column tt__column--${right ? 'right' : 'left'}`}>
+            {view.sides
+              .map((id, side) => ({ id, side, y: nodes[homes[side]!]![1] }))
+              .filter(({ side }) => onRight(side) === right)
+              .sort((a, b) => a.y - b.y)
+              .map(({ id, side }) => {
+                // The panel of a player who left keeps its place, so the others stay beside their toy boxes.
+                if (id === null) return <section key={side} className="tt__side tt__side--gone" />;
                 const player = byId.get(id);
-                const action = view.phase === 'done' ? (view.winner === null ? 'idle' : view.winner === team ? 'win' : 'lose') : id === view.turn ? 'ready' : 'idle';
+                const turn = id === view.turn;
+                const action = view.phase === 'done' ? (view.winner === null ? 'idle' : view.winner === side ? 'win' : 'lose') : turn ? 'ready' : 'idle';
                 return (
-                  <li
-                    key={id}
-                    className={id === view.turn ? 'tt__mate tt__mate--turn' : 'tt__mate'}
-                    style={{ '--player': player?.color } as CSSProperties}
-                    data-testid="tt-mate"
-                    data-action={action}
-                  >
-                    {player && <AvatarSprite className="tt__mate-avatar" avatar={player.avatar} label={player.name} action={action} play={action !== 'idle'} />}
-                    <span className="tt__mate-name">{player?.name}</span>
-                    <i>{view.hands[id] ?? 0}</i>
-                  </li>
+                  <section key={side} className={`tt__side tt__side--${side}${turn ? ' tt__side--turn' : ''}`}>
+                    <p className="tt__stars" data-testid={`tt-stars-${side}`}>
+                      <PropSprite className="tt__gem" name="gem" color={SIDE_COLORS[side]} play={turn} />
+                      <b>{view.stars[side]}</b>
+                      <small>/ {STARS_TO_WIN}</small>
+                    </p>
+                    <p className={`tt__mate${turn ? ' tt__mate--turn' : ''}`} style={{ '--player': player?.color } as CSSProperties} data-testid="tt-mate" data-action={action}>
+                      {player && <AvatarSprite className="tt__mate-avatar" avatar={player.avatar} label={player.name} action={action} play={action !== 'idle'} />}
+                      <span className="tt__mate-name">{player?.name}</span>
+                      <i>{view.hands[id] ?? 0}</i>
+                    </p>
+                  </section>
                 );
               })}
-            </ul>
-          </section>
+          </div>
         ))}
 
         <div className="tt__mat">
           <svg className="tt__lines" viewBox={`0 0 ${MAT_W} ${MAT_H}`} preserveAspectRatio="none" aria-hidden>
-            {PATCHES.map((patch, i) => (
+            {patches.map((patch, i) => (
               <polygon
                 key={i}
                 className={`tt__patch${view.patches[i] === null ? '' : ` tt__patch--${view.patches[i]}`}`}
-                points={patch.corners.map((n) => NODES[n]!.join(',')).join(' ')}
+                points={patch.corners.map((n) => nodes[n]!.join(',')).join(' ')}
               />
             ))}
           </svg>
           <div className="tt__paths" />
-          {PATCHES.map((patch, i) => {
-            const x = patch.corners.reduce((sum, n) => sum + NODES[n]![0], 0) / patch.corners.length;
-            const y = patch.corners.reduce((sum, n) => sum + NODES[n]![1], 0) / patch.corners.length;
+          {patches.map((patch, i) => {
+            const [x, y] = patch.middle;
             const owner = view.patches[i] ?? null;
+            // Nobody can win the gems beside the toy box of a player who left.
+            if (owner === null && patch.corners.some((n) => view.sides[homes.indexOf(n)] === null)) return null;
             return (
-              <span key={i} role="img" aria-label={`${patch.stars} ${patch.stars === 1 ? 'gem' : 'gems'}`} className={`tt__prize tt__prize--${patch.stars}${y > MAT_H / 2 ? ' tt__prize--up' : ''}${owner === null ? '' : ' tt__prize--won'}`} style={{ left: `${x}%`, top: `${(y / MAT_H) * 100}%` }}>
+              <span key={i} role="img" aria-label={`${patch.stars} ${patch.stars === 1 ? 'gem' : 'gems'}`} className={`tt__prize tt__prize--${patch.stars}${y > MAT_H / 2 ? ' tt__prize--up' : ''}${owner === null ? ' tt__prize--open' : ' tt__prize--won'}`} style={{ left: `${x}%`, top: `${(y / MAT_H) * 100}%` }}>
                 {Array.from({ length: patch.stars }, (_, gem) => (
-                  <PropSprite key={gem} name="gem" color={owner === null ? OPEN_COLOR : TEAM_COLORS[owner]} />
+                  <PropSprite key={gem} name="gem" color={owner === null ? OPEN_COLOR : SIDE_COLORS[owner]} />
                 ))}
                 {owner !== null && <EffectSprite className="tt__prize-fx" name="burst" />}
               </span>
             );
           })}
-          {NODES.map((_, n) => {
-            const home = HOME.indexOf(n);
+          {nodes.map((_, n) => {
+            const home = homes.indexOf(n);
             const top = view.spots[n];
             const fresh = view.last?.node === n;
             return (
               <div
                 key={n}
-                className={`tt__node${home >= 0 ? ` tt__node--box tt__node--box${home}` : ''}${aimed === n ? ' tt__node--cursor' : view.open.includes(n) ? ' tt__node--open' : ''}${fresh ? ' tt__node--fresh' : ''}`}
+                className={`tt__node${home >= 0 ? ` tt__node--box tt__node--box${home}${view.sides[home] === null ? ' tt__node--shut' : ''}` : ''}${aimed === n ? ' tt__node--cursor' : view.open.includes(n) ? ' tt__node--open' : ''}${fresh ? ' tt__node--fresh' : ''}`}
                 style={at(n)}
                 data-testid={aimed === n ? 'tt-cursor' : undefined}
                 data-node={n}
               >
-                {home >= 0 && <PropSprite className="tt__chest" name="chest" label={`${TEAM_NAMES[home as Team]}'s toys`} />}
+                {home >= 0 && view.sides[home] !== null && <PropSprite className="tt__chest" name="chest" label={`${nameOf(home)}'s toys`} />}
                 {top && (
                   <Toy
-                    key={`${top.team}-${top.toy}`}
+                    key={`${top.side}-${top.toy}`}
                     toy={top.toy}
-                    team={top.team}
+                    side={top.side}
+                    flip={onRight(top.side)}
                     covered={fresh && view.last?.kind === 'cover' ? view.last.covered : undefined}
-                    mood={view.winner === null ? undefined : view.winner === top.team ? 'win' : 'lose'}
+                    mood={view.winner === null ? undefined : view.winner === top.side ? 'win' : 'lose'}
                   />
                 )}
               </div>
@@ -191,7 +220,7 @@ export const toyboxTussleUi: GameUi<Input, TvView, PadView> = {
           {walker && (
             <div
               key={walker.id}
-              className={`tt__walker${HOME.includes(walkerNode) ? ' tt__walker--box' : view.spots[walkerNode] ? ' tt__walker--toy' : ''}`}
+              className={`tt__walker${homes.includes(walkerNode) ? ' tt__walker--box' : view.spots[walkerNode] ? ' tt__walker--toy' : ''}${nodes[walkerNode]![0] > MAT_W / 2 ? ' tt__walker--right' : ''}`}
               style={at(walkerNode)}
               data-testid="tt-walker"
               data-node={walkerNode}
@@ -239,109 +268,35 @@ export const toyboxTussleUi: GameUi<Input, TvView, PadView> = {
     );
   },
 
-  Pad({ view, send }) {
-    // What the phone holds: one of the toys in hand, or the bag to draw from.
-    const [pick, setPick] = useState<number | typeof BAG | null>(null);
-    const [aim, setAim] = useState<number | null>(null);
-    // Set between the tap and the server's answer, so a slow link cannot drop the same toy twice.
-    const [sent, setSent] = useState(false);
-    useEffect(() => setSent(false), [view]);
-
-    const team = view.team ?? 0;
-    const live = view.myTurn && view.phase === 'play' && !sent;
-    const spotsOf = (toy: number) => view.targets[view.hand.indexOf(toy)] ?? [];
-    const usable = (item: number | typeof BAG) => (item === BAG ? view.canDraw : spotsOf(item).length > 0);
-    // Copies of a toy share a card, and the bag is the last card whenever it can be drawn from.
-    const cards: Array<number | typeof BAG> = [...new Set(view.hand), ...(view.canDraw || view.hand.length === 0 ? [BAG] as const : [])];
-    // Until the player picks, the card is one that can be played, so a tap with no swipe always does something.
-    const held = pick !== null && cards.includes(pick) ? pick : (cards.find(usable) ?? cards[0]!);
-    useEffect(() => {
-      if (!view.myTurn) return;
-      navigator.vibrate?.([30, 50, 30]);
-      if (!usable(held)) setPick(null);
-      // The hand changes with every move, so a Tabby's second go opens like a turn does.
-    }, [view.myTurn, view.hand.length]);
-
-    // Spots run top to bottom the way the TV shows them, and the aim opens on the one closest to the other toy box.
-    const spots = held === BAG ? [] : [...spotsOf(held)].sort((a, b) => NODES[a]![1] - NODES[b]![1] || NODES[a]![0] - NODES[b]![0]);
-    const goal = NODES[HOME[team === 0 ? 1 : 0]]!;
-    const reach = (n: number) => Math.hypot(NODES[n]![0] - goal[0], NODES[n]![1] - goal[1]);
-    const node = aim !== null && spots.includes(aim) ? aim : (spots.reduce<number | null>((best, n) => (best === null || reach(n) < reach(best) ? n : best), null));
-
-    useEffect(() => {
-      if (live) send({ cursor: held === BAG ? BAG : { toy: held, node } });
-    }, [live, held, node]);
-
-    const swipe = (dir: SwipeDir) => {
-      if (dir === 'left' || dir === 'right') {
-        if (cards.length < 2) return;
-        setPick(cards[(cards.indexOf(held) + (dir === 'right' ? 1 : cards.length - 1)) % cards.length]!);
-      } else {
-        if (node === null || spots.length < 2) return;
-        setAim(spots[(spots.indexOf(node) + (dir === 'down' ? 1 : spots.length - 1)) % spots.length]!);
-      }
-      navigator.vibrate?.(5);
-    };
-    // A Tabby keeps the turn, and a hurried second tap is not a second move.
-    const acted = useRef(0);
-    const act = () => {
-      if (!live || Date.now() - acted.current < DOUBLE_TAP_MS) return;
-      if (!usable(held)) {
-        navigator.vibrate?.([20, 40, 20]);
-        return;
-      }
-      setSent(true);
-      acted.current = Date.now();
-      send(held === BAG ? { draw: true } : { place: { toy: held, node: node! } });
-      navigator.vibrate?.(10);
-    };
-
-    if (view.team === null) return <p className="tt-pad__late">You join the next game. Watch the TV.</p>;
-
-    const copies = held === BAG ? 0 : view.hand.filter((toy) => toy === held).length;
-    const what = held === BAG ? 'The toy bag' : `${TOYS[held - 1]!.name}, strength ${held}${copies > 1 ? `, ${copies} in hand` : ''}`;
-    const does = !view.myTurn
-      ? 'Wait for your turn.'
-      : held === BAG
-        ? view.canDraw
-          ? `Tap to draw ${DRAW} toys.`
-          : 'Nothing to draw.'
-        : node === null
-          ? 'Nowhere to drop it.'
-          : `Aimed at ${spotName(view, node)}, spot ${spots.indexOf(node) + 1} of ${spots.length}. Swipe up or down to pick a spot, tap to drop it.`;
-
-    return (
-      <GestureSurface
-        className={`tt-pad tt-pad--${team}`}
-        data-state={live ? 'turn' : 'wait'}
-        aria-label={`${what}, card ${cards.indexOf(held) + 1} of ${cards.length}. ${does} Swipe left or right to pick a card.`}
-        onSwipe={swipe}
-        onTap={act}
-      >
-        <div
-          key={held}
-          className={`tt-pad__card${held === BAG ? ' tt-pad__card--bag' : ''}${view.myTurn && !usable(held) ? ' tt-pad__card--stuck' : ''}`}
-          data-testid="tt-pad-card"
-          data-card={held}
-          data-node={held === BAG ? undefined : (node ?? undefined)}
-          aria-hidden
-        >
-          {held === BAG ? (
-            <b className="tt-pad__plus">+{DRAW}</b>
-          ) : (
-            <>
-              <Unit toy={held} clip="idle" play={live} />
-              <b className="tt-pad__rank">{held}</b>
-              {copies > 1 && <i className="tt-pad__copies">×{copies}</i>}
-            </>
-          )}
+  Scene({ scene }: SceneProps<ToyHand>) {
+    const { side, cards, held } = scene;
+    if (held === null) {
+      return (
+        <div className={`tt-pad tt-pad--${side} tt-pad--wait`} role="img" aria-label={`Your toys: ${cards.map(({ card, copies }) => cardName(card, copies)).join('; ') || 'none'}`}>
+          {cards.map((card) => <Card key={card.card} {...card} />)}
         </div>
+      );
+    }
+    const at = cards.findIndex(({ card }) => card === held);
+    return (
+      <div className={`tt-pad tt-pad--${side}`}>
+        <Card key={held} {...cards[at]!} node={scene.node} stuck={held !== BAG && scene.node === null} play />
         <ol className="tt-pad__dots" aria-hidden>
-          {cards.map((card) => (
+          {cards.map(({ card }) => (
             <li key={card} className={card === held ? 'tt-pad__dot tt-pad__dot--on' : 'tt-pad__dot'} data-testid="tt-pad-dot" data-card={card} />
           ))}
         </ol>
-      </GestureSurface>
+        <p className="tt-pad__say" role="status">{`${cardName(held, cards[at]!.copies)}, card ${at + 1} of ${cards.length}. ${aimText(scene)}`}</p>
+      </div>
     );
+  },
+
+  ahead(view, control, value) {
+    if (!view.ahead) return view;
+    // The card is dropped: it no longer turns.
+    if (control !== 'aim') return { ...view, ahead: undefined };
+    const { choices, aim } = view.ahead as AimAhead;
+    const next = { choices, aim: turnAim({ choices, aim }, value as SwipeDir) };
+    return { ...view, note: aimNote(next.aim), scene: { ...(view.scene as ToyHand), ...aimScene(next) }, ahead: next };
   },
 };

@@ -21,10 +21,10 @@ let server: ChildProcess | undefined;
 // Each test runs the one server on the one port.
 test.describe.configure({ mode: 'serial' });
 
-async function serve(assets = BUILT) {
+async function serve(assets = BUILT, script = 'apps/api/worker/index.ts') {
   server = spawn(
     'node_modules/.bin/wrangler',
-    ['dev', '-c', 'apps/api/wrangler.jsonc', '--assets', assets, '--port', String(PORT), '--inspector-port', String(PORT + 6000), '--persist-to', STATE],
+    ['dev', script, '-c', 'apps/api/wrangler.jsonc', '--assets', assets, '--port', String(PORT), '--inspector-port', String(PORT + 6000), '--persist-to', STATE],
     // wrangler runs the server in a child of its own: a group of its own lets both be stopped.
     { stdio: 'ignore', detached: true },
   );
@@ -46,22 +46,20 @@ const buildOf = async (page: Page) => (await page.locator('script[type="module"]
 
 /**
  * The next deploy's files: a build names its scripts by their content, so the same code with its first script under a
- * new name is one. The script before stays beside it, as `scripts/keep-old-assets.mjs` leaves it. The game scripts
- * import the first one by name, so they follow it: a page still on the build before must not fetch one after this.
- * Returns the new script's name.
+ * new name is one. The game scripts import it by name, so each has a new name too, as in a real build: the browser keeps
+ * the ones it has fetched, and one of the build before would start that build's page inside this one. The scripts before
+ * stay beside them, as `scripts/keep-old-assets.mjs` leaves them. Returns the new page script's name.
  */
 function nextBuild(): string {
   rmSync(NEXT_BUILD, { recursive: true, force: true });
   cpSync(BUILT, NEXT_BUILD, { recursive: true });
+  const assets = `${NEXT_BUILD}/assets`;
+  const scripts = readdirSync(assets).filter((file) => file.endsWith('.js'));
+  const nextOf = (script: string) => script.replace(/\.js$/, '-next.js');
+  const renamed = (text: string) => scripts.reduce((all, script) => all.replaceAll(script, nextOf(script)), text);
+  for (const script of scripts) writeFileSync(`${assets}/${nextOf(script)}`, renamed(readFileSync(`${assets}/${script}`, 'utf8')));
   const html = readFileSync(`${NEXT_BUILD}/index.html`, 'utf8');
-  const entry = entryOf(html);
-  const next = `${entry}-next`;
-  const renamed = (text: string) => text.replaceAll(`${entry}.js`, `${next}.js`);
-  for (const name of readdirSync(`${NEXT_BUILD}/assets`).filter((file) => file.endsWith('.js'))) {
-    const file = `${NEXT_BUILD}/assets/${name}`;
-    if (name !== `${entry}.js`) writeFileSync(file, renamed(readFileSync(file, 'utf8')));
-  }
-  cpSync(`${NEXT_BUILD}/assets/${entry}.js`, `${NEXT_BUILD}/assets/${next}.js`);
+  const next = `${entryOf(html)}-next`;
   writeFileSync(`${NEXT_BUILD}/index.html`, renamed(html));
   return next;
 }
@@ -208,7 +206,8 @@ async function openJoinScreen(browser: Browser, code: string) {
 async function startCountUp(tv: Page, ann: Page, bob: Page) {
   await chooseGame(ann, 'Count Up');
   await gesture(ann.getByTestId('gesture'));
-  await expect(tv.getByText(/^Tap!/)).toBeVisible({ timeout: 10_000 });
+  // Screens that stay on the page before hold the start for as long as the room waits at most.
+  await expect(tv.getByText(/^Tap!/)).toBeVisible({ timeout: 25_000 });
   for (let i = 0; i < 3; i++) await gesture(bob.getByTestId('gesture'));
   await expect(tv.getByTestId('cu-racer').nth(1).locator('.cu__count')).toHaveText('3');
 }
@@ -390,10 +389,45 @@ test('deploy: a screen that cannot move to the new build does not hold the game 
   await deployed(tv, ann);
   await gesture(ann.getByTestId('gesture'));
 
-  await expect(tv.getByText(/^Tap!/)).toBeVisible({ timeout: 20_000 });
+  await expect(tv.getByText(/^Tap!/)).toBeVisible({ timeout: 30_000 });
   expect(await buildOf(tv)).toContain(next);
   expect(await buildOf(ann)).toContain(next);
   expect(await buildOf(bob)).not.toContain(next);
+  await gesture(bob.getByTestId('gesture'));
+  await expect(tv.getByTestId('cu-racer').nth(1).locator('.cu__count')).toHaveText('1');
+});
+
+test('deploy: a start waits for a screen that came back on the page before, until it has moved', async ({ browser }) => {
+  test.skip(process.env.E2E_SERVER !== 'worker', 'the Node server keeps its rooms in memory only');
+  test.setTimeout(90_000);
+  const { tv, ann, bob, screens, next } = await openOldRoom(browser);
+  await chooseGame(ann, 'Count Up');
+  // The site is not settled: the first page Bob's phone loads is still the old one, so it is back in the room behind.
+  let stale = 1;
+  await bob.route(/^[^?]*\/(j\/[A-Z]+)?$/, (route) =>
+    route.request().isNavigationRequest() && stale-- > 0
+      ? route.continue({ headers: { ...route.request().headers(), [OLD]: '1' } })
+      : route.fallback(),
+  );
+  // No game ever shows on Bob's old page.
+  const behind: string[] = [];
+  await bob.exposeFunction('sawGame', () => behind.push(bob.url()));
+  await bob.addInitScript((old) => {
+    addEventListener('DOMContentLoaded', () => {
+      if (!document.querySelector(`script[src$="${old}"]`)) return;
+      new MutationObserver(() => {
+        if (document.querySelector('.pad__game')) void (window as unknown as { sawGame(): void }).sawGame();
+      }).observe(document, { childList: true, subtree: true });
+    });
+  }, (await buildOf(bob)).split('/').pop()!);
+
+  await deployed(...screens);
+  await gesture(ann.getByTestId('gesture'));
+
+  // Longer than the room waits for a screen that is away, and within the longest it holds a start.
+  await expect(tv.getByText(/^Tap!/)).toBeVisible({ timeout: 25_000 });
+  for (const screen of screens) expect(await buildOf(screen)).toContain(next);
+  expect(behind).toEqual([]);
   await gesture(bob.getByTestId('gesture'));
   await expect(tv.getByTestId('cu-racer').nth(1).locator('.cu__count')).toHaveText('1');
 });
@@ -710,4 +744,83 @@ test('deploy: a game in play goes on after the server restarts, with its score a
   await expect(tv.locator('.results__name')).toHaveText(['Bob', 'Ann']);
   expect(Number(await tv.locator('.results__score').first().innerText())).toBeGreaterThan(3);
   expect(reloads).toEqual([]);
+});
+
+for (const game of ['Daydream', 'Toybox Tussle', 'Bluff It']) {
+  test(`deploy: a match of ${game} the new build cannot go on with ends in the lobby, where every screen moves and the host starts again`, async ({ browser }) => {
+    test.skip(process.env.E2E_SERVER !== 'worker', 'the Node server keeps its rooms in memory only');
+    test.setTimeout(120_000);
+    rmSync(STATE, { recursive: true, force: true });
+    await serve(BUILT, 'apps/api/worker/before.e2e.ts');
+    const { tv, ann, bob, code } = await openRoom(browser);
+    const cy = await openPhone(browser, `${base}/j/${code}`, 'Cy');
+    await expectSeats(tv, ['Ann', 'Bob', 'Cy']);
+    const phones = [ann, bob, cy];
+    const start = async () => {
+      await chooseGame(ann, game);
+      await gesture(ann.getByTestId('gesture'));
+      // The match itself, not the screen that names it before it begins: there is nothing to save until then.
+      await expect(tv.locator('.launch--out')).toBeAttached({ timeout: 20_000 });
+      for (const phone of phones) await expect(phone.locator('.pad__game')).toBeVisible({ timeout: 15_000 });
+    };
+    await start();
+    // The room saves a game that changed within a second.
+    await tv.waitForTimeout(1_500);
+
+    const next = nextBuild();
+    await stop();
+    await serve(NEXT_BUILD);
+
+    for (const screen of [tv, ...phones]) await expect.poll(() => buildOf(screen), { timeout: 30_000 }).toContain(next);
+    // The same room, seats and host, and nobody typed anything.
+    await expect(tv.getByTestId('code')).toHaveText(new RegExp(`^\\s*${[...code].join('\\s*')}\\s*$`));
+    await expectSeats(tv, ['Ann', 'Bob', 'Cy']);
+    for (const [i, name] of ['Ann', 'Bob', 'Cy'].entries()) {
+      await expect(phones[i]!.getByRole('heading', { name: `You're in, ${name}!` })).toBeVisible();
+    }
+
+    await start();
+  });
+}
+
+test('deploy: a game cut short while the TV was still naming it ends in the lobby, where every screen moves and the host starts again', async ({ browser }) => {
+  test.skip(process.env.E2E_SERVER !== 'worker', 'the Node server keeps its rooms in memory only');
+  test.setTimeout(90_000);
+  rmSync(STATE, { recursive: true, force: true });
+  await serve();
+  const { tv, ann, bob, code } = await openRoom(browser);
+  // The TV never gets the game's code, so the game is still being named when the server goes.
+  await tv.route(/\/assets\/count-up-.*\.js$/, () => {});
+  await chooseGame(ann, 'Count Up');
+  await gesture(ann.getByTestId('gesture'));
+  await expect(tv.locator('.launch')).toBeVisible();
+
+  const next = nextBuild();
+  await stop();
+  await tv.unrouteAll();
+  await serve(NEXT_BUILD);
+
+  for (const screen of [tv, ann, bob]) await expect.poll(() => buildOf(screen), { timeout: 30_000 }).toContain(next);
+  await expect(tv.getByTestId('code')).toHaveText(new RegExp(`^\\s*${[...code].join('\\s*')}\\s*$`));
+  await expectSeats(tv, ['Ann', 'Bob']);
+
+  await chooseGame(ann, 'Count Up');
+  await gesture(ann.getByTestId('gesture'));
+  await expect(tv.getByText(/^Tap!/)).toBeVisible({ timeout: 20_000 });
+});
+
+test('deploy: a game that has only just begun goes on after the server restarts', async ({ browser }) => {
+  test.skip(process.env.E2E_SERVER !== 'worker', 'the Node server keeps its rooms in memory only');
+  test.setTimeout(90_000);
+  rmSync(STATE, { recursive: true, force: true });
+  await serve();
+  const { tv, ann } = await openRoom(browser);
+  await chooseGame(ann, 'Count Up');
+  await gesture(ann.getByTestId('gesture'));
+  await expect(tv.locator('.launch--out')).toBeAttached({ timeout: 10_000 });
+
+  await stop();
+  await serve();
+
+  await expect(tv.getByTestId('results')).toBeVisible({ timeout: 60_000 });
 });

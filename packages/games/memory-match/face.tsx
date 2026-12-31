@@ -1,11 +1,13 @@
 import type { CSSProperties } from 'react';
 import { useClipFrame } from '@tapup/engine/client/pixel-art';
-import { FACES } from './logic';
+import { FACES, TWIN, TWINS } from './logic';
 import sheet from './art/faces.png';
+import twins from './art/twins.png';
 
 /**
  * The card faces are Life creatures from the Sunset Club kit. `art/faces.png` holds one row per face, in the order of
  * `FACES`, and in each row the frames of the clips below, one 60 px cell each. The timings are the kit's.
+ * `art/twins.png` holds the first `TWINS` of them again in the opposite colours.
  */
 const CLIPS = {
   idle: { start: 0, loop: true, ms: [450, 260, 320, 180, 490, 95, 250, 410, 270, 160] },
@@ -24,11 +26,13 @@ export function Face({ face, clip = 'idle', play = false }: { face: string; clip
   const { start, ms } = CLIPS[clip];
   // The frame counter restarts a render after the clip changes, so it may still point past a shorter clip's end.
   const frame = Math.min(useClipFrame(TIMINGS[clip], play), ms.length - 1);
-  const row = FACES.indexOf(face as (typeof FACES)[number]);
+  const twin = face.endsWith(TWIN);
+  const row = FACES.indexOf((twin ? face.slice(0, -TWIN.length) : face) as (typeof FACES)[number]);
+  const rows = twin ? TWINS : FACES.length;
   const style: CSSProperties = {
-    backgroundImage: `url(${sheet})`,
-    backgroundSize: `${COLUMNS * 100}% ${FACES.length * 100}%`,
-    backgroundPosition: `${((start + frame) / (COLUMNS - 1)) * 100}% ${(row / (FACES.length - 1)) * 100}%`,
+    backgroundImage: `url(${twin ? twins : sheet})`,
+    backgroundSize: `${COLUMNS * 100}% ${rows * 100}%`,
+    backgroundPosition: `${((start + frame) / (COLUMNS - 1)) * 100}% ${(row / (rows - 1)) * 100}%`,
   };
   return <span className="mm-card__sprite" style={style} role="img" aria-label={face} data-face={face} data-clip={clip} />;
 }

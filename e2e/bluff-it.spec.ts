@@ -18,14 +18,15 @@ async function join(browser: Browser, joinUrl: string, name: string, avatar: Loo
   return phone;
 }
 
-/** Swipes the answer deck to the card reading `answer` and locks it in. */
+/** Swipes round the answers to `answer` and locks it in. */
 async function vote(phone: Page, answer: string) {
-  const deck = phone.getByTestId('bi-deck');
-  const card = deck.locator('.bi-deck__card');
+  const deck = phone.getByTestId('gesture');
+  const option = phone.getByTestId('controller-option');
   const wanted = answer.toUpperCase();
-  for (let i = 0; i < 8 && (await card.innerText()).toUpperCase() !== wanted; i++) await gesture(deck, 'left');
-  await expect(card).toHaveText(wanted, { ignoreCase: true });
-  await phone.getByRole('button', { name: 'This one is true' }).tap();
+  await expect(option).toBeVisible();
+  for (let i = 0; i < 8 && (await option.innerText()).toUpperCase() !== wanted; i++) await gesture(deck, 'left');
+  await expect(option).toHaveText(wanted, { ignoreCase: true });
+  await gesture(deck, 'up');
 }
 
 test('Bluff It: four players who built different characters play to the final results as those characters', async ({
@@ -66,15 +67,21 @@ test('Bluff It: four players who built different characters play to the final re
     const truth = QUESTIONS.find((q) => q.q.toUpperCase() === asked.toUpperCase())!.a;
 
     // Writing: one text field and one button, and the stage shows who is done.
+    if (round === 1) {
+      // The real answer comes back, and a screen reader says why: the focus never left the field.
+      await dee.getByTestId('controller-field').fill(truth);
+      await dee.getByRole('button', { name: 'Send' }).tap();
+      await expect(dee.getByRole('status')).toHaveText('That is the real answer! Write a lie instead');
+    }
     for (const [i, phone] of phones.entries()) {
-      await phone.getByLabel('Fill the blank with a lie').fill(`${cast[i]![0]} fib ${round}`);
+      await phone.getByTestId('controller-field').fill(`${cast[i]![0]} fib ${round}`);
       expect(await buttonCount(phone)).toBeLessThanOrEqual(2);
       if (i === 1 && round === 1) {
         await expect(seats.nth(0)).toHaveAttribute('data-done', 'true');
         await expect(seats.nth(3)).toHaveAttribute('data-done', 'false');
         await shot('write');
       }
-      await phone.getByRole('button', { name: 'Send my lie' }).tap();
+      await phone.getByRole('button', { name: 'Send' }).tap();
     }
 
     // Ann and Dee find the truth, Bob falls for Ann's lie and Cy for Bob's.
@@ -138,8 +145,8 @@ test('Bluff It: eight players, five on the same lie and five on the truth, keep 
   // The first five write the same lie; the last three then fall for it while the five find the truth.
   const shared = 'the same old lie';
   for (const [i, phone] of phones.entries()) {
-    await phone.getByLabel('Fill the blank with a lie').fill(i < 5 ? shared : `${names[i]} fib`);
-    await phone.getByRole('button', { name: 'Send my lie' }).tap();
+    await phone.getByTestId('controller-field').fill(i < 5 ? shared : `${names[i]} fib`);
+    await phone.getByRole('button', { name: 'Send' }).tap();
   }
   for (const [i, phone] of phones.entries()) await vote(phone, i < 5 ? truth : shared);
 
@@ -172,8 +179,8 @@ async function revealWithLie(browser: Browser, names: string[], liar: string, li
   const truth = QUESTIONS.find((q) => q.q.toUpperCase() === asked.toUpperCase())!.a;
 
   for (const [i, phone] of phones.entries()) {
-    await phone.getByLabel('Fill the blank with a lie').fill(names[i] === liar ? lie : `fib ${i}`);
-    await phone.getByRole('button', { name: 'Send my lie' }).tap();
+    await phone.getByTestId('controller-field').fill(names[i] === liar ? lie : `fib ${i}`);
+    await phone.getByRole('button', { name: 'Send' }).tap();
   }
   for (const [i, phone] of phones.entries()) await vote(phone, fooled.includes(names[i]!) ? lie : truth);
 

@@ -33,6 +33,12 @@ const lanes = (tv: Page) =>
     return { spill, poses };
   });
 
+/** Where the run leaves its pictures of the TV, when asked for them. */
+const SHOTS = process.env.LEVEL_SHOTS;
+const shot = async (tv: Page, name: string) => {
+  if (SHOTS) await tv.screenshot({ path: `${SHOTS}/${name}.png` });
+};
+
 const NAMES = ['Ann', 'Bob', 'Cy', 'Dee', 'Eli', 'Fay', 'Gus', 'Hal'];
 const POSES = ['caught', 'cheer', 'frozen', 'idle', 'run'];
 
@@ -105,5 +111,64 @@ for (const count of [2, 5]) {
     const { worst, errors } = await play(browser, count, (_tv, seen) => POSES.every((pose) => pose === 'cheer' || seen.has(pose)));
     expect(errors).toEqual([]);
     expect(worst).toBeLessThanOrEqual(0.5);
+  });
+}
+
+for (const [swipesUp, level, sky, goal] of [[0, 'classic', 'dusk', 100], [1, 'quick-lights', 'sundown', 100], [2, 'fake-out', 'night', 130]] as const) {
+  test(`Go Go Freeze: ${level} is raced from the level the host picked, with the same hold to run`, async ({ browser }) => {
+    test.setTimeout(150_000);
+    const { tv, joinUrl } = await openTv(browser);
+    const phones: Page[] = [];
+    for (const name of NAMES.slice(0, 4)) phones.push(await openPhone(browser, joinUrl, name));
+    const [ann, bob] = phones as [Page, Page];
+    await expect(tv.getByTestId('seat')).toHaveCount(4);
+    await chooseGame(ann, 'Go Go Freeze');
+    for (let i = 0; i < swipesUp; i++) await gesture(ann.getByTestId('gesture'), 'up');
+    if (swipesUp === 2) await shot(tv, 'go-go-freeze-pick');
+    await gesture(ann.getByTestId('gesture'));
+    const stage = tv.locator('.ggf');
+    await expect(stage).toHaveAttribute('data-sky', sky);
+    await expect(stage).toHaveAttribute('data-goal', String(goal));
+    await expect(ann.getByTestId('gesture')).toHaveAccessibleName('Hold to run');
+
+    // Bob never lets go; the rest stop on every amber, bluff or not.
+    const lights: string[] = [];
+    const shown = new Set<string>();
+    let psych = false;
+    for (let last = 'red'; !(await tv.getByTestId('results').isVisible()); ) {
+      await tv.waitForTimeout(60);
+      // Read together and without waiting: the stage is gone the moment the race ends.
+      const [now] = await stage.evaluateAll((els) => els.map((el) => ({ light: el.getAttribute('data-light'), psych: el.hasAttribute('data-psych') })));
+      const light = now?.light;
+      if (!now || !light) continue;
+      if (now.psych && !psych) {
+        psych = true;
+        expect(await tv.locator('.ggf__headline').allTextContents()).toEqual(['Psych! Go go!']);
+        await shot(tv, `go-go-freeze-${level}-psych`);
+      }
+      if (light === last) continue;
+      last = light;
+      lights.push(light);
+      const moves = light === 'green' ? phones : light === 'amber' ? phones.filter((phone) => phone !== bob) : [];
+      await Promise.all(
+        moves.map(async (phone) => {
+          await thumb(phone, 'pointerup');
+          if (light === 'green') await thumb(phone, 'pointerdown');
+        }),
+      );
+      const nth = lights.filter((seen) => seen === light).length;
+      // The second of each light, mid race: runners spread out, one caught.
+      if (nth === 2 && !shown.has(light)) {
+        shown.add(light);
+        await tv.waitForTimeout(light === 'red' ? 900 : 350);
+        await shot(tv, `go-go-freeze-${level}-${light}`);
+      }
+    }
+    // Only Fake Out bluffs: an amber that goes back to green without a red between.
+    const bluffs = lights.filter((light, i) => light === 'amber' && lights[i + 1] === 'green').length;
+    if (level === 'fake-out') expect(bluffs).toBeGreaterThan(0);
+    else expect(bluffs).toBe(0);
+    expect(psych).toBe(level === 'fake-out');
+    await expect(tv.getByTestId('result')).toHaveCount(4);
   });
 }

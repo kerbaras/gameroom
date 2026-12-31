@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ControlInput, PhoneView } from '@tapup/engine';
 import { playGame, type Played } from '@tapup/engine/testing';
-import { BUDDY_R, HOLD_MAX_MS, ROUNDS, SPIN_MS, TICK_MS, aimAt, bumperBuddies, floorAt } from './logic';
+import { BUDDY_R, HOLD_MAX_MS, LEVELS, ROUNDS, SPIN_MS, TICK_MS, aimAt, bumperBuddies, floorAt } from './logic';
 
 type Game = Played<ControlInput, ReturnType<typeof bumperBuddies.tvView>, PhoneView>;
 
@@ -273,6 +273,94 @@ describe('bumper buddies', () => {
       g.leave(1);
       expect(g.tv()).toMatchObject({ winners: ['p3'], tie: true });
       expect(g.pad(2)).toMatchObject({ big: 'Tie!' });
+    });
+  });
+
+  describe('levels', () => {
+    /** Each buddy in turn holds a little longer than the last, then everyone slides for a moment. */
+    const scrimmage = (level?: string) => {
+      const spots: number[][] = [];
+      playGame(bumperBuddies, 4, (g) => {
+        g.advance(READY_MS);
+        for (let n = 0; n < 8; n++) {
+          ram(g, n % 4, 200 + n * 70);
+          g.advance(300);
+          spots.push(Object.values(g.tv().buddies).flatMap((b) => [b.x, b.y]));
+        }
+      }, { level });
+      return spots;
+    };
+
+    it('offers three floats, the first being the game as it was', () => {
+      expect(bumperBuddies.levels).toEqual([
+        { id: 'float', name: 'Float' },
+        { id: 'ice', name: 'Ice Floe' },
+        { id: 'donut', name: 'Donut' },
+      ]);
+      expect(LEVELS[0]!.is).toEqual({ drag: 2.2, hole: 0 });
+      // Where the same eight rams left everyone before there were levels.
+      const spots = scrimmage();
+      expect(spots[3]).toEqual([0.121, -0.027, 0.273, 0.263, -0.434, -0.574, -0.067, -0.872]);
+      expect(spots[7]).toEqual([0.1, -0.728, -0.413, 0.304, -0.63, 0.011, -0.136, -0.992]);
+      expect(scrimmage('float')).toEqual(spots);
+      playGame(bumperBuddies, 2, (g) => expect(g.tv()).toMatchObject({ ice: false, hole: 0 }));
+    });
+
+    it('a ram slides more than twice as far on the ice', () => {
+      const slide = (level: string) => {
+        let far = 0;
+        playGame(bumperBuddies, 2, (g) => {
+          g.advance(READY_MS);
+          const from = g.tv().buddies.p1!;
+          ram(g, 0, 60);
+          g.advance(350);
+          const to = g.tv().buddies.p1!;
+          far = Math.hypot(to.x - from.x, to.y - from.y);
+          expect(g.tv().ice).toBe(level === 'ice');
+        }, { level });
+        return far;
+      };
+      expect(slide('float')).toBeGreaterThan(0.15);
+      expect(slide('ice')).toBeGreaterThan(slide('float') * 1.2);
+      // Left alone, the slide on ice ends more than twice as far out: speed / drag.
+      expect(LEVELS[0]!.is.drag / LEVELS[1]!.is.drag).toBeGreaterThan(2);
+    });
+
+    it('the donut starts everyone clear of its hole, and a buddy that slides into it is out', () => {
+      playGame(bumperBuddies, 8, (g) => {
+        expect(g.tv().hole).toBe(0.3);
+        for (const b of Object.values(g.tv().buddies)) expect(Math.hypot(b.x, b.y)).toBeGreaterThan(0.3 + BUDDY_R);
+        g.advance(READY_MS);
+        aimFor(g, 0, 0, 0);
+        g.input(0, finger(true, g.now() - 150));
+        g.input(0, finger(false, g.now()));
+        g.advance(600);
+        const p1 = g.tv().buddies.p1!;
+        expect(p1.out).not.toBeNull();
+        // It went down in the middle, not off the rim.
+        expect(Math.hypot(p1.x, p1.y)).toBeLessThan(0.3);
+        expect(g.tv().kos).toMatchObject([{ who: 'p1', by: null }]);
+        expect(g.pad(0)).toMatchObject({ big: 'Splash!' });
+      }, { level: 'donut' });
+    });
+
+    it('the same ram on the float goes clean across the middle', () => {
+      playGame(bumperBuddies, 8, (g) => {
+        g.advance(READY_MS);
+        aimFor(g, 0, 0, 0);
+        g.input(0, finger(true, g.now() - 150));
+        g.input(0, finger(false, g.now()));
+        g.advance(600);
+        expect(g.tv().buddies.p1!.out).toBeNull();
+      });
+    });
+
+    it('the donut shrinks like the float, so its rounds end too', () => {
+      playGame(bumperBuddies, 2, (g) => {
+        // Two parked buddies go in when the rim reaches them, as on the float.
+        g.advance(READY_MS + 9_000 + 15_000);
+        expect(g.tv()).toMatchObject({ phase: 'over', tie: true });
+      }, { level: 'donut' });
     });
   });
 });

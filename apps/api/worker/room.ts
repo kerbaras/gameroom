@@ -84,7 +84,11 @@ export class RoomObject extends DurableObject<Env> {
       randomCode: () => this.code,
       maxRooms: 1,
     });
-    this.hub = new Hub(this.store, (msg, extra) => (extra === undefined ? console.log(msg) : console.log(msg, extra)));
+    this.hub = new Hub(
+      this.store,
+      (msg, extra) => (extra === undefined ? console.log(msg) : console.log(msg, extra)),
+      () => this.settle(),
+    );
     void ctx.blockConcurrencyWhile(async () => {
       const [room, game, alarmAt, build] = await Promise.all([
         ctx.storage.get<Room>(SAVED),
@@ -240,6 +244,8 @@ export class RoomObject extends DurableObject<Env> {
   /**
    * Starts the game the host asked for, on the socket the room's host has now. A start the room turns down while a screen is
    * still loading its new page (the host's own, the TV, or a player the game cannot do without) waits for it a little longer.
+   * So does one with a screen that is back on the page before: the site hands that out for a moment after a deploy, and the
+   * screen asks again.
    */
   private startHeld(): void {
     if (!this.held) return;
@@ -252,8 +258,9 @@ export class RoomObject extends DurableObject<Env> {
         return binding?.role === 'pad' && binding.seatId === seatId;
       });
     const away = [...this.moving].some((screen) => !this.connected(screen));
+    const behind = [...this.moving].some((screen) => this.connected(screen) && !this.onBuild(screen));
     const ready = pad(held.by) && this.connected('tv') && this.hub.canStart(this.code, held.raw);
-    if (away && held.waits > 0 && !ready) {
+    if (held.waits > 0 && (behind || (away && !ready))) {
       this.held = { ...held, waits: held.waits - 1, timer: setTimeout(() => this.startHeld(), UPDATE_MS) };
       return;
     }
@@ -357,14 +364,14 @@ export class RoomObject extends DurableObject<Env> {
     this.saveGame(onTick);
   }
 
-  /** A game changes with every input, so it is written once a tick at most; one that is over is removed at once. */
+  /** Written when the game begins, then once a tick at most, since it changes with every input; one that is over is removed at once. */
   private saveGame(onTick: boolean): void {
     const game = this.hub.gameOf(this.code);
     const saved = game?.save();
     if (!game || !saved) {
       if (this.savedSteps !== null) void this.ctx.storage.delete(SAVED_GAME);
       this.savedSteps = null;
-    } else if (onTick && game.steps !== this.savedSteps) {
+    } else if ((onTick || this.savedSteps === null) && game.steps !== this.savedSteps) {
       this.savedSteps = game.steps;
       // A game whose state cannot be stored still plays; it is the one a restart ends.
       this.ctx.storage.put(SAVED_GAME, saved).catch((err: unknown) => console.log(`${saved.gameId}: not saved`, err));

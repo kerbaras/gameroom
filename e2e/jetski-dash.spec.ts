@@ -12,7 +12,13 @@ const lift = (pad: Locator) => pad.dispatchEvent('pointerup', finger);
 const lean = (phone: Page, gamma: number) =>
   phone.evaluate((gamma) => void window.dispatchEvent(new DeviceOrientationEvent('deviceorientation', { alpha: 0, beta: 40, gamma })), gamma);
 
-async function startJetskiDash(browser: Parameters<typeof openTv>[0], transport?: Transport) {
+/** Where the run leaves its pictures of the TV, when asked for them. */
+const SHOTS = process.env.LEVEL_SHOTS;
+const shot = async (tv: Page, name: string) => {
+  if (SHOTS) await tv.screenshot({ path: `${SHOTS}/${name}.png` });
+};
+
+async function startJetskiDash(browser: Parameters<typeof openTv>[0], transport?: Transport, swipesUp = 0) {
   const { tv, joinUrl } = await openTv(browser, transport);
   // Ann refuses motion and steers by touch; Bob allows it and tilts.
   const ann = await openPhone(browser, joinUrl, 'Ann', transport, true);
@@ -22,6 +28,8 @@ async function startJetskiDash(browser: Parameters<typeof openTv>[0], transport?
   await expectSeats(tv, ['Ann', 'Bob']);
   const looks = await tv.getByTestId('seat').locator('.avatar').evaluateAll((seats) => seats.map((seat) => seat.getAttribute('data-avatar')));
   await chooseGame(ann, 'Jetski Dash');
+  for (let i = 0; i < swipesUp; i++) await gesture(ann.getByTestId('gesture'), 'up');
+  if (swipesUp) await shot(tv, `jetski-dash-pick-${swipesUp}`);
   await gesture(ann.getByTestId('gesture'));
   await expect(tv.getByTestId('stage')).toHaveAttribute('data-game', 'jetski-dash');
   return { tv, ann, bob, looks };
@@ -145,3 +153,30 @@ test('Jetski Dash: riders steering into the same water stay side by side on the 
   await apart().toBeGreaterThan(57);
   await endGame(ann);
 });
+
+for (const [swipesUp, bay, name] of [[0, 'lagoon', 'Lagoon'], [1, 'reef', 'Reef'], [2, 'rapids', 'Rapids']] as const) {
+  test(`Jetski Dash: the ${name} is raced from the level the host picked, with the same controls`, async ({ browser }) => {
+    test.setTimeout(120_000);
+    const { tv, ann, bob } = await startJetskiDash(browser, undefined, swipesUp);
+    await expect(tv.getByTestId('jd-bay')).toHaveAttribute('data-bay', bay);
+    await expect(tv.getByTestId('jd-banner')).toHaveText('Go!', { timeout: 10_000 });
+    const annPad = ann.getByTestId('gesture');
+    await expect(annPad).toHaveAccessibleName('Hold a side to steer');
+    expect(await buttonCount(bob)).toBe(0);
+    await shot(tv, `jetski-dash-${bay}-start`);
+
+    // Steering is what it is on every bay.
+    const [annStart] = (await ridersAcross(tv, ['Ann'])) as [number];
+    await touchDown(annPad, 0.2);
+    await expect.poll(async () => (await ridersAcross(tv, ['Ann']))[0], { timeout: 5_000 }).toBeLessThan(annStart - 0.1);
+    await lift(annPad);
+    for (const [after, part] of [[9_000, 'early'], [12_000, 'middle'], [12_000, 'late']] as const) {
+      await tv.waitForTimeout(after);
+      await shot(tv, `jetski-dash-${bay}-${part}`);
+    }
+
+    await expect(tv.getByTestId('jd-banner')).toHaveText('Finish!', { timeout: 70_000 });
+    await shot(tv, `jetski-dash-${bay}-finish`);
+    await expect(tv.getByTestId('results')).toBeVisible({ timeout: 10_000 });
+  });
+}

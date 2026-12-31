@@ -12,9 +12,12 @@ export const focusedGame = (room: RoomState) => GAMES.find((g) => g.id === room.
 export const pickedLevel = (room: RoomState, game: GameCard) =>
   game.levels?.find((level) => level.id === room.levels[game.id]) ?? game.levels?.[0];
 
-/** Players still missing before `game` can start; 0 when it can. */
-export const playersShort = (room: RoomState, game: { minPlayers: number }) =>
-  Math.max(0, game.minPlayers - room.players.filter((p) => p.connected).length);
+/** Why `game` cannot start with the players in the room; null when it can. */
+export function whyNot(room: RoomState, game: { minPlayers: number; maxPlayers: number }): string | null {
+  const short = game.minPlayers - room.players.filter((p) => p.connected).length;
+  if (short > 0) return `Needs ${short} more player${short === 1 ? '' : 's'}`;
+  return room.players.length > game.maxPlayers ? `Up to ${game.maxPlayers} players only` : null;
+}
 
 /** How long a screen believes a start is waiting: longer than a room holds one, so a room that forgot it cannot leave a screen saying so. */
 const STARTING_MS = 20_000;
@@ -65,12 +68,16 @@ export function Remote({
   // The game and level the host swiped to, until the room agrees. Only the host moves the selection, so a room
   // that still disagrees after that moment never heard the swipe: it is sent again, not given up.
   const chosen = useRef<Choice | null>(null);
+  // The level the host picked for each game, until the room has heard every swipe: before that the room's
+  // level for a game is the one from before the pick, and swiping back to the game must not send it that.
+  const picks = useRef<Record<string, string>>({});
   const confirmed = choiceOf(room);
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>;
     const settle = () => {
       if (chosen.current === null || same(chosen.current, confirmed)) {
         chosen.current = null;
+        picks.current = {};
         setFocus((was) => (same(was, confirmed) ? was : confirmed));
         return;
       }
@@ -86,17 +93,18 @@ export function Remote({
     GAMES.findIndex((g) => g.id === focus.gameId),
   );
   const game = GAMES[index]!;
-  const short = playersShort(room, game);
+  const locked = whyNot(room, game);
   const choose = (choice: Choice) => {
     setFocus(choice);
     chosen.current = choice;
+    if (choice.level) picks.current[choice.gameId] = choice.level;
     swipedAt.current = performance.now();
     onFocus(choice.gameId, choice.level);
     navigator.vibrate?.(8);
   };
   const move = (by: number) => {
     const next = GAMES[index + by];
-    if (next) choose(choiceOf(room, next));
+    if (next) choose({ gameId: next.id, level: picks.current[next.id] ?? pickedLevel(room, next)?.id });
   };
   const level = (by: number) => {
     const levels = game.levels ?? [];
@@ -116,7 +124,7 @@ export function Remote({
         else level(dir === 'up' ? 1 : -1);
       }}
       onTap={() => {
-        if (short === 0 && !starting) onStart(game.id, focus.level);
+        if (!locked && !starting) onStart(game.id, focus.level);
       }}
     >
       <img className="remote__cover" src={thumbnailOf(game.id)} alt="" />
@@ -130,8 +138,8 @@ export function Remote({
       <span className="gesture__hint" data-testid="remote-hint">
         {starting
           ? `Starting ${starting.name}…`
-          : short > 0
-            ? `Needs ${short} more player${short === 1 ? '' : 's'}. Swipe for another game.`
+          : locked
+            ? `${locked}. Swipe for another game.`
             : 'Swipe to choose. Tap to start.'}
       </span>
     </GestureSurface>

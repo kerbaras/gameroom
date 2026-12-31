@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { ControlInput, PhoneView } from '@tapup/engine';
 import { playGame, type Played } from '@tapup/engine/testing';
 import {
-  BRIEF_MS, ESCAPE_POINTS, GEM_POINTS, JAM_COOLDOWN_MS, JAM_MS, RECAP_MS, ROUNDS, ROUND_MS, STRIKES, VAULTS,
+  BRIEF_MS, ESCAPE_POINTS, GEM_POINTS, JAM_COOLDOWN_MS, JAM_MS, RECAP_MS, LEVELS, ROUNDS, ROUND_MS, STRIKES, VAULTS,
   cell, find, heist, routeOf, sightOf, walk, xy, type Dir, type GuardMap,
 } from './logic';
 
@@ -38,7 +38,10 @@ const cleanOut = (g: Game, lookout: number, crew: number[]) => {
 };
 
 describe('the vaults', () => {
-  it.each(VAULTS.map((vault, i) => ({ i, vault })))('vault $i is a closed room where every gem, the way out and every patrol can be reached', ({ vault }) => {
+  const everyVault = LEVELS.flatMap(({ name, is }) => is.vaults.map((vault, i) => ({ name, i, vault, guards: is.guards + i })));
+
+  it.each(everyVault)('$name vault $i is a closed room where every gem, the way out and every patrol can be reached', ({ vault, guards }) => {
+    expect(vault.patrols.length).toBeGreaterThanOrEqual(guards);
     expect(vault.plan).toHaveLength(9);
     for (const row of vault.plan) expect(row).toHaveLength(17);
     const start = find(vault.plan, 'S')[0]!;
@@ -56,6 +59,56 @@ describe('the vaults', () => {
       expect(route).not.toContain(start);
       expect(route).not.toContain(find(vault.plan, 'X')[0]);
     }
+  });
+
+  /**
+   * A thief who takes no chances: two steps for each one a guard takes, never onto a guard, and never in a guard's
+   * sight when the guards have moved. Returns the guard steps it needs to take every gem and leave, from the worst of
+   * a few places the guards can start in.
+   */
+  const carefulRun = (vault: (typeof everyVault)[number]['vault'], count: number): number => {
+    const routes = vault.patrols.slice(0, count).map((corners) => routeOf(vault.plan, corners));
+    const [start, exit] = [find(vault.plan, 'S')[0]!, find(vault.plan, 'X')[0]!];
+    const dirOf = (route: number[], k: number) => {
+      const [[x, y], [px, py]] = [xy(route[k % route.length]!), xy(route[(k + route.length - 1) % route.length]!)];
+      return x > px ? 'right' : x < px ? 'left' : y > py ? 'down' : 'up';
+    };
+    let worst = 0;
+    for (let phase = 0; phase < 7; phase++) {
+      const guardAt = (tick: number) => routes.map((route, i) => route[(tick + phase * (i + 3)) % route.length]!);
+      const seenAt = (tick: number) => new Set(routes.flatMap((route, i) => sightOf(vault.plan, route[(tick + phase * (i + 3)) % route.length]!, dirOf(route, tick + phase * (i + 3)))));
+      let [at, tick] = [start, 0];
+      for (const goal of [...find(vault.plan, '*'), exit]) {
+        // The soonest the thief can stand on `goal`, over every careful way there.
+        let here = new Set([at]);
+        while (!here.has(goal)) {
+          if (++tick > 400) throw new Error('no careful way');
+          const blocked = new Set(guardAt(tick - 1));
+          const next = new Set(here);
+          for (let step = 0; step < 2; step++) {
+            for (const from of [...next]) {
+              const [x, y] = xy(from);
+              for (const [dx, dy] of [[0, 1], [1, 0], [0, -1], [-1, 0]] as const) {
+                const to = cell(x + dx, y + dy);
+                if (vault.plan[y + dy]![x + dx] !== '#' && !blocked.has(to)) next.add(to);
+              }
+            }
+          }
+          const seen = seenAt(tick);
+          const now = new Set(guardAt(tick));
+          here = new Set([...next].filter((c) => c === start || c === exit || (!seen.has(c) && !now.has(c))));
+        }
+        at = goal;
+      }
+      worst = Math.max(worst, tick);
+    }
+    return worst;
+  };
+
+  it.each(everyVault)('$name vault $i can be cleaned out in good time by a thief who is never seen', ({ vault, guards }) => {
+    // With half the clock to spare for a crew that talks before it walks.
+    const ms = carefulRun(vault, guards) * vault.tickMs;
+    expect(ms).toBeLessThan(ROUND_MS / 2);
   });
 
   it('a guard sees its own cell and two ahead, never through a wall', () => {
@@ -128,6 +181,39 @@ describe('heist', () => {
       expect(thief(g, 1)).toMatchObject({ at: find(g.tv().plan, 'S')[0], spotted: false, caught: 1 });
       expect(g.tv().strikes).toBe(1);
     });
+  });
+
+  it('a guard that steps onto a thief catches them, even when another guard is looking at the same spot', () => {
+    // In the casino's first vault a patrol walks through cells another one watches.
+    // The phone is sent the guards as they stood at the last thing that happened, so a thief bumps the wall by the stairs first.
+    const posts = (g: Game) => {
+      act(g, 1, 'left');
+      return guards(g, 0);
+    };
+    const crossing = (g: Game) => {
+      const [watcher, ...others] = posts(g);
+      return others.map(({ at }) => at).find((at) => at !== watcher!.at && watcher!.sight.includes(at));
+    };
+    let ticks = 0;
+    let at = 0;
+    playGame(heist, 2, (g) => {
+      begin(g);
+      for (; crossing(g) === undefined; ticks++) g.advance(g.tv().tickMs);
+      at = crossing(g)!;
+    }, { level: 'casino' });
+    playGame(heist, 2, (g) => {
+      begin(g);
+      for (let i = 0; i < ticks - 1; i++) g.advance(g.tv().tickMs);
+      expect(posts(g).map((guard) => guard.at)).not.toContain(at);
+      // The guards stand still while the thief gets there, then take the step that puts one of them on it.
+      act(g, 0, 'jam');
+      sneak(g, 1, at);
+      expect(thief(g, 1)).toMatchObject({ at, caught: 0, spotted: false });
+      const start = find(g.tv().plan, 'S')[0];
+      while (thief(g, 1).at === at && !thief(g, 1).spotted) g.advance(20);
+      expect(thief(g, 1)).toMatchObject({ at: start, spotted: false, caught: 1 });
+      expect(g.tv().strikes).toBe(1);
+    }, { level: 'casino' });
   });
 
   it('stepping out of sight after the warning gets away with it', () => {
@@ -299,4 +385,48 @@ describe('heist', () => {
     });
     expect(g.scores).toEqual({ p2: 0 });
   });
+
+describe('levels', () => {
+  it('offers three buildings, the first being the game as it was', () => {
+    expect(heist.levels).toEqual([
+      { id: 'museum', name: 'Museum' },
+      { id: 'bank', name: 'Bank' },
+      { id: 'casino', name: 'Casino' },
+    ]);
+    expect(LEVELS[0]!.is).toMatchObject({ vaults: VAULTS, guards: 2 });
+    // Where the guards stood and the gems lay three seconds in, before there were levels.
+    for (const level of [undefined, 'museum']) {
+      playGame(heist, 4, (g) => {
+        g.advance(BRIEF_MS + 20 + 3_000);
+        expect(g.tv()).toMatchObject({ look: 'museum', gems: [25, 32, 76, 120, 127], tickMs: 700 });
+        expect(guards(g, 0).map(({ at }) => at)).toEqual([27, 89]);
+      }, { level });
+    }
+  });
+
+  it.each(LEVELS.map(({ id, is }) => ({ id, is })))('the $id has its own three vaults, a guard more and a quicker step in each', ({ id, is }) => {
+    playGame(heist, 3, (g) => {
+      for (const [round, vault] of is.vaults.entries()) {
+        begin(g);
+        const lookout = round % 3;
+        expect(g.tv()).toMatchObject({ round, look: id, plan: vault.plan, tickMs: vault.tickMs });
+        expect(g.pad(lookout).scene).toMatchObject({ look: id, plan: vault.plan });
+        expect(guards(g, lookout)).toHaveLength(is.guards + round);
+        if (round) expect(vault.tickMs).toBeLessThan(is.vaults[round - 1]!.tickMs);
+        cleanOut(g, lookout, [0, 1, 2].filter((i) => i !== lookout));
+        expect(g.tv().outcome).toBe('clean');
+        g.advance(RECAP_MS + 100);
+      }
+    }, { level: id });
+  });
+
+  it('each building is harder than the one before it: more guards, walking faster, vault for vault', () => {
+    for (const [i, { is }] of LEVELS.entries()) {
+      if (!i) continue;
+      const before = LEVELS[i - 1]!.is;
+      expect(is.guards).toBe(before.guards + 1);
+      is.vaults.forEach((vault, round) => expect(vault.tickMs).toBeLessThan(before.vaults[round]!.tickMs));
+    }
+  });
+});
 });
