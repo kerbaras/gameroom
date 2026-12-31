@@ -41,8 +41,8 @@ test.afterEach(stop);
 
 const ENTRY = /assets\/(index-[\w-]+)\.js/;
 const entryOf = (html: string) => ENTRY.exec(html)![1]!;
-/** The build a page is running: the script its HTML started. */
-const buildOf = (page: Page) => page.evaluate(() => document.querySelector('script[type="module"]')!.getAttribute('src')!);
+/** The build a page is running: the script its HTML started. A page that is loading itself again is waited for. */
+const buildOf = async (page: Page) => (await page.locator('script[type="module"][src]').first().getAttribute('src')) ?? '';
 
 /**
  * The next deploy's files: a build names its scripts by their content, so the same code with its first script under a
@@ -188,7 +188,7 @@ function reconnectsOf(screens: Page[]): string[] {
 
 /** A phone still on the join screen: it has no seat to keep, and is not to be loaded again under the player's thumbs. */
 async function openJoinScreen(browser: Browser, code: string) {
-  const phone = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage();
+  const phone = await (await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true })).newPage();
   await pinned(phone);
   await phone.goto(`${front}/j/${code}`);
   await expect(phone.getByLabel('Your name')).toBeVisible();
@@ -316,6 +316,67 @@ test('deploy: a screen that cannot move to the new build does not hold the game 
   expect(await buildOf(bob)).not.toContain(next);
   await gesture(bob.getByTestId('gesture'));
   await expect(tv.getByTestId('cu-racer').nth(1).locator('.cu__count')).toHaveText('1');
+});
+
+test('deploy: a start held for a host whose phone is slow to load the new page still goes ahead by itself', async ({ browser }) => {
+  test.skip(process.env.E2E_SERVER !== 'worker', 'the Node server keeps its rooms in memory only');
+  test.setTimeout(90_000);
+  const { tv, ann, bob, screens, next } = await openOldRoom(browser);
+  await chooseGame(ann, 'Count Up');
+
+  // Ann's phone takes longer over the new page's script than the room waits the first time, and is away meanwhile.
+  await ann.route(`${front}/assets/${next}.js`, async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 7_000));
+    await route.continue();
+  });
+  await deployed(...screens);
+  await gesture(ann.getByTestId('gesture'));
+
+  await expect(tv.getByText(/^Tap!/)).toBeVisible({ timeout: 25_000 });
+  for (const screen of screens) expect(await buildOf(screen)).toContain(next);
+  await gesture(bob.getByTestId('gesture'));
+  await expect(tv.getByTestId('cu-racer').nth(1).locator('.cu__count')).toHaveText('1');
+});
+
+test('deploy: a phone on the page before that takes a seat while a start is held moves too, before the game starts', async ({ browser }) => {
+  test.skip(process.env.E2E_SERVER !== 'worker', 'the Node server keeps its rooms in memory only');
+  test.setTimeout(90_000);
+  const { tv, ann, code, screens, next } = await openOldRoom(browser);
+  const { phone: cy } = await openJoinScreen(browser, code);
+  await chooseGame(ann, 'Count Up');
+
+  // The start stays held while Ann's phone is slow over the new page's script.
+  await ann.route(`${front}/assets/${next}.js`, async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 7_000));
+    await route.continue();
+  });
+  // Cy's page does not hear of the new build by itself in time: what it asks the site comes late, until the room has
+  // closed its connection and it is on another.
+  let sent = false;
+  cy.on('websocket', () => (sent = true));
+  await cy.route(`${front}/`, async (route) => {
+    if (!sent) await new Promise((resolve) => setTimeout(resolve, 30_000));
+    await route.continue().catch(() => undefined);
+  });
+  const behind: string[] = [];
+  await cy.exposeFunction('sawGame', () => behind.push(cy.url()));
+  await cy.evaluate(() => {
+    new MutationObserver(() => {
+      if (document.querySelector('.pad__game')) void (window as unknown as { sawGame(): void }).sawGame();
+    }).observe(document, { childList: true, subtree: true });
+  });
+
+  await deployed(...screens, cy);
+  await gesture(ann.getByTestId('gesture'));
+  await cy.getByLabel('Your name').fill('Cy');
+  await cy.getByRole('button', { name: 'Join' }).tap();
+
+  await expect(tv.getByText(/^Tap!/)).toBeVisible({ timeout: 25_000 });
+  for (const screen of [...screens, cy]) expect(await buildOf(screen)).toContain(next);
+  await expect(tv.getByTestId('cu-racer')).toHaveCount(3);
+  await gesture(cy.getByTestId('gesture'));
+  await expect(tv.getByTestId('cu-racer').nth(2).locator('.cu__count')).toHaveText('1');
+  expect(behind).toEqual([]);
 });
 
 test('deploy: a game in play is left alone, and its screens move to the new build once it is over', async ({ browser }) => {
