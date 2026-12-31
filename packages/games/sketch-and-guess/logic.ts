@@ -1,6 +1,4 @@
-import { z } from 'zod';
-import { defineGame, type Ctx } from '@tapup/engine/game-sdk';
-import { COLORS, MAX_BATCH, MAX_STROKES, POINTS, applyInk, type Stroke } from './ink';
+import { applyInk, draw, game, pick, write, type Stroke } from '@tapup/engine';
 import { WORDS } from './words';
 
 /** The drawer picks one of three words; the first is taken for them if they do not. */
@@ -52,7 +50,7 @@ interface FeedItem {
   kind: 'wrong' | 'close' | 'solved';
 }
 
-interface State {
+interface Table {
   /** Player ids still in the game. */
   order: string[];
   names: Record<string, string>;
@@ -64,11 +62,10 @@ interface State {
   turn: number;
   drawer: string;
   drawerName: string;
-  phase: 'choose' | 'draw' | 'reveal';
-  /** When the current phase times out, in server epoch ms. */
-  deadline: number;
   choices: string[];
   word: string | null;
+  /** When the drawing has to be done, in server epoch ms. */
+  drawUntil: number;
   /** Positions in the word, in the order hints reveal them. */
   hintOrder: number[];
   hints: number;
@@ -81,221 +78,152 @@ interface State {
   feedSeq: number;
 }
 
-function shuffle<T>(items: T[], ctx: Ctx): T[] {
+function shuffle<T>(items: T[], rng: () => number): T[] {
   for (let i = items.length - 1; i > 0; i--) {
-    const j = Math.floor(ctx.rng() * (i + 1));
+    const j = Math.floor(rng() * (i + 1));
     [items[i], items[j]] = [items[j]!, items[i]!];
   }
   return items;
 }
 
-const guessers = (s: State): string[] => s.order.filter((id) => id !== s.drawer);
+const guessers = (t: Table): string[] => t.order.filter((id) => id !== t.drawer);
+const solvers = (t: Table): string[] => guessers(t).filter((id) => id in t.gained);
 
-function mask(s: State): string {
-  if (s.word === null) return '';
-  if (s.phase === 'reveal') return s.word;
-  const shown = new Set(s.hintOrder.slice(0, s.hints));
-  return [...s.word].map((ch, i) => (ch === ' ' || shown.has(i) ? ch : '_')).join('');
+/** The word with only its hints showing. */
+function mask({ word, hintOrder, hints }: Table): string {
+  const shown = new Set(hintOrder.slice(0, hints));
+  return [...(word ?? '')].map((ch, i) => (ch === ' ' || shown.has(i) ? ch : '_')).join('');
 }
 
-function nextTurn(s: State, ctx: Ctx): void {
-  const drawer = s.queue.shift();
-  if (drawer === undefined) {
-    ctx.end(s.scores);
-    return;
-  }
-  if (s.deck.length < CHOICES) s.deck = shuffle([...WORDS], ctx);
-  s.turn++;
-  s.drawer = drawer;
-  s.drawerName = s.names[drawer]!;
-  s.phase = 'choose';
-  s.deadline = ctx.setTimer('turn', CHOOSE_MS);
-  s.choices = s.deck.splice(0, CHOICES);
-  s.word = null;
-  s.hintOrder = [];
-  s.hints = 0;
-  s.strokes = [];
-  s.gained = {};
-  s.last = {};
-  s.feed = [];
-}
-
-function startDrawing(s: State, ctx: Ctx, choice: number): void {
-  const word = s.choices[choice]!;
-  s.word = word;
-  s.choices = [];
-  s.hintOrder = shuffle(
-    [...word].flatMap((ch, i) => (ch === ' ' ? [] : [i])),
-    ctx,
-  );
-  s.phase = 'draw';
-  s.deadline = ctx.setTimer('turn', DRAW_MS);
-  if (hintsFor(word) > 0) ctx.setTimer('hint', DRAW_MS / 2);
-}
-
-function endTurn(s: State, ctx: Ctx): void {
-  ctx.clearTimer('hint');
-  if (s.order.includes(s.drawer)) {
-    const all = guessers(s);
-    const points = drawerPoints(all.filter((id) => id in s.gained).length, all.length);
-    s.gained[s.drawer] = points;
-    s.scores[s.drawer]! += points;
-  }
-  s.phase = 'reveal';
-  s.deadline = ctx.setTimer('turn', REVEAL_MS);
-}
-
-function guess(s: State, ctx: Ctx, playerId: string, typed: string): void {
-  const text = typed.trim().replace(/\s+/g, ' ');
-  const letters = normalize(text);
-  const answer = normalize(s.word!);
-  if (!letters) return;
-
-  if (letters !== answer) {
-    const close = isClose(letters, answer);
-    s.last[playerId] = { text, close };
-    s.feed.push({ n: ++s.feedSeq, by: playerId, text: close ? null : text, kind: close ? 'close' : 'wrong' });
-  } else {
-    const points = guessPoints(s.deadline - ctx.now());
-    s.gained[playerId] = points;
-    s.scores[playerId]! += points;
-    delete s.last[playerId];
-    s.feed.push({ n: ++s.feedSeq, by: playerId, text: null, kind: 'solved' });
-    ctx.fx('all', 'solved', { playerId });
-  }
-  s.feed.splice(0, s.feed.length - FEED);
-  if (guessers(s).every((id) => id in s.gained)) endTurn(s, ctx);
-}
-
-const Input = z.union([
-  z.object({ pick: z.number().int().min(0).max(CHOICES - 1) }),
-  z.object({ guess: z.string().min(1).max(GUESS_MAX), turn: z.number().int() }),
-  z.object({ trim: z.number().int().min(0).max(MAX_STROKES) }),
-  z.object({
-    ink: z.object({
-      stroke: z.number().int().min(0).max(MAX_STROKES),
-      at: z.number().int().min(0),
-      color: z.number().int().min(0).max(COLORS.length - 1),
-      p: z.string().regex(POINTS),
-    }),
-  }),
-]);
-
-export const sketchAndGuess = defineGame({
+export const sketchAndGuess = game({
   id: 'sketch-and-guess',
   name: 'Sketch and Guess',
   blurb: 'One phone draws a secret word on the TV. Everyone else races to guess it.',
-  minPlayers: 2,
-  maxPlayers: 8,
-  input: Input,
-
-  init(ctx, players): State {
-    const order = players.map((p) => p.id);
-    const s: State = {
-      order,
-      names: Object.fromEntries(players.map((p) => [p.id, p.name])),
-      scores: Object.fromEntries(players.map((p) => [p.id, 0])),
-      queue: Array.from({ length: lapsFor(players.length) }, () => order).flat(),
-      deck: shuffle([...WORDS], ctx),
-      turn: 0,
-      drawer: '',
-      drawerName: '',
-      phase: 'choose',
-      deadline: 0,
-      choices: [],
-      word: null,
-      hintOrder: [],
-      hints: 0,
-      strokes: [],
-      gained: {},
-      last: {},
-      feed: [],
-      feedSeq: 0,
-    };
-    nextTurn(s, ctx);
-    return s;
-  },
-
-  onInput(s, ctx, playerId, input) {
-    if ('guess' in input) {
-      // The turn number drops a guess that was still on its way when the turn changed.
-      if (s.phase !== 'draw' || input.turn !== s.turn || playerId === s.drawer || playerId in s.gained) return;
-      guess(s, ctx, playerId, input.guess);
-    } else if (playerId !== s.drawer) {
-      return;
-    } else if ('pick' in input) {
-      if (s.phase === 'choose') startDrawing(s, ctx, input.pick);
-    } else if (s.phase === 'draw') {
-      applyInk(s.strokes, input);
-    }
-  },
-
-  onTimer(s, ctx, name) {
-    if (name === 'hint') {
-      if (++s.hints < hintsFor(s.word!)) ctx.setTimer('hint', DRAW_MS / 4);
-    } else if (s.phase === 'choose') {
-      startDrawing(s, ctx, 0);
-    } else if (s.phase === 'draw') {
-      endTurn(s, ctx);
+  players: [2, 8],
+})
+  .table<Table>({
+    deal(players, rng) {
+      const order = players.map((p) => p.id);
+      return {
+        order,
+        names: Object.fromEntries(players.map((p) => [p.id, p.name])),
+        scores: Object.fromEntries(players.map((p) => [p.id, 0])),
+        queue: Array.from({ length: lapsFor(players.length) }, () => order).flat(),
+        deck: shuffle([...WORDS], rng),
+        turn: 0,
+        drawer: '',
+        drawerName: '',
+        choices: [],
+        word: null,
+        drawUntil: 0,
+        hintOrder: [],
+        hints: 0,
+        strokes: [],
+        gained: {},
+        last: {},
+        feed: [],
+        feedSeq: 0,
+      };
+    },
+    score: (t, id) => t.scores[id]!,
+    leave(t, playerId) {
+      t.order = t.order.filter((id) => id !== playerId);
+      t.queue = t.queue.filter((id) => id !== playerId);
+      for (const record of [t.scores, t.names, t.gained, t.last]) delete record[playerId];
+    },
+  })
+  .phases({
+    choose: {
+      ms: CHOOSE_MS,
+      controls: ['word'],
+      start(t, { rng }) {
+        if (t.deck.length < CHOICES) t.deck = shuffle([...WORDS], rng);
+        const drawer = t.queue.shift()!;
+        Object.assign(t, {
+          turn: t.turn + 1, drawer, drawerName: t.names[drawer]!, choices: t.deck.splice(0, CHOICES),
+          word: null, hints: 0, strokes: [], gained: {}, last: {}, feed: [],
+        } satisfies Partial<Table>);
+      },
+      acts: ({ word, drawer }, players) => (word === null ? players.filter((id) => id === drawer) : []),
+      end(t) {
+        if (t.order.includes(t.drawer)) t.word ??= t.choices[0]!;
+      },
+      next: ({ word, queue }) => (word !== null ? 'draw' : queue.length ? 'choose' : 'results'),
+    },
+    draw: {
+      ms: DRAW_MS,
+      controls: ['ink', 'guess'],
+      start(t, { now, rng }) {
+        t.drawUntil = now() + DRAW_MS;
+        t.hintOrder = shuffle([...t.word!].flatMap((ch, i) => (ch === ' ' ? [] : [i])), rng);
+      },
+      cues: ({ word }) => [1 / 2, 3 / 4].slice(0, hintsFor(word!)).map((at) => ({ at: DRAW_MS * at, run: (t) => void t.hints++ })),
+      acts: (t, players) =>
+        t.order.includes(t.drawer) && solvers(t).length < guessers(t).length ? players.filter((id) => !(id in t.gained)) : [],
+      end(t) {
+        if (!t.order.includes(t.drawer)) return;
+        const points = drawerPoints(solvers(t).length, guessers(t).length);
+        t.gained[t.drawer] = points;
+        t.scores[t.drawer]! += points;
+      },
+      next: () => 'reveal',
+    },
+    reveal: { ms: REVEAL_MS, next: ({ queue }) => (queue.length ? 'choose' : 'results') },
+  })
+  .control('word', pick('Swipe up to draw it'), (t, _, word) => {
+    t.word = word;
+  })
+  .control('ink', draw('Draw here'), (t, playerId, op) => {
+    if (playerId === t.drawer) applyInk(t.strokes, op);
+  })
+  .control('guess', write('Your guess', { max: GUESS_MAX }), (t, playerId, { text: typed, done }, { now, fx }) => {
+    const text = typed.trim().replace(/\s+/g, ' ');
+    const letters = normalize(text);
+    if (playerId === t.drawer || !done || !letters) return;
+    const answer = normalize(t.word!);
+    if (letters !== answer) {
+      const close = isClose(letters, answer);
+      t.last[playerId] = { text, close };
+      t.feed.push({ n: ++t.feedSeq, by: playerId, text: close ? null : text, kind: close ? 'close' : 'wrong' });
     } else {
-      nextTurn(s, ctx);
+      const points = guessPoints(t.drawUntil - now());
+      t.gained[playerId] = points;
+      t.scores[playerId]! += points;
+      delete t.last[playerId];
+      t.feed.push({ n: ++t.feedSeq, by: playerId, text: null, kind: 'solved' });
+      fx('all', 'solved', { playerId });
     }
-  },
-
-  scores: (s) => s.scores,
-
-  onLeave(s, ctx, playerId) {
-    if (!s.order.includes(playerId)) return;
-    s.order = s.order.filter((id) => id !== playerId);
-    s.queue = s.queue.filter((id) => id !== playerId);
-    delete s.scores[playerId];
-    delete s.names[playerId];
-    delete s.gained[playerId];
-    delete s.last[playerId];
-    if (s.order.length < 2) {
-      ctx.end(s.scores);
-    } else if (playerId === s.drawer) {
-      if (s.phase === 'choose') nextTurn(s, ctx);
-      else if (s.phase === 'draw') endTurn(s, ctx);
-    } else if (s.phase === 'draw' && guessers(s).every((id) => id in s.gained)) {
-      endTurn(s, ctx);
-    }
-  },
-
-  tvView: (s) => ({
-    phase: s.phase,
-    turn: s.turn,
-    turnsLeft: s.queue.length,
-    drawer: s.drawer,
-    drawerName: s.drawerName,
-    deadline: s.deadline,
-    mask: mask(s),
-    strokes: s.strokes,
-    feed: s.feed,
-    gained: s.gained,
-    scores: s.scores,
-  }),
-
-  padView(s, playerId) {
-    const drawing = playerId === s.drawer;
-    const all = guessers(s);
-    return {
-      phase: s.phase,
-      turn: s.turn,
-      deadline: s.deadline,
-      drawing,
-      drawerName: s.drawerName,
-      choices: drawing ? s.choices : [],
-      /** The secret: only for the drawer, for a guesser who got it, and for everyone once the turn is over. */
-      word: drawing || s.phase === 'reveal' || playerId in s.gained ? s.word : null,
-      mask: mask(s),
-      /** The drawer's phone redraws from this after a reload and resends whatever is missing from it. */
-      strokes: drawing ? s.strokes : [],
-      solved: all.filter((id) => id in s.gained).length,
-      guessers: all.length,
-      last: s.last[playerId] ?? null,
-      gained: s.gained[playerId] ?? null,
-      score: s.scores[playerId] ?? 0,
-    };
-  },
-});
+    t.feed.splice(0, t.feed.length - FEED);
+  })
+  .build({
+    tv: (t, { phase, deadline }) => ({
+      phase,
+      turn: t.turn,
+      turnsLeft: t.queue.length,
+      drawer: t.drawer,
+      drawerName: t.drawerName,
+      deadline,
+      mask: phase === 'reveal' ? t.word! : mask(t),
+      strokes: t.strokes,
+      feed: t.feed,
+      gained: t.gained,
+      scores: t.scores,
+    }),
+    phone(t, playerId, { phase, since, deadline }) {
+      const drawing = playerId === t.drawer;
+      const gained = t.gained[playerId];
+      const timer = { from: since, until: deadline };
+      if (phase === 'reveal') return { note: 'Watch the TV' };
+      if (phase === 'choose') {
+        if (!drawing) return { note: `${t.drawerName} is picking a word` };
+        return { note: 'Your turn to draw! Pick a word', buzz: true, timer, options: t.choices.map((word) => ({ id: word, label: word })) };
+      }
+      if (drawing) {
+        return { use: ['ink'], big: t.word!, note: `${solvers(t).length} of ${guessers(t).length} got it`, timer, drawing: t.strokes };
+      }
+      if (gained !== undefined) return { use: [], note: 'You got it! Watch the TV' };
+      const last = t.last[playerId];
+      const verdict = last && (last.close ? `“${last.text}” is so close!` : `Not “${last.text}”. Keep going!`);
+      return { use: ['guess'], note: verdict ?? `${t.drawerName} is drawing. Type what you see on the TV` };
+    },
+  });

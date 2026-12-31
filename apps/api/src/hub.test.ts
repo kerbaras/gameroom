@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LAUNCH_MS, LOAD_CAP_MS, type ServerMsg } from '@tapup/shared/protocol';
-import { Hub, type Conn } from './hub';
+import { GAMES } from '@tapup/games';
+import { Hub, RESUME_GRACE_MS, type Conn } from './hub';
 import { HOST_GRACE_MS, RoomStore, SEAT_GRACE_MS } from './rooms';
 
 function fakeConn() {
@@ -499,8 +500,8 @@ describe('Hub', () => {
   describe('the results', () => {
     afterEach(() => vi.useRealTimers());
 
-    /** Ann, Bob and Cy play Count Up; Bob taps into the lead. */
-    function played(seatGraceMs = SEAT_GRACE_MS) {
+    /** Ann, Bob and Cy play Count Up, or another game; Bob taps into the lead. */
+    function played(seatGraceMs = SEAT_GRACE_MS, gameId = 'count-up') {
       vi.useFakeTimers();
       const store = new RoomStore({ seatGraceMs });
       const hub = new Hub(store);
@@ -512,7 +513,7 @@ describe('Hub', () => {
         hub.handle(phone.conn, { t: 'pad.hello', d: { code, name } });
         return phone;
       });
-      hub.handle(ann!.conn, { t: 'menu', d: { action: 'start', gameId: 'count-up' } });
+      hub.handle(ann!.conn, { t: 'menu', d: { action: 'start', gameId } });
       vi.advanceTimersByTime(LOAD_CAP_MS + 4_000);
       hub.handle(bob!.conn, { t: 'input', d: { control: 'tap', value: 3, at: Date.now() }, n: 1 });
       return { hub, tv, ann: ann!, bob: bob!, bobId: bob!.last('welcome')!.d.playerId! };
@@ -530,8 +531,23 @@ describe('Hub', () => {
       expect(tv.last('room')!.d.players.map((p) => p.name)).toEqual(['Ann', 'Cy']);
 
       vi.advanceTimersByTime(60_000);
-      expect(tv.last('room')!.d).toMatchObject({ phase: 'results', results: { [bobId]: 3 } });
+      expect(tv.last('room')!.d).toMatchObject({ phase: 'results', results: { [bobId]: 3 }, quit: [] });
       expect(ranked(tv)).toEqual([['Ann', 0], ['Cy', 0], ['Bob', 3]]);
+    });
+
+    it('name who left a game won by staying to the end', () => {
+      const { hub, tv, bob, bobId } = played(2_000, 'liars-dice');
+      hub.disconnected(bob.conn);
+      vi.advanceTimersByTime(2_000);
+      hub.sweep();
+      // Nobody bids, so each turn runs out of time until one player is out of dice.
+      for (let i = 0; i < 100 && tv.last('room')!.d.phase !== 'results'; i++) vi.advanceTimersByTime(60_000);
+      expect(tv.last('room')!.d).toMatchObject({ phase: 'results', results: { [bobId]: 0 }, quit: [bobId] });
+    });
+
+    it('break a tie against who left only in the games won by staying to the end, not in ones won on score or as a crew', () => {
+      const outlast = GAMES.filter((g) => g.outlast).map((g) => g.id);
+      expect(outlast.sort()).toEqual(['go-go-freeze', 'liars-dice', 'tap-derby', 'tug-of-war']);
     });
 
     it('keep a player whose seat expires once the game is over', () => {
@@ -541,6 +557,7 @@ describe('Hub', () => {
       hub.disconnected(bob.conn);
       vi.advanceTimersByTime(2_000);
       hub.sweep();
+      expect(tv.last('room')!.d.quit).toEqual([]);
       expect(ranked(tv)).toEqual([['Ann', 0], ['Cy', 0], ['Bob', 3]]);
     });
 
@@ -552,7 +569,7 @@ describe('Hub', () => {
       vi.advanceTimersByTime(60_000);
       expect(tv.last('room')!.d.leavers).toHaveLength(1);
       hub.handle(ann.conn, { t: 'menu', d: { action: 'lobby' } });
-      expect(tv.last('room')!.d).toMatchObject({ phase: 'lobby', results: null, leavers: [] });
+      expect(tv.last('room')!.d).toMatchObject({ phase: 'lobby', results: null, leavers: [], quit: [] });
     });
   });
 
@@ -574,5 +591,123 @@ describe('Hub', () => {
     hub.handle(ann!.conn, { t: 'input', d: { control: 'gallop', value: 3, at: 0 }, n: 2 });
     expect(taps()).toBe(6);
     vi.useRealTimers();
+  });
+
+  describe('a room whose server restarted mid game (a deploy)', () => {
+    afterEach(() => vi.useRealTimers());
+
+    /** Count Up 10 s in with three taps from Bob, then a new server that has only what was stored; the old one is left to run out. */
+    function restarted({ withGame = true, expired = false } = {}) {
+      vi.useFakeTimers();
+      const before = setup();
+      const tokens = ['Ann', 'Bob'].map((name) => {
+        const phone = fakeConn();
+        before.hub.handle(phone.conn, { t: 'pad.hello', d: { code: before.code, name } });
+        return { conn: phone.conn, ...phone.last('welcome')!.d };
+      });
+      before.hub.handle(tokens[0]!.conn, { t: 'menu', d: { action: 'start', gameId: 'count-up' } });
+      vi.advanceTimersByTime(LOAD_CAP_MS + 10_000);
+      before.hub.handle(tokens[1]!.conn, { t: 'input', d: { control: 'tap', value: 3, at: Date.now() }, n: 1 });
+      const view = before.tv.last('view')!.d;
+      const room = structuredClone(before.store.get(before.code)!);
+      const saved = withGame ? structuredClone(before.hub.gameOf(before.code)!.save()!) : undefined;
+
+      const store = new RoomStore();
+      const hub = new Hub(store);
+      // Bob's seat ran out after the game was last saved.
+      if (expired) room.seats = room.seats.filter((seat) => seat.id !== tokens[1]!.playerId);
+      store.adopt(room);
+      store.tvLeft(room);
+      for (const seat of room.seats) store.padLeft(room, seat.id);
+      hub.resume(room, saved);
+      const tv = fakeConn();
+      const hello = () =>
+        tokens.map(({ token }) => {
+          const phone = fakeConn();
+          hub.handle(phone.conn, { t: 'pad.hello', d: { code: room.code, playerToken: token } });
+          return phone;
+        });
+      hub.handle(tv.conn, { t: 'tv.hello', d: { tvToken: room.tvToken } });
+      return { hub, tv, hello, view, bobId: tokens[1]!.playerId! };
+    }
+
+    it('goes on with the game where it was, and plays it to the results', () => {
+      const { hub, tv, hello, view, bobId } = restarted();
+      expect(tv.last('room')!.d).toMatchObject({ phase: 'playing', gameId: 'count-up' });
+      expect(tv.last('view')!.d).toEqual(view);
+
+      const [, bob] = hello();
+      expect(bob!.last('view')).toBeDefined();
+      // The tap the old server had counted is not counted again when the phone sends it again.
+      hub.handle(bob!.conn, { t: 'input', d: { control: 'tap', value: 3, at: Date.now() }, n: 1 });
+      vi.advanceTimersByTime(1_000);
+      hub.handle(bob!.conn, { t: 'input', d: { control: 'tap', value: 2, at: Date.now() }, n: 2 });
+
+      vi.advanceTimersByTime(60_000);
+      expect(tv.last('room')!.d).toMatchObject({ phase: 'results', results: { [bobId]: 5 } });
+    });
+
+    it('keeps the level a game was started on, with what was stored of the game and without', () => {
+      vi.useFakeTimers();
+      const before = setup();
+      const host = fakeConn();
+      const guest = fakeConn();
+      before.hub.handle(host.conn, { t: 'pad.hello', d: { code: before.code, name: 'Ann' } });
+      before.hub.handle(guest.conn, { t: 'pad.hello', d: { code: before.code, name: 'Bob' } });
+      before.hub.handle(host.conn, { t: 'menu', d: { action: 'start', gameId: 'updraft', level: 'quake' } });
+      vi.advanceTimersByTime(LOAD_CAP_MS + 5_000);
+      const gates = (view: unknown) => (view as { course: Array<{ half: number }> }).course.filter((mark) => mark.half > 0).length;
+      const view = before.tv.last('view')!.d.v;
+      expect(gates(view)).toBe(26);
+      const saved = structuredClone(before.hub.gameOf(before.code)!.save()!);
+
+      for (const game of [saved, undefined]) {
+        const room = structuredClone(before.store.get(before.code)!);
+        const store = new RoomStore();
+        const hub = new Hub(store);
+        store.adopt(room);
+        hub.resume(room, game);
+        const tv = fakeConn();
+        hub.handle(tv.conn, { t: 'tv.hello', d: { tvToken: room.tvToken } });
+        // Without a stored game it is launched again after the grace.
+        if (!game) vi.advanceTimersByTime(RESUME_GRACE_MS + LOAD_CAP_MS + 5_000);
+        expect(tv.last('room')!.d).toMatchObject({ phase: 'playing', gameId: 'updraft', levels: { updraft: 'quake' } });
+        expect(gates(tv.last('view')!.d.v)).toBe(26);
+        if (game) expect(tv.last('view')!.d.v).toEqual(view);
+      }
+    });
+
+    it('tells the game only about the phones that did not come back', () => {
+      const { hub, hello } = restarted();
+      const game = hub.gameOf(hello()[0]!.last('welcome')!.d.code)!;
+      const connection = vi.spyOn(game, 'connection');
+      vi.advanceTimersByTime(RESUME_GRACE_MS);
+      expect(connection).not.toHaveBeenCalled();
+
+      const alone = restarted();
+      const lost = vi.spyOn(alone.hub.gameOf(alone.tv.last('welcome')!.d.code)!, 'connection');
+      vi.advanceTimersByTime(RESUME_GRACE_MS);
+      expect(lost.mock.calls.map(([, connected]) => connected)).toEqual([false, false]);
+    });
+
+    it('leaves out a player whose seat ran out after the game was last saved', () => {
+      const { hub, tv, bobId } = restarted({ expired: true });
+      const game = hub.gameOf(tv.last('welcome')!.d.code)!;
+      expect(game.has(bobId)).toBe(false);
+      expect(tv.last('room')!.d).toMatchObject({ phase: 'playing' });
+    });
+
+    it('starts the game again when it was cut short before it was first saved', () => {
+      const { hub, tv, hello } = restarted({ withGame: false });
+      // The TV is back and has the game's code before any phone is.
+      vi.advanceTimersByTime(LAUNCH_MS);
+      hub.handle(tv.conn, { t: 'loaded', d: { gameId: 'count-up' } });
+      vi.advanceTimersByTime(RESUME_GRACE_MS - LAUNCH_MS - 1);
+      hello();
+      expect(tv.last('room')!.d).toMatchObject({ phase: 'playing', gameId: 'count-up' });
+      expect(tv.last('view')).toBeUndefined();
+      vi.advanceTimersByTime(LOAD_CAP_MS + 1);
+      expect(tv.last('view')).toBeDefined();
+    });
   });
 });

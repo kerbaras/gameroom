@@ -17,12 +17,37 @@ export interface RuntimeHost {
 /** A fresh 128-bit seed: too many to try them all against the numbers a game has shown. */
 export const randomSeed = (): bigint => BigInt(`0x${randomBytes(16).toString('hex')}`);
 
-/** AES-CTR keystream: reproducible from one 128-bit seed, and seeing numbers does not give away the next ones. */
-export function seededRng(seed: bigint): () => number {
-  const key = Buffer.from(BigInt.asUintN(128, seed).toString(16).padStart(32, '0'), 'hex');
-  const stream = createCipheriv('aes-128-ctr', key, Buffer.alloc(16));
+const hex128 = (n: bigint) => BigInt.asUintN(128, n).toString(16).padStart(32, '0');
+
+/**
+ * AES-CTR keystream: reproducible from one 128-bit seed, and seeing numbers does not give away the next ones.
+ * `drawn` skips the numbers a game already took, for one that goes on where it was saved.
+ */
+export function seededRng(seed: bigint, drawn = 0): () => number {
+  // Four bytes a number, sixteen a block: the counter starts at the block the next number is in.
+  const stream = createCipheriv('aes-128-ctr', Buffer.from(hex128(seed), 'hex'), Buffer.from(hex128(BigInt(drawn >> 2)), 'hex'));
+  stream.update(Buffer.alloc((drawn & 3) * 4));
   const zeros = Buffer.alloc(4);
   return () => stream.update(zeros).readUInt32BE() / 4294967296;
+}
+
+/**
+ * A running game as it can be stored and run again by a server that lost its memory. `state` is the game's own and
+ * is stored as a structured clone, so it may hold a Set or a Map but nothing that runs.
+ */
+export interface SavedGame<S = unknown> {
+  gameId: string;
+  state: S;
+  /** The seed in hex, and how many numbers the game has drawn from it. */
+  seed: string;
+  drawn: number;
+  /** When each running timer is due, in server epoch ms. */
+  timers: Record<string, number>;
+  players: string[];
+  away: string[];
+  taken: string[];
+  left: Record<string, number>;
+  rev: number;
 }
 
 /** How many numbered inputs a game remembers, to keep a player from growing it without end. */
@@ -32,7 +57,9 @@ const TAKEN_MAX = 10_000;
 export class GameRuntime<S = unknown, In = unknown> {
   private readonly state: S;
   private readonly ctx: Ctx;
-  private readonly timers = new Map<string, unknown>();
+  private readonly seed: bigint;
+  private drawn: number;
+  private readonly timers = new Map<string, { handle: unknown; at: number }>();
   private readonly sent = new Map<string, string>();
   private readonly players = new Set<string>();
   /** Players whose phone is away; they are still in the game. */
@@ -43,29 +70,39 @@ export class GameRuntime<S = unknown, In = unknown> {
   private readonly left: Record<string, number> = {};
   private rev = 0;
   private over = false;
+  /** Counts what the game has been through, so a server that stores it can tell when there is something new to store. */
+  steps = 0;
 
+  /** Starts a game for `from`, or goes on with a saved one: its timers run from where they were, and one that came due meanwhile fires at once. */
   constructor(
     readonly def: GameDef<S, In>,
-    players: Player[],
+    from: Player[] | SavedGame<S>,
     private readonly host: RuntimeHost,
     /** Unpredictable by default; tests pass a fixed seed. */
     seed: bigint = randomSeed(),
     /** The level the host picked, for a game that has them. */
     level?: string,
   ) {
-    const rng = seededRng(seed);
+    const saved = Array.isArray(from) ? undefined : from;
+    this.seed = saved ? BigInt(`0x${saved.seed}`) : seed;
+    this.drawn = saved?.drawn ?? 0;
+    const rng = seededRng(this.seed, this.drawn);
+    const setTimer = (name: string, at: number) => {
+      const handle = host.setTimeout(() => {
+        this.timers.delete(name);
+        this.step(() => def.onTimer?.(this.state, this.ctx, name));
+      }, Math.max(0, at - host.now()));
+      this.timers.set(name, { handle, at });
+    };
     this.ctx = {
       now: () => host.now(),
-      rng,
+      rng: () => {
+        this.drawn++;
+        return rng();
+      },
       setTimer: (name, ms) => {
         this.clearTimer(name);
-        this.timers.set(
-          name,
-          host.setTimeout(() => {
-            this.timers.delete(name);
-            this.step(() => def.onTimer?.(this.state, this.ctx, name));
-          }, ms),
-        );
+        setTimer(name, host.now() + ms);
         return host.now() + ms;
       },
       clearTimer: (name) => this.clearTimer(name),
@@ -75,9 +112,37 @@ export class GameRuntime<S = unknown, In = unknown> {
       },
       end: (scores) => this.finish(scores),
     };
-    for (const p of players) this.players.add(p.id);
-    this.state = def.init(this.ctx, players, level);
-    this.flush();
+    if (!saved) {
+      for (const p of from as Player[]) this.players.add(p.id);
+      this.state = def.init(this.ctx, from as Player[], level);
+      this.flush();
+      return;
+    }
+    this.state = saved.state;
+    for (const id of saved.players) this.players.add(id);
+    for (const id of saved.away) this.away.add(id);
+    for (const key of saved.taken) this.taken.add(key);
+    Object.assign(this.left, saved.left);
+    this.rev = saved.rev;
+    // In the order they are due, so those that are late fire in that order.
+    for (const [name, at] of Object.entries(saved.timers).sort((a, b) => a[1] - b[1])) setTimer(name, at);
+  }
+
+  /** The game as it stands, or null once it is over. `state` is the game's own, not a copy: store it before the game moves on. */
+  save(): SavedGame<S> | null {
+    if (this.over) return null;
+    return {
+      gameId: this.def.id,
+      state: this.state,
+      seed: hex128(this.seed),
+      drawn: this.drawn,
+      timers: Object.fromEntries([...this.timers].map(([name, { at }]) => [name, at])),
+      players: [...this.players],
+      away: [...this.away],
+      taken: [...this.taken],
+      left: { ...this.left },
+      rev: this.rev,
+    };
   }
 
   has(playerId: string): boolean {
@@ -137,14 +202,15 @@ export class GameRuntime<S = unknown, In = unknown> {
   }
 
   private clearTimer(name: string): void {
-    const handle = this.timers.get(name);
-    if (handle === undefined) return;
-    this.host.clearTimeout(handle);
+    const timer = this.timers.get(name);
+    if (timer === undefined) return;
+    this.host.clearTimeout(timer.handle);
     this.timers.delete(name);
   }
 
   private step(fn: () => void): void {
     if (this.over) return;
+    this.steps++;
     fn();
     this.flush();
   }

@@ -8,7 +8,7 @@ export interface Stroke {
 }
 
 /** Pen colors by index; the paper is white. */
-export const COLORS = ['#14162a', '#e5383b', '#2f6fed', '#2a9d4b', '#f08c1a', '#8a5a2b'] as const;
+export const PENS = ['#14162a', '#e5383b', '#2f6fed', '#2a9d4b', '#f08c1a', '#8a5a2b'] as const;
 
 export const GRID = 255;
 const POINT = 4;
@@ -16,8 +16,8 @@ const POINT = 4;
 export const MAX_POINTS = 2_000;
 export const MAX_STROKES = 200;
 /** Points one message may carry. */
-export const MAX_BATCH = 120;
-export const POINTS = new RegExp(`^(?:[0-9a-f]{${POINT}}){1,${MAX_BATCH}}$`);
+export const MAX_INK = 120;
+export const POINTS = new RegExp(`^(?:[0-9a-f]{${POINT}}){1,${MAX_INK}}$`);
 
 export type InkOp =
   /** Appends points to stroke `stroke` from point `at`; `stroke` is the last stroke or the next new one. */
@@ -82,8 +82,8 @@ export function inkOps(server: readonly Stroke[], local: readonly Stroke[]): Ink
   for (let i = Math.max(keep - 1, 0); i < local.length; i++) {
     const { c, p } = local[i]!;
     const have = i < keep ? server[i]!.p.length : 0;
-    for (let from = have; from < p.length; from += MAX_BATCH * POINT) {
-      ops.push({ ink: { stroke: i, at: from / POINT, color: c, p: p.slice(from, from + MAX_BATCH * POINT) } });
+    for (let from = have; from < p.length; from += MAX_INK * POINT) {
+      ops.push({ ink: { stroke: i, at: from / POINT, color: c, p: p.slice(from, from + MAX_INK * POINT) } });
     }
   }
   return ops;

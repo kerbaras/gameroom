@@ -1,7 +1,7 @@
 import { ClientMsg, LAUNCH_MS, LOAD_CAP_MS, RoomCode, type Avatar, type ErrorCode, type ServerMsg } from '@tapup/shared/protocol';
 import { gameById } from '@tapup/games';
 import type { GameDef, Player } from '@tapup/engine/game-sdk';
-import { GameRuntime } from '@tapup/engine/runtime';
+import { GameRuntime, type SavedGame } from '@tapup/engine/runtime';
 import { RoomStore, type Room, type Seat } from './rooms';
 
 /** One client connection, whatever transport carries it. */
@@ -20,6 +20,9 @@ interface Launch {
   loaded: Set<Conn>;
   timer: ReturnType<typeof setTimeout>;
 }
+
+/** How long the phones of a game that was taken back have to reconnect before the game is told they are away. */
+export const RESUME_GRACE_MS = 5_000;
 
 interface Links {
   tv: Conn | null;
@@ -128,8 +131,14 @@ export class Hub {
     room.focus = def.id;
     room.results = null;
     room.leavers = [];
+    room.quit = [];
     this.broadcast(room);
-    // The game begins once the TV has named it, so the console's card hides none of it.
+    this.launch(room, def);
+    return true;
+  }
+
+  /** The game begins once the TV has named it, so the console's card hides none of it. */
+  private launch(room: Room, def: GameDef): void {
     const launch: Launch = {
       def,
       named: false,
@@ -141,7 +150,40 @@ export class Hub {
       }, LAUNCH_MS),
     };
     this.launches.set(room.code, launch);
-    return true;
+  }
+
+  /** The game running in a room, for a server that stores it. */
+  gameOf(code: string): GameRuntime | undefined {
+    return this.games.get(code);
+  }
+
+  /**
+   * Goes on with the game of a room that outlived this hub's memory mid-game: from where `saved` left it, or by
+   * launching it again when it was cut short before it was first saved. Call it once the room's connections are adopted.
+   */
+  resume(room: Room, saved?: SavedGame): void {
+    const def = gameById(room.gameId ?? '');
+    // A game this server no longer has cannot go on.
+    if (room.phase !== 'playing' || !def) return this.toLobby(room);
+    if (saved?.gameId !== def.id) {
+      // Nothing to go on from: the game starts again, once the phones have had the time to come back.
+      setTimeout(() => {
+        const idle = !this.games.has(room.code) && !this.launches.has(room.code);
+        if (idle && room.phase === 'playing' && room.gameId === def.id) this.launch(room, def);
+      }, RESUME_GRACE_MS).unref();
+      return;
+    }
+    const game = this.run(room, def, saved);
+    // A seat that ran out after the game was last saved.
+    for (const id of saved.players) {
+      if (!room.seats.some((seat) => seat.id === id)) game.leave(id);
+    }
+    this.log(`${def.id} resumed in room ${room.code}`);
+    // Every phone lost its connection with the server's memory and is on its way back: the game hears only of those that stay away.
+    setTimeout(() => {
+      if (this.games.get(room.code) !== game) return;
+      for (const seat of room.seats) if (!seat.connected) game.connection(seat.id, false);
+    }, RESUME_GRACE_MS).unref();
   }
 
   /** Begins a named game once no connected screen is still fetching it; a screen that is away is not waited for. */
@@ -172,9 +214,13 @@ export class Hub {
     const players = this.dealtIn(room, def);
     // Someone left or joined while the game was being named.
     if (!players) return this.toLobby(room);
-    this.games.set(
-      code,
-      new GameRuntime(def, players, {
+    this.run(room, def, players);
+    this.log(`${def.id} started in room ${code} with ${players.length} players`);
+  }
+
+  private run(room: Room, def: GameDef, from: Player[] | SavedGame): GameRuntime {
+    const code = room.code;
+    const game = new GameRuntime(def, from, {
         now: Date.now,
         setTimeout: (fn, ms) => setTimeout(fn, ms),
         clearTimeout: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
@@ -190,13 +236,14 @@ export class Hub {
           this.games.delete(code);
           room.phase = 'results';
           room.results = { ...left, ...scores };
+          room.quit = def.outlast ? Object.keys(left) : [];
           this.log(`${def.id} ended in room ${code}`);
           this.broadcast(room);
         },
         log: this.log,
-      }, undefined, room.levels[def.id]),
-    );
-    this.log(`${def.id} started in room ${code} with ${players.length} players`);
+    }, undefined, room.levels[def.id]);
+    this.games.set(code, game);
+    return game;
   }
 
   private stopGame(code: string): void {
@@ -212,6 +259,7 @@ export class Hub {
     room.gameId = null;
     room.results = null;
     room.leavers = [];
+    room.quit = [];
     this.broadcast(room);
   }
 

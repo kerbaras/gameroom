@@ -1,5 +1,6 @@
 import { defineGame, type Ctx, type GameDef, type Player } from './game-sdk';
 import { controlInput, MAX_BATCH, MAX_CONTROLS, type Control, type ControlInput, type Controls, type Aim, type ControlValues, type PickOption } from './controls';
+import type { Stroke } from './ink';
 import { TableBuilder, type PhaseDef, type TableDef } from './table';
 import { forLevel, leveled, type LevelDef, type PerLevel } from './levels';
 
@@ -106,7 +107,7 @@ export interface PhoneView extends PhoneText {
   finishAt: number;
   /** Holds the server believes are down, and steers it believes are off centre. */
   held: string[];
-  /** How much of each mash, shake and blow the server has counted. */
+  /** How much of each mash, shake and blow the server has counted, and how many flings have reached it. */
   made: Record<string, number>;
   /** Another round follows this one. */
   more: boolean;
@@ -123,7 +124,9 @@ export interface PhoneView extends PhoneText {
   hand?: HandDie[];
   secret?: Secret;
   signal?: Signal;
+  timer?: Timer;
   back?: Returned;
+  drawing?: Stroke[];
   /** What the game's `Scene` draws on this phone. */
   scene?: unknown;
 }
@@ -136,6 +139,12 @@ export interface Signal {
   /** What takes the note's place at the signal, and once it is too late. */
   note: string;
   missed: string;
+}
+
+/** Time running out, for a phone its player looks at instead of the TV. */
+export interface Timer {
+  from: number;
+  until: number;
 }
 
 /** A text the game would not take, handed back to be changed. */
@@ -392,12 +401,14 @@ class Builder<Level, Body, Is> {
         if (!holds) return;
         advance(s, ctx);
         reseat(s, ctx);
+        const { kind } = controls[control]!;
+        // A fling is counted as it arrives, thrown or not: its phone offers no other until it has an answer.
+        if (kind === 'fling') s.made[playerId]![control] = (s.made[playerId]![control] ?? 0) + 1;
         const { seat, before, since } = s.seats[playerId] ?? {};
         // What counts is the seat the player was in when they made it, not when it got here.
         if (seats && !controlsOf(since !== undefined && at - s.startsAt < since ? before : seat).includes(control)) return;
         /** Made before they moved to a seat without this control: it counts up to the move, and no longer. */
         const left = !!seats && !controlsOf(seat).includes(control);
-        const { kind } = controls[control]!;
         // A phone's idea of the server's clock is only nearly right; ahead of it would be the future.
         const when = Math.min(at, ctx.now());
         if (kind === 'hold' || kind === 'steer') {
@@ -443,6 +454,7 @@ class Builder<Level, Body, Is> {
       },
 
       scores: (s, ctx) => scoresOf(s, round.kept && ((body, world) => round.kept!(body, world, ctx.now() - s.startsAt))),
+      outlast: !!round.kept,
       tvView: (s) => views.tv(s.world, clockOf(s), scoresOf(s)),
       padView(s, playerId) {
         const { holds, made, startsAt, finishAt } = s;

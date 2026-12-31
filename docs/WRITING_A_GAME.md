@@ -67,10 +67,13 @@ A game that is not played in one moving world has a table and phases instead: `g
 - **Dice:** return `hand` for the dice only that player sees, with `lit` on those to pick out, and `die` to draw a face after `big`. The TV draws the same dice with `Die` from `@tapup/engine/client/die`. Liar's Dice is the reference.
 - **A secret to look at:** `peek` shows the `secret` that `phone` returns while a finger is down, also to a player with nothing to do. Spy Among Us is the reference.
 - **Something to type:** `write(label, { max })` is a line of text and a Send button. With `share` the handler also hears of the text as it is typed, with `done` false, so the TV can show it. Give a phase the control even when a player only waits in it, so their keyboard stays up. To turn a text down, say why in `note` and return it as `back` for its player to change. Word Bomb is the reference.
+- **Something to draw:** `draw(label)` is a sheet of paper with pens and an undo. Keep the strokes on the table with `applyInk`, return them as `drawing` for the player who draws, and put `Drawing` from `@tapup/engine/client/drawing` on the TV. Sketch and Guess is the reference.
+- **Something that happens halfway:** give the phase `cues`, each with the ms after its start and what to `run`. The phase goes on.
 - **Different controls for different players:** return `use` from `phone` to name the ones this player has of the phase's controls.
 - **Something to aim:** with `aim` a drag from anywhere sets an `angle` and a `power`, and letting go fires. The handler also gets the aim as it moves, with `fire` false, so the TV can show it. Return `aim` from `phone` to say where the arrow keys go on from. Burrow Blast is the reference.
 - **A moment to react to:** return a `signal` from `phone` and every phone turns from red to green by itself at its `at`, so a slow link makes nobody see it late. A control's `ctx.madeAt` is when the phone made the input, less any delay of that phone in turning green; `lateMs` on the phase says how old it may be. Reaction Duel is the reference.
 - **Secrets:** `tv(table, clock)` is public and `phone(table, playerId, clock)` goes to one player. Never return the whole table from either.
+- **Eyes on the phone:** return a `timer` from `phone` to draw a bar that runs out, for a player who draws. Everywhere else the TV shows the time.
 - **The engine takes care of** the timers, answers that arrive after their phase or twice, and ending the game when too few players are left.
 
 Games not moved to the engine yet use `defineGame` directly.
@@ -104,6 +107,7 @@ Rules:
 
 - **No I/O, no `Date.now()`, no `Math.random()`.** Time and randomness come from `ctx` (`now`, `rng`, `setTimer`, `clearTimer`). That is what makes the headless tests deterministic.
 - **Mutate the state in place** in `onInput`, `onTimer` and `onLeave`. After each of them the runtime calls `tvView` and every `padView` and sends only the views that changed, in full. There are no diffs to write and a reconnecting phone gets its view again for free.
+- **Everything the game knows is in the state, as plain data.** The server stores it while the game runs and goes on from it after a restart (every deploy is one): objects, arrays, `Set` and `Map` survive, a function or a value kept in a module variable does not. `packages/games/restart.test.ts` checks every game.
 - **Secrets stay out of `tvView`.** Dice, the true answer, who the liar is: only in the state and in the owning player's `padView`.
 - **Deadlines are server epoch ms.** `ctx.setTimer(name, ms)` returns the deadline; put it in the views and let the screens count down.
 - **Notice a phone that is away.** `onConnection` runs when a player's phone drops and when it is back; `ctx.connected(id)` answers at any time. They keep their seat for 60 s, so let go of anything they were holding and stop waiting on them. The console marks their avatar as away on the TV for you.
