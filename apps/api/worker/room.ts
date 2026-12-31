@@ -65,6 +65,8 @@ export class RoomObject extends DurableObject<Env> {
   }
 
   private restore(room: Room, game?: SavedGame): void {
+    // A room saved before games had levels has picked none.
+    room.levels ??= {};
     this.code = room.code;
     this.saved = JSON.stringify({ ...room, lastActiveAt: 0 });
     this.savedActiveAt = room.lastActiveAt;

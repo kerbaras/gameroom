@@ -123,6 +123,7 @@ export interface GestureSurfaceProps {
   'data-testid'?: string;
   'data-state'?: string;
   'aria-label'?: string;
+  'aria-describedby'?: string;
   children?: ReactNode;
 }
 
@@ -194,6 +195,7 @@ export function GestureSurface(props: GestureSurfaceProps) {
       tabIndex={0}
       aria-disabled={props.disabled || undefined}
       aria-label={props['aria-label']}
+      aria-describedby={props['aria-describedby']}
       className={`gesture${held ? ' gesture--held' : ''}${props.className ? ` ${props.className}` : ''}`}
       style={props.style}
       data-testid={props['data-testid'] ?? 'gesture'}

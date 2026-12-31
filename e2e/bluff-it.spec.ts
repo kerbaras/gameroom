@@ -67,6 +67,12 @@ test('Bluff It: four players who built different characters play to the final re
     const truth = QUESTIONS.find((q) => q.q.toUpperCase() === asked.toUpperCase())!.a;
 
     // Writing: one text field and one button, and the stage shows who is done.
+    if (round === 1) {
+      // The real answer comes back, and a screen reader says why: the focus never left the field.
+      await dee.getByTestId('controller-field').fill(truth);
+      await dee.getByRole('button', { name: 'Send' }).tap();
+      await expect(dee.getByRole('status')).toHaveText('That is the real answer! Write a lie instead');
+    }
     for (const [i, phone] of phones.entries()) {
       await phone.getByTestId('controller-field').fill(`${cast[i]![0]} fib ${round}`);
       expect(await buttonCount(phone)).toBeLessThanOrEqual(2);
