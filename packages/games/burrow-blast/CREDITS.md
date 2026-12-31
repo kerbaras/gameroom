@@ -13,4 +13,7 @@ The sheets in `assets/` are cut from the kit's Worlds set, unchanged apart from 
 | `shot-<name>.png` | `Worlds/Gear/<name>/projectile.png` | The whole sheet, 8 frames of 40 x 40 |
 | `fixture-<name>.png` | `Worlds/Terrain/props.png` | That fixture's 8 frames of 80 x 96 |
 
+The islands and the canyon are drawn by `assets/build.ts` from the kit's own code: its lagoon sky, the `dunes` and `copper` tiles and
+the palm, coral, reed, cactus and ore fixtures. The canyon's sky and rocks are drawn there for this game.
+
 The HUD and the phone's aim dial are drawn in code for this game.
