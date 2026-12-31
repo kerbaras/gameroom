@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ControlInput, PhoneView } from '@tapup/engine';
 import { playGame, type Played } from '@tapup/engine/testing';
-import { DOWN_MS, GOAL, LEAP, LEAP_MS, LET_GO_MS, LEVELS, REMOUNT_MS, placeOf, tapDerby } from './logic';
+import { BATCH_MS, DOWN_MS, GOAL, LEAP, LEAP_MS, LET_GO_MS, LEVELS, REMOUNT_MS, placeOf, tapDerby } from './logic';
 
 type Race = Played<ControlInput, ReturnType<typeof tapDerby.tvView>, PhoneView>;
 
@@ -232,6 +232,19 @@ describe('Tap Derby: Sprint', () => {
     expect(game.scores).toEqual({ p1: 7, p2: 6, p3: 5 });
   });
 
+  it('keeps the points of a rider who leaves once home, and none of the dash of one who leaves on the way', () => {
+    const game = sprint(4, (g) => {
+      dash(g, { 0: 40, 1: 30, 2: 20, 3: 10 });
+      g.advance(3_000);
+      gallop(g, { 0: 40, 1: 30, 2: 20 });
+      g.leave(0);
+      g.leave(1);
+      g.advance(4_000);
+      dash(g, { 2: 40 });
+    });
+    expect(game.left).toEqual({ p1: 8, p2: 3 });
+  });
+
   it('stops once the leader cannot be caught', () => {
     const game = sprint(2, (g) => {
       dash(g, { 0: 40, 1: 30 });
@@ -276,9 +289,10 @@ describe('Tap Derby: Steeplechase', () => {
   it('forgives the taps of a hand coming to rest, and of one that starts again at the landing', () => {
     chase((g) => {
       const off = takeOff(g);
-      g.advance(LET_GO_MS - 50);
-      tapIn(g, off, LET_GO_MS - 50);
-      g.advance(LEAP_MS - LET_GO_MS);
+      // The last tap before letting go is dated when its batch was sent.
+      g.advance(LET_GO_MS + BATCH_MS - 1);
+      tapIn(g, off, LET_GO_MS + BATCH_MS - 1);
+      g.advance(LEAP_MS - LET_GO_MS - BATCH_MS);
       tapIn(g, off, LEAP_MS - REMOUNT_MS);
       expect(g.tv().leaps.p1).toEqual({ at: off - g.tv().startsAt, until: off - g.tv().startsAt + LEAP_MS });
     });
@@ -287,11 +301,11 @@ describe('Tap Derby: Steeplechase', () => {
   it('takes the fence and the horse down when the rider does not let go, for the longer time once', () => {
     chase((g) => {
       const off = takeOff(g);
-      g.advance(700);
-      tapIn(g, off, 700);
+      g.advance(900);
+      tapIn(g, off, 900);
       expect(g.tv().leaps.p1).toMatchObject({ down: true });
       g.advance(DOWN_MS - 100);
-      tapIn(g, off, 700 + DOWN_MS - 100);
+      tapIn(g, off, 900 + DOWN_MS - 100);
       expect(g.tv().taps.p1).toBe(first);
       g.advance(200);
       expect(g.tv()).toMatchObject({ leaps: {}, taps: { p1: first + LEAP } });
@@ -304,8 +318,19 @@ describe('Tap Derby: Steeplechase', () => {
       g.advance(LET_GO_MS + 300);
       tapIn(g, off, LET_GO_MS - 100);
       expect(g.tv().leaps.p1!.down).toBeUndefined();
-      tapIn(g, off, LET_GO_MS + 100);
+      tapIn(g, off, LET_GO_MS + BATCH_MS);
       expect(g.tv().leaps.p1!.down).toBe(true);
+    });
+  });
+
+  it('does not carry a horse on with taps made in the air that arrive after the landing', () => {
+    chase((g) => {
+      const off = takeOff(g);
+      g.advance(LEAP_MS + 100);
+      tapIn(g, off, LEAP_MS - REMOUNT_MS - 1);
+      expect(g.tv().taps.p1).toBe(first + LEAP);
+      tapIn(g, off, LEAP_MS - REMOUNT_MS);
+      expect(g.tv().taps.p1).toBe(first + LEAP + 2);
     });
   });
 

@@ -24,7 +24,7 @@ const STILL_MS = 600;
 /** The race's own clock shows for its last seconds; before that the riders only need to mash. */
 const HURRY_S = 10;
 
-/** How many taps before a take-off line the TV tells the rider to let go. */
+/** How many taps before a take-off line the TV warns the rider of the fence. */
 const WARN_TAPS = 10;
 
 const secondsLeft = (until: number, now: number) => Math.max(0, Math.ceil((until - now) / 1000));
@@ -103,7 +103,8 @@ function Lane({ player, view, t, waiting, leads }: { player: Player; view: TvVie
   }, [down, taps, fx.start]);
   const action = skidding ? 'skid' : home ? 'win' : down ? 'stun' : leap ? 'jump' : running ? 'runRight' : waiting ? 'ready' : 'idle';
   const next = fences.find((at) => at >= taps);
-  const letGo = !waiting && !home && next !== undefined && (leap ? !down && t < view.startsAt + leap.at + LET_GO_MS : galloping && next - taps <= WARN_TAPS);
+  /** Tapping carries the horse to the take-off line, so the rider is told to let go only once it is off the ground. */
+  const call = leap ? !down && t < view.startsAt + leap.at + LET_GO_MS && 'Let go!' : running && next !== undefined && next - taps <= WARN_TAPS && 'Ready…';
   const horse = ['td__horse', running && !leap && 'td__horse--running', aloft && 'td__horse--aloft', leap && (down ? 'td__horse--down' : 'td__horse--leaping')];
   return (
     <li className={`td__lane${away ? ' td__lane--away' : ''}`} style={{ '--player': player.color } as React.CSSProperties}>
@@ -111,7 +112,7 @@ function Lane({ player, view, t, waiting, leads }: { player: Player; view: TvVie
       <span className="td__track">
         {fences.map((at) => (
           <span key={at} className={`td__fence${felled.includes(at) ? ' td__fence--down' : ''}`} style={{ '--run': (at + LEAP / 2) / goal } as React.CSSProperties}>
-            {letGo && at === next && <b className="td__letgo">Let go!</b>}
+            {call && at === next && <b className={`td__call${leap ? ' td__call--now' : ''}`}>{call}</b>}
           </span>
         ))}
         <span className={horse.filter(Boolean).join(' ')} style={{ '--run': run } as React.CSSProperties}>

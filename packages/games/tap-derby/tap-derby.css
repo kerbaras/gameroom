@@ -67,8 +67,8 @@
 }
 /* A leap is one long glide to the landing, with the arc of the jump over the fence in the middle of it. */
 .td--night { --horse-lane: 0.7; }
-.td__horse--leaping { transition: left 1.15s linear; }
-.td__horse--leaping .td__mount { animation: td-leap 0.85s 0.2s both; }
+.td__horse--leaping { transition: left 1.35s linear; }
+.td__horse--leaping .td__mount { animation: td-leap 1s 0.25s both; }
 @keyframes td-leap {
   0% { transform: none; animation-timing-function: cubic-bezier(0.2, 0.7, 0.5, 1); }
   50% { transform: translateY(-42%) rotate(-6deg); animation-timing-function: cubic-bezier(0.5, 0, 0.8, 0.3); }
@@ -82,13 +82,13 @@
   transform: translateX(-50%); background: url('./assets/fence.png') 0 0 / 200% 100% no-repeat;
 }
 /* What a fence says is read over the fences after it. */
-.td__fence:has(.td__letgo) { z-index: 1; }
+.td__fence:has(.td__call) { z-index: 1; }
 .td__fence--down { background-position-x: 100%; }
-.td__letgo {
+.td__call {
   position: absolute; left: 115%; bottom: 50%; transform: translateY(50%); padding: 0.1em 0.5em; white-space: nowrap;
-  font-size: calc(var(--lane) * 0.36); line-height: 1.2; color: #14162a; background: #ffd83d; border: 0.25vw solid var(--td-ink); border-radius: 99vw;
-  animation: td-pop 0.15s ease-out;
+  font-size: calc(var(--lane) * 0.36); line-height: 1.2; color: #14162a; background: var(--td-cream); border: 0.25vw solid var(--td-ink); border-radius: 99vw;
 }
+.td__call--now { background: #ffd83d; animation: td-pop 0.15s ease-out; }
 /* An effect's cell is as big as the rider's and centred on the spot it plays at. */
 .td__fx { position: absolute; width: 100%; height: 100%; transform: translate(-50%, -50%); }
 .td__fx > * , .td__boost > * { display: block; width: 100%; height: 100%; }

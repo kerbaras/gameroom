@@ -161,10 +161,12 @@ test('Tap Derby: on the Steeplechase a rider who lets go clears the fence, and o
   const lanes = tv.locator('.td__lane');
   let over = false;
   const watch = async () => {
-    await expect(tv.locator('.td__letgo').first()).toBeVisible({ timeout: 15_000 });
-    await shot(tv, 'Steeplechase-letgo');
+    // On the way to a fence the rider is only warned: tapping is what gets them there.
+    await expect(tv.locator('.td__call').first()).toHaveText('Ready…', { timeout: 15_000 });
+    await shot(tv, 'Steeplechase-ready');
+    await expect(tv.locator('.td__call--now').first()).toHaveText('Let go!');
     await expect(tv.locator('.td__horse--leaping').first()).toBeVisible();
-    await tv.waitForTimeout(550);
+    await tv.waitForTimeout(500);
     await shot(tv, 'Steeplechase-leap');
     await expect(lanes.nth(1).locator('.td__horse')).toHaveClass(/td__horse--down/, { timeout: 5_000 });
     await tv.waitForTimeout(350);
@@ -203,7 +205,7 @@ test('Tap Derby: with eight riders every fence still fits its lane', async ({ br
   await gesture(pad, 'up');
   await gesture(pad);
   await expect(tv.locator('.td__headline')).toHaveText(/^Mash/, { timeout: 15_000 });
-  await Promise.all([...phones.map((phone, i) => mash(phone, 20 - i)), expect(tv.locator('.td__letgo').first()).toBeVisible().then(() => shot(tv, 'Steeplechase-eight'))]);
+  await Promise.all([...phones.map((phone, i) => mash(phone, 20 - i)), expect(tv.locator('.td__call--now').first()).toBeVisible().then(() => shot(tv, 'Steeplechase-eight'))]);
   const spill = await tv.locator('.td__lane').evaluateAll((lanes) =>
     lanes.flatMap((lane) => {
       const { top, bottom, height } = lane.getBoundingClientRect();

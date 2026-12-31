@@ -33,10 +33,12 @@ export const LEVELS: Array<{ id: string; name: string; is: Course }> = [
 
 /** A horse at a take-off line jumps by itself, and lands this many taps further on. */
 export const LEAP = 16;
-export const LEAP_MS = 1_300;
-/** Taps this soon after take-off are from a hand still coming to rest, and ones this close to the landing from a rider off again. */
-export const LET_GO_MS = 600;
+export const LEAP_MS = 1_500;
+/** Taps made this soon after take-off are from a hand still coming to rest, and ones this close to the landing from a rider off again. */
+export const LET_GO_MS = 650;
 export const REMOUNT_MS = 200;
+/** A phone sends its taps in batches, dated when they are sent: up to this long after they were made. */
+export const BATCH_MS = 150;
 /** How long a horse that hit the fence is down. */
 export const DOWN_MS = 1_800;
 /** How often the jumps are looked at. */
@@ -57,6 +59,8 @@ export interface Horse {
   /** True while the rider's phone is gone; a tap from it clears this. */
   away?: boolean;
   leap?: Leap;
+  /** When its last jump ended. */
+  landed?: number;
 }
 type Field = Record<string, Horse>;
 /** The course being run; a race saved before there were levels has none, and is the Derby. */
@@ -86,13 +90,14 @@ function land(horses: Field, t: number): void {
   for (const horse of Object.values(horses)) {
     if (!horse.leap || t < horse.leap.until) continue;
     horse.taps += LEAP;
+    horse.landed = horse.leap.until;
     delete horse.leap;
   }
 }
 
 /** A tap with the horse in the air: from a rider who has not let go, it takes the fence down and the horse with it. */
 function meddle(leap: Leap, { t, madeAt }: EngineCtx): void {
-  if (leap.down || madeAt < leap.at + LET_GO_MS || madeAt >= leap.until - REMOUNT_MS) return;
+  if (leap.down || madeAt < leap.at + LET_GO_MS + BATCH_MS || madeAt >= leap.until - REMOUNT_MS) return;
   leap.down = true;
   leap.until = t + DOWN_MS;
 }
@@ -129,8 +134,9 @@ export const tapDerby = game({
     playMs: maxMs,
     outroMs: 0,
     score: (horse, { bodies }) => pointsOf(horse, bodies),
-    // A rider who leaves before the line did not place; a horse that is home stays in the race and keeps its place.
-    kept: () => 0,
+    // A rider who leaves before the line did not place; a horse that is home stays in the race and keeps its place. It is
+    // out of the dashes to come, so what it won in this one is kept now.
+    kept: (horse, { bodies }) => (heats > 1 && horse.place ? pointsOf(horse, bodies) : 0),
     decided({ map, bodies }, scores) {
       const [best = 0, second = 0] = Object.values(scores).sort((a, b) => b - a);
       // The most a rider can make up in one race is to win it with the leader last.
@@ -141,6 +147,8 @@ export const tapDerby = game({
     if (horse.place) return;
     delete horse.away;
     if (horse.leap) return meddle(horse.leap, ctx);
+    // Made in the air and here only after the landing: a slow link carries nobody forward.
+    if (horse.landed !== undefined && ctx.madeAt < horse.landed - REMOUNT_MS) return;
     const { goal, fences, stragglerMs } = track;
     const line = fences.find((at) => at > horse.taps) ?? goal;
     horse.taps = Math.min(line, horse.taps + taps);
