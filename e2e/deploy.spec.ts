@@ -398,6 +398,23 @@ test('deploy: a screen that cannot move to the new build does not hold the game 
   await expect(tv.getByTestId('cu-racer').nth(1).locator('.cu__count')).toHaveText('1');
 });
 
+test('deploy: a game started on a TV that could not move to the new build is played on its first level', async ({ browser }) => {
+  test.skip(process.env.E2E_SERVER !== 'worker', 'the Node server keeps its rooms in memory only');
+  test.setTimeout(90_000);
+  const { tv, ann, bob, next } = await openOldRoom(browser);
+  await chooseGame(ann, 'Updraft');
+  await gesture(ann.getByTestId('gesture'), 'up');
+  await expect(tv.locator('.home__tile--focus [data-testid="home-level"][aria-current="true"]')).toHaveText('Narrows');
+
+  // The TV keeps getting the old page: a level the new build added is one it has nothing to draw with.
+  await deployed(ann, bob);
+  await gesture(ann.getByTestId('gesture'));
+
+  await expect(tv.getByTestId('stage')).toHaveAttribute('data-game', 'updraft', { timeout: 30_000 });
+  expect(await buildOf(tv)).not.toContain(next);
+  await expect(tv.getByTestId('ud-sky')).toHaveAttribute('data-gates', '18', { timeout: 15_000 });
+});
+
 test('deploy: a start held for a host whose phone is slow to load the new page still goes ahead by itself', async ({ browser }) => {
   test.skip(process.env.E2E_SERVER !== 'worker', 'the Node server keeps its rooms in memory only');
   test.setTimeout(90_000);
