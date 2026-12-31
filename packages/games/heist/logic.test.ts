@@ -183,6 +183,39 @@ describe('heist', () => {
     });
   });
 
+  it('a guard that steps onto a thief catches them, even when another guard is looking at the same spot', () => {
+    // In the casino's first vault a patrol walks through cells another one watches.
+    // The phone is sent the guards as they stood at the last thing that happened, so a thief bumps the wall by the stairs first.
+    const posts = (g: Game) => {
+      act(g, 1, 'left');
+      return guards(g, 0);
+    };
+    const crossing = (g: Game) => {
+      const [watcher, ...others] = posts(g);
+      return others.map(({ at }) => at).find((at) => at !== watcher!.at && watcher!.sight.includes(at));
+    };
+    let ticks = 0;
+    let at = 0;
+    playGame(heist, 2, (g) => {
+      begin(g);
+      for (; crossing(g) === undefined; ticks++) g.advance(g.tv().tickMs);
+      at = crossing(g)!;
+    }, { level: 'casino' });
+    playGame(heist, 2, (g) => {
+      begin(g);
+      for (let i = 0; i < ticks - 1; i++) g.advance(g.tv().tickMs);
+      expect(posts(g).map((guard) => guard.at)).not.toContain(at);
+      // The guards stand still while the thief gets there, then take the step that puts one of them on it.
+      act(g, 0, 'jam');
+      sneak(g, 1, at);
+      expect(thief(g, 1)).toMatchObject({ at, caught: 0, spotted: false });
+      const start = find(g.tv().plan, 'S')[0];
+      while (thief(g, 1).at === at && !thief(g, 1).spotted) g.advance(20);
+      expect(thief(g, 1)).toMatchObject({ at: start, spotted: false, caught: 1 });
+      expect(g.tv().strikes).toBe(1);
+    }, { level: 'casino' });
+  });
+
   it('stepping out of sight after the warning gets away with it', () => {
     playGame(heist, 2, (g) => {
       begin(g);
