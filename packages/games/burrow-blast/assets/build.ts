@@ -28,10 +28,11 @@ function canyon(): Pic {
     p.b(x + w * 0.2, y - 3, w * 0.5, 3, '#fff8ee');
     p.b(x + w * 0.3, y + 3, w * 0.6, 2, '#f7bf8f');
   }
+  // Pale with distance, so that the gorge reads as open air against the ground the moles stand on.
   for (const [base, light, dark, seed, low, tall] of [
-    [H, '#e08a6a', '#c96a5c', 7, 60, 70],
-    [H, '#c4584f', '#a03f4c', 19, 90, 60],
-    [H, '#8d3348', '#6c2542', 31, 120, 40],
+    [H, '#f3b98c', '#e3a083', 7, 60, 70],
+    [H, '#dd9a86', '#c58283', 19, 90, 60],
+    [H, '#b98291', '#9c6c86', 31, 120, 40],
   ] as const) {
     const next = dice(seed * 997);
     for (let x = -40; x < W; ) {
@@ -43,7 +44,7 @@ function canyon(): Pic {
         const band = Math.floor((y - top) / 12) % 3;
         const face = band === 1 ? blend(light, dark, 0.35) : light;
         p.b(x - out, y, wide + out * 2, 4, face);
-        p.b(x + wide * 0.62 + out * 0.4, y, wide * 0.38 + out * 0.6, 4, band === 1 ? blend(dark, '#3a1638', 0.18) : dark);
+        p.b(x + wide * 0.62 + out * 0.4, y, wide * 0.38 + out * 0.6, 4, band === 1 ? blend(dark, '#6b4470', 0.18) : dark);
       }
       p.b(x, top, wide, 3, blend(light, '#fff3c4', 0.45));
       x += wide + 10 + Math.floor(next() * 60);

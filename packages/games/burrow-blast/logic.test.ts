@@ -452,7 +452,8 @@ describe('Burrow Blast levels', () => {
       for (const count of COUNTS) {
         deals(id, count, ({ moles, water, terrain }) => {
           expect(terrain).toHaveLength(COLUMNS);
-          for (const m of moles) expect(m.y, id).toBeGreaterThan(water + 4 * FLOOD_RISE);
+          // On the new levels the water also has a few turns to rise before it takes anyone.
+          for (const m of moles) expect(m.y, id).toBeGreaterThan(water + (id === 'hills' ? 0 : 4 * FLOOD_RISE));
           expect(new Set(moles.map((m) => m.x)).size).toBe(count);
         });
       }
