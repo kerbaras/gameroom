@@ -78,7 +78,7 @@ export interface TablePhone extends Pick<PhoneText, 'big' | 'note' | 'buzz'> {
   secret?: Secret;
   /** For a phase that waits for a moment: when it comes and what the phone says then. */
   signal?: Signal;
-  /** What this player can choose from with a `pick`, the first one on show. The engine takes no other answer. */
+  /** What this player can choose from with a `pick`, the first one on show. The engine takes no other answer. A player with nothing to do can only look through them. */
   options?: PickOption[];
   /** What the game's `ahead` needs to work out this phone's next screen by itself. Only this player gets it. */
   ahead?: unknown;
@@ -119,8 +119,8 @@ interface Spec<Table, Phase extends string, Is> {
   handlers: Record<string, Handler<Table>>;
 }
 
-/** What a phone keeps while its player has nothing to do: a secret to look at, and a field whose keyboard would close with it. */
-const STAYS = new Set<Control['kind']>(['peek', 'write']);
+/** What a phone keeps while its player has nothing to do: a secret or options to look at, and a field whose keyboard would close with it. */
+const STAYS = new Set<Control['kind']>(['peek', 'write', 'pick']);
 
 /** A game played in phases around one table: turns, quizzes, votes. Started by `game(info).table(…)`. */
 export class TableBuilder<Table, Phase extends string, Is = undefined> {
@@ -262,13 +262,13 @@ export class TableBuilder<Table, Phase extends string, Is = undefined> {
           more: false,
           turn: s.turn,
           heard: s.heard[playerId],
-          // A phone with nothing to do has only its note to show, unless it still shows what its player chose.
-          use: acts || phone.chosen !== undefined ? names : names.filter((name) => STAYS.has(controls[name]!.kind)),
+          // A phone with nothing to do has only its note to show, besides what stays.
+          use: acts || phone.chosen !== undefined ? names : names.filter((name) => STAYS.has(controls[name]!.kind) && (controls[name]!.kind !== 'pick' || !!phone.options?.length)),
           done: !acts,
           ...rest,
         };
       },
     });
-    return { ...def, controls, ahead: views.ahead };
+    return { ...def, controls, ahead: views.ahead, scene: Object.values(controls).some((control) => control.kind === 'pick' && control.pictures) };
   }
 }

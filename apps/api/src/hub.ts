@@ -24,6 +24,17 @@ interface Launch {
 /** How long the phones of a game that was taken back have to reconnect before the game is told they are away. */
 export const RESUME_GRACE_MS = 5_000;
 
+/** Whether this version of the game can show what a server before it saved. */
+function fits(def: GameDef, { state, players }: SavedGame): boolean {
+  try {
+    def.tvView(state);
+    for (const id of players) def.padView(state, id);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 interface Links {
   tv: Conn | null;
   pads: Map<string, Conn>;
@@ -42,6 +53,8 @@ export class Hub {
   constructor(
     readonly store: RoomStore,
     private readonly log: (msg: string, extra?: unknown) => void = () => {},
+    /** Called when a game begins, for a server that stores it. */
+    private readonly began: () => void = () => {},
   ) {}
 
   /** What a connection holds: nothing until its hello is accepted. */
@@ -178,21 +191,16 @@ export class Hub {
   }
 
   /**
-   * Goes on with the game of a room that outlived this hub's memory mid-game: from where `saved` left it, or by
-   * launching it again when it was cut short before it was first saved. Call it once the room's connections are adopted.
+   * Goes on from `saved` with the game of a room that outlived this hub's memory mid-game, or takes the room to the
+   * lobby when it cannot. Call it once the room's connections are adopted.
    */
   resume(room: Room, saved?: SavedGame): void {
     const def = gameById(room.gameId ?? '');
     // A game this server no longer has cannot go on.
     if (room.phase !== 'playing' || !def) return this.toLobby(room);
-    if (saved?.gameId !== def.id) {
-      // Nothing to go on from: the game starts again, once the phones have had the time to come back.
-      setTimeout(() => {
-        const idle = !this.games.has(room.code) && !this.launches.has(room.code);
-        if (idle && room.phase === 'playing' && room.gameId === def.id) this.launch(room, def);
-      }, RESUME_GRACE_MS).unref();
-      return;
-    }
+    // Cut short before it was first saved, or saved by a version whose state this one cannot show. The screens may be on
+    // that version's page, which is loaded again only while the room rests: starting over here could leave the phones blank.
+    if (saved?.gameId !== def.id || !fits(def, saved)) return this.toLobby(room);
     const game = this.run(room, def, saved);
     // A seat that ran out after the game was last saved.
     for (const id of saved.players) {
@@ -236,6 +244,7 @@ export class Hub {
     if (!players) return this.toLobby(room);
     this.run(room, def, players);
     this.log(`${def.id} started in room ${code} with ${players.length} players`);
+    this.began();
   }
 
   private run(room: Room, def: GameDef, from: Player[] | SavedGame): GameRuntime {
