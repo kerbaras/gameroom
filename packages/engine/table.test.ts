@@ -330,6 +330,18 @@ describe('a game with a table', () => {
       g.rawInput(0, look('b', 1));
       expect(g.tv()).toEqual([]);
     });
+    // A game saved before picks could share has nothing on show: it goes on, and hears the next look.
+    const saved = playGame(cards(true), 2, () => {}).save()!;
+    delete (saved.state as { shown?: unknown }).shown;
+    playGame(cards(true), structuredClone(saved), (g) => {
+      g.advance(1_000);
+      expect(g.tv()).toEqual(['none']);
+    });
+    playGame(cards(true), structuredClone(saved), (g) => {
+      g.input(0, look('b', 1));
+      g.advance(1_000);
+      expect(g.tv()).toEqual(['b']);
+    });
   });
 
   it('lets a phone show what it has sent until the game has dealt with it or the phase is over', () => {

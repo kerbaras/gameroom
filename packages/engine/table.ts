@@ -100,8 +100,8 @@ interface State<Table, Phase extends string> extends TableClock<Phase> {
   wrote: Record<string, number>;
   /** By player: when they made the last input the game has dealt with, taken or not. */
   heard: Record<string, number>;
-  /** By player: the option their pick has on show in this phase, for a pick that shares. */
-  shown: Record<string, string>;
+  /** By player: the option their pick has on show in this phase, for a pick that shares. Missing in a game saved before picks could share, until its next phase. */
+  shown?: Record<string, string>;
 }
 
 type Handler<Table> = (table: Table, playerId: string, value: never, ctx: TableCtx) => void;
@@ -185,7 +185,7 @@ export class TableBuilder<Table, Phase extends string, Is = undefined> {
       fx: ctx.fx,
       madeAt: Math.max(at, ctx.now() - (phases[s.phase].lateMs ?? LATE_MS)),
       again: () => begin(s, ctx),
-      shown: (playerId) => optionsOf(s, playerId)?.find((option) => option.id === s.shown[playerId])?.id,
+      shown: (playerId) => optionsOf(s, playerId)?.find((option) => option.id === s.shown?.[playerId])?.id,
     });
     const optionsOf = (s: S, playerId: string) => views.phone(s.table, playerId, clockOf(s)).options;
 
@@ -229,7 +229,7 @@ export class TableBuilder<Table, Phase extends string, Is = undefined> {
         s.heard[playerId] = Math.max(at, s.heard[playerId] ?? 0);
         if (controls[control]!.kind === 'pick') {
           if (!optionsOf(s, playerId)?.some((option) => option.id === value)) return;
-          if (shown) return void (s.shown[playerId] = value as string);
+          if (shown) return void ((s.shown ??= {})[playerId] = value as string);
         }
         if (controls[control]!.kind === 'write') {
           // Inputs can overtake each other: what was being typed says nothing once a later text is in.
