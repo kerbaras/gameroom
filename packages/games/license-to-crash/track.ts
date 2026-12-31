@@ -35,7 +35,7 @@ interface Plan {
   crateRows: Pt[];
   /** The square of the lagoon, for a circuit with a jump: the dirt runs up the screen over it, from the square below to the one above. */
   lagoon?: Pt;
-  /** Passed in order; the first is the finish line. Every way round goes through every one. */
+  /** Passed in order; the first is the finish line. Every way round goes through every one, and the road from one heads for the next wherever it can: the places on the TV go by how near a car is to its next one. */
   checkpoints: Pt[];
   /** Where each slow vehicle starts, as a share of the lap. */
   traffic: number[];
@@ -170,8 +170,12 @@ function lay(plan: Plan) {
 export type Track = ReturnType<typeof lay>;
 
 const LINE = cellAt(4, 0);
-const [corner, east, west] = [cellAt(0, 0), cellAt(8, 2), cellAt(0, 2)];
+const [corner, east] = [cellAt(0, 0), cellAt(8, 2)];
+/** Beside the road through a square, for what stands there. */
 const above = ([x, y]: Pt): Pt => [x, y - ROAD_HALF - 1.5];
+const below = ([x, y]: Pt): Pt => [x, y + ROAD_HALF + 5];
+const leftOf = ([x, y]: Pt): Pt => [x - ROAD_HALF - 3.5, y + 3];
+const rightOf = ([x, y]: Pt): Pt => [x + ROAD_HALF + 3.5, y + 3];
 
 const PLANS: Plan[] = [
   {
@@ -185,7 +189,7 @@ const PLANS: Plan[] = [
     lagoon: [0, 2],
     checkpoints: [LINE, east, cellAt(1, 4), [corner[0], corner[1] + CELL / 2]],
     traffic: [0.3, 0.56, 0.84],
-    pennants: [[east[0] + ROAD_HALF + 3.5, east[1] + 3], above(cellAt(1, 4)), [corner[0] - ROAD_HALF - 3.5, corner[1] + CELL / 2 + 6]],
+    pennants: [rightOf(east), above(cellAt(1, 4)), leftOf([corner[0], corner[1] + CELL / 2 + 3])],
     // The scoreboard, the logo and the crowd have the grass inside the circuit's top half.
     sign: above([cellAt(6, 4)[0] - 1, cellAt(6, 4)[1] - 1]),
     clear: [[40, 20, 74, 70], [74, 20, 136, 38]],
@@ -198,9 +202,9 @@ const PLANS: Plan[] = [
     turns: [[0, 0], [6, 0], [6, 4], [8, 4], [8, 2], [2, 2], [2, 4], [0, 4]],
     crateRun: [[2, 2], [0, 2]],
     crateRows: [[1, 2]],
-    checkpoints: [LINE, cellAt(7, 4), cellAt(4, 2), cellAt(0, 1)],
+    checkpoints: [LINE, cellAt(6, 4), cellAt(8, 4), east, cellAt(3, 2), cellAt(0, 1)],
     traffic: [0.25, 0.45, 0.65, 0.85],
-    pennants: [above(cellAt(7, 4)), above(cellAt(4, 2)), [cellAt(0, 1)[0] - ROAD_HALF - 3.5, cellAt(0, 1)[1] + 3]],
+    pennants: [leftOf(cellAt(6, 4)), rightOf(cellAt(8, 4)), rightOf(east), above(cellAt(3, 2)), leftOf(cellAt(0, 1))],
     sign: [cellAt(1, 3)[0] - 2, cellAt(1, 3)[1] - 2],
     clear: [[20, 20, 56, 38], [52, 52, 104, 90]],
     board: { logo: [23, 22], places: [62, 57], clock: [79, 77] },
@@ -213,9 +217,9 @@ const PLANS: Plan[] = [
     turns: [[0, 0], [8, 0], [8, 4], [6, 4], [6, 2], [2, 2], [2, 4], [0, 4]],
     crateRun: [[6, 4], [2, 4]],
     crateRows: [[5, 4], [3, 4]],
-    checkpoints: [LINE, east, cellAt(7, 4), cellAt(1, 4), west],
+    checkpoints: [LINE, cellAt(8, 0), cellAt(8, 4), cellAt(6, 4), cellAt(2, 4), cellAt(0, 4)],
     traffic: [0.2, 0.36, 0.52, 0.68, 0.84],
-    pennants: [[east[0] + ROAD_HALF + 3.5, east[1] + 3], above(cellAt(7, 4)), above(cellAt(1, 4)), [west[0] - ROAD_HALF - 3.5, west[1] + 3]],
+    pennants: [rightOf(cellAt(8, 0)), rightOf(cellAt(8, 4)), below(cellAt(6, 4)), below(cellAt(2, 4)), leftOf(cellAt(0, 4))],
     sign: above([cellAt(6, 4)[0] - 1, cellAt(6, 4)[1] - 1]),
     clear: [[20, 20, 56, 38], [98, 20, 136, 38], [68, 53, 92, 66]],
     board: { logo: [23, 22], places: [100, 21], clock: [80, 57] },

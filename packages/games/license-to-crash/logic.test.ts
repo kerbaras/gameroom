@@ -244,6 +244,20 @@ describe('License to Crash', () => {
     expect(game.scores!.p1).toBeGreaterThanOrEqual(100);
   });
 
+  it.each(TRACKS.slice(1))('on $name a car further round the road is never placed behind, shortcuts aside', (track) => {
+    // Along the middle of the road, every step from one checkpoint towards the next is a step nearer to it, except on the road the crate run cuts out.
+    const { loop, checkpoints, crateRun } = track;
+    const nearest = (cp: Pt) => loop.reduce((best, [x, y], i) => (Math.hypot(x - cp[0], y - cp[1]) < Math.hypot(loop[best]![0] - cp[0], loop[best]![1] - cp[1]) ? i : best), 0);
+    const [into, out] = crateRun.map(nearest) as [number, number];
+    const cut = (i: number) => i >= into && i < out;
+    checkpoints.forEach((from, n) => {
+      const to = checkpoints[(n + 1) % checkpoints.length]!;
+      const far = (i: number) => Math.hypot(loop[i % loop.length]![0] - to[0], loop[i % loop.length]![1] - to[1]);
+      const end = nearest(to) + (nearest(to) < nearest(from) ? loop.length : 0);
+      for (let i = nearest(from); i < end; i++) if (!cut(i % loop.length)) expect(far(i + 1), `${track.name}: ${n} at ${loop[i % loop.length]}`).toBeLessThan(far(i) + 0.01);
+    });
+  });
+
   it('on Figure Eight a car that turns at the crossing instead of going round the far loop gets no lap for it', () => {
     const [, eight] = TRACKS as [Track, Track];
     playGame(licenseToCrash, 2, (g) => {
