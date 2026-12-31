@@ -174,8 +174,14 @@ export class RoomObject extends DurableObject<Env> {
     const host = this.hub.bindingOf(conn);
     const room = this.store.get(this.code);
     const msg = raw as { t?: unknown; d?: { action?: unknown } } | null;
-    if (msg?.t !== 'menu' || msg.d?.action !== 'start') return false;
+    if (msg?.t !== 'menu') return false;
     if (!room || room.phase === 'playing' || host?.role !== 'pad' || host.seatId !== room.hostId) return false;
+    if (msg.d?.action !== 'start') {
+      // The host went on to something else, another game or the lobby: the start is not wanted any more.
+      if (this.held) clearTimeout(this.held.timer);
+      this.held = undefined;
+      return false;
+    }
     if (this.held) {
       // The host may be another player by now, or have picked another game.
       this.held.raw = raw;

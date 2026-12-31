@@ -361,6 +361,30 @@ test('deploy: a start held while the host hands over is the new host\'s to chang
   for (const screen of [tv, bob]) expect(await buildOf(screen)).toContain(next);
 });
 
+test('deploy: a start held while the host hands over is dropped when the new host picks something else', async ({ browser }) => {
+  test.skip(process.env.E2E_SERVER !== 'worker', 'the Node server keeps its rooms in memory only');
+  test.setTimeout(90_000);
+  const { tv, ann, bob, screens, next } = await openOldRoom(browser);
+  await chooseGame(ann, 'Count Up');
+
+  await ann.route(`${front}/assets/${next}.js`, async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 12_000));
+    await route.continue();
+  });
+  await deployed(...screens);
+  await gesture(ann.getByTestId('gesture'));
+
+  // Bob, the host meanwhile, moves on to another game and does not start it.
+  await expect(bob.getByTestId('remote-game')).toBeVisible({ timeout: 10_000 });
+  await chooseGame(bob, 'Updraft');
+
+  // Ann is back, on the new build and the host again, and the last wait for her start has run out.
+  await expect(ann.getByTestId('remote-game')).toHaveText('Updraft', { timeout: 20_000 });
+  expect(await buildOf(ann)).toContain(next);
+  await tv.waitForTimeout(5_000);
+  await expect(tv.getByTestId('stage')).toHaveCount(0);
+});
+
 test('deploy: a phone on the page before that takes a seat while a start is held moves too, before the game starts', async ({ browser }) => {
   test.skip(process.env.E2E_SERVER !== 'worker', 'the Node server keeps its rooms in memory only');
   test.setTimeout(90_000);
