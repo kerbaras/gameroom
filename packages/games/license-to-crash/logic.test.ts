@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { playGame } from '@tapup/engine/testing';
 import { JUMP_SPEED, LAPS, REWIND_MS, TICK_MS, licenseToCrash } from './logic';
-import { Surface, TRACKS, type Pt, type Track } from './track';
+import { CELL, Surface, TRACKS, cellAt, type Pt, type Track } from './track';
 
 /** The circuit the game has always had: what is not said to be on another is on this one. */
 const [LAGOON_LOOP] = TRACKS as [Track, ...Track[]];
@@ -44,6 +44,20 @@ function chase(g: Game, i: number, crew: number[], line: Pt[], ahead = 4, most =
     // Lifting off in the tight bends keeps the car on the tarmac.
     if (seat(g, p) === 'pedals') pedal(g, p, c.v > most ? -1 : Math.abs(off) > 0.5 && c.v > 20 ? 0 : 1);
   }
+}
+
+/** A crew that follows `line` round, braking over a speed: call it each tick. `at()` is how far round the line it has come. */
+function follower(g: Game, i: number, crew: number[], line: Pt[]) {
+  const far = (k: number) => Math.hypot(line[k % line.length]![0] - car(g, i).x, line[k % line.length]![1] - car(g, i).y);
+  let at = line.reduce((best, _, k) => (far(k) < far(best) ? k : best), 0);
+  return Object.assign(
+    (most: number) => {
+      // Only forwards from where it was: where the road crosses itself, the other road is as near.
+      for (let k = at; k < at + 6; k++) if (far(k) < far(at)) at = k;
+      chase(g, i, crew, [line[(at + 4) % line.length]!], 0, most);
+    },
+    { at: () => at },
+  );
 }
 
 /** Drives until `done`, at most `ms`. */
@@ -267,18 +281,44 @@ describe('License to Crash', () => {
     expect(game.scores!.p1).toBeGreaterThanOrEqual(100);
   });
 
-  it.each(TRACKS.slice(1))('on $name a car further round the road is never placed behind, shortcuts aside', (track) => {
-    // Along the middle of the road, every step from one checkpoint towards the next is a step nearer to it, except on the road the crate run cuts out.
-    const { loop, checkpoints, crateRun } = track;
+  it.each(TRACKS)('on $name every step along the road leaves less of it to the next checkpoint', ({ loop, checkpoints, toGo }) => {
     const nearest = (cp: Pt) => loop.reduce((best, [x, y], i) => (Math.hypot(x - cp[0], y - cp[1]) < Math.hypot(loop[best]![0] - cp[0], loop[best]![1] - cp[1]) ? i : best), 0);
-    const [into, out] = crateRun.map(nearest) as [number, number];
-    const cut = (i: number) => i >= into && i < out;
     checkpoints.forEach((from, n) => {
-      const to = checkpoints[(n + 1) % checkpoints.length]!;
-      const far = (i: number) => Math.hypot(loop[i % loop.length]![0] - to[0], loop[i % loop.length]![1] - to[1]);
-      const end = nearest(to) + (nearest(to) < nearest(from) ? loop.length : 0);
-      for (let i = nearest(from); i < end; i++) if (!cut(i % loop.length)) expect(far(i + 1), `${track.name}: ${n} at ${loop[i % loop.length]}`).toBeLessThan(far(i) + 0.01);
+      const next = (n + 1) % checkpoints.length;
+      const end = nearest(checkpoints[next]!) + (nearest(checkpoints[next]!) < nearest(from) ? loop.length : 0);
+      const left = (i: number) => toGo(...loop[i % loop.length]!, next);
+      for (let i = nearest(from) + 1; i < end - 1; i++) expect(left(i + 1), `to checkpoint ${next} at ${loop[i % loop.length]}`).toBeLessThan(left(i));
     });
+  });
+
+  it.each([
+    { track: TRACKS[0]!, most: 19.3 },
+    { track: TRACKS[1]!, most: 12 },
+    { track: TRACKS[2]!, most: 16 },
+  ])('on $track.name the crew in front on the road is shown in front all the way round, also where the road turns away from the next checkpoint', ({ track, most }) => {
+    playGame(licenseToCrash, 4, (g) => {
+      const line = insideOf(track);
+      const front = follower(g, 0, [0, 1], line);
+      const behind = follower(g, 1, [2, 3], line);
+      g.advance(4_000);
+      driveUntil(g, 60_000, () => car(g).lap === 1, () => {
+        front(20);
+        behind(most);
+        expect(front.at(), 'the crew in front stays in front').toBeGreaterThanOrEqual(behind.at());
+        // Off the grid they are side by side.
+        if (front.at() > behind.at()) expect(car(g).place, `at ${car(g).x}, ${car(g).y} with the other at ${car(g, 1).x}, ${car(g, 1).y}`).toBe(1);
+      });
+      expect(car(g).lap).toBe(1);
+    }, { level: track.id });
+  });
+
+  it('on Dirt Track a car on the crate run is in front of one on the road round with further to drive, though that one is nearer the checkpoint', () => {
+    const { toGo, checkpoints } = TRACKS[2]!;
+    const [run, road, to] = [cellAt(5, 4), cellAt(4, 2), checkpoints[4]!];
+    const near = ([x, y]: Pt) => Math.hypot(x - to[0], y - to[1]);
+    expect(near(road)).toBeLessThan(near(run));
+    expect(toGo(...run, 4)).toBeCloseTo(3 * CELL);
+    expect(toGo(...road, 4)).toBeGreaterThan(3.5 * CELL);
   });
 
   it.each(TRACKS)('on $name a car still racing when the time is up scores the same for each lap it did', (track) => {
