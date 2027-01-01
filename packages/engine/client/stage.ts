@@ -136,6 +136,12 @@ export interface StageOptions {
   background?: string;
   /** Overrides the choice of renderer: see `stageRendererAsked`. */
   renderer?: StageRenderer;
+  /**
+   * Draws a picture of this many pixels whatever the screen's size, for pixel art laid out small: the browser scales
+   * it up with hard edges, which costs far less than filling the whole screen. The game's CSS says how it fits
+   * (`object-fit` on the host's `canvas`).
+   */
+  size?: { width: number; height: number };
 }
 
 const FONT = 'Lilita, "Arial Rounded MT Bold", ui-rounded, system-ui, sans-serif';
@@ -172,11 +178,13 @@ export interface RunningStage {
  */
 export async function createStage(host: HTMLElement, options: StageOptions = {}): Promise<RunningStage> {
   const asked = options.renderer ?? stageRendererAsked(location.search);
-  const resolution = window.devicePixelRatio || 1;
+  const { size } = options;
+  const resolution = size ? 1 : window.devicePixelRatio || 1;
   const canvas = document.createElement('canvas');
-  canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block';
-  let width = Math.max(1, host.clientWidth);
-  let height = Math.max(1, host.clientHeight);
+  canvas.style.cssText =
+    'position:absolute;inset:0;width:100%;height:100%;display:block' + (size ? ';image-rendering:pixelated' : '');
+  let width = size?.width ?? Math.max(1, host.clientWidth);
+  let height = size?.height ?? Math.max(1, host.clientHeight);
   // Both renderers are imported with this module, not fetched by PixiJS when one is picked: see `createStage`.
   const wanted = asked ?? (hasGraphicsChip() ? 'webgl' : 'canvas');
   const renderer: Renderer = wanted === 'webgl' && pixi.isWebGLSupported() ? new pixi.WebGLRenderer() : new pixi.CanvasRenderer();
@@ -367,8 +375,8 @@ export async function createStage(host: HTMLElement, options: StageOptions = {})
   return {
     stage,
     frame(draw) {
-      const w = Math.max(1, host.clientWidth);
-      const h = Math.max(1, host.clientHeight);
+      const w = size?.width ?? Math.max(1, host.clientWidth);
+      const h = size?.height ?? Math.max(1, host.clientHeight);
       const resized = w !== width || h !== height;
       if (resized) {
         width = w;
