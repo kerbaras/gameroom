@@ -1,4 +1,4 @@
-import { game, hold, walk } from '@tapup/engine';
+import { AWAY_MS, game, hold, walk } from '@tapup/engine';
 import { CHECKPOINT_R, CRATE_R, START_X, Surface, TRACKS, TRAFFIC_R, WORLD_H, WORLD_W, trackOf, type Track } from './track';
 
 export const TICK_MS = 50;
@@ -69,6 +69,8 @@ interface Car {
   id: number;
   /** Who started at the wheel, then who started on the pedals, by `Driver.id`; one when someone drives alone. */
   crew: number[];
+  /** Those of the crew who drive it, in the same order, when a phone that has been away for a while leaves one out; not on a race saved before that. */
+  hands?: number[];
   steer: Log;
   gas: Log;
   brake: Log;
@@ -92,6 +94,8 @@ interface Driver {
   id: number;
   /** The `Car.id` they are in. */
   car: number;
+  /** When their phone went away, on the race clock. */
+  awayAt?: number;
 }
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
@@ -106,13 +110,28 @@ const valueAt = (log: Log, at: number, freshFrom: number): number => {
   return v;
 };
 
-const wheelOf = (car: Car) => car.crew[car.crew.length === 2 && car.m.swapped ? 1 : 0]!;
-const pedalsOf = (car: Car) => (car.crew.length === 2 ? car.crew[car.m.swapped ? 0 : 1]! : null);
+const handsOf = (car: Car) => car.hands ?? car.crew;
+const wheelOf = (car: Car) => handsOf(car)[handsOf(car).length === 2 && car.m.swapped ? 1 : 0]!;
 const carOf = (race: Race, driver: Driver) => race.cars.find((car) => car.id === driver.car)!;
-const seatOf = (car: Car, { id }: Driver) => (car.crew.length < 2 ? 'solo' : wheelOf(car) === id ? 'wheel' : 'pedals');
+const seatOf = (car: Car, { id }: Driver) => (handsOf(car).length < 2 ? 'solo' : wheelOf(car) === id ? 'wheel' : 'pedals');
 /** Brake wins when both pedals are down. */
 const pedalAt = ({ gas, brake, m }: Car, at: number) => (valueAt(brake, at, m.freshFrom) ? -1 : valueAt(gas, at, m.freshFrom));
 
+/** Hands each car to those of its crew whose phones are here at `t`; a mate left on their own drives it as a lone driver does. */
+function crewCars(race: Race, drivers: Driver[], t: number): void {
+  for (const car of race.cars) {
+    const here = car.crew.filter((id) => t - (drivers.find((driver) => driver.id === id)?.awayAt ?? Infinity) < AWAY_MS);
+    // With both away nobody can take over, and the seats stay as they are.
+    const hands = here.length ? here : car.crew;
+    if (hands.length === handsOf(car).length && hands.every((id, i) => id === handsOf(car)[i])) continue;
+    const wheel = wheelOf(car);
+    car.hands = hands;
+    // A wheel in new hands starts straight.
+    if (wheelOf(car) !== wheel) car.m.freshFrom = Math.max(0, t);
+    // The race cannot be replayed from before it changed.
+    race.past = [];
+  }
+}
 
 /** Shoves a car out of a round obstacle; true when they were touching. */
 function bump(m: Motion, x: number, y: number, reach: number): boolean {
@@ -147,7 +166,7 @@ function drive(car: Car, at: number, dt: number, crates: number[], track: Track)
   }
   const flying = at < m.airUntil;
   if (!flying) {
-    const pedal = car.crew.length === 2 ? pedalAt(car, at) : SOLO_THROTTLE;
+    const pedal = handsOf(car).length === 2 ? pedalAt(car, at) : SOLO_THROTTLE;
     const want = valueAt(car.steer, at, m.freshFrom);
     m.wheel += clamp(want - m.wheel, -WHEEL_RATE * dt, WHEEL_RATE * dt);
     const grass = track.surfaceAt(m.x, m.y) === Surface.Grass;
@@ -220,7 +239,7 @@ function crossLine(car: Car, from: Motion, at: number, track: Track): void {
   m.next = 1;
   m.lap++;
   if (m.lap === LAPS) m.finishedAt = at;
-  else if (car.crew.length === 2) Object.assign(m, { swapped: !m.swapped, freshFrom: at });
+  else if (handsOf(car).length === 2) Object.assign(m, { swapped: !m.swapped, freshFrom: at });
 }
 
 /** Works the race out for one tick, remembering how it stood before. */
@@ -327,12 +346,19 @@ export const licenseToCrash = game({
         })),
       };
     },
-    spawn: (index): Driver => ({ id: index, car: Math.floor(index / 2) }),
+    // A phone that is away as the game begins has been away since before the lights.
+    spawn: (index, _count, _race, _before, { connected }): Driver => ({ id: index, car: Math.floor(index / 2), ...(connected ? {} : { awayAt: -READY_MS }) }),
+    away(driver, _world, { t }) {
+      driver.awayAt = t;
+    },
+    back(driver) {
+      delete driver.awayAt;
+    },
     leave({ map, bodies }, playerId, { t }) {
       const driver = bodies[playerId]!;
       const car = carOf(map, driver);
       // Whoever is left takes the wheel; the car keeps rolling on its own throttle.
-      car.crew = car.crew.filter((id) => id !== driver.id);
+      car.crew = car.hands = car.crew.filter((id) => id !== driver.id);
       car.m.freshFrom = Math.max(0, t);
       if (!car.crew.length) map.cars = map.cars.filter((c) => c !== car);
       // The race cannot be replayed from before it changed.
@@ -342,8 +368,9 @@ export const licenseToCrash = game({
     physics: {
       stepMs: TICK_MS,
       viewMs: TICK_MS,
-      step({ map }, t) {
+      step({ map, bodies }, t) {
         if (t >= RACE_MS) return;
+        crewCars(map, Object.values(bodies), t);
         tick(map);
         for (const car of map.cars) {
           for (const log of [car.steer, car.gas, car.brake]) while (log.length > 1 && log[1]!.at <= t - 2 * REWIND_MS) log.shift();
@@ -380,7 +407,8 @@ export const licenseToCrash = game({
           /** Whose colour the car has. */
           owner: playerOf(car.crew[0]!)!,
           wheel: playerOf(wheelOf(car))!,
-          pedals: playerOf(pedalsOf(car)),
+          /** Their mate, who keeps the seat on the TV while their phone is away. */
+          pedals: playerOf(car.crew.find((id) => id !== wheelOf(car)) ?? null),
           x: round(car.m.x),
           y: round(car.m.y),
           a: round(car.m.a),

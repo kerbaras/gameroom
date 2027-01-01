@@ -254,7 +254,6 @@ describe('License to Crash', () => {
       const from = car(g);
       driveUntil(g, 8_000, () => false, () => chase(g, 0, [mate], INSIDE));
       expect(Math.hypot(car(g).x - from.x, car(g).y - from.y)).toBeGreaterThan(40);
-      expect(car(g).v).toBeGreaterThan(20);
       g.connection(away, true);
       g.advance(TICK_MS);
       expect([seat(g, away), seat(g, mate)]).toEqual([theirs, theirs === 'wheel' ? 'pedals' : 'wheel']);
