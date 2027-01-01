@@ -171,7 +171,15 @@ h1, h2, p, ul { margin: 0; padding: 0; }
   gap: calc(3 * var(--u));
   margin-bottom: calc(0.6 * var(--u));
 }
-.tv__status h2 { font-size: calc(1.5 * var(--u)); white-space: nowrap; text-shadow: 0 calc(0.2 * var(--u)) 0 var(--ink); }
+/* The count sits over the sun and its glare on the lake: on the hint's plate it reads against both. */
+.tv__status h2 {
+  padding: calc(0.7 * var(--u)) calc(1.6 * var(--u));
+  font-size: calc(1.5 * var(--u));
+  white-space: nowrap;
+  background: rgb(27 13 60 / 0.78);
+  border: calc(0.3 * var(--u)) solid var(--ink);
+  border-radius: 99em;
+}
 .tv__status .tv__hint { margin: 0; }
 .tv__away { color: var(--danger); }
 

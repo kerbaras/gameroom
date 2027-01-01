@@ -301,7 +301,7 @@ interface Race {
 export const jetskiDash = game({
   id: 'jetski-dash',
   name: 'Jetski Dash',
-  blurb: 'Tilt your phone to steer. Dodge the rocks and buoys at full speed.',
+  blurb: 'Tilt your phone or hold a side to steer. Dodge the rocks and buoys at full speed.',
   players: [1, 8],
 })
   .levels(LEVELS)
