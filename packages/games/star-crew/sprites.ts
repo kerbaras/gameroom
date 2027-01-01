@@ -22,7 +22,7 @@ export function sheet(name: string): HTMLImageElement | undefined {
 const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 const repainted = new Map<string, HTMLCanvasElement>();
 /** The sheet called `name` with each colour of `from` swapped for the one at the same place in `to`, once it has loaded. */
-export function painted(name: string, from: readonly string[], to: readonly string[]): CanvasImageSource | undefined {
+export function painted(name: string, from: readonly string[], to: readonly string[]): HTMLCanvasElement | undefined {
   const key = `${name}:${to.join()}`;
   const done = repainted.get(key);
   if (done) return done;

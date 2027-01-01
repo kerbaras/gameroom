@@ -1,7 +1,8 @@
-import { useEffect, useRef, type CSSProperties } from 'react';
+import { useRef, type CSSProperties } from 'react';
 import type { GameUi } from '@tapup/engine/game-sdk';
 import { AvatarSprite } from '@tapup/engine/client/avatar';
 import { useTicker } from '@tapup/engine/client/clock';
+import { useStage } from '@tapup/engine/client/stage';
 import { wordsAt } from './layout';
 import { BOSS, JOBS, KINDS, PLAY_MS, WAVES, stationOf, timeline, type starCrew } from './logic';
 import { LIVERY, aboard, createScene } from './scene';
@@ -16,19 +17,16 @@ export const starCrewUi: GameUi<TvView> = {
     useTicker();
     // For a moment after a deploy a new page can still hear from the server before it, whose ships have neither.
     const view = { ...sent, ships: sent.ships.map((ship, i) => ({ ...ship, id: ship.id ?? i, away: ship.away ?? [] })) };
-    const canvas = useRef<HTMLCanvasElement>(null);
-    // The canvas draws every frame from whatever the newest view and player list are.
+    // The scene draws every frame from whatever the newest view and player list are.
     const latest = useRef({ view, players, now });
     latest.current = { view, players, now };
-    useEffect(() => {
-      const scene = createScene(canvas.current!);
-      let frame = requestAnimationFrame(function draw() {
+    const sky = useStage((stage) => {
+      const scene = createScene(stage);
+      return () => {
         const { view, players, now } = latest.current;
         scene.draw(view, players, now());
-        frame = requestAnimationFrame(draw);
-      });
-      return () => cancelAnimationFrame(frame);
-    }, []);
+      };
+    }, { background: '#1b0d3c' });
 
     const t = now() - view.startsAt;
     const { wave, phase, until } = timeline(t);
@@ -39,7 +37,7 @@ export const starCrewUi: GameUi<TvView> = {
       phase === 'ready' ? `${left}` : phase === 'over' ? 'Mission complete!' : phase === 'swap' ? 'Swap seats!' : t - (until - 24_000) < 900 ? 'Go!' : incoming ? 'Boss!' : '';
     return (
       <div className="sc" data-phase={phase} data-sector={view.sector ?? 'patrol'} data-boss={view.foes.find(([, kind]) => KINDS[kind!] === 'boss')?.[6]}>
-        <canvas ref={canvas} className="sc__sky" data-testid="sc-sky" />
+        <div ref={sky} className="sc__sky" data-testid="sc-sky" />
         <p className="sc__wave" data-testid="sc-wave">
           Wave {Math.min(WAVES, wave + 1)}/{WAVES}
           {phase === 'play' && <span className="sc__clock">{left}</span>}
