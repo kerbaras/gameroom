@@ -4,7 +4,7 @@ import { clips, frameAt, type Action, type Avatar } from '@tapup/engine/avatar';
 import { isFloor, STEP_MS, type Dir, type Spot, type Walker } from './logic';
 
 /** The vault, in its own pixels: sprite kit dungeon tiles at twice their size, the players' avatars at their own. */
-const TILE = 64;
+export const TILE = 64;
 const INK = '#170f32';
 const DARK = { color: 0x09051a, alpha: 0.985 };
 /** The shadow a player stands on, ringed in their colour. */
@@ -49,6 +49,34 @@ export interface Frame {
   actors: Actor[];
   /** How far a flashlight reaches, in tiles. */
   light: number;
+}
+
+/** How far from a wall beside them a player's feet are at least, in vault pixels. */
+const WALL_GAP = 14;
+
+/**
+ * Where the feet of player `slot` of the `crowd` on tile `at` are, in vault pixels. Players sharing a tile stand in a
+ * huddle, so none hides another: up to four abreast, in rows front to back, so every face shows. It is as wide as the
+ * floor there lets it be, and steps aside from a wall. Seekers still walking stand two abreast inside their own tile, so
+ * each flashlight stays where its seeker's next swipe starts from.
+ */
+export function standing(grid: string[], at: Spot, crowd: number, slot: number, seeking: boolean): Spot {
+  const [gap, rowGap] = seeking ? [36, 16] : [34, 30];
+  let [from, to] = [at.x, at.x + 1];
+  if (!seeking) {
+    while (isFloor(grid, from - 1, at.y)) from--;
+    while (isFloor(grid, to, at.y)) to++;
+  }
+  const [min, max] = [from * TILE + WALL_GAP, to * TILE - WALL_GAP];
+  const abreast = Math.min(crowd <= 4 ? crowd : Math.ceil(crowd / 2), Math.floor((max - min) / gap) + 1);
+  const row = Math.floor(slot / abreast);
+  const inRow = Math.min(abreast, crowd - row * abreast);
+  const half = ((abreast - 1) / 2) * gap;
+  const middle = Math.min(max - half, Math.max(min + half, (at.x + 0.5) * TILE));
+  return {
+    x: middle + ((slot % abreast) - (inRow - 1) / 2) * gap,
+    y: (at.y + 0.72) * TILE + (row - (Math.ceil(crowd / abreast) - 1) / 2) * rowGap,
+  };
 }
 
 const WALKS: Record<Dir, Action> = { up: 'walkBack', down: 'walkFront', left: 'walkLeft', right: 'walkRight' };
@@ -119,7 +147,6 @@ export function createScene(stage: Stage) {
       });
       stage.put(map, left, top, map.width, map.height);
 
-      // Players sharing a tile stand in a huddle, so none hides another.
       const sharing = new Map<string, number>();
       for (const { at } of actors) sharing.set(`${at.x},${at.y}`, (sharing.get(`${at.x},${at.y}`) ?? 0) + 1);
       const seated = new Map<string, number>();
@@ -130,20 +157,12 @@ export function createScene(stage: Stage) {
           const slot = seated.get(tile) ?? 0;
           seated.set(tile, slot + 1);
           const glide = Math.min(1, Math.max(0, (t - at.movedAt) / STEP_MS));
-          // The huddle stands up to four abreast, in rows front to back, so every face shows. Seekers still
-          // walking stand two abreast inside their own tile, so each flashlight stays where its seeker's
-          // next swipe starts from.
-          const crowd = sharing.get(tile)!;
-          const abreast = actor.light ? Math.min(crowd, 2) : crowd <= 4 ? crowd : Math.ceil(crowd / 2);
-          const row = Math.floor(slot / abreast);
-          const inRow = Math.min(abreast, crowd - row * abreast);
-          const dx = ((slot % abreast) - (inRow - 1) / 2) * (actor.light ? 36 : 34);
-          const dy = (row - (Math.ceil(crowd / abreast) - 1) / 2) * (actor.light ? 16 : 30);
+          const feet = standing(grid, at, sharing.get(tile)!, slot, !!actor.light);
           return {
             ...actor,
             moving: glide < 1,
-            px: (at.fromX + (at.x - at.fromX) * glide + 0.5) * TILE + dx,
-            py: (at.fromY + (at.y - at.fromY) * glide + 0.72) * TILE + dy,
+            px: feet.x + (at.fromX - at.x) * (1 - glide) * TILE,
+            py: feet.y + (at.fromY - at.y) * (1 - glide) * TILE,
           };
         })
         .sort((a, b) => a.py - b.py);
