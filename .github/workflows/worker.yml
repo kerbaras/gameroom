@@ -30,6 +30,5 @@ jobs:
       - run: npm run build:worker
       # Until both secrets are set this deploys nothing, so the workflow can merge ahead of the account setup.
       # The files of the builds before go into this one, so a TV or a phone that is already open still finds them.
-      # The new page goes out in a second deploy, once every version that still answers has its files.
       - if: env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != ''
         run: node scripts/keep-old-assets.mjs && node scripts/deploy-worker.mjs

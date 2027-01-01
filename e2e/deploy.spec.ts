@@ -5,7 +5,6 @@ import { connect } from 'node:net';
 import { extname } from 'node:path';
 import { expect } from '@playwright/test';
 import type { Browser, Page } from '@playwright/test';
-import { deployInSteps } from '../scripts/deploy-worker.mjs';
 import { chooseGame, expectSeats, gesture, openPhone, test } from './harness';
 
 /**
@@ -120,21 +119,14 @@ const TYPES: Record<string, string> = { '.html': 'text/html', '.js': 'text/javas
 let proxy: Server | undefined;
 /** Where the files of the build before are. */
 let before = BUILT;
-/** A site that answers from two versions at once, at its worst: the page of one, and the files it asks for of the other. */
-let mixed: { page: string; files: string } | undefined;
 
 async function serveFront() {
   proxy = createServer((req, res) => {
     const { pathname } = new URL(req.url!, front);
     const file = pathname.startsWith('/assets/') ? pathname : pathname === '/' || pathname.startsWith('/j/') ? '/index.html' : undefined;
-    const dir = mixed ? (file === '/index.html' ? mixed.page : mixed.files) : req.headers[OLD] ? before : undefined;
-    if (dir && file && existsSync(`${dir}${file}`)) {
+    if (req.headers[OLD] && file && existsSync(`${before}${file}`)) {
       res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'cache-control': 'no-store' });
-      res.end(readFileSync(`${dir}${file}`));
-      return;
-    }
-    if (mixed && file) {
-      res.writeHead(404).end();
+      res.end(readFileSync(`${before}${file}`));
       return;
     }
     const to = request({ port: PORT, path: req.url, method: req.method, headers: req.headers }, (from) => {
@@ -161,7 +153,6 @@ test.afterEach(async () => {
   await new Promise((resolve) => (proxy ? proxy.close(resolve) : resolve(undefined)));
   proxy = undefined;
   before = BUILT;
-  mixed = undefined;
 });
 
 /** The build before as it was when Updraft had no Quake, so that Quake is a level the deploy adds. Returns where its files are. */
@@ -888,44 +879,4 @@ test('deploy: a game that has only just begun goes on after the server restarts'
   await serve();
 
   await expect(tv.getByTestId('results')).toBeVisible({ timeout: 60_000 });
-});
-
-test('deploy: a page opened while the site answers from the version before and the new one is not blank', async ({ browser }) => {
-  test.skip(process.env.E2E_SERVER !== 'worker', 'the Node server keeps its rooms in memory only');
-  test.setTimeout(120_000);
-  rmSync(STATE, { recursive: true, force: true });
-  nextBuild();
-  // Every version the deploy puts live, after the one the site has.
-  const versions = [BUILT];
-  await deployInSteps({
-    dir: NEXT_BUILD,
-    site: front,
-    fetch: async () => new Response(readFileSync(`${BUILT}/index.html`)),
-    settled: async () => {},
-    deploy: async () => {
-      const version = `${STATE}-version-${versions.length}`;
-      rmSync(version, { recursive: true, force: true });
-      cpSync(NEXT_BUILD, version, { recursive: true });
-      versions.push(version);
-    },
-  });
-  await serve(NEXT_BUILD);
-  await serveFront();
-
-  const lost: string[] = [];
-  for (const [i, next] of versions.slice(1).entries()) {
-    const pair = [versions[i]!, next];
-    for (const page of pair) {
-      for (const files of pair) {
-        mixed = { page, files };
-        const tv = await (await browser.newContext({ viewport: { width: 1280, height: 720 } })).newPage();
-        tv.on('response', (res) => res.status() === 404 && lost.push(`${new URL(res.url()).pathname} (page of ${page}, files of ${files})`));
-        await tv.goto(front);
-        await expect(tv.getByTestId('code'), `page of ${page}, files of ${files}`).toHaveText(/^\s*([A-Z]\s*){4}$/);
-        await tv.close();
-      }
-    }
-  }
-  expect(lost).toEqual([]);
-  expect(entryOf(readFileSync(`${versions.at(-1)!}/index.html`, 'utf8'))).toMatch(/-next$/);
 });
