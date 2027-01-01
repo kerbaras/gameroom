@@ -5,7 +5,7 @@ import { useTicker } from '@tapup/engine/client/clock';
 import { EffectSprite, PropSprite } from '@tapup/engine/client/sprites';
 import { useStage } from '@tapup/engine/client/stage';
 import { COLS, LEVELS, PARSED, ROWS, chapterOf } from './levels';
-import type { peakPals } from './logic';
+import { CRATE_PUSHERS, type peakPals } from './logic';
 import { THEMES } from './kit';
 import { createScene, isUnder, type Air } from './scene';
 import './peak-pals.css';
@@ -106,6 +106,11 @@ export const peakPalsUi: GameUi<TvView> = {
           </span>
           <span className="pp__clock">{clock(view.endsAt - t)}</span>
         </header>
+        {view.crate && (
+          <p className="pp__say" role="status" data-testid="pp-crate">
+            Crate: {Math.min(view.pushing, CRATE_PUSHERS)} of {CRATE_PUSHERS} pushing
+          </p>
+        )}
         <ul className="pp__door-list">
           {pals.map((p) => (
             <li key={p.id} className={view.pals[p.id]!.pose === 'inside' ? 'pp__in' : ''} data-away={view.pals[p.id]!.away || undefined} style={vars({ '--player': p.color })}>
