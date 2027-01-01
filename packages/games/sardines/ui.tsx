@@ -1,6 +1,7 @@
 import { useEffect, useRef, type CSSProperties } from 'react';
 import { AvatarSprite } from '@tapup/engine/client/avatar';
 import { useTicker } from '@tapup/engine/client/clock';
+import { stageLegacyAsked, useStage } from '@tapup/engine/client/stage';
 import type { GameUi, Player } from '@tapup/engine/game-sdk';
 import { houseOf, TURN, type Lit, type sardines, type Spot, type Walker } from './logic';
 import { createScene, type Actor, type Frame } from './scene';
@@ -16,21 +17,52 @@ const turnSpot = <T extends Spot>(spot: T): T => ({ ...spot, x: spot.y, y: spot.
 const turnWalker = (w: Walker): Walker => ({ ...w, x: w.y, y: w.x, fromX: w.fromY, fromY: w.fromX, dir: w.dir && TURN[w.dir] });
 const turnGrid = (grid: string[]): string[] => [...(grid[0] ?? '')].map((_, x) => grid.map((row) => row[x]).join(''));
 
-/** Draws the newest frame on every animation frame. */
-function Vault({ frame, now, className }: { frame: Frame; now: () => number; className: string }) {
-  const canvas = useRef<HTMLCanvasElement>(null);
-  const latest = useRef({ frame, now });
-  latest.current = { frame, now };
-  useEffect(() => {
-    const scene = createScene(canvas.current!);
-    let id = requestAnimationFrame(function draw() {
-      scene.draw(latest.current.frame, latest.current.now());
-      id = requestAnimationFrame(draw);
-    });
-    return () => cancelAnimationFrame(id);
-  }, []);
-  return <canvas ref={canvas} className={className} data-testid="sd-vault" />;
+type VaultProps = { frame: Frame; now: () => number; className: string; background: string };
+
+/** The scene draws every frame from whatever the newest frame is. */
+function useLatest(props: VaultProps) {
+  const latest = useRef(props);
+  latest.current = props;
+  return latest;
 }
+
+function StageVault(props: VaultProps) {
+  const latest = useLatest(props);
+  const host = useStage(
+    (stage) => {
+      const scene = createScene(stage);
+      return () => scene.draw(latest.current.frame, latest.current.now());
+    },
+    { background: props.background },
+  );
+  return <div ref={host} className={props.className} data-testid="sd-vault" data-cols={props.frame.grid[0]?.length} data-rows={props.frame.grid.length} />;
+}
+
+/** TEMPORARY, with `legacy-scene.ts`: the drawing from before the stage, fetched only by `?stage=legacy`. */
+function LegacyVault(props: VaultProps) {
+  const latest = useLatest(props);
+  const canvas = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    let id = 0;
+    let gone = false;
+    import('./legacy-scene').then(({ createScene }) => {
+      if (gone) return;
+      const scene = createScene(canvas.current!);
+      id = requestAnimationFrame(function draw() {
+        scene.draw(latest.current.frame, latest.current.now());
+        id = requestAnimationFrame(draw);
+      });
+    }, console.error);
+    return () => {
+      gone = true;
+      cancelAnimationFrame(id);
+    };
+  }, []);
+  return <canvas ref={canvas} className={props.className} data-testid="sd-vault" data-renderer="legacy" data-cols={props.frame.grid[0]?.length} data-rows={props.frame.grid.length} />;
+}
+
+/** Draws the newest frame on every animation frame, over `background` where the vault leaves room. */
+const Vault = (props: VaultProps) => (stageLegacyAsked() ? <LegacyVault {...props} /> : <StageVault {...props} />);
 
 /** The hider and everyone squeezed in with them, huddled on the hiding spot. */
 const huddle = (spot: Spot, ids: string[], players: Player[], action: Actor['action']): Actor[] =>
@@ -79,7 +111,7 @@ export const sardinesUi: GameUi<TvView> = {
           : '';
     return (
       <div className="sd" data-phase={view.phase} data-house={view.house ?? 'cottage'}>
-        <Vault frame={frame} now={now} className="sd__vault" />
+        <Vault frame={frame} now={now} className="sd__vault" background="#09051a" />
         <ol className={`sd__board${cast.length > 6 ? ' sd__board--full' : ''}`}>
           {cast.map((p) => {
             const role = p.id === view.hider ? 'hider' : view.found.includes(p.id) ? 'squeezed' : 'seeker';
@@ -136,6 +168,6 @@ export const sardinesUi: GameUi<TvView> = {
         ...scene.inside.map((look) => ({ at: turnWalker(scene.spot), ...look, action: action[scene.phase] })),
       ],
     };
-    return <Vault frame={frame} now={now} className="sd-pad__vault" />;
+    return <Vault frame={frame} now={now} className="sd-pad__vault" background="#1b1140" />;
   },
 };

@@ -1,5 +1,8 @@
 .sd { flex: 1; position: relative; overflow: hidden; background: #09051a; color: #fff; font-family: var(--font-display); }
-.sd__vault { position: absolute; inset: 9vh 0 0; width: 100%; height: calc(100% - 9vh); object-fit: contain; image-rendering: pixelated; }
+.sd__vault { position: absolute; inset: 9vh 0 0; }
+/* TEMPORARY, with `legacy-scene.ts`: the canvas `?stage=legacy` draws on. */
+.sd__vault[data-renderer='legacy'] { width: 100%; height: calc(100% - 9vh); object-fit: contain; image-rendering: pixelated; }
+.sd-pad__vault[data-renderer='legacy'] { object-fit: contain; image-rendering: pixelated; }
 /* Every chip grows from nothing at the same rate and stops at its own width, so when the row is full
    only the longest names are cut and they share what the short ones leave. */
 .sd__board {
@@ -42,7 +45,7 @@
   to { transform: scale(1); opacity: 1; }
 }
 
-.sd-pad__vault { object-fit: contain; image-rendering: pixelated; border: var(--block); border-radius: var(--radius); background: #1b1140; }
+.sd-pad__vault { overflow: hidden; border: var(--block); border-radius: var(--radius); background: #1b1140; }
 @media (prefers-reduced-motion: reduce) {
   .sd__banner, .sd__won { animation: none; }
 }
