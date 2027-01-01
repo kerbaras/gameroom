@@ -119,9 +119,16 @@ function point(table: Table): void {
   if (next >= 0) table.cursors[playerId] = next;
 }
 
-function passTurn(table: Table): void {
+/** Whether the turn passes over the player in turn: their phone is `away`. */
+const passedOver = (table: Table, away: string[]): boolean => away.includes(inTurn(table));
+
+/** The turn goes to the next player whose phone is here; one whose phone is gone keeps their seat and pairs. */
+function passTurn(table: Table, { away }: Pick<TableCtx, 'away'>): void {
   table.up = [];
-  table.turn = (table.turn + 1) % table.order.length;
+  const seats = table.order.length;
+  const steps = Array.from({ length: seats }, (_, i) => i + 1);
+  const step = steps.find((n) => !away.includes(table.order[(table.turn + n) % seats]!)) ?? 1;
+  table.turn = (table.turn + step) % seats;
   point(table);
 }
 
@@ -190,8 +197,8 @@ export const memoryMatch = game({
     pick: {
       ms: TURN_MS,
       controls: ['move', 'flip'],
-      acts: (table) => (table.up.length === 2 || isCleared(table) ? [] : [inTurn(table)]),
-      // Nobody is left to act once two cards are up or the board is cleared: anything else is the clock running out.
+      acts: (table, _, away) => (table.up.length === 2 || isCleared(table) || passedOver(table, away) ? [] : [inTurn(table)]),
+      // Nobody is left to act once two cards are up, the board is cleared or the phone in turn is gone: anything else is the clock running out.
       next: (table) => (isCleared(table) ? 'done' : table.up.length === 2 ? 'miss' : 'late'),
     },
     miss: { ms: MISS_MS, end: passTurn, next: () => 'pick' },

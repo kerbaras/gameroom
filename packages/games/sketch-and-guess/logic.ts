@@ -159,14 +159,14 @@ export const sketchAndGuess = game({
         } satisfies Partial<Table>);
       },
       acts: (t, players, away) => (t.word === null && !skipped(t, away) ? players.filter((id) => id === t.drawer) : []),
-      end(t, { away }) {
+      end(t, { away, shown }) {
         if (!t.order.includes(t.drawer)) return;
         // Gone before a word was picked: the turn waits behind the next drawer who is here, and is not counted yet.
         if (t.word === null && skipped(t, away)) {
           t.queue.push(t.drawer);
           t.turn--;
         }
-        else t.word ??= t.choices[0]!;
+        else t.word ??= shown(t.drawer) ?? t.choices[0]!;
       },
       next: ({ word, queue }) => (word !== null ? 'draw' : queue.length ? 'choose' : 'results'),
     },
@@ -193,7 +193,7 @@ export const sketchAndGuess = game({
     },
     reveal: { ms: REVEAL_MS, next: ({ queue }) => (queue.length ? 'choose' : 'results') },
   })
-  .control('word', pick('Swipe up to draw it'), (t, _, word) => {
+  .control('word', pick('Swipe up to draw it', { share: true }), (t, _, word) => {
     t.word = word;
   })
   .control('ink', draw('Draw here'), (t, playerId, op) => {

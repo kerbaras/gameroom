@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { AWAY_MS } from '@tapup/engine';
 import type { ControlInput, PhoneView, SwipeDir } from '@tapup/engine';
 import { playGame, type Played } from '@tapup/engine/testing';
 import { DONE_MS, FACES, LATE_MS, LEVELS, MISS_MS, TURN_MS, TWIN, memoryMatch, pairsFor, step } from './logic';
@@ -544,6 +545,34 @@ describe('Memory Match', () => {
         },
         { seed, level: 'look-alikes' },
       );
+    });
+  });
+});
+
+describe('a phone that is gone', () => {
+  it('ends the turn of a player whose phone goes, and passes them over until they are back', () => {
+    playGame(memoryMatch, 3, (g: Game) => {
+      const gone = turn(g);
+      const next = (gone + 1) % 3;
+      const last = (gone + 2) % 3;
+      g.connection(gone, false);
+      g.advance(AWAY_MS);
+      expect(g.tv().phase).toBe('late');
+      g.advance(LATE_MS);
+      expect(turn(g)).toBe(next);
+      g.advance(TURN_MS + LATE_MS);
+      expect(turn(g)).toBe(last);
+      g.advance(TURN_MS + LATE_MS);
+      expect(g.tv().phase).toBe('pick');
+      expect(turn(g)).toBe(next);
+      expect(g.tv().scores).toHaveProperty(g.players[gone]!.id, 0);
+
+      g.connection(gone, true);
+      g.advance(TURN_MS + LATE_MS);
+      g.advance(TURN_MS + LATE_MS);
+      expect(turn(g)).toBe(gone);
+      tapCard(g, gone);
+      expect(g.tv().cards.filter((card) => card.face !== null)).toHaveLength(1);
     });
   });
 });

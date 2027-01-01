@@ -92,11 +92,24 @@ interface Table {
   reveal: Reveal | null;
   /** Who opens the next round. */
   starter: string;
-  /** What ends the turn before its time: the player acted, or someone left and the round is dealt again. */
-  over: 'acted' | 'redeal' | null;
+  /**
+   * What ends the turn before its time: the player acted, someone left and the round is dealt again,
+   * or the turn was passed over a player whose phone is gone.
+   */
+  over: 'acted' | 'redeal' | 'passed' | null;
 }
 
 const inTurn = ({ order, turn }: Table): string => order[turn]!;
+/**
+ * Whether the turn passes over the player to act: their phone is `away`, and the next player who is here
+ * did not make the bid that stands. Nobody raises or calls their own bid: for that the gone player's clock runs out.
+ */
+function passedOver(table: Table, away: string[]): boolean {
+  const { order, turn, bid } = table;
+  if (!away.includes(order[turn]!)) return false;
+  const next = order.map((_, i) => order[(turn + 1 + i) % order.length]!).find((id) => !away.includes(id));
+  return next !== undefined && next !== bid?.by;
+}
 const totalDice = ({ order, counts }: Table): number => order.reduce((n, id) => n + counts[id]!, 0);
 
 function deal(table: Table, ctx: TableCtx): void {
@@ -146,16 +159,22 @@ function challenge(table: Table, ctx: TableCtx): void {
 /** One player's turn. What they can do in it depends on the bid that stands, so there is a phase for each case. */
 const turn = {
   ms: TURN_MS,
-  acts: (table: Table) => (table.over ? [] : [inTurn(table)]),
+  acts: (table: Table, _: string[], away: string[]) => (table.over || passedOver(table, away) ? [] : [inTurn(table)]),
   start: startTurn,
   end(table: Table, ctx: TableCtx) {
     if (table.over) return;
-    if (table.dial) placeBid(table, lowestRaise(table.bid, totalDice(table))!, ctx);
+    // No bid is made for a player whose phone is gone, and they call nobody a liar: they keep their dice.
+    if (passedOver(table, ctx.away)) {
+      table.over = 'passed';
+      table.turn = (table.turn + 1) % table.order.length;
+    }
+    else if (table.dial) placeBid(table, lowestRaise(table.bid, totalDice(table))!, ctx);
     else challenge(table, ctx);
   },
   next(table: Table) {
     if (table.over === 'redeal') return 'open';
     if (table.reveal) return 'reveal';
+    if (!table.bid) return 'open';
     return lowestRaise(table.bid, totalDice(table)) ? 'raise' : 'call';
   },
 } as const;
@@ -206,7 +225,8 @@ export const liarsDice = game({
       ...turn,
       controls: ['dial', 'bid'],
       start(table, ctx) {
-        deal(table, ctx);
+        // The round is still to open when its opener was passed over: the dice stay as they were rolled.
+        if (table.over !== 'passed') deal(table, ctx);
         startTurn(table);
       },
     },

@@ -15,10 +15,10 @@ const SLOW_LINK_MS = 15_000;
 
 const status = (phone: Page) => phone.locator('.controller__note');
 
-/** Swipes up the card on show once the phone asks for one, then waits for the phone to hear back. */
+/** Swipes up the card on show once the phone asks for one and its deck is open, then waits for the phone to hear back. */
 async function play(phone: Page, asking: RegExp) {
   await expect(status(phone)).toHaveText(asking, { timeout: SLOW_LINK_MS });
-  await gesture(phone.getByTestId('gesture'), 'up');
+  await gesture(phone.getByTestId('gesture'), 'up', '[data-state="open"]');
   await expect(status(phone)).not.toHaveText(asking, { timeout: SLOW_LINK_MS });
 }
 

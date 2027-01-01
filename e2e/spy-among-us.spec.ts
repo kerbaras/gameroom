@@ -6,6 +6,9 @@ const NAMES = ['Ann', 'Bob', 'Cleo'];
 const cardOn = (phone: Page) => phone.getByRole('button', { name: 'Hold to peek' });
 const saidOn = (phone: Page) => phone.getByRole('button', { name: 'I said my clue' });
 
+/** A deck that follows one its player just chose from opens once the thumb has rested. */
+const OPEN = '[data-state="open"]';
+
 /** Presses the secret card, reads it, and lets go: the card only shows while a finger is on it. */
 async function peek(phone: Page): Promise<string> {
   const card = cardOn(phone);
@@ -91,7 +94,7 @@ test('three phones find the spy by voice and vote, through three rounds to the r
       await expect(phones[spy]!.getByText('What was the word?')).toBeVisible();
       const card = phones[spy]!.getByTestId('gesture');
       if (round === 1) await swipeTo(card, word);
-      await gesture(phones[spy]!.getByTestId('gesture'), 'up');
+      await gesture(phones[spy]!.getByTestId('gesture'), 'up', OPEN);
       await expect(tv.getByTestId('spy-call')).toHaveText(`${NAMES[spy]} was the spy!`);
       await expect(phones[crew[0]!]!.getByTestId('controller-big')).toHaveText('+2');
       if (round === 1) await expect(phones[spy]!.getByTestId('controller-big')).toHaveText('+2');
@@ -154,6 +157,6 @@ test('the TV shows every call in full when the names are as long as they come', 
     await gesture(phone.getByTestId('gesture'), 'up');
   }
   await expectWholeCall(`${names[spy]} is the spy!`);
-  await gesture(phones[spy]!.getByTestId('gesture'), 'up');
+  await gesture(phones[spy]!.getByTestId('gesture'), 'up', OPEN);
   await expectWholeCall(`${names[spy]} was the spy!`);
 });

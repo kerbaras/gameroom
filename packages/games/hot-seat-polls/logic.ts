@@ -86,7 +86,7 @@ export const hotSeatPolls = game({
     vote: {
       ms: VOTE_MS,
       controls: ['vote'],
-      acts: ({ votes }, players) => players.filter((id) => !(id in votes)),
+      acts: ({ votes }, players, away) => players.filter((id) => !(id in votes) && !away.includes(id)),
       start(table) {
         table.players = table.players.filter((p) => !table.left.includes(p.id));
         for (const id of table.left) delete table.scores[id];

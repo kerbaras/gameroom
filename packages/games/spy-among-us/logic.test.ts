@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { AWAY_MS } from '@tapup/engine';
 import type { ControlInput, PhoneView } from '@tapup/engine';
 import { playGame, type Played } from '@tapup/engine/testing';
 import { CLUE_MS, DEAL_MS, GUESS_MS, POINTS, REVEAL_MS, ROUNDS, VOTE_MS, spyAmongUs } from './logic';
@@ -218,6 +219,58 @@ describe('spy among us', () => {
       expect(g.pad(voter).chosen).toBe(g.players[gone]!.id);
       g.leave(gone);
       expect(g.pad(voter).chosen).toBeUndefined();
+      expect(g.tv().phase).toBe('vote');
+    });
+  });
+});
+
+describe('a phone that is gone', () => {
+  it('is not waited for to peek, to vote or to guess', () => {
+    playGame(spyAmongUs, 4, (g: Game) => {
+      const spy = spyOf(g);
+      const crew = crewOf(g);
+      const gone = crew[0]!;
+      g.connection(gone, false);
+      for (const i of seats(g)) if (i !== gone) peek(g, i);
+      expect(g.tv().phase).toBe('deal');
+      g.advance(AWAY_MS);
+      expect(g.tv().phase).toBe('clues');
+      while (g.tv().phase === 'clues') said(g, speakerOf(g));
+      for (const i of seats(g)) if (i !== gone) vote(g, i, i === spy ? crew[1]! : spy);
+      expect(g.tv()).toMatchObject({ phase: 'guess', caught: true });
+      g.connection(spy, false);
+      g.advance(AWAY_MS);
+      expect(g.tv()).toMatchObject({ phase: 'reveal', guess: null });
+      expect(gainOf(g, gone)).toBe(0);
+    });
+  });
+
+  it('puts a speaker whose phone is gone behind those who are here, and hears them once they are back', () => {
+    playGame(spyAmongUs, 3, (g: Game) => {
+      for (const i of seats(g)) peek(g, i);
+      const gone = speakerOf(g);
+      g.connection(gone, false);
+      g.advance(AWAY_MS);
+      expect(g.tv().phase).toBe('clues');
+      expect(speakerOf(g)).not.toBe(gone);
+      expect(g.tv().players[gone]!.spoke).toBe(false);
+      said(g, speakerOf(g));
+      g.connection(gone, true);
+      said(g, speakerOf(g));
+      expect(speakerOf(g)).toBe(gone);
+      said(g, gone);
+      expect(g.tv().phase).toBe('vote');
+    });
+  });
+
+  it('goes on to the vote when the only speakers left are gone', () => {
+    playGame(spyAmongUs, 3, (g: Game) => {
+      for (const i of seats(g)) peek(g, i);
+      const gone = speakerOf(g);
+      g.connection(gone, false);
+      g.advance(AWAY_MS);
+      said(g, speakerOf(g));
+      said(g, speakerOf(g));
       expect(g.tv().phase).toBe('vote');
     });
   });

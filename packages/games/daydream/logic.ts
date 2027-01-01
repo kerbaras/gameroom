@@ -53,6 +53,8 @@ interface Table {
   /** How many guessers found the story card out of how many, once the round is scored. */
   found: { count: number; of: number } | null;
   skipped: 'timeout' | 'left' | null;
+  /** The storyteller's phone went before they told a story: their turn waits behind the next storyteller who is here. */
+  putOff?: boolean;
 }
 
 const guessers = (t: Table): string[] => t.order.filter((id) => id !== t.teller);
@@ -61,6 +63,9 @@ const playsOf = (t: Table, id: string): number[] => t.plays[id] ?? [];
 const clueOf = (t: Table): string => t.typing || t.said;
 const pickers = (t: Table): string[] => guessers(t).filter((id) => playsOf(t, id).length < t.need);
 const voters = (t: Table): string[] => guessers(t).filter((id) => !(id in t.votes));
+const here = (ids: string[], away: string[]): string[] => ids.filter((id) => !away.includes(id));
+/** Whether the storyteller's turn is put off: their phone is `away` and another storyteller still to come is here. */
+const putOff = (t: Table, away: string[]): boolean => away.includes(t.teller) && here(t.queue, away).length > 0;
 
 function shuffle<T>(items: T[], rng: () => number): void {
   for (let i = items.length - 1; i > 0; i--) {
@@ -155,24 +160,34 @@ export const daydream = game({
     clue: {
       ms: CLUE_MS,
       controls: ['clue', 'story'],
-      start(t, { rng }) {
+      start(t, { rng, away }) {
+        // A storyteller whose phone is gone keeps their place in the queue for when they are back.
+        const next = t.queue.findIndex((id) => !away.includes(id));
+        const [teller] = t.queue.splice(Math.max(next, 0), 1) as [string];
         Object.assign(t, {
-          round: t.round + 1, teller: t.queue.shift()!, said: '', typing: '', storyCard: null,
-          plays: {}, lineup: [], votes: {}, gained: {}, found: null, skipped: null,
+          round: t.round + 1, teller, said: '', typing: '', storyCard: null,
+          plays: {}, lineup: [], votes: {}, gained: {}, found: null, skipped: null, putOff: false,
         } satisfies Partial<Table>);
         for (const id of t.order) {
           const hand = t.hands[id]!;
           while (hand.length < handSize(t.order.length)) hand.push(drawCard(t, rng));
         }
       },
-      acts: (t) => (tellerIsHere(t) && t.storyCard === null ? [t.teller] : []),
-      next: (t) => (tellerIsHere(t) && t.storyCard !== null ? 'pick' : 'skip'),
+      acts: (t, _, away) => (tellerIsHere(t) && t.storyCard === null && !putOff(t, away) ? [t.teller] : []),
+      end(t, { away }) {
+        // Gone before a story was told: the turn goes back to the front of the queue, and is not counted yet.
+        if (!tellerIsHere(t) || t.storyCard !== null || !putOff(t, away)) return;
+        t.queue.unshift(t.teller);
+        t.round--;
+        t.putOff = true;
+      },
+      next: (t) => (tellerIsHere(t) && t.storyCard !== null ? 'pick' : t.putOff ? 'clue' : 'skip'),
     },
     pick: {
       ms: PICK_MS,
       controls: ['card'],
       start: (t) => void (t.need = cardsEach(t.order.length)),
-      acts: (t) => (tellerIsHere(t) ? pickers(t) : []),
+      acts: (t, _, away) => (tellerIsHere(t) ? here(pickers(t), away) : []),
       end(t, { rng }) {
         if (!tellerIsHere(t)) return;
         // Whoever did not pick gets cards played for them, so the lineup keeps its size.
@@ -188,7 +203,7 @@ export const daydream = game({
     vote: {
       ms: VOTE_MS,
       controls: ['vote'],
-      acts: (t) => (tellerIsHere(t) ? voters(t) : []),
+      acts: (t, _, away) => (tellerIsHere(t) ? here(voters(t), away) : []),
       end: (t) => tellerIsHere(t) && score(t),
       next: (t) => (tellerIsHere(t) ? 'reveal' : 'skip'),
     },

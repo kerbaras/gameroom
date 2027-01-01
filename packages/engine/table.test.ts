@@ -295,6 +295,55 @@ describe('a game with a table', () => {
     });
   });
 
+  it('hears which option a pick that shares has on show, and forgets it with the phase', () => {
+    const cards = (share: boolean) =>
+      game({ id: 'cards', name: 'Cards', blurb: '', players: [2, 2] })
+        .table({ deal: () => ({ played: [] as string[] }), score: () => 0 })
+        .phases({
+          play: {
+            ms: 1_000,
+            controls: ['card'],
+            acts: () => ['p1'],
+            end: (table, { shown }) => void table.played.push(shown('p1') ?? 'none'),
+            next: ({ played }) => (played.length < 3 ? 'play' : 'results'),
+          },
+        })
+        .control('card', pick('Play it', { share }), (table, _, card) => void table.played.push(`chose ${card}`))
+        .build({
+          tv: ({ played }) => [...played],
+          phone: () => ({ options: [{ id: 'a', label: 'A' }, { id: 'b', label: 'B' }] }),
+        });
+    const look = (value: string, turn: number) => ({ control: 'card', value, at: 1, turn, shown: true }) as const;
+    playGame(cards(true), 2, (g) => {
+      g.input(0, look('made up', 1));
+      g.input(1, look('a', 1));
+      g.input(0, look('b', 1));
+      // Looking chooses nothing.
+      expect(g.tv()).toEqual([]);
+      g.advance(1_000);
+      expect(g.tv()).toEqual(['b']);
+      g.advance(1_000);
+      expect(g.tv()).toEqual(['b', 'none']);
+    });
+    // A pick that does not share takes no look: it would be a choice.
+    playGame(cards(false), 2, (g) => {
+      g.rawInput(0, look('b', 1));
+      expect(g.tv()).toEqual([]);
+    });
+    // A game saved before picks could share has nothing on show: it goes on, and hears the next look.
+    const saved = playGame(cards(true), 2, () => {}).save()!;
+    delete (saved.state as { shown?: unknown }).shown;
+    playGame(cards(true), structuredClone(saved), (g) => {
+      g.advance(1_000);
+      expect(g.tv()).toEqual(['none']);
+    });
+    playGame(cards(true), structuredClone(saved), (g) => {
+      g.input(0, look('b', 1));
+      g.advance(1_000);
+      expect(g.tv()).toEqual(['b']);
+    });
+  });
+
   it('lets a phone show what it has sent until the game has dealt with it or the phase is over', () => {
     const dial = game({ id: 'dial', name: 'Dial', blurb: '', players: [2, 4] })
       .table({ deal: () => ({ value: 0 }), score: () => 0 })

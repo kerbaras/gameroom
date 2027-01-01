@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { AWAY_MS } from '@tapup/engine';
 import type { ControlInput, PhoneView } from '@tapup/engine';
 import { playGame, type Played } from '@tapup/engine/testing';
 import { MIN_SEAT_VOTES, REVEAL_MS, ROUNDS, VOTE_MS, hotSeatPolls } from './logic';
@@ -192,5 +193,25 @@ describe('Hot Seat Polls', () => {
       g.leave(1);
     });
     expect(midReveal.scores).toEqual({ p1: 1, p3: 1 });
+  });
+});
+
+describe('a phone that is gone', () => {
+  it('closes the vote without the voter whose phone is gone, who votes again once back', () => {
+    playGame(hotSeatPolls, 3, (g: Game) => {
+      g.connection(2, false);
+      vote(g, [0, 0, null]);
+      expect(g.tv().phase).toBe('vote');
+      g.advance(AWAY_MS);
+      expect(g.tv()).toMatchObject({ phase: 'reveal', round: 1, scores: { p1: 1, p2: 1, p3: 0 } });
+      expect(g.tv().stage.map((p) => p.id)).toEqual(['p1', 'p2', 'p3']);
+
+      g.connection(2, true);
+      g.advance(REVEAL_MS);
+      vote(g, [2, 2, null]);
+      expect(g.tv().phase).toBe('vote');
+      vote(g, [null, null, 2]);
+      expect(g.tv()).toMatchObject({ phase: 'reveal', round: 2, scores: { p1: 2, p2: 2, p3: 1 } });
+    });
   });
 });

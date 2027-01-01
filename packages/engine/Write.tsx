@@ -25,12 +25,16 @@ export function WriteSurface({ label, max, share, back, turn, disabled, alone, f
   // What the TV has. It is unknown at first, since the phone may have reloaded in the middle of a word.
   const shared = useRef<string | null>(null);
   const typedFor = useRef(turn);
+  // Whether the field sent what was typed in the phase now showing, or the one before while that is found out.
+  const live = useRef(!disabled);
   useEffect(() => {
     if (typedFor.current === turn) return;
     typedFor.current = turn;
-    setText('');
+    // What was typed for a turn goes with it; what was typed while waiting for one is its first letters.
+    if (live.current) setText('');
     shared.current = '';
   }, [turn]);
+  useEffect(() => void (live.current = !disabled));
   useEffect(() => {
     // Whoever has started on another word by now keeps it.
     if (back) setText((now) => now || back.text);
@@ -46,11 +50,19 @@ export function WriteSurface({ label, max, share, back, turn, disabled, alone, f
     flush.current = shareNow;
     return () => void (flush.current = null);
   });
+  // A throttle: steady typing must not put the share off, or the TV has nothing until the player stops.
+  const due = useRef<number | undefined>(undefined);
   useEffect(() => {
-    if (!share || disabled || shared.current === text) return;
-    const id = window.setTimeout(shareNow, SHARE_MS);
-    return () => clearTimeout(id);
+    if (!share || disabled || shared.current === text || due.current !== undefined) return;
+    due.current = window.setTimeout(() => {
+      due.current = undefined;
+      flush.current?.();
+    }, SHARE_MS);
   }, [text, share, disabled]);
+  useEffect(() => () => {
+    clearTimeout(due.current);
+    due.current = undefined;
+  }, []);
   const ready = !disabled && !!text.trim();
   return (
     <form
