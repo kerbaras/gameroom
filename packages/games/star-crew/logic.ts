@@ -47,7 +47,8 @@ const HULL = { x: 1.25, y: 0.5 };
 /** The cannon's pivot, from the ship's middle. */
 export const PIVOT = { x: 1.3, y: -0.1 };
 export const BARREL = 0.52;
-const FOE_Y = { min: 0.7, max: 7.5 };
+/** The lowest a foe goes. */
+const FLOOR = 7.5;
 
 export type Station = 'lift' | 'strafe' | 'aim' | 'fire' | 'steer' | 'gun';
 /** Who does what in a crew of each size. A crew of one flies; its cannon points ahead and fires by itself. */
@@ -70,6 +71,12 @@ export const KINDS = ['bug', 'tank', 'dart', 'rock', 'star', 'boss'] as const;
 export type Kind = (typeof KINDS)[number];
 const BUG = 0, TANK = 1, DART = 2, ROCK = 3, STAR = 4, BOSS_KIND = 5;
 export const RADIUS = [0.45, 0.75, 0.4, 0.8, 0.4, 1.5];
+/** The Wave label covers the right end of the sky down to here. */
+export const LABEL_Y = 1.15;
+/** How far above its middle each foe is drawn, by kind, force fields and all. */
+export const TALL = [0.75, 1, 0.35, 1.25, 0.45, 2];
+/** The highest each foe goes: no part of it behind the Wave label. */
+const CEILING = TALL.map((tall) => LABEL_Y + tall);
 /** What popping each is worth. Every bolt that lands on the boss scores too, so each crew is paid for its own share of it. */
 export const POINTS = [10, 30, 20, 0, 25, 100];
 export const BOSS_HIT = 5;
@@ -120,7 +127,7 @@ export const LEVELS: Array<{ id: SectorId; name: string; is: SectorId }> = [
 export const sectorOf = (id?: SectorId): Sector => SECTORS[id ?? 'patrol'];
 
 /** The boss comes this long into the last wave, flies in to `x`, and holds there, drifting up and down between `y0` and `y1`. */
-export const BOSS = { afterMs: 3_000, x: 13, y0: 2.3, y1: 5.9, speed: 1.6, drift: 1.1, shotMs: 2_200 };
+export const BOSS = { afterMs: 3_000, x: 13, y0: LABEL_Y + TALL[BOSS_KIND]!, y1: 5.9, speed: 1.6, drift: 1.1, shotMs: 2_200 };
 /** Bolts the boss takes, for each ship in the sky. */
 export const BOSS_HP = 30;
 /** While the boss is in the sky the rest come this much slower. */
@@ -227,7 +234,7 @@ export function moveFoe(foe: { y: number; x: number; vx: number; vy: number; k?:
   const boss = foe.k === BOSS_KIND;
   foe.x += foe.vx * (ms / 1000);
   foe.y += foe.vy * (ms / 1000);
-  const [min, max] = boss ? [BOSS.y0, BOSS.y1] : [FOE_Y.min, FOE_Y.max];
+  const [min, max] = boss ? [BOSS.y0, BOSS.y1] : [CEILING[foe.k ?? BUG]!, FLOOR];
   if ((foe.y < min && foe.vy < 0) || (foe.y > max && foe.vy > 0)) foe.vy = -foe.vy;
   // It has flown in: from here it holds its place across the sky.
   if (boss && foe.vx < 0 && foe.x <= BOSS.x) [foe.x, foe.vx] = [BOSS.x, 0];
@@ -341,7 +348,7 @@ function spawn(s: Sky, rng: () => number): void {
   const sector = sectorOf(s.sector);
   const k = sector.mix[s.wave]!.findIndex((share) => (roll -= share) < 0);
   const between = (lo: number, hi: number) => lo + rng() * (hi - lo);
-  const foe: Foe = { id: s.nextId++, k, x: SKY_W + 1, y: between(1.2, 7), vx: 0, vy: 0, hp: k === TANK ? sector.tank : k === ROCK ? Infinity : 1 };
+  const foe: Foe = { id: s.nextId++, k, x: SKY_W + 1, y: between(CEILING[k]!, 7), vx: 0, vy: 0, hp: k === TANK ? sector.tank : k === ROCK ? Infinity : 1 };
   if (k === BUG) [foe.vx, foe.vy] = [-between(1.9, 2.7), between(-0.9, 0.9)];
   else if (k === TANK) [foe.vx, foe.vy] = [-between(1.0, 1.3), between(-0.3, 0.3)];
   else if (k === ROCK) [foe.vx, foe.vy] = [-between(1.6, 2.3), between(-0.35, 0.35)];

@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test';
+import { LABEL_Y } from '@tapup/games/star-crew/logic';
 import { buttonCount, chooseGame, endGame, expectSeats, gesture, openPhone, openTv, test, type Transport } from './harness';
 
 const SHOTS = process.env.STAR_CREW_SHOTS;
@@ -212,6 +213,9 @@ test('Star Crew: two crews of four show every name and station whole on the TV',
   );
   expect(cut).toEqual([]);
   expect(await tv.getByTestId('sc-seat').locator('.sc__name').allInnerTexts()).toEqual(names);
+  // The sky keeps what flies in below the Wave label, shadow and all: 9 sky units are the height of the TV.
+  const label = await tv.getByTestId('sc-wave').evaluate((el) => (el.getBoundingClientRect().bottom + parseFloat(getComputedStyle(el).fontSize) * (0.5 / 2.6)) / el.closest('.sc')!.getBoundingClientRect().height);
+  expect(label * 9).toBeLessThan(LABEL_Y);
   if (SHOTS) await tv.screenshot({ path: `${SHOTS}/tv-eight.png` });
 });
 
