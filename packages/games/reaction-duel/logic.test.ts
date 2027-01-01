@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { AWAY_MS } from '@tapup/engine';
 import type { ControlInput, PhoneView } from '@tapup/engine';
 import { playGame, type Played } from '@tapup/engine/testing';
-import { LEVELS, ROUNDS, WINDOW_MS, reactionDuel, roundPoints, trickFor } from './logic';
+import { LEVELS, REVEAL_MS, ROUNDS, WINDOW_MS, reactionDuel, roundPoints, trickFor } from './logic';
 
 type TvView = ReturnType<typeof reactionDuel.tvView>;
 type Game = Played<ControlInput, TvView, PhoneView>;
@@ -245,6 +246,30 @@ describe('levels', () => {
       tap(g, 0, g.now() - g.tv().goAt);
       expect(resultOf(g, 0)).toEqual({ early: true });
       expect(g.pad(0)).toMatchObject({ note: 'Too soon!' });
+    });
+  });
+});
+
+describe('a phone that is gone', () => {
+  it('ends the round once everyone here has tapped, and waits for the phone again once it is back', () => {
+    playGame(reactionDuel, 3, (g: Game) => {
+      g.connection(2, false);
+      toGreen(g, 300);
+      tap(g, 0, 250);
+      tap(g, 1, 280);
+      expect(g.tv().phase).toBe('wait');
+      // The three seconds run from when the phone went.
+      g.advance(AWAY_MS);
+      expect(g.tv()).toMatchObject({ phase: 'reveal', round: 1, totals: { p1: 2, p2: 1, p3: 0 } });
+
+      g.connection(2, true);
+      g.advance(REVEAL_MS);
+      toGreen(g, 300);
+      tap(g, 0, 250);
+      tap(g, 1, 280);
+      expect(g.tv().phase).toBe('wait');
+      tap(g, 2, 200);
+      expect(g.tv()).toMatchObject({ phase: 'reveal', round: 2, totals: { p1: 3, p2: 1, p3: 2 } });
     });
   });
 });

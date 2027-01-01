@@ -126,7 +126,7 @@ export const reactionDuel = game({
       ms: ({ goAt }, now) => goAt - now + rules.windowMs + GRACE_MS,
       lateMs: rules.windowMs + GRACE_MS,
       controls: ['tap'],
-      acts: ({ results }, players) => players.filter((id) => !(id in results)),
+      acts: ({ results }, players, away) => players.filter((id) => !(id in results) && !away.includes(id)),
       start(table, { now, rng }) {
         table.round += 1;
         table.results = {};

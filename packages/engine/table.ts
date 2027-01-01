@@ -11,6 +11,8 @@ export interface TableCtx extends Pick<Ctx, 'now' | 'rng' | 'fx'> {
   madeAt: number;
   /** Starts the phase's time over, for a player who goes on or takes over in the same phase. */
   again(): void;
+  /** The id of the option a player has on show in this phase's `pick`, of those they can choose from now. Only a pick that shares tells, and only once the player has swiped to one. */
+  shown(playerId: string): string | undefined;
   /**
    * The players whose phone has been gone for `AWAY_MS`: they are still in the game and may be back, but nothing should
    * wait for them. Empty when every phone is gone.
@@ -107,6 +109,8 @@ interface State<Table, Phase extends string> extends TableClock<Phase> {
   wrote: Record<string, number>;
   /** By player: when they made the last input the game has dealt with, taken or not. */
   heard: Record<string, number>;
+  /** By player: the option their pick has on show in this phase, for a pick that shares. Missing in a game saved before picks could share, until its next phase. */
+  shown?: Record<string, string>;
   /** Whose phone has been gone for `AWAY_MS`. A game saved before games were told has none. */
   gone?: string[];
 }
@@ -195,12 +199,15 @@ export class TableBuilder<Table, Phase extends string, Is = undefined> {
       fx: ctx.fx,
       madeAt: Math.max(at, ctx.now() - (phases[s.phase].lateMs ?? LATE_MS)),
       again: () => begin(s, ctx),
+      shown: (playerId) => optionsOf(s, playerId)?.find((option) => option.id === s.shown?.[playerId])?.id,
       away: awayIn(s),
     });
+    const optionsOf = (s: S, playerId: string) => views.phone(s.table, playerId, clockOf(s)).options;
 
     const enter = (s: S, ctx: Ctx, phase: Phase) => {
       s.phase = phase;
       s.turn += 1;
+      s.shown = {};
       phases[phase].start?.(s.table, tableCtx(s, ctx));
       begin(s, ctx);
       finishIfDone(s, ctx);
@@ -227,20 +234,20 @@ export class TableBuilder<Table, Phase extends string, Is = undefined> {
 
       init(ctx, players) {
         const phase = Object.keys(phases)[0] as Phase;
-        const s: S = { table: tableDef.deal(players, ctx.rng), players: players.map((p) => p.id), phase, turn: 0, since: 0, deadline: 0, wrote: {}, heard: {}, gone: [] };
+        const s: S = { table: tableDef.deal(players, ctx.rng), players: players.map((p) => p.id), phase, turn: 0, since: 0, deadline: 0, wrote: {}, heard: {}, shown: {}, gone: [] };
         // A phone that is gone as the game starts gets as long to be back as one that goes later.
         for (const p of players) if (!p.connected) ctx.setTimer(awayTimer(p.id), AWAY_MS);
         enter(s, ctx, phase);
         return s;
       },
 
-      onInput(s, ctx, playerId, { control, value, turn, at }) {
+      onInput(s, ctx, playerId, { control, value, turn, at, shown }) {
         goneIn(s, ctx);
         if (turn !== s.turn || !phases[s.phase].controls?.includes(control) || !acting(s)?.includes(playerId)) return;
         s.heard[playerId] = Math.max(at, s.heard[playerId] ?? 0);
         if (controls[control]!.kind === 'pick') {
-          const { options } = views.phone(s.table, playerId, clockOf(s));
-          if (!options?.some((option) => option.id === value)) return;
+          if (!optionsOf(s, playerId)?.some((option) => option.id === value)) return;
+          if (shown) return void ((s.shown ??= {})[playerId] = value as string);
         }
         if (controls[control]!.kind === 'write') {
           // Inputs can overtake each other: what was being typed says nothing once a later text is in.
