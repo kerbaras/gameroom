@@ -175,7 +175,12 @@ export async function createStage(host: HTMLElement, options: StageOptions = {})
   canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block';
   let width = Math.max(1, host.clientWidth);
   let height = Math.max(1, host.clientHeight);
-  const renderer: Renderer = await pixi.autoDetectRenderer({
+  // Both renderers are imported with this module, not fetched by PixiJS when one is picked: see `createStage`.
+  const wanted = asked ?? (hasGraphicsChip() ? 'webgl' : 'canvas');
+  const renderer: Renderer = wanted === 'webgl' && pixi.isWebGLSupported() ? new pixi.WebGLRenderer() : new pixi.CanvasRenderer();
+  await renderer.init({
+    // The stage draws sprites only, which need none of what PixiJS would fetch here (events, filters, masks).
+    skipExtensionImports: true,
     canvas,
     width,
     height,
@@ -183,7 +188,6 @@ export async function createStage(host: HTMLElement, options: StageOptions = {})
     autoDensity: false,
     antialias: false,
     background: options.background ?? '#000000',
-    preference: (asked ?? (hasGraphicsChip() ? 'webgl' : 'canvas')) === 'canvas' ? ['canvas'] : ['webgl', 'canvas'],
     powerPreference: 'high-performance',
   });
   host.append(canvas);
