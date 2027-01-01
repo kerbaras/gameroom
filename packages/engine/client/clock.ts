@@ -4,11 +4,12 @@ import { useEffect, useState } from 'react';
 let offset = 0;
 let bestRtt = Infinity;
 
-/** Feed every pong: `sentAt` is the local time the ping carried, `serverAt` the server's reply time. */
-export function sampleClock(sentAt: number, serverAt: number): void {
-  const rtt = Date.now() - sentAt;
-  if (rtt < 0) return;
-  const heard = serverAt - (sentAt + rtt / 2);
+/**
+ * Feed every pong: `rtt` is how long the ping took there and back, `serverAt` the server's reply time. The caller times
+ * the round trip on a clock that setting the local time does not move, so a pong is read whichever way the clock was set.
+ */
+export function sampleClock(rtt: number, serverAt: number): void {
+  const heard = serverAt + rtt / 2 - Date.now();
   // A ping is right to within half its round trip. Two that cannot both be right were made on either side of the
   // local clock being set, and only the later one is about the clock as it is now.
   const reset = Math.abs(heard - offset) > (rtt + bestRtt) / 2;
