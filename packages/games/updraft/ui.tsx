@@ -1,9 +1,10 @@
-import { useEffect, useRef, type CSSProperties } from 'react';
+import { useRef, type CSSProperties } from 'react';
 import type { GameUi } from '@tapup/engine/game-sdk';
 import { AvatarSprite } from '@tapup/engine/client/avatar';
 import { useTicker } from '@tapup/engine/client/clock';
 import { useFit } from '@tapup/engine/client/fit';
 import { CueSprite } from '@tapup/engine/client/sprites';
+import { useStage } from '@tapup/engine/client/stage';
 import { CHIP_ROW, createScene, type SceneView } from './scene';
 import './updraft.css';
 
@@ -24,19 +25,16 @@ const secondsLeft = (until: number, now: number) => Math.max(0, Math.ceil((until
 export const updraftUi: GameUi<TvView> = {
   Tv({ view, players, now }) {
     useTicker();
-    const canvas = useRef<HTMLCanvasElement>(null);
-    // The canvas draws every frame from whatever the newest view and player list are.
+    // The scene draws every frame from whatever the newest view and player list are.
     const latest = useRef({ view, players, now });
     latest.current = { view, players, now };
-    useEffect(() => {
-      const scene = createScene(canvas.current!);
-      let frame = requestAnimationFrame(function draw() {
+    const sky = useStage((stage) => {
+      const scene = createScene(stage);
+      return () => {
         const { view, players, now } = latest.current;
         scene.draw(view, players, now());
-        frame = requestAnimationFrame(draw);
-      });
-      return () => cancelAnimationFrame(frame);
-    }, []);
+      };
+    }, { background: '#1e9bff' });
 
     const t = now();
     const flown = Math.min(1, Math.max(0, (t - view.startsAt) / view.runMs));
@@ -45,8 +43,8 @@ export const updraftUi: GameUi<TvView> = {
     const board = players.filter((p) => p.id in view.flyers).sort((a, b) => view.flyers[b.id]!.score - view.flyers[a.id]!.score);
     return (
       <div className="ud">
-        <canvas
-          ref={canvas}
+        <div
+          ref={sky}
           className="ud__sky"
           data-testid="ud-sky"
           data-gates={view.course.filter((mark) => mark.half > 0).length}
