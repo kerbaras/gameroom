@@ -6,8 +6,7 @@ import { isFloor, STEP_MS, type Dir, type Spot, type Walker } from './logic';
 /** The vault, in its own pixels: sprite kit dungeon tiles at twice their size, the players' avatars at their own. */
 const TILE = 64;
 const INK = '#170f32';
-/** The dark is soft all over, so it is composed at half the stage's resolution. */
-const DARK = { color: 0x09051a, alpha: 0.985, scale: 0.5 };
+const DARK = { color: 0x09051a, alpha: 0.985 };
 /** The shadow a player stands on, ringed in their colour. */
 const RING = { w: 48, h: 22 };
 const BAT_MS = 72;
@@ -199,7 +198,7 @@ export function createScene(stage: Stage) {
         stage.fill(DARK.color, left, top, width * scale, height * scale);
         for (const { light, px, py } of placed) if (light) lit(px, py - 14, reach * TILE * 1.2);
         for (const { x, y } of glow) lit((x + 0.5) * TILE, (y + 0.4) * TILE, TILE * 2.4);
-      }, DARK.alpha, DARK.scale);
+      }, DARK.alpha);
     },
   };
 }
