@@ -1,16 +1,19 @@
 import { CELL, clips, colors, duration, frameAt, type Action, type Avatar } from '@tapup/engine/avatar';
 import { avatarCanvas } from '@tapup/engine/client/avatar';
 import { effectCanvas } from '@tapup/engine/client/sprites';
+import type { Stage, Texture } from '@tapup/engine/client/stage';
 import { effectClips, type Effect } from '@tapup/engine/sprites';
 import { BUDDY_R, TICK_MS, aimAt, floorAt, powerOf, type Bump } from './logic';
-import { EAST, NORTH, SOUTH, TILE, WEST, fish, fixture, ready, tile, type Fish, type Fixture } from './sprites';
+import { EAST, NORTH, SOUTH, TILE, WEST, fish, fixture, ready, tile, type Fish, type Fixture, type PutPart } from './sprites';
 
-/** The stage is painted on a small canvas and scaled up with hard pixels. */
-export const W = 480;
-export const H = 270;
+/** The scene is laid out as a small picture and scaled up with hard pixels. */
+const W = 480;
+const H = 270;
 const CX = 240;
 const CY = 140;
-/** Canvas pixels per arena radius, and how much the floor is squashed by looking at it from the side. */
+/** From this shape up the picture is shown whole; a narrower screen is filled and crops it. */
+const WIDE = 22 / 9;
+/** Picture pixels per arena radius, and how much the floor is squashed by looking at it from the side. */
 const S = 140;
 const Q = 0.6;
 const WALL = 14;
@@ -60,22 +63,24 @@ function disc(g: Paint, cx: number, cy: number, rx: number, ry: number, fill: st
   }
 }
 
-/** A filled triangle with hard pixel edges. */
-function tri(g: Paint, p: Array<[number, number]>, fill: string): void {
+/** A filled triangle with hard pixel edges, as one run of pixels for each of its rows. */
+function tri(p: Array<[number, number]>, run: (x: number, y: number, w: number) => void): void {
   const [[ax, ay], [bx, by], [cx, cy]] = p as [[number, number], [number, number], [number, number]];
   const side = (px: number, py: number, x1: number, y1: number, x2: number, y2: number) => (px - x2) * (y1 - y2) - (x1 - x2) * (py - y2);
-  g.fillStyle = fill;
   for (let y = Math.floor(Math.min(ay, by, cy)); y <= Math.max(ay, by, cy); y++) {
+    let from = 0;
+    let wide = 0;
     for (let x = Math.floor(Math.min(ax, bx, cx)); x <= Math.max(ax, bx, cx); x++) {
       const d1 = side(x, y, ax, ay, bx, by);
       const d2 = side(x, y, bx, by, cx, cy);
       const d3 = side(x, y, cx, cy, ax, ay);
-      if (!((d1 < 0 || d2 < 0 || d3 < 0) && (d1 > 0 || d2 > 0 || d3 > 0))) g.fillRect(x, y, 1, 1);
+      if (!((d1 < 0 || d2 < 0 || d3 < 0) && (d1 > 0 || d2 > 0 || d3 > 0)) && !wide++) from = x;
     }
+    if (wide) run(from, y, wide);
   }
 }
 
-/** The lagoon is a map of kit tiles, 15 by 9, sitting 9 px above the canvas so the float is in the middle of it. */
+/** The lagoon is a map of kit tiles, 15 by 9, sitting 9 px above the picture so the float is in the middle of it. */
 const COLS = 15;
 const ROWS = 9;
 const MAP_Y = -9;
@@ -118,19 +123,17 @@ const SHOAL: Array<[Fish, number, number, number, number, number]> = [
   ['reefShark', 196, -40, W + 40, 18, 9_000],
   ['koi', 252, 146, 334, 12, 4_000],
 ];
-const WATER = '#27b6f0';
+export const WATER = '#27b6f0';
 
 /** The lagoon's four drawings: its water tiles come in four variants, shown in turn to make the water move. */
 function lagoon(): HTMLCanvasElement[] {
   return [0, 1, 2, 3].map((phase) => {
-    const canvas = document.createElement('canvas');
-    canvas.width = W;
-    canvas.height = H;
+    const canvas = sized(W, H);
     const g = canvas.getContext('2d')!;
     for (let y = 0; y < ROWS; y++) {
       for (let x = 0; x < COLS; x++) {
         const here = sand(x, y);
-        // Off the map counts as more of the same, so no shore is drawn along the canvas edge.
+        // Off the map counts as more of the same, so no shore is drawn along the picture's edge.
         const same = (dx: number, dy: number) => x + dx < 0 || x + dx >= COLS || y + dy < 0 || y + dy >= ROWS || sand(x + dx, y + dy) === here;
         const mask = (same(0, -1) ? NORTH : 0) | (same(1, 0) ? EAST : 0) | (same(0, 1) ? SOUTH : 0) | (same(-1, 0) ? WEST : 0);
         const variant = x * 7 + y * 13;
@@ -154,6 +157,13 @@ for (let py = 0; py < FLOOR_H; py++) {
     floorTurn[py * FLOOR_W + px] = Math.atan2(v, u) / (2 * Math.PI) + 0.5;
   }
 }
+/** The box the float is painted in: its deck, its wall and the shade under it. */
+const FLOAT = { x: CX - S - 10, y: CY - FLOOR_H / 2, w: S * 2 + 20, h: FLOOR_H + WALL + 16 };
+/** The float shrinks and a tube swells in steps this many to a pixel, so each is painted again only when it would look different. */
+const STEPS = 4;
+/** Half the side of the square a fully swollen tube is painted in. */
+const TUBE_BOX = TUBE + 8;
+const packed = (hex: string) => parseInt(hex.slice(1), 16);
 const rgb = (hex: string) => [parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16)] as const;
 const FLOOR = {
   plank: rgb('#e8823c'),
@@ -179,15 +189,42 @@ export interface Scene {
   draw(snaps: { prev: Snap | null; cur: Snap }, players: Array<{ id: string; avatar: Avatar }>, serverNow: number): void;
 }
 
-/** Paints the whole stage onto `canvas` each time `draw` is called. */
-export function createScene(canvas: HTMLCanvasElement): Scene {
-  canvas.width = W;
-  canvas.height = H;
-  const g = canvas.getContext('2d')!;
-  g.imageSmoothingEnabled = false;
-  const floorCanvas = document.createElement('canvas');
-  floorCanvas.width = FLOOR_W;
-  floorCanvas.height = FLOOR_H;
+function sized(w: number, h: number): HTMLCanvasElement {
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  return canvas;
+}
+
+/** Draws the whole scene on `stage` each time `draw` is called. */
+export function createScene(stage: Stage): Scene {
+  // Where the picture's corner is on the screen, and how many screen pixels one of its own takes.
+  let left = 0;
+  let top = 0;
+  let scale = 1;
+  // Both edges of a box land on whole screen pixels, so boxes that touch in the picture touch on the screen.
+  const toX = (x: number) => Math.round(left + x * scale);
+  const toY = (y: number) => Math.round(top + y * scale);
+  const put = (texture: Texture, x: number, y: number, w: number, h: number) => stage.put(texture, toX(x), toY(y), toX(x + w) - toX(x), toY(y + h) - toY(y));
+  const fill = (color: number, x: number, y: number, w: number, h: number) => stage.fill(color, toX(x), toY(y), toX(x + w) - toX(x), toY(y + h) - toY(y));
+  const putPart: PutPart = (sheet, sx, sy, sw, sh, x, y, w = sw) => put(stage.part(sheet, sx, sy, sw, sh), x, y, w, sh);
+
+  const painted = new Map<string, HTMLCanvasElement>();
+  /** A piece of the picture `w` by `h` pixels, painted once. It is kept for good, so only for keys that are few. */
+  function piece(key: string, w: number, h: number, paint: (g: Paint) => void): Texture {
+    let canvas = painted.get(key);
+    if (!canvas) {
+      painted.set(key, (canvas = sized(w, h)));
+      paint(canvas.getContext('2d')!);
+    }
+    return stage.image(canvas, true);
+  }
+
+  const floatCanvas = sized(FLOAT.w, FLOAT.h);
+  const g = floatCanvas.getContext('2d')!;
+  g.translate(-FLOAT.x, -FLOAT.y);
+  let floatLook = '';
+  const floorCanvas = sized(FLOOR_W, FLOOR_H);
   const floorPaint = floorCanvas.getContext('2d', { willReadFrequently: true })!;
   const floorPixels = floorPaint.createImageData(FLOOR_W, FLOOR_H);
   // The float's deck and the lagoon are laid from kit tiles as soon as the sheets have loaded.
@@ -204,24 +241,33 @@ export function createScene(canvas: HTMLCanvasElement): Scene {
   function fx(name: Effect, x: number, y: number, age: number): void {
     const clip = effectClips[name];
     if (age < 0 || (!clip.loop && age >= duration(clip))) return;
-    g.drawImage(effectCanvas(name, frameAt(clip, age)), Math.round(x) - CELL / 2, Math.round(y) - CELL / 2);
+    put(stage.image(effectCanvas(name, frameAt(clip, age)), true), Math.round(x) - CELL / 2, Math.round(y) - CELL / 2, CELL, CELL);
   }
 
   function sea(t: number): void {
-    if (water) g.drawImage(water[Math.floor(t / 214) % 4]!, 0, 0);
-    else {
-      g.fillStyle = WATER;
-      g.fillRect(0, 0, W, H);
-    }
+    if (water) put(stage.image(water[Math.floor(t / 214) % 4]!, true), 0, 0, W, H);
     for (const [name, y, from, to, speed, start] of SHOAL) {
       const run = to - from;
       const along = (((t + start) / 1000) * speed) % (run * 2);
-      fish(g, name, from + (along < run ? along : run * 2 - along), y + Math.round(Math.sin(t / 600 + start) * 2), t + start, along >= run);
+      fish(putPart, name, from + (along < run ? along : run * 2 - along), y + Math.round(Math.sin(t / 600 + start) * 2), t + start, along >= run);
     }
   }
 
   function floor(radius: number, shrinking: boolean, t: number, ice: boolean, hole: number): void {
+    const size = Math.round(radius * S * STEPS) / STEPS / S;
+    const blink = shrinking && Math.floor(t / 180) % 2 === 0;
+    const look = [size, blink, ice, hole, planks !== null].join();
+    if (look !== floatLook) {
+      floatLook = look;
+      paintFloat(size, blink, ice, hole);
+      stage.repainted(floatCanvas);
+    }
+    put(stage.image(floatCanvas, true), FLOAT.x, FLOAT.y, FLOAT.w, FLOAT.h);
+  }
+
+  function paintFloat(radius: number, blink: boolean, ice: boolean, hole: number): void {
     const look = ice ? ICE : FLOOR;
+    g.clearRect(FLOAT.x, FLOAT.y, FLOAT.w, FLOAT.h);
     const inner = radius * hole;
     const rx = radius * S;
     const ry = rx * Q;
@@ -242,7 +288,6 @@ export function createScene(canvas: HTMLCanvasElement): Scene {
       g.restore();
     }
     const px = floorPixels.data;
-    const blink = shrinking && Math.floor(t / 180) % 2 === 0;
     for (let i = 0; i < floorDist.length; i++) {
       const d = floorDist[i]!;
       if (d > radius || d < inner) {
@@ -273,16 +318,14 @@ export function createScene(canvas: HTMLCanvasElement): Scene {
     g.drawImage(floorCanvas, CX - FLOOR_W / 2, CY - FLOOR_H / 2);
   }
 
-  function arrow(sx: number, sy: number, aim: number, power: number, fill: string): void {
+  function arrow(sx: number, sy: number, aim: number, power: number, color: number): void {
     const dx = Math.cos(aim);
     const dy = Math.sin(aim) * Q;
     const far = TUBE + 13 + power * 12;
     const size = 6 + power * 4;
     for (const [d, r] of [[TUBE + 4, 2], [TUBE + 9 + power * 5, 3]] as const) {
-      g.fillStyle = INK;
-      g.fillRect(Math.round(sx + dx * d) - r, Math.round(sy + dy * d) - r, r * 2, r * 2);
-      g.fillStyle = fill;
-      g.fillRect(Math.round(sx + dx * d) - r + 1, Math.round(sy + dy * d) - r + 1, r * 2 - 2, r * 2 - 2);
+      fill(packed(INK), Math.round(sx + dx * d) - r, Math.round(sy + dy * d) - r, r * 2, r * 2);
+      fill(color, Math.round(sx + dx * d) - r + 1, Math.round(sy + dy * d) - r + 1, r * 2 - 2, r * 2 - 2);
     }
     const head = (grow: number): Array<[number, number]> => {
       const s = size + grow;
@@ -295,25 +338,36 @@ export function createScene(canvas: HTMLCanvasElement): Scene {
         [cx - ux * s * 0.5 + uy * s * 0.9, cy - uy * s * 0.5 - ux * s * 0.9],
       ];
     };
-    tri(g, head(2.5), INK);
-    tri(g, head(0), fill);
+    tri(head(2.5), (x, y, w) => fill(packed(INK), x, y, w, 1));
+    tri(head(0), (x, y, w) => fill(color, x, y, w, 1));
   }
 
-  function tube(sx: number, sy: number, wide: number, [, main, shade, light]: (typeof colors)[number], front: boolean): void {
-    const rx = TUBE + 2 + wide;
-    const ry = Math.round(rx * Q);
-    g.save();
-    if (front) {
-      g.beginPath();
-      g.rect(sx - rx - 3, sy + 3, rx * 2 + 6, ry + 6);
-      g.clip();
-    }
-    disc(g, sx, sy, rx + 2, ry + 2, INK);
-    disc(g, sx, sy + 1, rx, ry, shade);
-    disc(g, sx, sy - 2, rx, ry - 2, main);
-    disc(g, sx - rx * 0.45, sy - ry * 0.55, rx * 0.28, 2, light);
-    if (!front) disc(g, sx, sy - 1, rx * 0.5, ry * 0.45, INK);
-    g.restore();
+  function tube(sx: number, sy: number, swell: number, [name, main, shade, light]: (typeof colors)[number], front: boolean): void {
+    const wide = Math.round(swell * STEPS) / STEPS;
+    const side = TUBE_BOX * 2;
+    const texture = piece(`tube:${name}:${wide}:${front}`, side, side, (g) => {
+      const rx = TUBE + 2 + wide;
+      const ry = Math.round(rx * Q);
+      g.translate(TUBE_BOX, TUBE_BOX);
+      if (front) {
+        g.beginPath();
+        g.rect(-TUBE_BOX, 3, side, ry + 6);
+        g.clip();
+      }
+      disc(g, 0, 0, rx + 2, ry + 2, INK);
+      disc(g, 0, 1, rx, ry, shade);
+      disc(g, 0, -2, rx, ry - 2, main);
+      disc(g, -rx * 0.45, -ry * 0.55, rx * 0.28, 2, light);
+      if (!front) disc(g, 0, -1, rx * 0.5, ry * 0.45, INK);
+    });
+    put(texture, sx - TUBE_BOX, sy - TUBE_BOX, side, side);
+  }
+
+  /** The shade of a buddy on the deck. */
+  function shadow(sx: number, sy: number): void {
+    const side = TUBE_BOX * 2;
+    const texture = piece('shadow', side, side, (g) => disc(g, TUBE_BOX, TUBE_BOX, TUBE + 5, (TUBE + 5) * Q, 'rgba(27, 13, 60, 0.3)'));
+    put(texture, sx - TUBE_BOX, sy - TUBE_BOX, side, side);
   }
 
   return {
@@ -327,11 +381,21 @@ export function createScene(canvas: HTMLCanvasElement): Scene {
 
       const hardest = view.bumps.reduce((most, [at, , , speed]) => (t - at < 140 ? Math.max(most, speed) : most), 0);
       const shake = hardest > 1 ? Math.round(Math.min(3, hardest)) : 0;
-      g.setTransform(1, 0, 0, 1, shake && Math.round(Math.sin(t / 17) * shake), shake && Math.round(Math.cos(t / 13) * shake));
+      const whole = stage.width / stage.height >= WIDE;
+      scale = whole ? Math.min(stage.width / W, stage.height / H) : Math.max(stage.width / W, stage.height / H);
+      // A wider screen crops more of the far water than of the near edge, so the whole float stays on it.
+      const [middle, near] = [(stage.width - W * scale) * 0.5, (stage.height - H * scale) * 0.6];
       lay();
+      if (shake) {
+        // The sea also lies still under the shaken picture, so no gap opens along its edges.
+        [left, top] = [middle, near];
+        sea(t);
+      }
+      left = middle + Math.round(Math.sin(t / 17) * shake) * scale;
+      top = near + Math.round(Math.cos(t / 13) * shake) * scale;
       sea(t);
-      for (const [name, x, y] of SCENERY) if (y < CY) fixture(g, name, x, y, t + x * 9);
-      for (const [x, y] of BUOYS) if (y < CY) fixture(g, 'buoy', x, y, t + x * 9);
+      for (const [name, x, y] of SCENERY) if (y < CY) fixture(putPart, name, x, y, t + x * 9);
+      for (const [x, y] of BUOYS) if (y < CY) fixture(putPart, 'buoy', x, y, t + x * 9);
 
       const cast = players
         .filter((p) => p.id in view.buddies)
@@ -395,30 +459,36 @@ export function createScene(canvas: HTMLCanvasElement): Scene {
         const aim = aimAt(b, view.startsAt, t);
         const pointer = full && Math.floor(t / 90) % 2 ? '#ffffff' : power > 0 ? '#ffdf4d' : look[3];
         const aiming = b.out === null && view.phase !== 'over';
-        if (b.out === null) disc(g, sx, sy + 5, TUBE + 5, (TUBE + 5) * Q, 'rgba(27, 13, 60, 0.3)');
+        if (b.out === null) shadow(sx, sy + 5);
         if (wet !== null) fx('ripple', sx, sy + 6, wet % RIPPLE_MS);
         tube(sx, sy, power * 3, look, false);
-        g.drawImage(avatarCanvas(p.avatar, action, frameAt(clips[action], since)), sx - 36, sy + 7 - 60 + Math.round(power * 2));
+        put(stage.image(avatarCanvas(p.avatar, action, frameAt(clips[action], since)), true), sx - 36, sy + 7 - 60 + Math.round(power * 2), CELL, CELL);
         tube(sx, sy, power * 3, look, true);
         if (wet !== null) fx('splash', sx, sy - 6, wet);
         if (action === 'hit') fx('stun', sx, sy - 44, since);
         if (action === 'win') fx('star', sx, sy - 52, t);
-        if (aiming) arrows.push(() => arrow(sx, sy, aim, power, pointer));
+        if (aiming) arrows.push(() => arrow(sx, sy, aim, power, packed(pointer)));
       };
 
       // Whoever falls off the far side drops behind the float.
       for (const one of cast) if (one.b.out !== null && one.y < 0) body(one);
       floor(radius, shrinking, t, view.ice, view.hole);
-      for (const [x, y] of BUOYS) if (y >= CY) fixture(g, 'buoy', x, y, t + x * 9);
+      for (const [x, y] of BUOYS) if (y >= CY) fixture(putPart, 'buoy', x, y, t + x * 9);
       for (const one of cast) if (one.b.out === null) body(one);
       for (const one of cast) if (one.b.out !== null && one.y >= 0) body(one);
-      for (const [name, x, y] of SCENERY) if (y >= CY) fixture(g, name, x, y, t + x * 9);
+      for (const [name, x, y] of SCENERY) if (y >= CY) fixture(putPart, name, x, y, t + x * 9);
       for (const paint of arrows) paint();
 
       for (const [at, x, y, speed] of view.bumps) {
         const [sx, sy] = [CX + x * S, CY + y * S * Q - 14];
         if (speed > HARD) fx('shock', sx, sy, t - at);
         fx('impact', sx, sy, t - at);
+      }
+
+      // A screen that shows the picture whole has open water beside it.
+      if (whole && middle > 0) {
+        stage.fill(packed(WATER), 0, 0, Math.round(middle), stage.height);
+        stage.fill(packed(WATER), Math.round(middle + W * scale), 0, Math.ceil(middle), stage.height);
       }
     },
   };

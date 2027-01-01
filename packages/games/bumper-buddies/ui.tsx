@@ -1,9 +1,10 @@
-import { useEffect, useRef, type CSSProperties } from 'react';
+import { useRef, type CSSProperties } from 'react';
 import type { GameUi } from '@tapup/engine/game-sdk';
 import { AvatarSprite } from '@tapup/engine/client/avatar';
 import { useTicker } from '@tapup/engine/client/clock';
+import { useStage } from '@tapup/engine/client/stage';
 import { ROUNDS, type bumperBuddies } from './logic';
-import { createScene, type Snap } from './scene';
+import { WATER, createScene, type Snap } from './scene';
 import './bumper-buddies.css';
 
 type TvView = ReturnType<typeof bumperBuddies.tvView>;
@@ -26,7 +27,6 @@ const list = (names: string[]) => (names.length > 1 ? `${names.slice(0, -1).join
 export const bumperBuddiesUi: GameUi<TvView> = {
   Tv({ view, players, now }) {
     useTicker();
-    const canvas = useRef<HTMLCanvasElement>(null);
     // The painter reads the two newest snapshots and glides between them.
     const snaps = useRef<{ prev: Snap | null; cur: Snap }>({ prev: null, cur: { view, got: performance.now() } });
     const live = useRef({ players, now });
@@ -40,14 +40,10 @@ export const bumperBuddiesUi: GameUi<TvView> = {
       };
     }
 
-    useEffect(() => {
-      const scene = createScene(canvas.current!);
-      let frame = requestAnimationFrame(function paint() {
-        scene.draw(snaps.current, live.current.players, live.current.now());
-        frame = requestAnimationFrame(paint);
-      });
-      return () => cancelAnimationFrame(frame);
-    }, []);
+    const stage = useStage((stage) => {
+      const scene = createScene(stage);
+      return () => scene.draw(snaps.current, live.current.players, live.current.now());
+    }, { background: WATER });
 
     const t = now();
     const buddies = players.filter((p) => p.id in view.buddies);
@@ -71,7 +67,7 @@ export const bumperBuddiesUi: GameUi<TvView> = {
 
     return (
       <div className="bump" data-testid="bump" data-phase={view.phase} data-round={view.round} data-float={view.ice ? 'ice-floe' : view.hole ? 'donut' : 'float'}>
-        <canvas ref={canvas} className="bump__stage" />
+        <div ref={stage} className="bump__stage" />
         <header className="bump__hud">
           <ul className="bump__scores" data-crowd={buddies.length > ROW || undefined}>
             {buddies.map((p) => {
