@@ -248,7 +248,7 @@ test('a phone whose clock is set back mid game still has a fair tap timed', asyn
 
   const light = tv.getByTestId('rd-light');
   const time = bob.getByTestId('controller-big');
-  // Both tap well after green, as people do.
+  // Both tap well after green, as people do, and at the same moment.
   const round = async () => {
     await expect(light).toHaveAttribute('data-state', 'wait', { timeout: 10_000 });
     await expect(light).toHaveAttribute('data-state', 'go', { timeout: 10_000 });
@@ -269,5 +269,12 @@ test('a phone whose clock is set back mid game still has a fair tap timed', asyn
   await bob.evaluate(() => void document.dispatchEvent(new Event('visibilitychange')));
   await round();
   await expect(time).toHaveText(/ ms$/);
-  expect(parseInt(await time.innerText())).toBeLessThan(1_000);
+  // Measured against the other phone's tap on the TV, not a fixed time: a busy machine is late with both taps alike.
+  const ran = async (name: string) => {
+    const shown = tv.locator('.rd__track li', { hasText: name }).locator('.rd__time');
+    await expect(shown).toHaveText(/ ms$/);
+    return parseInt(await shown.innerText());
+  };
+  const apart = Math.abs((await ran('Bob')) - (await ran('Ann')));
+  expect(apart).toBeLessThan(250);
 });
