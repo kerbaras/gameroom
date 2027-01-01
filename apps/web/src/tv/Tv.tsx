@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import { useLiveBuild } from '../build';
 import { gameById } from '../catalog';
 import type { RoomState } from '@tapup/shared/protocol';
@@ -10,37 +10,70 @@ import { Logo } from '../Logo';
 import { pickedLevel, useStarting } from '../pad/Remote';
 import { storage } from '../storage';
 import { useRoom } from '../useRoom';
-import { Join, Lobby } from './Lobby';
+import { Join, Lobby, useFontsReady } from './Lobby';
 import { useTvScreen } from './useTvScreen';
 
 const TV_TOKEN = 'gameroom.tv';
 const TV_ROOM = 'gameroom.tv.room';
+
+/** A team's players stand this many to a line of its row, each beside their own name. Matches `.results__team--many`. */
+const TEAM_COLUMNS = 2;
+
+/**
+ * No name on the results is cut: when one is too wide for its place beside its avatar, every name shrinks, whole and
+ * on one line, until the widest fits, so the names stay one size.
+ */
+function useFitNames(names: string) {
+  const ref = useRef<HTMLOListElement>(null);
+  const fonts = useFontsReady();
+  useLayoutEffect(() => {
+    const list = ref.current;
+    if (!list) return;
+    const fit = () => {
+      // Glyph widths round to whole pixels, so text does not shrink exactly with its size: measure again.
+      let scale = 1;
+      for (let pass = 0; pass < 8; pass++) {
+        list.style.setProperty('--fit', String(scale));
+        const over = Math.max(...[...list.querySelectorAll('.results__name')].map((name) => name.scrollWidth / name.clientWidth));
+        if (!(over > 1)) break;
+        scale /= over;
+      }
+    };
+    const watcher = new ResizeObserver(fit);
+    watcher.observe(list);
+    return () => watcher.disconnect();
+  }, [names, fonts]);
+  return ref;
+}
 
 function Results({ room }: { room: RoomState }) {
   const game = gameById(room.gameId ?? '');
   const people = new Map([...room.players, ...room.leavers].map((p) => [p.id, p]));
   const rows = standings({ scores: room.results ?? {}, quit: room.quit, teams: room.teams, left: room.leavers.map((p) => p.id), draws: game?.draws });
   const host = room.players.find((p) => p.id === room.hostId)?.name ?? 'Host';
+  const list = useFitNames(rows.flatMap(({ players }) => players.map((id) => people.get(id)?.name)).join('\n'));
   return (
     <section className="results" data-testid="results">
       <h2 className="results__title">{game?.name ?? 'Game'} results</h2>
-      <ol className="results__list">
+      <ol className="results__list" ref={list}>
         {rows.map(({ players, score, rank, won }) => {
           const team = players.flatMap((id) => people.get(id) ?? []);
           return team.length === 0 ? null : (
             <li
               key={team[0]!.id}
               className={won ? 'results__row--first' : undefined}
-              style={{ '--player': team[0]!.color } as React.CSSProperties}
+              style={{ '--player': team[0]!.color, '--lines': Math.ceil(team.length / TEAM_COLUMNS) } as React.CSSProperties}
               data-testid="result"
             >
               <span className="results__rank">{rank}</span>
-              <span className="results__team">
+              <span className={team.length > 1 ? 'results__team results__team--many' : 'results__team'}>
                 {team.map((p) => (
-                  <AvatarSprite key={p.id} className="results__avatar" avatar={p.avatar} action={won ? 'win' : 'idle'} play label="" />
+                  <span key={p.id} className="results__member">
+                    <AvatarSprite className="results__avatar" avatar={p.avatar} action={won ? 'win' : 'idle'} play label="" />
+                    <span className="results__name">{p.name}</span>
+                  </span>
                 ))}
               </span>
-              <span className="results__name">{team.map((p) => p.name).join(', ')}</span>
               <span className="results__score">{score}</span>
             </li>
           );
