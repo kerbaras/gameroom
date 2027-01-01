@@ -50,6 +50,9 @@ body {
   overscroll-behavior: none;
 }
 
+/* The loading screen of index.html, which covers the page until these styles and the page's first draw are both there. */
+#root:not(:empty) ~ #loading { display: none; }
+
 h1, h2, p, ul { margin: 0; padding: 0; }
 
 .brand { line-height: 0; }

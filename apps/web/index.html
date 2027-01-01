@@ -10,30 +10,60 @@
     <link rel="apple-touch-icon" href="/icon-180.png" />
     <link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials" />
     <title>TapUp</title>
+    <style>
+      html { background: #24184f; }
+      #loading { position: fixed; z-index: 1000; top: 0; left: 0; width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; background: #24184f; }
+      #loading svg { width: min(44vw, 20rem); animation: loading 0.9s ease-in-out infinite alternate; }
+      @keyframes loading { to { opacity: 0.65; } }
+    </style>
   </head>
   <body>
     <div id="root"></div>
+    <!-- Shown until the page has drawn itself with its styles (styles.css hides it then), so a load is never blank. -->
+    <div id="loading" data-testid="loading"><!--wordmark--></div>
     <script>
-      // For a moment after a deploy the site can hand out this page before its script is there. The page would stay
-      // blank, so it loads itself again: each time after a longer wait, and no more than six times (a minute in all).
-      addEventListener(
-        'error',
-        function (event) {
-          var script = event.target;
-          if (!script || script.tagName !== 'SCRIPT' || script.type !== 'module' || document.getElementById('root').firstChild) return;
-          try {
-            var tries = Number(sessionStorage.getItem('gameroom.blank')) || 0;
-            if (tries >= 6) return;
-            sessionStorage.setItem('gameroom.blank', String(tries + 1));
-            setTimeout(function () {
-              location.reload();
-            }, 1000 << tries);
-          } catch (blocked) {
-            // Nothing would stop the reloads without the count.
-          }
-        },
-        true,
-      );
+      // For a moment after a deploy the site can hand out this page before its script or its styles are there. The
+      // loading screen stays up while the page asks for the missing file, and it loads itself again once the file is
+      // there: each time after a longer first wait, so a file that arrives but does not run is not asked for in a loop.
+      (function () {
+        var asking = false;
+        addEventListener(
+          'error',
+          function (event) {
+            var from = event.target;
+            var file = !from ? '' : from.tagName === 'SCRIPT' && from.type === 'module' ? from.src : from.tagName === 'LINK' && from.rel === 'stylesheet' ? from.href : '';
+            if (!file || asking) return;
+            // Without the count nothing tells a first load from a tenth, so each load waits four seconds at least.
+            var tries = 0;
+            var least = 4000;
+            try {
+              tries = Number(sessionStorage.getItem('gameroom.blank')) || 0;
+              sessionStorage.setItem('gameroom.blank', String(tries + 1));
+              least = 0;
+            } catch (blocked) {
+              // Storage is blocked.
+            }
+            var wait = 250 << Math.min(tries, 5);
+            asking = true;
+            (function ask() {
+              setTimeout(function () {
+                fetch(file, { method: 'HEAD', cache: 'no-store' }).then(
+                  function (res) {
+                    if (res.ok) {
+                      setTimeout(function () {
+                        location.reload();
+                      }, least - performance.now());
+                    } else ask();
+                  },
+                  ask,
+                );
+                wait = Math.min(wait * 1.1, 4000);
+              }, wait);
+            })();
+          },
+          true,
+        );
+      })();
     </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>

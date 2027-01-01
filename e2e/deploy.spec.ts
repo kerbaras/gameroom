@@ -119,10 +119,16 @@ const TYPES: Record<string, string> = { '.html': 'text/html', '.js': 'text/javas
 let proxy: Server | undefined;
 /** Where the files of the build before are. */
 let before = BUILT;
+/** The files the site answers 404 for: a deploy that is still rolling out asks some of a version that lacks them. */
+let lost: RegExp | undefined;
 
 async function serveFront() {
   proxy = createServer((req, res) => {
     const { pathname } = new URL(req.url!, front);
+    if (lost?.test(pathname)) {
+      res.writeHead(404, { 'cache-control': 'no-store' }).end();
+      return;
+    }
     const file = pathname.startsWith('/assets/') ? pathname : pathname === '/' || pathname.startsWith('/j/') ? '/index.html' : undefined;
     if (req.headers[OLD] && file && existsSync(`${before}${file}`)) {
       res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'cache-control': 'no-store' });
@@ -153,6 +159,7 @@ test.afterEach(async () => {
   await new Promise((resolve) => (proxy ? proxy.close(resolve) : resolve(undefined)));
   proxy = undefined;
   before = BUILT;
+  lost = undefined;
 });
 
 /** The build before as it was when Updraft had no Quake, so that Quake is a level the deploy adds. Returns where its files are. */
@@ -880,3 +887,40 @@ test('deploy: a game that has only just begun goes on after the server restarts'
 
   await expect(tv.getByTestId('results')).toBeVisible({ timeout: 60_000 });
 });
+
+for (const [what, files, blocked] of [['script', /-next\.js$/], ['styles', /\.css$/], ['styles, in a browser that blocks storage,', /\.css$/, true]] as const) {
+  test(`deploy: a page whose ${what} the site does not have yet shows the loading screen, then the room`, async ({ browser }, testInfo) => {
+    test.skip(process.env.E2E_SERVER !== 'worker', 'the Node server keeps its rooms in memory only');
+    test.setTimeout(90_000);
+    rmSync(STATE, { recursive: true, force: true });
+    nextBuild();
+    await serve(NEXT_BUILD);
+    await serveFront();
+    lost = files;
+
+    const tv = await (await browser.newContext({ viewport: { width: 1280, height: 720 } })).newPage();
+    if (blocked) {
+      await tv.addInitScript(() =>
+        Object.defineProperty(window, 'sessionStorage', {
+          get() {
+            throw new DOMException('blocked', 'SecurityError');
+          },
+        }),
+      );
+    }
+    await tv.goto(front);
+    const loading = tv.getByTestId('loading');
+    // Held for longer than a second, so a page that loads itself again meanwhile is seen too.
+    for (let i = 0; i < 6; i++) {
+      await expect(loading).toBeVisible();
+      await expect(loading.getByRole('img', { name: 'TapUp' })).toBeVisible();
+      await tv.waitForTimeout(400);
+    }
+    await tv.screenshot({ path: testInfo.outputPath('rollout.png') });
+
+    lost = undefined;
+    await expect(tv.getByTestId('code')).toHaveText(/^\s*([A-Z]\s*){4}$/, { timeout: blocked ? 5_000 : 2_000 });
+    await expect(loading).toBeHidden();
+    await expect(tv.locator('.tv')).toHaveCSS('display', 'grid');
+  });
+}
