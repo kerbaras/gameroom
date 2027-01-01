@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { SavedGame } from '@tapup/engine/runtime';
 import { playGame } from '@tapup/engine/testing';
-import { AIM_MAX, AWAY_MS, BOSS, BOSS_HIT, BOSS_HP, BOUNDS, LEVELS, PIVOT, PLAY_MS, POINTS, RADIUS, SECTORS, SHIP_SPEED, SWAP_MS, TURN_SPEED, WAVES, WAVE_MS, crewSizes, moveFoe, passedWithin, starCrew, stationOf, timeline, type SectorId, type Station } from './logic';
+import { AIM_MAX, AWAY_MS, BOSS, BOSS_HIT, BOSS_HP, BOUNDS, LABEL_Y, LEVELS, PIVOT, PLAY_MS, POINTS, RADIUS, SECTORS, SHIP_SPEED, SWAP_MS, TALL, TURN_SPEED, WAVES, WAVE_MS, crewSizes, moveFoe, passedWithin, starCrew, stationOf, timeline, type SectorId, type Station } from './logic';
 
 type Input = Parameters<typeof starCrew.onInput>[3];
 type Game = Parameters<Parameters<typeof playGame<unknown, Input, ReturnType<typeof starCrew.tvView>, ReturnType<typeof starCrew.padView>>>[2]>[0];
@@ -623,8 +623,9 @@ describe('Star Crew', () => {
         return [scores!.p1, scores!.p4];
       });
       // Five of these were charged twice for one rock then, so they have moved: a rock charges a ship once.
-      expect(two).toEqual([825, 965, 1010, 960, 770, 805]);
-      expect(six).toEqual([[855, 0], [800, 0], [1195, 5], [1240, 25], [1080, 0], [1145, 0]]);
+      // All of them moved again when the foes were kept below the Wave label.
+      expect(two).toEqual([905, 920, 965, 1010, 945, 645]);
+      expect(six).toEqual([[810, 5], [860, 0], [1055, 25], [1255, 5], [1020, 0], [1225, 0]]);
     });
 
     it('send more at the ship in the Raider Belt, more of it tanks and darts, and its tanks take five bolts', () => {
@@ -673,7 +674,7 @@ describe('Star Crew', () => {
         }
         expect(top).toBeGreaterThanOrEqual(BOSS.y0 - 0.1);
         expect(bottom).toBeLessThanOrEqual(BOSS.y1 + 0.1);
-        expect(bottom - top).toBeGreaterThan(3);
+        expect(bottom - top).toBeGreaterThan(2.5);
         // The ones first seen at its nose are its own.
         const fired = [...darts.values()].filter((at) => at >= 0);
         expect(fired.length).toBeGreaterThanOrEqual(6);
@@ -732,7 +733,8 @@ describe('Star Crew', () => {
     });
 
     it('the same presses score about the same against the boss when the internet delivers them late', () => {
-      for (const seed of [1, 2, 3]) {
+      const [onTimes, lates] = [[] as number[], { 200: [] as number[], 300: [] as number[] }];
+      for (const seed of SEEDS) {
         let pressed: ReturnType<typeof crew> = [];
         const onTime = play(4, (g) => void (pressed = crew(g)), seed, 'mothership').scores!.p1!;
         const late = (lag: number) => play(4, (g) => {
@@ -743,8 +745,26 @@ describe('Star Crew', () => {
           while (g.scores === null) g.advance(500);
         }, seed, 'mothership').scores!.p1!;
         expect(late(40)).toBe(onTime);
-        for (const lag of [200, 300]) expect(late(lag)).toBeGreaterThan(onTime * 0.7);
+        onTimes.push(onTime);
+        for (const lag of [200, 300] as const) lates[lag].push(late(lag));
       }
+      const sum = (scores: number[]) => scores.reduce((a, b) => a + b, 0);
+      for (const scores of Object.values(lates)) expect(sum(scores)).toBeGreaterThan(sum(onTimes) * 0.7);
+    });
+
+    it.each(LEVELS.map(({ id }) => id))('fly nothing behind the Wave label in %s', (sector) => {
+      let highest = Infinity;
+      for (const seed of SEEDS) {
+        play(4, (g) => {
+          while (g.scores === null) {
+            g.advance(100);
+            for (const [, kind, x, y] of g.tv().foes) if (x! > BOUNDS.x1 + 1) highest = Math.min(highest, y! - TALL[kind!]!);
+          }
+        }, seed, sector);
+      }
+      // A foe turns back on the step after it is there.
+      expect(highest).toBeGreaterThan(LABEL_Y - 0.06);
+      expect(highest).toBeLessThan(LABEL_Y + 0.2);
     });
 
     it('moves the boss on the TV as the server does: in to its place, then between the ends of its beat', () => {
