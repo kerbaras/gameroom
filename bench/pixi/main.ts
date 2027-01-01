@@ -27,6 +27,7 @@ let course = buildCourse(seed, sky);
 let planes: Record<string, Plane> = {};
 let flown = 0;
 let startedAt = performance.now() + 500;
+let overAt = -1;
 function launch() {
   planes = Object.fromEntries(players.map((p) => [p.id, { x: 0, y: 62, v: 22, pitch: 0, steer: 0, heard: 0, next: 0, rings: 0, storms: 0, downAt: -1 }]));
   flown = 0;
@@ -77,7 +78,9 @@ requestAnimationFrame(function frame(stamp) {
     shownAt = now;
     shownFrames = 0;
   }
-  if (over && t > flown + 2500) {
+  if (over && overAt < 0) overAt = now;
+  if (over && now > overAt + 2500) {
+    overAt = -1;
     seed++;
     course = buildCourse(seed, sky);
     startedAt = performance.now() + 500;
