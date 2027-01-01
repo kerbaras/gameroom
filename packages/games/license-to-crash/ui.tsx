@@ -4,9 +4,10 @@ import { AvatarSprite } from '@tapup/engine/client/avatar';
 import { useTicker } from '@tapup/engine/client/clock';
 import { GestureSurface } from '@tapup/engine/client/gestures';
 import { CueSprite, EffectSprite, PropSprite, useEffects } from '@tapup/engine/client/sprites';
+import { stageLegacyAsked, useStage } from '@tapup/engine/client/stage';
 import { kit } from './kit';
 import { LAPS, licenseToCrash } from './logic';
-import { GROUND_H, GROUND_W, PX, paintIsland } from './scene';
+import { PX, createIsland } from './scene';
 import { carCell, carFrame, fixtures, sheetUrl, usePainted, viewOf, type Model, type View } from './sprites';
 import { Surface, WORLD_H, WORLD_W, trackOf, type Track } from './track';
 import './license-to-crash.css';
@@ -19,22 +20,42 @@ const BANG_MS = 600;
 const secondsLeft = (until: number, now: number) => Math.max(0, Math.ceil((until - now) / 1000));
 const vars = (v: Record<string, string | number>) => v as CSSProperties;
 
-/** The island and its circuit: the kit's tiles and fixtures, painted at the kit's size and kept moving on its clips. */
+/** The island and its circuit: the kit's tiles and fixtures, at the kit's size and kept moving on its clips. */
 function Island({ track }: { track: Track }) {
+  const latest = useRef(track);
+  latest.current = track;
+  const ground = useStage((stage) => {
+    const draw = createIsland(stage);
+    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    return () => draw(still ? 0 : performance.now(), latest.current);
+  }, { background: '#67c842' });
+  return <div ref={ground} className="ltc__ground" aria-hidden />;
+}
+
+/** TEMPORARY, with `legacy-scene.ts`: the drawing from before the stage, fetched only by `?stage=legacy`. */
+function LegacyIsland({ track }: { track: Track }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const c = canvas.current?.getContext('2d');
     if (!c) return;
     const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    let painted = false;
-    const paint = () => {
-      if (!painted || !still) painted = paintIsland(c, still ? 0 : performance.now(), track);
+    let id = 0;
+    let gone = false;
+    import('./legacy-scene').then(({ paintIsland }) => {
+      if (gone) return;
+      let painted = false;
+      const paint = () => {
+        if (!painted || !still) painted = paintIsland(c, still ? 0 : performance.now(), track);
+      };
+      paint();
+      id = window.setInterval(paint, 107);
+    }, console.error);
+    return () => {
+      gone = true;
+      clearInterval(id);
     };
-    paint();
-    const id = window.setInterval(paint, 107);
-    return () => clearInterval(id);
   }, [track]);
-  return <canvas ref={canvas} className="ltc__ground" width={GROUND_W} height={GROUND_H} aria-hidden />;
+  return <canvas ref={canvas} className="ltc__ground" data-renderer="legacy" width={WORLD_W * PX} height={WORLD_H * PX} aria-hidden />;
 }
 
 /** A car from the kit's garage: its rear layer, whoever rides in it, then its front layer. */
@@ -139,7 +160,7 @@ export const licenseToCrashUi: GameUi<TvView> = {
     return (
       <div className="ltc" data-testid="ltc" data-track={track.id}>
         <div className="ltc__world" style={vars({ '--w': WORLD_W, '--h': WORLD_H, '--px': 1 / PX })}>
-          <Island track={track} />
+          {stageLegacyAsked() ? <LegacyIsland track={track} /> : <Island track={track} />}
 
           {crates.map(([x, y], i) => view.crates[i] && <div key={i} className="ltc__crate" data-testid="ltc-crate" style={{ ...at(x, y), ...CRATE }} />)}
 

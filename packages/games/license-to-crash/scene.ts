@@ -1,11 +1,12 @@
 import { CELL, LEFT, ROAD_HALF, START_X, Surface, TOP, WORLD_H, WORLD_W, type Pt, type Track } from './track';
 import { fixtures, groundSheet, groundTile, life, roadTile, sheet, type Fixture, type Rect, type RoadStyle } from './sprites';
+import type { Stage } from '@tapup/engine/client/stage';
 import { kit } from './kit';
 
-/** The ground is painted at the kit's own size, four of its pixels to a world unit, and stretched to the TV. */
+/** The ground is laid out at the kit's own size, four of its pixels to a world unit, and stretched to the TV. */
 export const PX = 4;
-export const GROUND_W = WORLD_W * PX;
-export const GROUND_H = WORLD_H * PX;
+const GROUND_W = WORLD_W * PX;
+const GROUND_H = WORLD_H * PX;
 const TILE = kit.terrain.cell[0];
 const ROAD = kit.roads.cell[0];
 
@@ -79,38 +80,85 @@ function surveyOf(track: Track) {
   return surveys.get(track)!;
 }
 
-/** Paints everything on a circuit's island that no player moves, as it stands `ms` into the kit's clips. False until the sheets have loaded. */
-export function paintIsland(c: CanvasRenderingContext2D, ms: number, track: Track): boolean {
-  const { tiles, scenery } = surveyOf(track);
-  const [roads, props, koi] = [sheet('roads'), sheet('terrain-props'), sheet('koi')];
-  const tops = [0, 1, 2, 3].map(groundSheet);
-  const pets = { corgi: sheet('corgi'), tabby: sheet('tabby'), chick: sheet('chick') };
-  if (!roads || !props || !koi || tops.some((top) => !top) || Object.values(pets).some((pet) => !pet)) return false;
-  c.imageSmoothingEnabled = false;
-  const cell = (art: CanvasImageSource, [sx, sy, sw, sh]: Rect, pivot: readonly [number, number], x: number, y: number, scale = 1) =>
-    c.drawImage(art, sx, sy, sw, sh, Math.round(x * PX - pivot[0] * scale), Math.round(y * PX - pivot[1] * scale), sw * scale, sh * scale);
+const resizes = new Map<string, HTMLCanvasElement>();
 
-  const meadow = groundTile('meadow', 15);
-  for (let row = 0; row * TILE < GROUND_H; row++) {
-    for (let col = 0; col * TILE < GROUND_W; col++) c.drawImage(tops[(col * 7 + row * 13 + ((col * row) % 3)) % 4]!, ...meadow, col * TILE, row * TILE, TILE, TILE);
+/** A cell of a sheet at another size, in the kit's own pixels, so that it stays as blocky on the TV as the ground it stands on. */
+function resized(art: HTMLImageElement, [sx, sy, sw, sh]: Rect, scale: number): HTMLCanvasElement {
+  const key = `${art.src}:${sx},${sy},${sw},${sh}:${scale}`;
+  let made = resizes.get(key);
+  if (!made) {
+    made = document.createElement('canvas');
+    made.width = Math.ceil(sw * scale);
+    made.height = Math.ceil(sh * scale);
+    const c = made.getContext('2d')!;
+    c.imageSmoothingEnabled = false;
+    c.drawImage(art, sx, sy, sw, sh, 0, 0, sw * scale, sh * scale);
+    resizes.set(key, made);
   }
-  for (const { col, row, style, lanes, mask } of tiles) {
-    c.drawImage(roads, ...roadTile(style, lanes, mask), Math.round((LEFT + col * CELL) * PX), Math.round((TOP + row * CELL) * PX), ROAD, ROAD);
-  }
-  // The water is the kit's lagoon tile, stepping through its four variants.
-  if (track.jump) {
-    const { pond, ramp } = track.jump;
-    const water = tops[Math.floor(ms / 214) % 4]!;
-    [2, 8].forEach((mask, i) => c.drawImage(water, ...groundTile('lagoon', mask), Math.round((pond.x - pond.rx) * PX) + i * TILE, Math.round((pond.y - pond.ry) * PX), TILE, TILE));
-    cell(koi, life.cell('swim', ms), life.pivot, pond.x + Math.sin(ms / 1900) * 3.5, pond.y + 3.2, 0.42);
-    cell(props, fixtures.cell('ramp', ms), fixtures.pivot, (ramp.x0 + ramp.x1) / 2, ramp.y1 + 0.5);
-  }
-  // The chequered line: the kit's finish tile, twice, across the three lanes.
-  [0, 1].forEach((i) => cell(props, fixtures.cell('finish', 0), fixtures.pivot, START_X, track.checkpoints[0]![1] + i * ROAD_HALF, 0.75));
+  return made;
+}
 
-  for (const thing of scenery) {
-    if ('pet' in thing) cell(pets[thing.pet]!, life.cell('idle', ms + thing.x * 97), life.pivot, thing.x, thing.y, thing.scale);
-    else cell(props, fixtures.cell(thing.fixture, ms + thing.x * 31), fixtures.pivot, thing.x, thing.y, thing.scale);
-  }
-  return true;
+/** How long the island holds a picture: the kit's clips step no faster. */
+const STEP_MS = 107;
+
+/**
+ * Draws everything on a circuit's island that no player moves. The grass and the road never change, so they are
+ * painted once for a circuit and a screen size; what the kit animates is put over them on every step of its clips.
+ */
+export function createIsland(stage: Stage) {
+  let shown = '';
+  /** Draws the island as it stands `ms` into the kit's clips, or returns false where the screen already shows it. Nothing until the sheets have loaded. */
+  return (ms: number, track: Track): void | false => {
+    const step = Math.floor(ms / STEP_MS);
+    const showing = `${track.id}:${step}:${stage.width}x${stage.height}`;
+    if (showing === shown) return false;
+    ms = step * STEP_MS;
+    const { tiles, scenery } = surveyOf(track);
+    const [roads, props, koi] = [sheet('roads'), sheet('terrain-props'), sheet('koi')];
+    const tops = [0, 1, 2, 3].map(groundSheet);
+    const pets = { corgi: sheet('corgi'), tabby: sheet('tabby'), chick: sheet('chick') };
+    if (!roads || !props || !koi || tops.some((top) => !top) || Object.values(pets).some((pet) => !pet)) return;
+    shown = showing;
+    /** One of the kit's pixels, in CSS pixels. */
+    const k = stage.width / GROUND_W;
+    const cell = (art: HTMLImageElement, rect: Rect, pivot: readonly [number, number], x: number, y: number, scale = 1) => {
+      const [sx, sy, sw, sh] = rect;
+      const [left, top] = [Math.round(x * PX - pivot[0] * scale) * k, Math.round(y * PX - pivot[1] * scale) * k];
+      if (scale === 1) return stage.put(stage.part(art, sx, sy, sw, sh), left, top, sw * k, sh * k);
+      const small = resized(art, rect, scale);
+      stage.put(stage.image(small, true), left, top, small.width * k, small.height * k);
+    };
+
+    const ground = stage.baked(`ground:${track.id}:${stage.width}x${stage.height}`, stage.width, stage.height, (c) => {
+      c.imageSmoothingEnabled = false;
+      c.scale(k, k);
+      const meadow = groundTile('meadow', 15);
+      for (let row = 0; row * TILE < GROUND_H; row++) {
+        for (let col = 0; col * TILE < GROUND_W; col++) c.drawImage(tops[(col * 7 + row * 13 + ((col * row) % 3)) % 4]!, ...meadow, col * TILE, row * TILE, TILE, TILE);
+      }
+      for (const { col, row, style, lanes, mask } of tiles) {
+        c.drawImage(roads, ...roadTile(style, lanes, mask), Math.round((LEFT + col * CELL) * PX), Math.round((TOP + row * CELL) * PX), ROAD, ROAD);
+      }
+    });
+    stage.put(ground, 0, 0, stage.width, stage.height);
+
+    // The water is the kit's lagoon tile, stepping through its four variants.
+    if (track.jump) {
+      const { pond, ramp } = track.jump;
+      const water = tops[Math.floor(ms / 214) % 4]!;
+      [2, 8].forEach((mask, i) => {
+        const [sx, sy, sw, sh] = groundTile('lagoon', mask);
+        stage.put(stage.part(water, sx, sy, sw, sh), (Math.round((pond.x - pond.rx) * PX) + i * TILE) * k, Math.round((pond.y - pond.ry) * PX) * k, TILE * k, TILE * k);
+      });
+      cell(koi, life.cell('swim', ms), life.pivot, pond.x + Math.sin(ms / 1900) * 3.5, pond.y + 3.2, 0.42);
+      cell(props, fixtures.cell('ramp', ms), fixtures.pivot, (ramp.x0 + ramp.x1) / 2, ramp.y1 + 0.5);
+    }
+    // The chequered line: the kit's finish tile, twice, across the three lanes.
+    [0, 1].forEach((i) => cell(props, fixtures.cell('finish', 0), fixtures.pivot, START_X, track.checkpoints[0]![1] + i * ROAD_HALF, 0.75));
+
+    for (const thing of scenery) {
+      if ('pet' in thing) cell(pets[thing.pet]!, life.cell('idle', ms + thing.x * 97), life.pivot, thing.x, thing.y, thing.scale);
+      else cell(props, fixtures.cell(thing.fixture, ms + thing.x * 31), fixtures.pivot, thing.x, thing.y, thing.scale);
+    }
+  };
 }
