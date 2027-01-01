@@ -36,7 +36,7 @@ test('?fps=1 shows the frame rate over the lobby, a canvas game and the page loa
   await shot(tv, 'lobby');
 
   await start(tv, ann, 'Paper Planes', 'paper-planes');
-  await expect(tv.locator('.stage canvas')).toBeVisible();
+  await expect(tv.locator('.stage canvas').last()).toBeVisible();
   await expect(fps).toHaveText(READING);
   await shot(tv, 'canvas-game');
 
@@ -66,7 +66,7 @@ test('without ?fps=1 the TV has no readout, in the lobby or in a game', async ({
   const { tv, ann } = await room(browser, '');
   await expect(tv.getByTestId('fps')).toHaveCount(0);
   await start(tv, ann, 'Paper Planes', 'paper-planes');
-  await expect(tv.locator('.stage canvas')).toBeVisible();
+  await expect(tv.locator('.stage canvas').last()).toBeVisible();
   await expect(tv.getByTestId('fps')).toHaveCount(0);
   await shot(tv, 'canvas-game-off');
 });
