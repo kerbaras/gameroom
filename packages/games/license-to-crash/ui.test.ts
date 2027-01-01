@@ -63,4 +63,22 @@ describe('License to Crash on the TV', () => {
       expect(labelY + 0.9).toBeLessThanOrEqual(WORLD_H);
     });
   });
+
+  it.each([
+    ['one CRASH! for two cars that ran into each other', [80, 13], [84.6, 13], 1],
+    ['a CRASH! each for two cars that crashed apart', [40, 13], [120, 70], 2],
+  ] as const)('shows %s', (_, one, other, labels) => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+    playGame(licenseToCrash, 4, (g) => {
+      g.advance(5_000);
+      const view = g.tv();
+      const hitAt = g.now() - view.startsAt;
+      const cars = [one, other].map(([x, y], i) => ({ ...view.cars[i]!, x, y, hitAt }));
+      const stage = document.createElement('div');
+      const root = createRoot(stage);
+      flushSync(() => root.render(createElement(licenseToCrashUi.Tv, { view: { ...view, cars }, players: g.players, now: g.now })));
+      expect(stage.querySelectorAll('.ltc__bang')).toHaveLength(labels);
+      root.unmount();
+    });
+  });
 });
