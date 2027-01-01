@@ -272,10 +272,12 @@ export async function createStage(host: HTMLElement, options: StageOptions = {})
     const sheet = document.createElement('canvas');
     sheet.width = Math.max(1, Math.ceil(w * resolution));
     sheet.height = Math.max(1, Math.ceil(h * resolution));
+    // The source is made before the painting: it sets the canvas's size itself, and that wipes a canvas.
+    const source = own(new pixi.CanvasSource({ resource: sheet, resolution }));
     const g = sheet.getContext('2d')!;
     g.scale(resolution, resolution);
     paint(g);
-    return new pixi.Texture({ source: own(new pixi.CanvasSource({ resource: sheet, resolution })) });
+    return new pixi.Texture({ source });
   }
 
   return {
