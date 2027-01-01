@@ -198,8 +198,14 @@ export function createScene(stage: Stage) {
     const radius = 0.6 * vw;
     // Only the trick racks change the boards from one frame to the next.
     const boards = stage.baked(`lane:${look}:${look === 'racks' ? frame.frame : 0}:${box.w}x${box.h}:${radius}`, box.w, box.h, (g) => {
+      // Rounded corners by hand: `roundRect` is missing on older TV browsers.
       g.beginPath();
-      g.roundRect(0, 0, box.w, box.h, radius);
+      g.moveTo(radius, 0);
+      g.arcTo(box.w, 0, box.w, box.h, radius);
+      g.arcTo(box.w, box.h, 0, box.h, radius);
+      g.arcTo(0, box.h, 0, 0, radius);
+      g.arcTo(0, 0, box.w, 0, radius);
+      g.closePath();
       g.clip();
       stretched(g, painted, LANE_H, box, (low) => paintLane(low, painted, look, setup));
     });
