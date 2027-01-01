@@ -15,6 +15,9 @@ const MOVE_AGAIN_MS = [1_000, 5_000, 10_000, 15_000];
 const RETRY_MS = 5_000;
 /** How long a resting room can be on the build before without knowing: a deploy leaves its connections open. */
 const ASK_AGAIN_MS = 10_000;
+/** How soon, and how many times, a page asks again after the site stopped naming a build it could not yet load itself for. */
+const SOON_MS = 1_000;
+const SOON_ASKS = 5;
 
 /** The build a page belongs to: the script its HTML starts, which every build names by its content. */
 export function buildOf(doc: Document): string | undefined {
@@ -107,16 +110,27 @@ export function useLiveBuild(status: Status, rest: RoomPhase | null): void {
     if (status !== 'open' || rest === null) return;
     let wanted = true;
     let next: number | undefined;
+    let soon = 0;
     const ask = async () => {
       const build = await liveBuild();
       if (!wanted) return;
       const own = buildOf(document);
-      // Asked of each answer, not of each new one: a load that brought the page before back is tried again later.
-      const held = build && own && build !== own && !moveTo(build);
-      // A load that brought the page before back is tried again as soon as it may be, not a whole round later: the
-      // room holds a start for every screen that is still on it. A page that cannot remember its loads has no wait.
-      const soon = held ? movesAgainIn(build) : 0;
-      next = window.setTimeout(ask, soon > 0 ? Math.min(soon, ASK_AGAIN_MS) : build ? ASK_AGAIN_MS : RETRY_MS);
+      let wait = build ? ASK_AGAIN_MS : RETRY_MS;
+      // Asked of each answer, not of each new one: a load that brought the page before back is tried again, and as
+      // soon as it may be, not a whole round later: the room holds a start for every screen that is still on it.
+      if (build && own && build !== own) {
+        const again = moveTo(build) ? 0 : movesAgainIn(build);
+        // A page that cannot remember its loads, or has loaded as often as it will, has nothing to hurry for.
+        if (again > 0 && again < Infinity) {
+          soon = SOON_ASKS;
+          wait = Math.min(again, ASK_AGAIN_MS);
+        }
+      } else if (soon > 0) {
+        // The site named another build a moment ago and not now: it answers from the old files and the new by turns.
+        soon--;
+        wait = SOON_MS;
+      }
+      next = window.setTimeout(ask, wait);
     };
     void ask();
     return () => {
