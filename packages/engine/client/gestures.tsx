@@ -104,6 +104,8 @@ export interface GestureSurfaceProps {
    * Its `x` and `y` are where that finger is now, which is not where it landed if it has slid since. The other lifted at `at`.
    */
   onHandover?: (press: Press, at: number) => void;
+  /** The finger that speaks for the hold, the latest one down, moved: `press` is where it is now. */
+  onSlide?: (press: Press) => void;
   /** A touch that lifted without moving, however long it stayed, unless it became a hold. */
   onTap?: () => void;
   /** For a tap that cannot be taken back: a swipe too short to count is not one either. */
@@ -226,7 +228,11 @@ export function GestureSurface(props: GestureSurfaceProps) {
       onPointerMove={(e) => {
         const finger = fingers.current.get(e.pointerId);
         // Kept in place, so the order the fingers came down in still tells which one is the latest.
-        if (finger) fingers.current.set(e.pointerId, { at: finger.at, ...placeOn(e.currentTarget, e) });
+        if (finger) {
+          const now = { at: finger.at, ...placeOn(e.currentTarget, e) };
+          fingers.current.set(e.pointerId, now);
+          if ([...fingers.current.keys()].pop() === e.pointerId) latest.current.onSlide?.(now);
+        }
         const t = touches.current.get(e.pointerId);
         if (!t) return;
         // A stroke is measured in a straight line, so a diagonal one counts as soon as a straight one of its length would.
