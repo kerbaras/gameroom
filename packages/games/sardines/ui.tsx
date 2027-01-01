@@ -17,7 +17,17 @@ const turnSpot = <T extends Spot>(spot: T): T => ({ ...spot, x: spot.y, y: spot.
 const turnWalker = (w: Walker): Walker => ({ ...w, x: w.y, y: w.x, fromX: w.fromY, fromY: w.fromX, dir: w.dir && TURN[w.dir] });
 const turnGrid = (grid: string[]): string[] => [...(grid[0] ?? '')].map((_, x) => grid.map((row) => row[x]).join(''));
 
-type VaultProps = { frame: Frame; now: () => number; className: string; background: string };
+/** `spot` is the hiding spot as the TV counts tiles, on the screens that are in on it. */
+type VaultProps = { frame: Frame; now: () => number; className: string; background: string; spot?: Spot };
+
+/** What a test reads the vault from: the drawing itself is one canvas. */
+const facts = ({ frame: { grid }, spot }: VaultProps) => ({
+  'data-testid': 'sd-vault',
+  'data-cols': grid[0]?.length,
+  'data-rows': grid.length,
+  'data-grid': grid.join('/'),
+  'data-spot': spot && `${spot.x},${spot.y}`,
+});
 
 /** The scene draws every frame from whatever the newest frame is. */
 function useLatest(props: VaultProps) {
@@ -35,7 +45,7 @@ function StageVault(props: VaultProps) {
     },
     { background: props.background },
   );
-  return <div ref={host} className={props.className} data-testid="sd-vault" data-cols={props.frame.grid[0]?.length} data-rows={props.frame.grid.length} />;
+  return <div ref={host} className={props.className} {...facts(props)} />;
 }
 
 /** TEMPORARY, with `legacy-scene.ts`: the drawing from before the stage, fetched only by `?stage=legacy`. */
@@ -58,7 +68,7 @@ function LegacyVault(props: VaultProps) {
       cancelAnimationFrame(id);
     };
   }, []);
-  return <canvas ref={canvas} className={props.className} data-testid="sd-vault" data-renderer="legacy" data-cols={props.frame.grid[0]?.length} data-rows={props.frame.grid.length} />;
+  return <canvas ref={canvas} className={props.className} data-renderer="legacy" {...facts(props)} />;
 }
 
 /** Draws the newest frame on every animation frame, over `background` where the vault leaves room. */
@@ -168,6 +178,6 @@ export const sardinesUi: GameUi<TvView> = {
         ...scene.inside.map((look) => ({ at: turnWalker(scene.spot), ...look, action: action[scene.phase] })),
       ],
     };
-    return <Vault frame={frame} now={now} className="sd-pad__vault" background="#1b1140" />;
+    return <Vault frame={frame} now={now} className="sd-pad__vault" background="#1b1140" spot={scene.spot} />;
   },
 };

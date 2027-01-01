@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ControlInput, PhoneView } from '@tapup/engine';
 import { playGame, type Played } from '@tapup/engine/testing';
-import { COLS, HIDDEN_POINTS, HOUSES, isFloor, LEVELS, LIGHT, MAX_ROUNDS, REVEAL_MS, ROWS, sardines, SEEK_MS, STEP_MS, TURN, vault, type Dir, type HouseId, type Lit, type Spot } from './logic';
+import { COLS, HIDDEN_POINTS, HOUSES, isFloor, LEVELS, LIGHT, MAX_ROUNDS, REVEAL_MS, ROWS, sardines, SEEK_MS, STEP_MS, stepsFrom, TURN, vault, type Dir, type HouseId, type Lit, type Spot } from './logic';
 
 type Game = Played<ControlInput, ReturnType<typeof sardines.tvView>, PhoneView>;
 
@@ -45,7 +45,7 @@ function walk(g: Game, player: number, path: Dir[]) {
   go(g, player, 'stop');
 }
 
-/** The hider walks `steps` tiles away from the lamp, then the lights come on. */
+/** The hider walks to a tile `steps` away from the lamp, then the lights come on. */
 function hide(g: Game, steps = 6): Spot {
   const grid = g.tv().grid;
   const home = g.tv().home;
@@ -53,11 +53,13 @@ function hide(g: Game, steps = 6): Spot {
     .flatMap((row, y) => [...row].map((_, x) => ({ x, y })))
     .filter(({ x, y }) => isFloor(grid, x, y))
     .find((spot) => route(grid, home, spot).length === steps)!;
-  walk(g, hider(g), route(grid, home, far));
+  walk(g, hider(g), route(grid, at(g, hider(g)), far));
   g.advance(g.tv().endsAt - g.now() + STEP_MS);
   expect(g.tv().phase).toBe('seek');
   return far;
 }
+/** The fewest steps any house puts between the lamp and where the hider starts. */
+const MIN_AWAY = 8;
 const find = (g: Game, player: number, spot: Spot) => walk(g, player, route(g.tv().grid, at(g, player), spot));
 
 describe('sardines', () => {
@@ -184,10 +186,35 @@ describe('sardines', () => {
     });
   });
 
-  it('has everyone find, for the same points, a hider who never left the lamp', () => {
+  it('starts the hider in the room farthest from the lamp, so one who never moves still takes a search to find', () => {
+    for (const { id } of LEVELS) {
+      for (let seed = 1; seed <= 40; seed++) {
+        playGame(
+          sardines,
+          4,
+          (g) => {
+            const { grid, home } = g.tv();
+            for (const i of seekers(g)) expect(at(g, i)).toEqual(home);
+            const spot = { x: lit(g, hider(g))!.spot.x, y: lit(g, hider(g))!.spot.y };
+            const away = stepsFrom(grid, home);
+            // No tile the rooms are joined from is farther, and no house is so small that the search is a step or two.
+            expect(away.get(`${spot.x},${spot.y}`)).toBeGreaterThanOrEqual(MIN_AWAY);
+            g.advance(g.tv().endsAt - g.now() + STEP_MS * 2);
+            expect(g.tv().phase).toBe('seek');
+            expect(g.tv().found).toEqual([]);
+            expect(lit(g, hider(g))!.spot).toMatchObject(spot);
+          },
+          { seed, level: id },
+        );
+      }
+    }
+  });
+
+  it('has everyone find, for the same points, a hider who is at the lamp when the time is up', () => {
     playGame(sardines, 4, (g) => {
       const who = g.tv().hider;
       const [a] = seekers(g);
+      find(g, hider(g), g.tv().home);
       g.advance(g.tv().endsAt - g.now() + STEP_MS);
       // A swipe sent as the search starts is too late to walk away from the find.
       go(g, a!, 'right');
@@ -224,7 +251,7 @@ describe('sardines', () => {
         for (let round = 0; round < rounds; round++) {
           expect(g.tv().round).toBe(round);
           hiders.add(g.tv().hider);
-          // A hider who never leaves the lamp is found the moment the lights come on.
+          // Nobody moves, so every round runs out its time.
           while (!g.scores && g.tv().round === round) g.advance(STEP_MS);
         }
         expect(hiders.size).toBe(rounds);
@@ -344,8 +371,8 @@ describe('the houses', () => {
   });
 
   it('keep the Cottage as the game was, also when no house, or one that is not known, was picked', () => {
-    // Recorded on main before there were houses.
-    const before = [[871239, 6, 0, 6], [661640, 4, 6, 2], [573751, 2, 6, 2], [716833, 3, 1, 6], [155896, 6, 2, 4], [662292, 6, 2, 4]];
+    // Recorded when hiders began to start in the room farthest from the lamp; the vaults are those from before there were houses.
+    const before = [[101214, 4, 4, 4], [678936, 4, 6, 2], [647206, 4, 4, 4], [814103, 4, 4, 4], [588727, 2, 4, 6], [885478, 4, 4, 4]];
     for (const house of [undefined, 'cottage', 'nowhere' as HouseId] as const) expect(SEEDS.map((seed) => print(house, seed))).toEqual(before);
     expect(HOUSES.cottage.light).toBe(LIGHT);
     for (const seed of SEEDS) expect(vault(seeded(seed), HOUSES.cottage)).toEqual(vault(seeded(seed)));
