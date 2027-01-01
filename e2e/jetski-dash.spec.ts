@@ -35,16 +35,22 @@ async function startJetskiDash(browser: Parameters<typeof openTv>[0], transport?
   return { tv, ann, bob, looks };
 }
 
-/** How far across the TV each rider is, 0 (left) to 1, in board order at the time of asking, read off the canvas. */
+/** How far across the TV each rider is, 0 (left) to 1, in board order at the time of asking, read off a picture of the bay. */
 async function ridersAcross(tv: Page, names: string[]) {
   const tags = await tv.getByTestId('jd-rider').evaluateAll(
     (chips, names) =>
       names.map((name) => (chips.find((chip) => chip.textContent!.startsWith(name)) as HTMLElement).style.getPropertyValue('--player')),
     names,
   );
-  return tv.getByTestId('jd-bay').evaluate((canvas: HTMLCanvasElement, tags: string[]) => {
+  // The bay is drawn by whichever renderer the stage got, so its pixels are read from a screenshot, not from the canvas.
+  const picture = (await tv.getByTestId('jd-bay').screenshot()).toString('base64');
+  return tv.evaluate(async ([picture, tags]) => {
+    const bitmap = await createImageBitmap(await (await fetch(`data:image/png;base64,${picture}`)).blob());
+    const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+    const g = canvas.getContext('2d')!;
+    g.drawImage(bitmap, 0, 0);
     const from = Math.round(canvas.height * 0.35);
-    const { data, width } = canvas.getContext('2d')!.getImageData(0, from, canvas.width, canvas.height - from);
+    const { data, width } = g.getImageData(0, from, canvas.width, canvas.height - from);
     // A rider's name is the first thing down the bay in their player's colour. Their jetski, below it, has that colour too,
     // but the rider beside them can hide part of it.
     const nameHeight = canvas.height * 0.032;
@@ -62,7 +68,7 @@ async function ridersAcross(tv: Page, names: string[]) {
       }
       return count ? sum / count / width : NaN;
     });
-  }, tags);
+  }, [picture, tags] as const);
 }
 
 for (const transport of ['ws', 'sse'] as const) {
