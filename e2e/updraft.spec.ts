@@ -48,9 +48,16 @@ for (const transport of ['ws', 'sse'] as const) {
       .getByTestId('ud-flyer')
       .evaluateAll((chips) => chips.map((chip) => (chip as HTMLElement).style.getPropertyValue('--player')));
     const planeRows = () =>
-      sky.evaluate((canvas: HTMLCanvasElement, tags: string[]) => {
-        const g = canvas.getContext('2d')!;
-        const { data, width, height } = g.getImageData(0, 0, Math.round(canvas.width * 0.4), canvas.height);
+      sky.evaluate(async (host: HTMLElement, tags: string[]) => {
+        // The stage's canvas is only sure to hold its picture in the frame that drew it, so copy it in that frame.
+        await new Promise(requestAnimationFrame);
+        const canvas = host.querySelector('canvas')!;
+        const copy = document.createElement('canvas');
+        copy.width = Math.round(canvas.width * 0.4);
+        copy.height = canvas.height;
+        const g = copy.getContext('2d')!;
+        g.drawImage(canvas, 0, 0);
+        const { data, width, height } = g.getImageData(0, 0, copy.width, copy.height);
         const rows = new Set<number>();
         // Each bird flies under a name tag in its player's colour, which nothing in the painted sky shares.
         const colours = tags.map((tag) => [1, 3, 5].map((i) => parseInt(tag.slice(i, i + 2), 16)));

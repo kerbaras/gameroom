@@ -1,4 +1,5 @@
 import { avatarCanvas } from '@tapup/engine/client/avatar';
+import type { Put, Stage, Texture } from '@tapup/engine/client/stage';
 import { effectCanvas, itemCanvas } from '@tapup/engine/client/sprites';
 import { CELL, X, Y, character, clips, duration, frameAt, type Action, type Avatar } from '@tapup/engine/avatar';
 import { effectClips, itemClip, type Effect } from '@tapup/engine/sprites';
@@ -15,7 +16,7 @@ export interface SceneView {
   flyers: Record<string, Flyer>;
 }
 
-/** The scene is painted on a stage about this many pixels tall, then scaled up by a whole number so every sprite stays crisp. */
+/** The scene is laid out in pixels of its art, about this many rows of them, each a whole number of the screen's so every sprite stays crisp. */
 const STAGE_ROWS = 360;
 /** Take-off ms that fit across the screen. */
 const SCREEN_MS = 5_200;
@@ -41,7 +42,7 @@ const FLEE_MS = 1_400;
 /** Heights per second a flyer sinks at before it tucks into a dive, and at which it comes out of one. */
 const DIVE_AT = 0.45;
 const LEVEL_AT = 0.2;
-const INK = '#1b0d3c';
+const FONT = 'Lilita, "Arial Rounded MT Bold", ui-rounded, system-ui, sans-serif';
 
 /** The run is one evening over the same lake: each third has its own sky, ground, plants and bird. */
 const LEGS: ReadonlyArray<{ sky: string; ground: Material; plants: readonly Fixture[]; bird: Bird }> = [
@@ -93,25 +94,30 @@ function chestOf(avatar: Avatar, action: Action, frame: number): readonly [numbe
   return chest;
 }
 
-/** Draws the lake and its gates on a canvas. Flies the players on from the last view so they move every frame. */
-export function createScene(canvas: HTMLCanvasElement) {
-  const g = canvas.getContext('2d')!;
-  const stage = document.createElement('canvas');
-  const p = stage.getContext('2d')!;
+/** Draws the lake and its gates on a stage. Flies the players on from the last view so they move every frame. */
+export function createScene(stage: Stage) {
+  const probe = document.createElement('canvas').getContext('2d')!;
   const shown = new Map<string, Shown>();
   const caught = new Set<number>();
   let pops: Pop[] = [];
   let bursts: Burst[] = [];
+  /** How many of the screen's pixels one pixel of the art takes, as of this frame. */
+  let zoom = 1;
+
+  /** Puts `texture` with its corner at (x, y), all in pixels of the art. */
+  function put(texture: Texture, x: number, y: number, w = texture.width, h = texture.height, how?: Put) {
+    stage.put(texture, x * zoom, y * zoom, w * zoom, h * zoom, how && { ...how, ox: (how.ox ?? 0) * zoom, oy: (how.oy ?? 0) * zoom });
+  }
 
   /** One cell of a sheet with its pivot at (x, y). */
-  function cell(art: CanvasImageSource | undefined, [sx, sy, sw, sh]: Rect, [px, py]: readonly [number, number], x: number, y: number) {
-    if (art) p.drawImage(art, sx, sy, sw, sh, Math.round(x) - px, Math.round(y) - py, sw, sh);
+  function cell(art: HTMLImageElement | undefined, [sx, sy, sw, sh]: Rect, [px, py]: readonly [number, number], x: number, y: number) {
+    if (art) put(stage.part(art, sx, sy, sw, sh), Math.round(x) - px, Math.round(y) - py);
   }
 
   /** One of the console's effects, `ms` into it, centred on (x, y). Nothing once a one-shot is over. */
   function effect(name: Effect, ms: number, x: number, y: number) {
     const clip = effectClips[name];
-    if (clip.loop || ms < duration(clip)) p.drawImage(effectCanvas(name, frameAt(clip, ms)), Math.round(x) - X, Math.round(y) - X);
+    if (clip.loop || ms < duration(clip)) put(stage.image(effectCanvas(name, frameAt(clip, ms)), true), Math.round(x) - X, Math.round(y) - X);
   }
 
   /** The kit's lake, standing on the bottom edge. A wider screen gets its mirror image on both sides, a taller one more sky. */
@@ -121,21 +127,13 @@ export function createScene(canvas: HTMLCanvasElement) {
     const { naturalWidth: width, naturalHeight: height } = art;
     const left = Math.round((w - width) / 2);
     const top = h - height;
-    p.globalAlpha = alpha;
-    p.save();
-    p.translate(left, 0);
     for (const mirrored of left > 0 ? [true, false] : [false]) {
       for (const at of mirrored ? [0, width * 2] : [0]) {
-        p.save();
-        p.translate(at, 0);
-        if (mirrored) p.scale(-1, 1);
-        if (top > 0) p.drawImage(art, 0, 0, 1, 1, 0, 0, width, top);
-        p.drawImage(art, 0, top);
-        p.restore();
+        const across = mirrored ? -width : width;
+        if (top > 0) put(stage.part(art, 0, 0, 1, 1), left + at, 0, across, top, { alpha });
+        put(stage.image(art, true), left + at, top, across, height, { alpha });
       }
     }
-    p.restore();
-    p.globalAlpha = 1;
   }
 
   /** A block of ground `cols` tiles wide, built from its open end at `tip` to past the edge of the stage. `up` says it stands. */
@@ -150,38 +148,20 @@ export function createScene(canvas: HTMLCanvasElement) {
         const mask = north | (col < cols - 1 ? 2 : 0) | (south << 2) | (col > 0 ? 8 : 0);
         const y = up ? tip + row * TILE : tip - (row + 1) * TILE;
         const [sx, sy, sw, sh] = tile(material, Math.floor(noise(seed + row * 3.1 + col * 7.7) * 4), mask);
-        p.drawImage(art, sx, sy, sw, sh, Math.round(x - (cols * TILE) / 2) + col * TILE, y, sw, sh);
+        put(stage.part(art, sx, sy, sw, sh), Math.round(x - (cols * TILE) / 2) + col * TILE, y);
       }
     }
   }
 
   /** A name or a score, on the screen itself: lettering stays as sharp as the TV can show it. */
-  function label(text: string, x: number, y: number, px: number, fill: string) {
-    g.lineWidth = px * 0.36;
-    g.strokeStyle = INK;
-    g.strokeText(text, x, y);
-    g.fillStyle = fill;
-    g.fillText(text, x, y);
-  }
+  const label = (text: string, x: number, y: number, size: number, fill: string, alpha?: number) => stage.text(text, x, y, { size, fill, alpha });
 
   return {
     draw(view: SceneView, players: Player[], now: number) {
-      const ratio = window.devicePixelRatio || 1;
-      const width = canvas.clientWidth;
-      const height = canvas.clientHeight;
-      if (!width || !height) return;
-      if (canvas.width !== Math.round(width * ratio) || canvas.height !== Math.round(height * ratio)) {
-        canvas.width = Math.round(width * ratio);
-        canvas.height = Math.round(height * ratio);
-      }
-      const zoom = Math.max(1, Math.round(height / STAGE_ROWS));
+      const { width, height } = stage;
+      zoom = Math.max(1, Math.round(height / STAGE_ROWS));
       const w = Math.ceil(width / zoom);
       const h = Math.ceil(height / zoom);
-      if (stage.width !== w || stage.height !== h) {
-        stage.width = w;
-        stage.height = h;
-      }
-      p.imageSmoothingEnabled = false;
 
       // The server flies in steps; carry on from its last one up to this frame.
       const t = Math.max(0, now - view.startsAt);
@@ -209,7 +189,7 @@ export function createScene(canvas: HTMLCanvasElement) {
         const [sx, sy] = fixtures.cell('finish', 0);
         const art = sheet('fixtures');
         for (let y = 0; art && y < h; y += TILE) {
-          p.drawImage(art, sx + fixtures.pivot[0] - TILE / 2, sy + fixtures.pivot[1] - TILE, TILE, TILE, finish, y, TILE, TILE);
+          put(stage.part(art, sx + fixtures.pivot[0] - TILE / 2, sy + fixtures.pivot[1] - TILE, TILE, TILE), finish, y);
         }
       }
 
@@ -244,7 +224,7 @@ export function createScene(canvas: HTMLCanvasElement) {
           }
         } else if (x > last || !caught.has(i)) {
           const y = toY(mark.y) + Math.round(Math.sin(now / 300 + i) * 2);
-          p.drawImage(itemCanvas('sunStar', frameAt(STAR, now + i * 90)), Math.round(x) - CELL, y - CELL, CELL * 2, CELL * 2);
+          put(stage.image(itemCanvas('sunStar', frameAt(STAR, now + i * 90)), true), Math.round(x) - CELL, y - CELL, CELL * 2, CELL * 2);
         }
       }
       for (const fly of flocks) fly();
@@ -317,33 +297,23 @@ export function createScene(canvas: HTMLCanvasElement) {
         const [chestX, chestY] = chestOf(player.avatar, action, frame);
         // The wings beat while climbing, spread to glide and fold up in a dive.
         const wings = action === 'flap' || action === 'cheer' ? frameAt(WINGS, ms) : action === 'dive' ? 6 : 0;
-        p.save();
-        p.translate(x, y);
         // A tumble goes round in quarter turns, which keep the pixels square.
-        if (tumble >= 0) p.rotate((Math.floor((tumble / TUMBLE_MS) * 4) * Math.PI) / 2);
-        p.drawImage(itemCanvas('wings', wings), chestX - MIDDLE[0] - X, chestY - MIDDLE[1] - X);
-        p.drawImage(avatarCanvas(player.avatar, action, frame), -MIDDLE[0], -MIDDLE[1]);
-        p.restore();
+        const rotate = tumble >= 0 ? (Math.floor((tumble / TUMBLE_MS) * 4) * Math.PI) / 2 : 0;
+        put(stage.image(itemCanvas('wings', wings), true), x, y, undefined, undefined, { rotate, ox: chestX - MIDDLE[0] - X, oy: chestY - MIDDLE[1] - X });
+        put(stage.image(avatarCanvas(player.avatar, action, frame), true), x, y, undefined, undefined, { rotate, ox: -MIDDLE[0], oy: -MIDDLE[1] });
         if (tumble >= 0) effect('stun', tumble, x, y - 22);
         if (shown.get(player.id)!.low) effect('ripple', now % duration(effectClips.ripple), x, h - WATER);
       }
       bursts.filter(inFront).forEach(play);
 
-      g.setTransform(ratio, 0, 0, ratio, 0, 0);
-      g.imageSmoothingEnabled = false;
-      g.drawImage(stage, 0, 0, w * zoom, h * zoom);
-
       const size = Math.max(14, height * 0.032);
-      const font = (px: number) => `${px}px Lilita, "Arial Rounded MT Bold", ui-rounded, system-ui, sans-serif`;
-      g.font = font(size);
-      g.textAlign = 'center';
-      g.textBaseline = 'middle';
-      g.lineJoin = 'round';
+      const font = (px: number) => `${px}px ${FONT}`;
+      probe.font = font(size);
       // Labels that would run into each other are stacked: up from over the flyer, or down from under it once that
       // would reach the scores.
       const placed: Array<{ x: number; y: number; half: number; line: number }> = [];
       const place = (text: string, x: number, over: number, under: number, line: number, highest: number) => {
-        const half = g.measureText(text).width / 2 + line * 0.3;
+        const half = probe.measureText(text).width / 2 + line * 0.3;
         const at = { x: Math.max(half, x), y: over, half, line };
         const taken = () => placed.some((other) => Math.abs(other.x - at.x) < other.half + half && Math.abs(other.y - at.y) < (other.line + line) / 2);
         while (at.y >= highest && taken()) at.y -= line;
@@ -359,16 +329,14 @@ export function createScene(canvas: HTMLCanvasElement) {
 
       const big = height * 0.045;
       const rise = height * 0.05;
-      g.font = font(big);
+      probe.font = font(big);
       pops = pops.filter((pop) => now - pop.at < POP_MS);
       for (const pop of pops) {
         const from = names.find((name) => name.id === pop.id);
         if (!from) continue;
         const age = (now - pop.at) / POP_MS;
         const at = place(pop.text, from.x * zoom, (from.y - 42) * zoom, (from.y + 42) * zoom, big * 1.05, highest + rise);
-        g.globalAlpha = 1 - age ** 3;
-        label(pop.text, at.x, at.y - (at.y < from.y * zoom ? age * rise : 0), big, pop.colour);
-        g.globalAlpha = 1;
+        label(pop.text, at.x, at.y - (at.y < from.y * zoom ? age * rise : 0), big, pop.colour, 1 - age ** 3);
       }
     },
   };
