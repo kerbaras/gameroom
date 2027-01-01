@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest';
-import { arrived, buildOf, liveBuild, moveTo } from './build';
+import { arrived, buildOf, liveBuild, moveTo, movesAgainIn } from './build';
 
 const page = (script: string) =>
   `<!doctype html><html><head><title>TapUp</title></head><body><div id="root"></div>${script}</body></html>`;
@@ -66,16 +66,31 @@ describe('moving to a build', () => {
     const move = (at: number) => moveTo('/assets/index-BBB.js', reload, () => kept, at);
     expect(move(0)).toBe(true);
     // The site is still settling: asking again at once would only bring the same page.
-    expect(move(4_000)).toBe(false);
-    expect(move(5_000)).toBe(true);
-    expect(move(14_000)).toBe(false);
-    expect(move(15_000)).toBe(true);
-    expect(move(30_000)).toBe(true);
-    expect(move(50_000)).toBe(true);
+    expect(move(900)).toBe(false);
+    expect(move(1_000)).toBe(true);
+    expect(move(5_900)).toBe(false);
+    expect(move(6_000)).toBe(true);
+    expect(move(16_000)).toBe(true);
+    expect(move(31_000)).toBe(true);
     // A site that hands out the page before for good is not asked for it without end.
     expect(move(3_600_000)).toBe(false);
     expect(reload).toHaveBeenCalledTimes(5);
     expect(moveTo('/assets/index-CCC.js', reload, () => kept, 3_600_000)).toBe(true);
+  });
+
+  it('tells how long it is until a build can be tried again', () => {
+    const reload = vi.fn();
+    const kept = store();
+    const build = '/assets/index-BBB.js';
+    expect(movesAgainIn(build, () => kept, 0)).toBe(0);
+    moveTo(build, reload, () => kept, 0);
+    // The page before came back: a second apart, not a whole round of asking the site.
+    expect(movesAgainIn(build, () => kept, 200)).toBe(800);
+    expect(movesAgainIn(build, () => kept, 1_000)).toBe(0);
+    expect(movesAgainIn('/assets/index-CCC.js', () => kept, 200)).toBe(0);
+    for (const at of [1_000, 6_000, 16_000, 31_000]) moveTo(build, reload, () => kept, at);
+    expect(movesAgainIn(build, () => kept, 3_600_000)).toBe(Infinity);
+    expect(movesAgainIn(build, () => { throw new DOMException('denied', 'SecurityError'); })).toBe(Infinity);
   });
 
   it('reloads for a build a page before this one remembered by its name alone', () => {

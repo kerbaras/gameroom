@@ -317,10 +317,13 @@ test('deploy: a screen that is handed the page before again when it loads tries 
     loads.set(screen, 0);
     screen.on('load', () => loads.set(screen, loads.get(screen)! + 1));
   }
+  const stale = Promise.all([tv, bob].map((screen) => screen.waitForEvent('load')));
 
   await deployed(tv, bob);
 
-  for (const screen of [tv, bob]) await expect.poll(() => buildOf(screen), { timeout: 40_000 }).toContain(next);
+  // A couple of seconds after the old page came back, not a whole round of asking the site: a start is held meanwhile.
+  await stale;
+  for (const screen of [tv, bob]) await expect.poll(() => buildOf(screen), { timeout: 4_000 }).toContain(next);
   // Once on the old page, once on the new one, and no more.
   await tv.waitForTimeout(12_000);
   expect([...loads.values()]).toEqual([2, 2]);
