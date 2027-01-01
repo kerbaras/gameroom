@@ -40,8 +40,9 @@
 }
 .ltc__seat { display: inline-block; width: 1em; height: 1em; vertical-align: -0.15em; }
 .ltc__rider .avatar { display: block; width: 100%; scale: var(--flip) 1; }
+/* The seat's badge stands 8 above the car's place; at the top of the screen it comes down to stay in view. */
 .ltc__rider i {
-  position: absolute; left: 50%; bottom: 100%; translate: -50% 10%; display: grid; place-items: center;
+  position: absolute; left: 50%; bottom: 100%; translate: -50% calc(10% + max(0, 8 - var(--y)) * var(--u)); display: grid; place-items: center;
   width: calc(2.4 * var(--u)); height: calc(2.4 * var(--u)); font-size: calc(1.7 * var(--u));
   color: var(--ink); background: var(--player); border: calc(0.3 * var(--u)) solid var(--ink); border-radius: 50%;
 }
