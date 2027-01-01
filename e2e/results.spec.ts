@@ -201,13 +201,62 @@ test('two crews are placed as crews: a row each on the TV, and each phone hears 
     teams: scoresOf(room, [0, 0, 0, 1, 1]),
   }));
   await expect(tv.locator('.results__rank')).toHaveText(['1', '2']);
-  await expect(tv.locator('.results__name')).toHaveText(['Dee, Eli', 'Ann, Bob, Cy']);
+  await expect(tv.locator('.results__name')).toHaveText(['Dee', 'Eli', 'Ann', 'Bob', 'Cy']);
   await expect(tv.locator('.results__score')).toHaveText(['610', '530']);
   await expect(tv.getByTestId('result').first().locator('.results__avatar')).toHaveCount(2);
   await expect(tv.locator('.results__row--first')).toHaveCount(1);
   await expect(phones[0]!.locator('.in__title')).toHaveText('Your team came 2nd');
   await expect(phones[4]!.locator('.in__title')).toHaveText('Your team won!');
 });
+
+// Eight on one team, as in Peak Pals, with names as long as a name may be; in the second room one is of the widest letters.
+const LONG_NAMES = ['Ann', 'Guadalupe_99', 'Maximiliano1', 'Bartholomew', 'Wilhelmina W', 'Christopher7', 'Li', 'Sebastian_XL'];
+for (const [names, least] of [[LONG_NAMES, 1], [[...LONG_NAMES.slice(0, 7), 'WWWWWWWWWWWW'], 0.7]] as const) {
+test(`every player of a team is named in full on the TV results, beside their own avatar: ${names[7]}`, async ({ browser }) => {
+  const { tv } = await showResults(browser, [...names], (room) => ({
+    gameId: 'peak-pals',
+    results: scoresOf(room, names.map(() => 1400)),
+    teams: scoresOf(room, names.map(() => 0)),
+  }));
+  await expect(tv.getByTestId('result')).toHaveCount(1);
+  await expect(tv.locator('.results__name')).toHaveText(names);
+  await tv.evaluate(() => document.fonts.ready);
+  for (const [width, height] of TV_SIZES) {
+    await tv.setViewportSize({ width, height });
+    const size = `${width}x${height}`;
+    const row = (await tv.getByTestId('result').boundingBox())!;
+    const hint = (await tv.locator('.results .tv__hint').boundingBox())!;
+    expect(row.y + row.height, size).toBeLessThanOrEqual(hint.y);
+    const score = (await tv.locator('.results__score').boundingBox())!;
+    const members = await tv.locator('.results__member').evaluateAll((members) =>
+      members.map((member) => {
+        const name = member.querySelector('.results__name')!;
+        const text = document.createRange();
+        text.selectNodeContents(name);
+        const [avatar, box, drawn] = [member.querySelector('.results__avatar')!, name, text].map((part) => part.getBoundingClientRect().toJSON());
+        return { avatar, box, drawn, lines: text.getClientRects().length, fontSize: parseFloat(getComputedStyle(name).fontSize) };
+      }),
+    );
+    const hintSize = await tv.locator('.results .tv__hint').evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+    for (const [i, { avatar, box, drawn, lines, fontSize }] of members.entries()) {
+      const who = `${names[i]} at ${size}`;
+      // The whole name is drawn, on one line, inside its own place: nothing is clipped at its edge.
+      expect(lines, who).toBe(1);
+      expect(drawn.right, who).toBeLessThanOrEqual(box.right + 0.5);
+      expect(box.right, who).toBeLessThanOrEqual(score.x);
+      expect(drawn.top, who).toBeGreaterThanOrEqual(row.y);
+      expect(drawn.bottom, who).toBeLessThanOrEqual(row.y + row.height);
+      // It starts beside its own avatar, on the avatar's line.
+      expect(drawn.left, who).toBeGreaterThanOrEqual(avatar.right);
+      expect((drawn.top + drawn.bottom) / 2, who).toBeGreaterThan(avatar.top);
+      expect((drawn.top + drawn.bottom) / 2, who).toBeLessThan(avatar.bottom);
+      // The names are one size, which stays readable: the hint's own, or seven tenths of it to fit the widest letters.
+      expect(fontSize, who).toBe(members[0]!.fontSize);
+      expect(fontSize, who).toBeGreaterThanOrEqual(hintSize * least);
+    }
+  }
+});
+}
 
 test('an avatar standing still stays inside its row of the results, a rabbit\'s ears included', async ({ browser }) => {
   const names = ['Ann', 'Bob', 'Cy', 'Dee', 'Eli', 'Fay', 'Gus', 'Hal'];

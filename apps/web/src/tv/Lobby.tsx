@@ -37,7 +37,7 @@ function useReplacedRoom(code: string | null): string | null {
 }
 
 /** False until the console's web fonts are in: text measured before that has the fallback font's widths. */
-function useFontsReady(): boolean {
+export function useFontsReady(): boolean {
   const [ready, setReady] = useState(false);
   useEffect(() => {
     void document.fonts.ready.then(() => setReady(true));

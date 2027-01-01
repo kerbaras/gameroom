@@ -267,7 +267,7 @@ test('Star Crew: a crew of two flies, shoots, swaps seats every wave and lands o
   if (SHOTS) await tv.screenshot({ path: `${SHOTS}/tv-results.png` });
   // One ship, so the results have one row for the crew and nobody is told they won or came anywhere.
   await expect(tv.getByTestId('result')).toHaveCount(1);
-  await expect(tv.locator('.results__name')).toHaveText('Ann, Bob');
+  await expect(tv.locator('.results__name')).toHaveText(['Ann', 'Bob']);
   await expect(tv.locator('.results__rank')).toHaveText('');
   await expect(tv.locator('.results__avatar')).toHaveCount(2);
   const crewScore = await tv.locator('.results__score').innerText();
