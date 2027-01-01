@@ -120,8 +120,10 @@ export interface Stage {
    * Everything `draw` puts is composed off screen, then put over the stage as one picture, `alpha` strong. Inside it
    * a put with `blend: 'erase'` cuts a hole through what the layer holds so far and nothing else: overlapping holes
    * in a sheet of darkness, say.
+   * `scale` is how fine the layer is against the stage, 1 when left out: a soft shade loses nothing at 0.5 and costs
+   * a quarter of the pixels. What is put inside is placed in CSS pixels whatever the scale.
    */
-  layer(draw: () => void, alpha?: number): void;
+  layer(draw: () => void, alpha?: number, scale?: number): void;
   /**
    * A texture `w` by `h` CSS pixels, painted once with Canvas 2D and kept under `key` while frames keep asking for
    * it: for gradients, curves and anything else drawn rather than loaded. Put what it depends on in the key.
@@ -320,11 +322,11 @@ export async function createStage(host: HTMLElement, options: StageOptions = {})
     repainted(source) {
       loaded.get(source)?.source.update();
     },
-    layer(draw, alpha) {
+    layer(draw, alpha, scale = 1) {
       let layer = layers[layersUsed];
-      if (!layer) layers.push((layer = surface(pixi.RenderTexture.create({ width, height, resolution }))));
+      if (!layer) layers.push((layer = surface(pixi.RenderTexture.create({ width, height, resolution: resolution * scale }))));
       layersUsed += 1;
-      layer.target!.resize(width, height, resolution);
+      layer.target!.resize(width, height, resolution * scale);
       const under = on;
       on = layer;
       layer.used = 0;
