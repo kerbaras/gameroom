@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { AWAY_MS } from '@tapup/engine';
 import { playGame } from '@tapup/engine/testing';
 import { JUMP_SPEED, LAPS, REWIND_MS, TICK_MS, licenseToCrash } from './logic';
-import { CELL, Surface, TRACKS, cellAt, type Pt, type Track } from './track';
+import { CELL, Surface, TRACKS, WORLD_H, WORLD_W, cellAt, type Pt, type Track } from './track';
 
 /** The circuit the game has always had: what is not said to be on another is on this one. */
 const [LAGOON_LOOP] = TRACKS as [Track, ...Track[]];
@@ -77,6 +77,25 @@ describe('License to Crash', () => {
     });
   });
 
+  it.each<[string, Pt]>([
+    ['left', [-40, 20]],
+    ['right', [WORLD_W + 40, 30]],
+    ['top', [110, -40]],
+    ['bottom', [40, WORLD_H + 40]],
+  ])('a car driven at the %s of the screen stops with all of it in view', (side, target) => {
+    playGame(licenseToCrash, 2, (g) => {
+      for (let t = 0; t < 20_000; t += TICK_MS) {
+        chase(g, 0, [0, 1], [target], 0);
+        g.advance(TICK_MS);
+      }
+      const { x, y } = car(g);
+      // A car is drawn 14 wide, and its crew's heads stand 5 above its place and its wheels 2 below.
+      const room = { left: x - 7, right: WORLD_W - x - 7, top: y - 5, bottom: WORLD_H - y - 2 };
+      expect(Math.min(...Object.values(room))).toBeGreaterThanOrEqual(0);
+      expect(room[side as keyof typeof room]).toBeLessThan(2);
+    });
+  });
+
   it('a lone driver starts at the front, so their rolling car does not shunt a parked one', () => {
     playGame(licenseToCrash, 3, (g) => {
       const parked = car(g, 0).x;
@@ -130,7 +149,8 @@ describe('License to Crash', () => {
       const full = car(g).v;
       g.input(1, { control: 'gas', value: false, at: lifted });
       g.advance(400);
-      expect(car(g).v).toBeGreaterThan(full);
+      // Flat out, its speed wavers by half a unit from tick to tick; with the foot lifted it would have lost over three.
+      expect(car(g).v).toBeGreaterThan(full - 1);
     });
   });
 

@@ -11,6 +11,8 @@ const OUTRO_MS = 2_500;
 export const REWIND_MS = 400;
 
 const CAR_R = 2.3;
+/** How near its place gets to the sides, the top and the bottom of the screen: a car and its crew are drawn wider and taller than the car bumps. */
+const EDGE = { x: 7, top: 6, bottom: CAR_R };
 const TOP_SPEED = 34;
 const GRASS_SPEED = 13;
 const REVERSE_SPEED = 9;
@@ -183,9 +185,9 @@ function drive(car: Car, at: number, dt: number, crates: number[], track: Track)
   if (flying) return;
   m.airUntil = 0;
 
-  if (m.x < CAR_R || m.x > WORLD_W - CAR_R || m.y < CAR_R || m.y > WORLD_H - CAR_R) {
-    m.x = clamp(m.x, CAR_R, WORLD_W - CAR_R);
-    m.y = clamp(m.y, CAR_R, WORLD_H - CAR_R);
+  const [x, y] = [clamp(m.x, EDGE.x, WORLD_W - EDGE.x), clamp(m.y, EDGE.top, WORLD_H - EDGE.bottom)];
+  if (m.x !== x || m.y !== y) {
+    Object.assign(m, { x, y });
     m.v *= 0.6;
   }
   // The ramp throws a fast car clear over the lagoon.
