@@ -26,6 +26,8 @@ const RIPPLE_MS = duration(effectClips.ripple);
 const HARD = 1;
 /** The rows of the picture a swimmer's tube keeps to: the score chips lie over the water above them, and who won is said below. */
 export const SWIM = { top: 70, bottom: 220 };
+/** How long a swimmer takes to get round the rim to them. */
+export const ROUND_MS = 1_400;
 
 export interface BuddyView {
   x: number;
@@ -93,12 +95,14 @@ function overboard(x: number, y: number, rim: number, age: number): [number, num
   // The far side has no room to drop: land clear of the rim, so the float never hides a swimmer.
   const rx = rim * S + 2;
   const across = Math.min(1, Math.abs(sx - CX) / rx);
-  return [sx, Math.min(sy, Math.round(CY - (rx * Q + 2) * Math.sqrt(1 - across * across) - TUBE * Q - 8))];
+  const clear = Math.round(CY - (rx * Q + 2) * Math.sqrt(1 - across * across) - TUBE * Q - 8);
+  // It is lifted there over the drop, not all at once.
+  return [sx, sy + Math.round(Math.min(0, clear - sy) * (age / FALL_MS))];
 }
 
 /**
  * Where a buddy that went overboard at (`x`, `y`) is `age` ms later. Straight out from the float's far or near edge it
- * would swim under the score chips or under who won, so from there it drifts round the rim as it drops, to the first
+ * would swim under the score chips or under who won, so from there it drops and swims on round the rim, to the first
  * spot in open water.
  */
 export function afloat(x: number, y: number, rim: number, age: number): [number, number] {
@@ -122,8 +126,9 @@ export function afloat(x: number, y: number, rim: number, age: number): [number,
     }
   }
   const [tx, ty] = turned(least);
-  const drift = Math.min(1, age / FALL_MS);
-  return overboard(x + (tx - x) * drift, y + (ty - y) * drift, rim, age);
+  const swum = Math.min(1, age / ROUND_MS);
+  const drift = swum * swum * (3 - 2 * swum);
+  return overboard(x + (tx - x) * drift, y + (ty - y) * drift, rim, Math.min(age, FALL_MS));
 }
 
 /** The lagoon is a map of kit tiles, 15 by 9, sitting 9 px above the picture so the float is in the middle of it. */
@@ -465,7 +470,7 @@ export function createScene(stage: Stage): Scene {
             sy += Math.round(GRAVITY * age * age);
           } else {
             // Off the edge: keep sliding outwards and drop into the lagoon.
-            [sx, sy] = afloat(b.x, b.y, rim, age);
+            [sx, sy] = afloat(b.x, b.y, rim, t - b.out);
           }
           if (t - b.out >= FALL_MS) {
             wet = t - b.out - FALL_MS;
