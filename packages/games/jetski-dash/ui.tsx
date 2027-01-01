@@ -11,13 +11,13 @@ const secondsLeft = (until: number, now: number) => Math.max(0, Math.ceil((until
 export const jetskiDashUi: GameUi<SceneView> = {
   Tv({ view, players, now }) {
     useTicker();
-    const canvas = useRef<HTMLCanvasElement>(null);
     const stage = useRef<HTMLCanvasElement>(null);
+    const names = useRef<HTMLDivElement>(null);
     // The canvas draws every frame from whatever the newest view and player list are.
     const latest = useRef({ view, players, now });
     latest.current = { view, players, now };
     useEffect(() => {
-      const scene = createScene(canvas.current!, stage.current!);
+      const scene = createScene(stage.current!, names.current!);
       let frame = requestAnimationFrame(function draw() {
         const { view, players, now } = latest.current;
         scene.draw(view, players, now());
@@ -34,8 +34,8 @@ export const jetskiDashUi: GameUi<SceneView> = {
     const banner = view.final ? 'Finish!' : t < view.startsAt ? `${secondsLeft(view.startsAt, t)}` : t < view.startsAt + 900 ? 'Go!' : '';
     return (
       <div className="jd">
-        <canvas ref={stage} className="jd__water" aria-hidden />
-        <canvas ref={canvas} className="jd__bay" data-testid="jd-bay" data-bay={view.bay ?? 'lagoon'} />
+        <canvas ref={stage} className="jd__bay" data-testid="jd-bay" data-bay={view.bay ?? 'lagoon'} />
+        <div ref={names} className="jd__names" aria-hidden />
         <ol className="jd__board">
           {board.map((p) => (
             <li key={p.id} className="jd__rider" data-testid="jd-rider" style={{ '--player': p.color } as CSSProperties}>

@@ -1,5 +1,5 @@
 import { avatarCanvas } from '@tapup/engine/client/avatar';
-import { fitCanvas, layCanvas } from '@tapup/engine/client/screen';
+import { createLabels, layCanvas } from '@tapup/engine/client/screen';
 import { effectCanvas, itemCanvas } from '@tapup/engine/client/sprites';
 import { CELL, X, Y, character, clips, duration, frameAt, type Action, type Avatar } from '@tapup/engine/avatar';
 import { effectClips, itemClip, type Effect } from '@tapup/engine/sprites';
@@ -42,7 +42,6 @@ const FLEE_MS = 1_400;
 /** Heights per second a flyer sinks at before it tucks into a dive, and at which it comes out of one. */
 const DIVE_AT = 0.45;
 const LEVEL_AT = 0.2;
-const INK = '#1b0d3c';
 
 /** The run is one evening over the same lake: each third has its own sky, ground, plants and bird. */
 const LEGS: ReadonlyArray<{ sky: string; ground: Material; plants: readonly Fixture[]; bird: Bird }> = [
@@ -96,10 +95,10 @@ function chestOf(avatar: Avatar, action: Action, frame: number): readonly [numbe
 
 /**
  * Draws the lake and its gates. Flies the players on from the last view so they move every frame. The flight is painted
- * on `stage`, the names and scores on `canvas` over it.
+ * on `stage`, and the names and scores go in `over`, which fills the TV.
  */
-export function createScene(canvas: HTMLCanvasElement, stage: HTMLCanvasElement) {
-  const g = canvas.getContext('2d')!;
+export function createScene(stage: HTMLCanvasElement, over: HTMLElement) {
+  const labels = createLabels(over);
   const p = stage.getContext('2d', { alpha: false })!;
   const shown = new Map<string, Shown>();
   const caught = new Set<number>();
@@ -159,17 +158,9 @@ export function createScene(canvas: HTMLCanvasElement, stage: HTMLCanvasElement)
   }
 
   /** A name or a score, on the screen itself: lettering stays as sharp as the TV can show it. */
-  function label(text: string, x: number, y: number, px: number, fill: string) {
-    g.lineWidth = px * 0.36;
-    g.strokeStyle = INK;
-    g.strokeText(text, x, y);
-    g.fillStyle = fill;
-    g.fillText(text, x, y);
-  }
-
   return {
     draw(view: SceneView, players: Player[], now: number) {
-      const { w: width, h: height } = fitCanvas(canvas);
+      const { clientWidth: width, clientHeight: height } = over;
       if (!width || !height) return;
       const zoom = Math.max(1, Math.round(height / STAGE_ROWS));
       const w = Math.ceil(width / zoom);
@@ -323,18 +314,13 @@ export function createScene(canvas: HTMLCanvasElement, stage: HTMLCanvasElement)
       }
       bursts.filter(inFront).forEach(play);
 
-      g.clearRect(0, 0, width, height);
       const size = Math.max(14, height * 0.032);
-      const font = (px: number) => `${px}px Lilita, "Arial Rounded MT Bold", ui-rounded, system-ui, sans-serif`;
-      g.font = font(size);
-      g.textAlign = 'center';
-      g.textBaseline = 'middle';
-      g.lineJoin = 'round';
       // Labels that would run into each other are stacked: up from over the flyer, or down from under it once that
       // would reach the scores.
       const placed: Array<{ x: number; y: number; half: number; line: number }> = [];
-      const place = (text: string, x: number, over: number, under: number, line: number, highest: number) => {
-        const half = g.measureText(text).width / 2 + line * 0.3;
+      const place = (text: string, px: number, x: number, over: number, under: number, highest: number) => {
+        const line = px * 1.05;
+        const half = labels.width(text, px) / 2 + line * 0.3;
         const at = { x: Math.max(half, x), y: over, half, line };
         const taken = () => placed.some((other) => Math.abs(other.x - at.x) < other.half + half && Math.abs(other.y - at.y) < (other.line + line) / 2);
         while (at.y >= highest && taken()) at.y -= line;
@@ -344,23 +330,21 @@ export function createScene(canvas: HTMLCanvasElement, stage: HTMLCanvasElement)
       };
       const highest = height * scores;
       for (const name of names.sort((a, b) => b.y - a.y || a.x - b.x)) {
-        const at = place(name.text, name.x * zoom, (name.y - 30) * zoom, (name.y + 30) * zoom, size * 1.05, highest);
-        label(name.text, at.x, at.y, size, name.colour);
+        const at = place(name.text, size, name.x * zoom, (name.y - 30) * zoom, (name.y + 30) * zoom, highest);
+        labels.draw(name.text, at.x, at.y, size, name.colour);
       }
 
       const big = height * 0.045;
       const rise = height * 0.05;
-      g.font = font(big);
       pops = pops.filter((pop) => now - pop.at < POP_MS);
       for (const pop of pops) {
         const from = names.find((name) => name.id === pop.id);
         if (!from) continue;
         const age = (now - pop.at) / POP_MS;
-        const at = place(pop.text, from.x * zoom, (from.y - 42) * zoom, (from.y + 42) * zoom, big * 1.05, highest + rise);
-        g.globalAlpha = 1 - age ** 3;
-        label(pop.text, at.x, at.y - (at.y < from.y * zoom ? age * rise : 0), big, pop.colour);
-        g.globalAlpha = 1;
+        const at = place(pop.text, big, from.x * zoom, (from.y - 42) * zoom, (from.y + 42) * zoom, highest + rise);
+        labels.draw(pop.text, at.x, at.y - (at.y < from.y * zoom ? age * rise : 0), big, pop.colour, 1 - age ** 3);
       }
+      labels.end();
     },
   };
 }

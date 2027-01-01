@@ -44,21 +44,12 @@ for (const transport of ['ws', 'sse'] as const) {
     await expect(tv.getByTestId('ud-banner')).toHaveText('Go!', { timeout: 10_000 });
 
     // A bird nobody holds sinks to the floor; Bob holding his climbs away from it, and the TV shows the two apart.
-    const tags = await tv
-      .getByTestId('ud-flyer')
-      .evaluateAll((chips) => chips.map((chip) => (chip as HTMLElement).style.getPropertyValue('--player')));
     const planeRows = () =>
-      sky.evaluate((canvas: HTMLCanvasElement, tags: string[]) => {
-        const g = canvas.getContext('2d')!;
-        const { data, width, height } = g.getImageData(0, 0, Math.round(canvas.width * 0.4), canvas.height);
-        const rows = new Set<number>();
-        // Each bird flies under a name tag in its player's colour, which nothing in the painted sky shares.
-        const colours = tags.map((tag) => [1, 3, 5].map((i) => parseInt(tag.slice(i, i + 2), 16)));
-        for (let i = 0; i < data.length; i += 4) {
-          if (colours.some(([r, g, b]) => data[i] === r && data[i + 1] === g && data[i + 2] === b)) rows.add(Math.floor(i / 4 / width));
-        }
-        return { top: Math.min(...rows) / height, bottom: Math.max(...rows) / height };
-      }, tags);
+      tv.locator('.ud__names').evaluate((over) => {
+        // Each bird flies under its player's name.
+        const names = ['Ann', 'Bob'].map((name) => over.querySelector(`canvas[data-label="${name}"]:not([hidden])`)!.getBoundingClientRect());
+        return { top: Math.min(...names.map((at) => at.top)) / over.clientHeight, bottom: Math.max(...names.map((at) => at.bottom)) / over.clientHeight };
+      });
     // The phone's very edges are part of the control, upright and on its side, so a thumb needs no aim.
     for (const [width, height] of [[844, 390], [390, 844]] as const) {
       await bob.setViewportSize({ width, height });

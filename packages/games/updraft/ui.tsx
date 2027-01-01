@@ -24,13 +24,13 @@ const secondsLeft = (until: number, now: number) => Math.max(0, Math.ceil((until
 export const updraftUi: GameUi<TvView> = {
   Tv({ view, players, now }) {
     useTicker();
-    const canvas = useRef<HTMLCanvasElement>(null);
     const stage = useRef<HTMLCanvasElement>(null);
+    const names = useRef<HTMLDivElement>(null);
     // The canvas draws every frame from whatever the newest view and player list are.
     const latest = useRef({ view, players, now });
     latest.current = { view, players, now };
     useEffect(() => {
-      const scene = createScene(canvas.current!, stage.current!);
+      const scene = createScene(stage.current!, names.current!);
       let frame = requestAnimationFrame(function draw() {
         const { view, players, now } = latest.current;
         scene.draw(view, players, now());
@@ -46,14 +46,14 @@ export const updraftUi: GameUi<TvView> = {
     const board = players.filter((p) => p.id in view.flyers).sort((a, b) => view.flyers[b.id]!.score - view.flyers[a.id]!.score);
     return (
       <div className="ud">
-        <canvas ref={stage} className="ud__stage" aria-hidden />
         <canvas
-          ref={canvas}
+          ref={stage}
           className="ud__sky"
           data-testid="ud-sky"
           data-gates={view.course.filter((mark) => mark.half > 0).length}
           data-sways={view.course.some((mark) => mark.sway)}
         />
+        <div ref={names} className="ud__names" aria-hidden />
         <ol className={board.length > CHIP_ROW ? 'ud__board ud__board--full' : 'ud__board'}>
           {board.map((p) => (
             <li key={p.id} className="ud__flyer" data-testid="ud-flyer" style={{ '--player': p.color } as CSSProperties}>

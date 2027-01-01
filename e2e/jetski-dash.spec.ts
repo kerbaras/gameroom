@@ -35,34 +35,16 @@ async function startJetskiDash(browser: Parameters<typeof openTv>[0], transport?
   return { tv, ann, bob, looks };
 }
 
-/** How far across the TV each rider is, 0 (left) to 1, in board order at the time of asking, read off the canvas. */
+/** How far across the TV each rider is, 0 (left) to 1, in the order asked: their names ride over them. */
 async function ridersAcross(tv: Page, names: string[]) {
-  const tags = await tv.getByTestId('jd-rider').evaluateAll(
-    (chips, names) =>
-      names.map((name) => (chips.find((chip) => chip.textContent!.startsWith(name)) as HTMLElement).style.getPropertyValue('--player')),
+  return tv.locator('.jd__names').evaluate(
+    (over, names) =>
+      names.map((name) => {
+        const label = over.querySelector(`canvas[data-label="${name}"]:not([hidden])`)?.getBoundingClientRect();
+        return label ? (label.left + label.width / 2) / over.clientWidth : NaN;
+      }),
     names,
   );
-  return tv.getByTestId('jd-bay').evaluate((canvas: HTMLCanvasElement, tags: string[]) => {
-    const from = Math.round(canvas.height * 0.35);
-    const { data, width } = canvas.getContext('2d')!.getImageData(0, from, canvas.width, canvas.height - from);
-    // A rider's name is the first thing down the bay in their player's colour. Their jetski, below it, has that colour too,
-    // but the rider beside them can hide part of it.
-    const nameHeight = canvas.height * 0.032;
-    return tags.map((tag) => {
-      const [r, g, b] = [1, 3, 5].map((i) => parseInt(tag.slice(i, i + 2), 16));
-      let sum = 0;
-      let count = 0;
-      let top = Infinity;
-      for (let i = 0; i < data.length && i / 4 / width < top + nameHeight; i += 4) {
-        if (data[i] === r && data[i + 1] === g && data[i + 2] === b) {
-          top = Math.min(top, Math.floor(i / 4 / width));
-          sum += (i / 4) % width;
-          count++;
-        }
-      }
-      return count ? sum / count / width : NaN;
-    });
-  }, tags);
 }
 
 for (const transport of ['ws', 'sse'] as const) {

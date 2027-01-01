@@ -1,5 +1,5 @@
 import { avatarCanvas } from '@tapup/engine/client/avatar';
-import { fitCanvas, layCanvas } from '@tapup/engine/client/screen';
+import { createLabels, layCanvas } from '@tapup/engine/client/screen';
 import { effectCanvas } from '@tapup/engine/client/sprites';
 import { frameAt, type Avatar } from '@tapup/engine/avatar';
 import { effectClips, type Effect } from '@tapup/engine/sprites';
@@ -89,10 +89,10 @@ const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 
 
 /**
  * Draws the channel from above, scrolling with the pack. Rides the players on from the last view so they move every frame. The bay is
- * painted on `stage`, the names on `canvas` over it.
+ * painted on `stage`, and the names go in `over`, which fills the TV.
  */
-export function createScene(canvas: HTMLCanvasElement, stage: HTMLCanvasElement) {
-  const g = canvas.getContext('2d')!;
+export function createScene(stage: HTMLCanvasElement, over: HTMLElement) {
+  const labels = createLabels(over);
   const p = stage.getContext('2d', { alpha: false })!;
   const hits = new Map<string, number>();
   const home = new Set<string>();
@@ -147,18 +147,9 @@ export function createScene(canvas: HTMLCanvasElement, stage: HTMLCanvasElement)
     p.drawImage(effectCanvas(name, frameAt(clip, ms)), x - 36, y - 36);
   }
 
-  function label(text: string, x: number, y: number, px: number, fill: string) {
-    g.lineJoin = 'round';
-    g.lineWidth = px * 0.36;
-    g.strokeStyle = INK;
-    g.strokeText(text, x, y);
-    g.fillStyle = fill;
-    g.fillText(text, x, y);
-  }
-
   return {
     draw(view: SceneView, players: Player[], now: number) {
-      const { w, h } = fitCanvas(canvas);
+      const { clientWidth: w, clientHeight: h } = over;
       if (!w || !h) return;
       // Whole-number scale, held back in a tall window so the full channel stays in view.
       const zoom = Math.max(1, Math.min(Math.round(h / ROWS_PX), Math.floor(w / CHANNEL)));
@@ -344,21 +335,18 @@ export function createScene(canvas: HTMLCanvasElement, stage: HTMLCanvasElement)
       things.sort((a, b) => a.y - b.y).forEach((thing) => thing.draw());
       for (const burst of bursts) if (burst.name !== 'foam') effect(burst.name, now - burst.at, toX(burst.x), toY(burst.d) - burst.up);
 
-      g.clearRect(0, 0, w, h);
       // Names are lettering, not sprites: drawn at the screen's own sharpness, and stacked where two would run into each other.
       const px = Math.max(14, h * 0.032);
-      g.font = `${px}px Lilita, "Arial Rounded MT Bold", ui-rounded, system-ui, sans-serif`;
-      g.textAlign = 'center';
-      g.textBaseline = 'middle';
       const placed: Array<{ x: number; y: number; half: number }> = [];
       for (const name of names.sort((a, b) => b.y - a.y || a.x - b.x)) {
-        const half = g.measureText(name.text).width / 2 + px * 0.3;
+        const half = labels.width(name.text, px) / 2 + px * 0.3;
         const x = Math.min(w - half, Math.max(half, name.x));
         let y = name.y;
         while (placed.some((other) => Math.abs(other.x - x) < other.half + half && Math.abs(other.y - y) < px * 1.05)) y -= px * 1.05;
         placed.push({ x, y, half });
-        label(name.text, x, y, px, name.fill);
+        labels.draw(name.text, x, y, px, name.fill);
       }
+      labels.end();
     },
   };
 }
