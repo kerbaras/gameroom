@@ -2,8 +2,9 @@ import { useEffect, useRef, type CSSProperties } from 'react';
 import type { GameUi } from '@tapup/engine/game-sdk';
 import { AvatarSprite } from '@tapup/engine/client/avatar';
 import { useTicker } from '@tapup/engine/client/clock';
+import { stageLegacyAsked, useStage } from '@tapup/engine/client/stage';
 import { ROUNDS, type bumperBuddies } from './logic';
-import { createScene, type Snap } from './scene';
+import { H, W, WATER, createScene, type Snap } from './scene';
 import './bumper-buddies.css';
 
 type TvView = ReturnType<typeof bumperBuddies.tvView>;
@@ -23,31 +24,60 @@ const ROW = 6;
 const NAMED = 3;
 const list = (names: string[]) => (names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : (names[0] ?? ''));
 
-export const bumperBuddiesUi: GameUi<TvView> = {
-  Tv({ view, players, now }) {
-    useTicker();
-    const canvas = useRef<HTMLCanvasElement>(null);
-    // The painter reads the two newest snapshots and glides between them.
-    const snaps = useRef<{ prev: Snap | null; cur: Snap }>({ prev: null, cur: { view, got: performance.now() } });
-    const live = useRef({ players, now });
-    live.current = { players, now };
-    if (snaps.current.cur.view !== view) {
-      const { cur } = snaps.current;
-      const sameRound = cur.view.startsAt === view.startsAt;
-      snaps.current = {
-        prev: !sameRound ? null : cur.view.at === view.at ? snaps.current.prev : cur,
-        cur: { view, got: cur.view.at === view.at ? cur.got : performance.now() },
-      };
-    }
+type TvProps = Parameters<GameUi<TvView>['Tv']>[0];
 
-    useEffect(() => {
+/** What the scene draws every frame from: the two newest snapshots, which it glides between, and who is playing. */
+function useLatest({ view, players, now }: TvProps) {
+  const snaps = useRef<{ prev: Snap | null; cur: Snap }>({ prev: null, cur: { view, got: performance.now() } });
+  const live = useRef({ players, now });
+  live.current = { players, now };
+  if (snaps.current.cur.view !== view) {
+    const { cur } = snaps.current;
+    const sameRound = cur.view.startsAt === view.startsAt;
+    snaps.current = {
+      prev: !sameRound ? null : cur.view.at === view.at ? snaps.current.prev : cur,
+      cur: { view, got: cur.view.at === view.at ? cur.got : performance.now() },
+    };
+  }
+  return { snaps, live };
+}
+
+function Lagoon(props: TvProps) {
+  const { snaps, live } = useLatest(props);
+  const stage = useStage((stage) => {
+    const scene = createScene(stage);
+    return () => scene.draw(snaps.current, live.current.players, live.current.now());
+  }, { background: WATER, size: { width: W, height: H } });
+  return <div ref={stage} className="bump__stage" />;
+}
+
+/** TEMPORARY, with `legacy-scene.ts`: the drawing from before the stage, fetched only by `?stage=legacy`. */
+function LegacyLagoon(props: TvProps) {
+  const { snaps, live } = useLatest(props);
+  const canvas = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    let frame = 0;
+    let gone = false;
+    import('./legacy-scene').then(({ createScene }) => {
+      if (gone) return;
       const scene = createScene(canvas.current!);
-      let frame = requestAnimationFrame(function paint() {
+      frame = requestAnimationFrame(function paint() {
         scene.draw(snaps.current, live.current.players, live.current.now());
         frame = requestAnimationFrame(paint);
       });
-      return () => cancelAnimationFrame(frame);
-    }, []);
+    }, console.error);
+    return () => {
+      gone = true;
+      cancelAnimationFrame(frame);
+    };
+  }, []);
+  return <canvas ref={canvas} className="bump__stage" data-renderer="legacy" />;
+}
+
+export const bumperBuddiesUi: GameUi<TvView> = {
+  Tv(props) {
+    const { view, players, now } = props;
+    useTicker();
 
     const t = now();
     const buddies = players.filter((p) => p.id in view.buddies);
@@ -71,7 +101,7 @@ export const bumperBuddiesUi: GameUi<TvView> = {
 
     return (
       <div className="bump" data-testid="bump" data-phase={view.phase} data-round={view.round} data-float={view.ice ? 'ice-floe' : view.hole ? 'donut' : 'float'}>
-        <canvas ref={canvas} className="bump__stage" />
+        {stageLegacyAsked() ? <LegacyLagoon {...props} /> : <Lagoon {...props} />}
         <header className="bump__hud">
           <ul className="bump__scores" data-crowd={buddies.length > ROW || undefined}>
             {buddies.map((p) => {

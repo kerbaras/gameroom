@@ -36,31 +36,30 @@ export function tile(g: Paint, material: Material, mask: number, variant: number
   if (image) g.drawImage(image, mask * TILE, MATERIALS[material] * TILE, TILE, TILE, x, y, TILE, TILE);
 }
 
+/** Puts the part of `sheet` at (`sx`, `sy`) on the picture, its corner at (`x`, `y`). A negative `w` mirrors it. */
+export type PutPart = (sheet: HTMLImageElement, sx: number, sy: number, sw: number, sh: number, x: number, y: number, w?: number) => void;
+
 /** Fixtures: eight looping frames each, standing on (`x`, `y`). */
 const FIXTURES = { palm: 18, rock: 21, coral: 24, reed: 25, buoy: 27 };
 export type Fixture = keyof typeof FIXTURES;
 const FIXTURE = { w: 80, h: 96, px: 40, py: 80, columns: 16, frames: 8, ms: 130 };
 
-export function fixture(g: Paint, name: Fixture, x: number, y: number, ms: number): void {
+export function fixture(put: PutPart, name: Fixture, x: number, y: number, ms: number): void {
   const image = sheet('props');
   if (!image) return;
   const at = FIXTURES[name] * FIXTURE.frames + (Math.floor(ms / FIXTURE.ms) % FIXTURE.frames);
   const [sx, sy] = [(at % FIXTURE.columns) * FIXTURE.w, Math.floor(at / FIXTURE.columns) * FIXTURE.h];
-  g.drawImage(image, sx, sy, FIXTURE.w, FIXTURE.h, Math.round(x) - FIXTURE.px, Math.round(y) - FIXTURE.py, FIXTURE.w, FIXTURE.h);
+  put(image, sx, sy, FIXTURE.w, FIXTURE.h, Math.round(x) - FIXTURE.px, Math.round(y) - FIXTURE.py);
 }
 
 /** Fish, in their swim loop. The sheets face right; `left` mirrors them. */
 export type Fish = 'koi' | 'puffer' | 'reefShark';
 const SWIM = { cell: 72, px: 36, py: 44, columns: 18, start: 145, frames: 6, ms: 128 };
 
-export function fish(g: Paint, name: Fish, x: number, y: number, ms: number, left: boolean): void {
+export function fish(put: PutPart, name: Fish, x: number, y: number, ms: number, left: boolean): void {
   const image = sheet(name);
   if (!image) return;
   const at = SWIM.start + (Math.floor(ms / SWIM.ms) % SWIM.frames);
   const [sx, sy] = [(at % SWIM.columns) * SWIM.cell, Math.floor(at / SWIM.columns) * SWIM.cell];
-  g.save();
-  g.translate(Math.round(x), Math.round(y));
-  if (left) g.scale(-1, 1);
-  g.drawImage(image, sx, sy, SWIM.cell, SWIM.cell, -SWIM.px, -SWIM.py, SWIM.cell, SWIM.cell);
-  g.restore();
+  put(image, sx, sy, SWIM.cell, SWIM.cell, Math.round(x) + (left ? SWIM.px : -SWIM.px), Math.round(y) - SWIM.py, left ? -SWIM.cell : SWIM.cell);
 }
