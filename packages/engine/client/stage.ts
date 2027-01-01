@@ -120,8 +120,10 @@ export interface Stage {
    * Everything `draw` puts is composed off screen, then put over the stage as one picture, `alpha` strong. Inside it
    * a put with `blend: 'erase'` cuts a hole through what the layer holds so far and nothing else: overlapping holes
    * in a sheet of darkness, say.
+   * `scale` is how fine the layer is against the stage, 1 when left out: a soft shade loses nothing at 0.5 and costs
+   * a quarter of the pixels. What is put inside is placed in CSS pixels whatever the scale.
    */
-  layer(draw: () => void, alpha?: number): void;
+  layer(draw: () => void, alpha?: number, scale?: number): void;
   /**
    * A texture `w` by `h` CSS pixels, painted once with Canvas 2D and kept under `key` while frames keep asking for
    * it: for gradients, curves and anything else drawn rather than loaded. Put what it depends on in the key.
@@ -134,6 +136,12 @@ export interface StageOptions {
   background?: string;
   /** Overrides the choice of renderer: see `stageRendererAsked`. */
   renderer?: StageRenderer;
+  /**
+   * Draws a picture of this many pixels whatever the screen's size, for pixel art laid out small: the browser scales
+   * it up with hard edges, which costs far less than filling the whole screen. The game's CSS says how it fits
+   * (`object-fit` on the host's `canvas`).
+   */
+  size?: { width: number; height: number };
 }
 
 const FONT = 'Lilita, "Arial Rounded MT Bold", ui-rounded, system-ui, sans-serif';
@@ -170,26 +178,36 @@ export interface RunningStage {
  */
 export async function createStage(host: HTMLElement, options: StageOptions = {}): Promise<RunningStage> {
   const asked = options.renderer ?? stageRendererAsked(location.search);
-  const resolution = window.devicePixelRatio || 1;
-  const canvas = document.createElement('canvas');
-  canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block';
-  let width = Math.max(1, host.clientWidth);
-  let height = Math.max(1, host.clientHeight);
+  const { size } = options;
+  const resolution = size ? 1 : window.devicePixelRatio || 1;
+  let width = size?.width ?? Math.max(1, host.clientWidth);
+  let height = size?.height ?? Math.max(1, host.clientHeight);
+  const start = async (renderer: Renderer) => {
+    const canvas = document.createElement('canvas');
+    canvas.style.cssText =
+      'position:absolute;inset:0;width:100%;height:100%;display:block' + (size ? ';image-rendering:pixelated' : '');
+    await renderer.init({
+      // The stage draws sprites only, which need none of what PixiJS would fetch here (events, filters, masks).
+      skipExtensionImports: true,
+      canvas,
+      width,
+      height,
+      resolution,
+      autoDensity: false,
+      antialias: false,
+      background: options.background ?? '#000000',
+      powerPreference: 'high-performance',
+    });
+    return renderer;
+  };
   // Both renderers are imported with this module, not fetched by PixiJS when one is picked: see `createStage`.
   const wanted = asked ?? (hasGraphicsChip() ? 'webgl' : 'canvas');
-  const renderer: Renderer = wanted === 'webgl' && pixi.isWebGLSupported() ? new pixi.WebGLRenderer() : new pixi.CanvasRenderer();
-  await renderer.init({
-    // The stage draws sprites only, which need none of what PixiJS would fetch here (events, filters, masks).
-    skipExtensionImports: true,
-    canvas,
-    width,
-    height,
-    resolution,
-    autoDensity: false,
-    antialias: false,
-    background: options.background ?? '#000000',
-    powerPreference: 'high-performance',
-  });
+  // A TV that offers WebGL and then cannot start it still gets its game, on the canvas renderer.
+  const renderer =
+    wanted === 'webgl' && pixi.isWebGLSupported()
+      ? await start(new pixi.WebGLRenderer()).catch(() => start(new pixi.CanvasRenderer()))
+      : await start(new pixi.CanvasRenderer());
+  const canvas = renderer.canvas as HTMLCanvasElement;
   host.append(canvas);
   const kind: StageRenderer = renderer.type === pixi.RendererType.CANVAS ? 'canvas' : 'webgl';
 
@@ -320,11 +338,11 @@ export async function createStage(host: HTMLElement, options: StageOptions = {})
     repainted(source) {
       loaded.get(source)?.source.update();
     },
-    layer(draw, alpha) {
+    layer(draw, alpha, scale = 1) {
       let layer = layers[layersUsed];
-      if (!layer) layers.push((layer = surface(pixi.RenderTexture.create({ width, height, resolution }))));
+      if (!layer) layers.push((layer = surface(pixi.RenderTexture.create({ width, height, resolution: resolution * scale }))));
       layersUsed += 1;
-      layer.target!.resize(width, height, resolution);
+      layer.target!.resize(width, height, resolution * scale);
       const under = on;
       on = layer;
       layer.used = 0;
@@ -365,8 +383,8 @@ export async function createStage(host: HTMLElement, options: StageOptions = {})
   return {
     stage,
     frame(draw) {
-      const w = Math.max(1, host.clientWidth);
-      const h = Math.max(1, host.clientHeight);
+      const w = size?.width ?? Math.max(1, host.clientWidth);
+      const h = size?.height ?? Math.max(1, host.clientHeight);
       const resized = w !== width || h !== height;
       if (resized) {
         width = w;

@@ -15,12 +15,11 @@ async function phone() {
     },
     /** A ping that takes `up` ms to get there and `down` ms back, the phone clock moving by `jumps` on the way. */
     ping(up: number, down: number, jumps = 0) {
-      const sentAt = Date.now();
       vi.advanceTimersByTime(up);
       const serverAt = server();
       skew += jumps;
       vi.advanceTimersByTime(down);
-      sampleClock(sentAt, serverAt);
+      sampleClock(up + down, serverAt);
     },
   };
 }
@@ -59,14 +58,12 @@ describe('sampleClock', () => {
     expect(off()).toBe(0);
   });
 
-  it('is not thrown by a clock that jumps while a ping is on its way', async () => {
+  it('reads the time from the ping a clock jumps under, either way', async () => {
     const { ping, off } = await phone();
     ping(10, 10);
-    ping(10, 10, -60_000);
-    ping(20, 20);
+    ping(20, 20, -60_000);
     expect(off()).toBe(0);
-    ping(10, 10, 60_000);
-    ping(20, 20);
+    ping(20, 20, 60_000);
     expect(off()).toBe(0);
   });
 });
