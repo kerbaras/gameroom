@@ -248,7 +248,8 @@ export async function createStage(host: HTMLElement, options: StageOptions = {})
         const bottom = Math.min(y + oy + h, cy + ch);
         if (right <= left || bottom <= top) return;
         let cut = cuts[cutsUsed];
-        if (!cut) cuts.push((cut = new pixi.Texture({ dynamic: true })));
+        // A frame of its own: without one, `update` gives the texture its whole source back.
+        if (!cut) cuts.push((cut = new pixi.Texture({ frame: new pixi.Rectangle(), dynamic: true })));
         cutsUsed += 1;
         const from = texture.frame;
         cut.source = texture.source;
