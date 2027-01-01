@@ -3,13 +3,13 @@ import type { Avatar } from '@tapup/engine/avatar';
 import type { RoomState, ServerMsg } from '@tapup/shared/protocol';
 import { chooseGame, expectSeats, gesture, hold, openPhone, openTv, test } from './harness';
 
-/** Plays Count Up with `names`, the first as host; `taps` phones each tap once, in order. */
-async function countUp(browser: Browser, names: string[], taps = 0) {
+/** Plays Count Up with `names`, the first as host; `taps` phones each tap once, in order. `prepare` runs on each phone before it loads. */
+async function countUp(browser: Browser, names: string[], taps = 0, prepare?: (phone: Page) => Promise<void>) {
   // A game of Count Up runs about 19 s on the server's clock, too close to the default 30 s on a busy machine.
   test.setTimeout(60_000);
   const { tv, joinUrl } = await openTv(browser);
   const phones: Page[] = [];
-  for (const name of names) phones.push(await openPhone(browser, joinUrl, name));
+  for (const name of names) phones.push(await openPhone(browser, joinUrl, name, undefined, false, prepare));
   const host = phones[0]!;
   const remote = host.getByTestId('gesture');
   await chooseGame(host, 'Count Up');
@@ -27,6 +27,29 @@ test('tied players share a place on the TV, the same one their phones tell them'
   await expect(phones[0]!.locator('.in__title')).toHaveText('You won!');
   await expect(phones[1]!.locator('.in__title')).toHaveText('You came 2nd');
   await expect(phones[2]!.locator('.in__title')).toHaveText('You came 2nd');
+});
+
+test('on the phone, neither the winner\'s jump nor the ears of the others reach the tag over them', async ({ browser }) => {
+  // The Bunny has the tallest ears, so it reaches highest standing and jumping.
+  const bunny: Avatar = { animal: 2, color: 0, outfit: 0, accessory: 0 };
+  const { phones } = await countUp(browser, ['Ann', 'Bob'], 1, async (phone) => {
+    await phone.addInitScript((look) => localStorage.setItem('gameroom.avatar', look), JSON.stringify(bunny));
+  });
+  for (const [phone, title] of [[phones[0]!, 'You won!'], [phones[1]!, 'You came 2nd']] as const) {
+    await expect(phone.locator('.in__title')).toHaveText(title);
+    // The highest the character is drawn over three seconds, longer than either clip.
+    const top = await phone.locator('.badge').evaluate(async (badge) => {
+      let top = Infinity;
+      const until = performance.now() + 3000;
+      while (performance.now() < until) {
+        for (const path of badge.querySelectorAll('path')) top = Math.min(top, path.getBoundingClientRect().top);
+        await new Promise(requestAnimationFrame);
+      }
+      return top;
+    });
+    const tag = (await phone.locator('.room-tag').boundingBox())!;
+    expect(top, title).toBeGreaterThanOrEqual(tag.y + tag.height);
+  }
 });
 
 test('a game nobody scored in crowns nobody, on the TV or on the phones', async ({ browser }) => {

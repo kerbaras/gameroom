@@ -275,7 +275,7 @@ export function Pad({ code }: { code: string }) {
         {notices}
         {mine ? (
           <>
-            <AvatarSprite className="badge" avatar={me.avatar} action={mine.won ? 'win' : 'idle'} play />
+            <AvatarSprite className={mine.won ? 'badge badge--win' : 'badge'} avatar={me.avatar} action={mine.won ? 'win' : 'idle'} play />
             <h1 className="in__title">{mine.title}</h1>
             <p className="in__score">{mine.score}</p>
           </>
