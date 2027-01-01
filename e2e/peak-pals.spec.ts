@@ -166,15 +166,24 @@ test('Peak Pals: one player stands on the other to reach the key, and both go th
   // From her head he reaches the ledge, where the key is.
   await leap(bob, 'right');
   await expect(tv.locator('.pp__key')).toHaveCount(0, { timeout: 10_000 });
+  // From here the TV and the phones say what is next, not how to reach a key that is gone.
+  await lift(bob);
+  await expect(tv.getByTestId('pp-hint')).toHaveText('Bob has the key. Take it to the door!');
+  await expect(bob.locator('.controller__note')).toHaveText('You have the key: take it to the door');
+  await expect(ann.locator('.controller__note')).toHaveText('A friend has the key');
   await shot('3-key');
   await bob.screenshot({ path: testInfo.outputPath('phone-key.png') });
   await ann.screenshot({ path: testInfo.outputPath('phone-waiting.png') });
 
   // The key opens the door, and the level ends when both are through it.
+  await hold(bob, 'right');
   await expect(tv.getByTestId('pp-door')).toHaveAttribute('data-open', 'true', { timeout: 15_000 });
   await lift(bob);
   await expect(tv.getByTestId('pp-clear')).toHaveCount(0);
+  await expect(tv.getByTestId('pp-hint')).toHaveText('The door is open. Everyone walk in!');
+  await expect(ann.locator('.controller__note')).toHaveText('The door is open: walk in');
   await shot('4-door-open');
+  await ann.screenshot({ path: testInfo.outputPath('phone-door-open.png') });
   await hold(ann, 'right');
   await expect(tv.getByTestId('pp-clear')).toBeVisible({ timeout: 15_000 });
   await lift(ann);
