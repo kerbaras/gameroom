@@ -218,7 +218,7 @@ interface Flight {
 export const paperPlanes = game({
   id: 'paper-planes',
   name: 'Paper Planes',
-  blurb: 'Tilt to steer one long glide through the rings. The furthest flight wins.',
+  blurb: 'Tilt, or hold the top or bottom, to steer one long glide through the rings. The furthest flight wins.',
   players: [1, 8],
 })
   .levels(LEVELS)

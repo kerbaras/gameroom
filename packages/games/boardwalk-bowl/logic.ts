@@ -118,7 +118,7 @@ function startFrame({ map, bodies }: Lanes, frame: number, t: number): void {
 export const boardwalkBowl = game({
   id: 'boardwalk-bowl',
   name: 'Boardwalk Bowl',
-  blurb: 'Swing your phone to bowl. Five frames, most pins wins.',
+  blurb: 'Swing your phone or flick up to bowl. Five frames, most pins wins.',
   players: [1, 8],
 })
   .levels(LEVELS)

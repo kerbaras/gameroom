@@ -82,6 +82,7 @@ test('Boardwalk Bowl: a swing of the phone bowls, a phone without motion flicks,
   }
 
   await expect(ann.getByText('Hold, swing, let go!')).toBeVisible({ timeout: 8_000 });
+  await expect(ann.getByTestId('gesture')).toHaveAccessibleName('Hold, swing, let go! Flick up to bowl!');
   await expect(bob.getByRole('button', { name: 'Flick up to bowl!' })).toBeVisible();
   // The host's End game is the only button on any phone.
   expect(await buttonCount(ann)).toBeLessThanOrEqual(1);

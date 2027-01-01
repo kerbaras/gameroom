@@ -94,7 +94,7 @@ export function FlingSurface({ label, flick, heard, disabled: off, send }: {
         className="controller__control"
         data-testid="gesture"
         data-state={disabled ? 'off' : 'open'}
-        aria-label={canSwing ? `${label}. ${flick}` : flick}
+        aria-label={canSwing ? `${label} ${flick}` : flick}
         disabled={disabled}
         // A finger's swipe is read as a flick when it lifts; only an arrow key throws from here.
         onSwipe={(dir) => !path.current && fling(KEY_FLINGS[dir] ?? null)}
