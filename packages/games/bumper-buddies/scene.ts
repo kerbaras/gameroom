@@ -20,10 +20,14 @@ const TUBE = Math.round(BUDDY_R * S);
 /** Going overboard: how far down the water is, how fast a buddy drops to it and so how long the drop takes. */
 const DROP = WALL + 10;
 const GRAVITY = 0.00028;
-const FALL_MS = Math.sqrt(DROP / GRAVITY);
+export const FALL_MS = Math.sqrt(DROP / GRAVITY);
 const RIPPLE_MS = duration(effectClips.ripple);
 /** A bump at least this fast gets a shock ring as well as the impact. */
 const HARD = 1;
+/** The rows of the picture a swimmer's tube keeps to: the score chips lie over the water above them, and who won is said below. */
+export const SWIM = { top: 70, bottom: 220 };
+/** How long a swimmer takes to get round the rim to them. */
+export const ROUND_MS = 1_400;
 
 export interface BuddyView {
   x: number;
@@ -76,6 +80,55 @@ function tri(p: Array<[number, number]>, run: (x: number, y: number, w: number) 
     }
     if (wide) run(from, y, wide);
   }
+}
+
+/**
+ * Where a buddy that left the float at (`x`, `y`) is `age` ms later, as the middle of its tube in the picture: it slides
+ * on outwards and drops to the water. `rim` is the float's radius when it left.
+ */
+function overboard(x: number, y: number, rim: number, age: number): [number, number] {
+  const far = Math.hypot(x, y) || 1;
+  const slide = age * 0.05;
+  const sx = Math.min(W - 20, Math.max(20, Math.round(CX + x * S) + Math.round((x / far) * slide)));
+  const sy = Math.min(H - DROP - 12, Math.round(CY + y * S * Q) + Math.round((y / far) * slide * Q)) + Math.round(GRAVITY * age * age);
+  if (y >= 0) return [sx, sy];
+  // The far side has no room to drop: land clear of the rim, so the float never hides a swimmer.
+  const rx = rim * S + 2;
+  const across = Math.min(1, Math.abs(sx - CX) / rx);
+  const clear = Math.round(CY - (rx * Q + 2) * Math.sqrt(1 - across * across) - TUBE * Q - 8);
+  // It is lifted there over the drop, not all at once.
+  return [sx, sy + Math.round(Math.min(0, clear - sy) * (age / FALL_MS))];
+}
+
+/**
+ * Where a buddy that went overboard at (`x`, `y`) is `age` ms later. Straight out from the float's far or near edge it
+ * would swim under the score chips or under who won, so from there it drops and swims on round the rim, to the first
+ * spot in open water.
+ */
+export function afloat(x: number, y: number, rim: number, age: number): [number, number] {
+  const far = Math.hypot(x, y) || 1;
+  /** The way out turned towards the float's side, all the way at 0. */
+  const turned = (keep: number): [number, number] => {
+    const v = (y / far) * keep;
+    return [(x < 0 ? -far : far) * Math.sqrt(1 - v * v), far * v];
+  };
+  const open = (keep: number) => {
+    const [, sy] = overboard(...turned(keep), rim, FALL_MS);
+    return sy >= SWIM.top && sy <= SWIM.bottom;
+  };
+  let [least, most] = [0, 1];
+  if (open(most)) least = most;
+  else {
+    for (let i = 0; i < 12; i++) {
+      const keep = (least + most) / 2;
+      if (open(keep)) least = keep;
+      else most = keep;
+    }
+  }
+  const [tx, ty] = turned(least);
+  const swum = Math.min(1, age / ROUND_MS);
+  const drift = swum * swum * (3 - 2 * swum);
+  return overboard(x + (tx - x) * drift, y + (ty - y) * drift, rim, Math.min(age, FALL_MS));
 }
 
 /** The lagoon is a map of kit tiles, 15 by 9, sitting 9 px above the picture so the float is in the middle of it. */
@@ -410,19 +463,14 @@ export function createScene(stage: Stage): Scene {
         // How long ago an overboard buddy hit the water: it splashes, then swims where it landed.
         let wet: number | null = null;
         if (b.out !== null) {
-          // Off the edge: keep sliding outwards and drop into the lagoon.
           const age = Math.min(t - b.out, FALL_MS);
-          const far = Math.hypot(b.x, b.y) || 1;
-          // Into the hole: straight down into the water in the middle.
-          const sunk = far < floorAt(b.out - view.startsAt) * view.hole + 0.02;
-          const slide = sunk ? 0 : age * 0.05;
-          sx = Math.min(W - 20, Math.max(20, sx + Math.round((b.x / far) * slide)));
-          sy = Math.min(H - DROP - 12, sy + Math.round((b.y / far) * slide * Q)) + Math.round(GRAVITY * age * age);
-          if (b.y < 0 && !sunk) {
-            // The far side has no room to drop: land clear of the rim, so the float never hides a swimmer.
-            const rx = floorAt(b.out - view.startsAt) * S + 2;
-            const across = Math.min(1, Math.abs(sx - CX) / rx);
-            sy = Math.min(sy, Math.round(CY - (rx * Q + 2) * Math.sqrt(1 - across * across) - TUBE * Q - 8));
+          const rim = floorAt(b.out - view.startsAt);
+          if (Math.hypot(b.x, b.y) < rim * view.hole + 0.02) {
+            // Into the hole: straight down into the water in the middle.
+            sy += Math.round(GRAVITY * age * age);
+          } else {
+            // Off the edge: keep sliding outwards and drop into the lagoon.
+            [sx, sy] = afloat(b.x, b.y, rim, t - b.out);
           }
           if (t - b.out >= FALL_MS) {
             wet = t - b.out - FALL_MS;
