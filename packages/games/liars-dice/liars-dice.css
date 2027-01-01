@@ -46,7 +46,7 @@
 }
 /* What stands on the deck around the bid board: a barrel and a rope, and the chest the round is played for. */
 .ld__stage::before, .ld__stage::after { content: ''; position: absolute; background: center / 100% 100% no-repeat; }
-.ld__stage::before { left: calc(-10 * var(--px)); bottom: calc(-5 * var(--px)); width: calc(40 * var(--px)); height: calc(40 * var(--px)); background-image: url('./art/barrel.png'); }
+.ld__stage::before { left: calc(16 * var(--px)); top: calc(-31 * var(--px)); width: calc(40 * var(--px)); height: calc(40 * var(--px)); background-image: url('./art/barrel.png'); }
 .ld__stage::after { left: calc(-6 * var(--px)); top: calc(-8 * var(--px)); width: calc(16 * var(--px)); height: calc(40 * var(--px)); background-image: url('./art/rope.png'); }
 .ld__loot { position: absolute; right: calc(-4 * var(--px)); top: calc(-16 * var(--px)); width: calc(44 * var(--px)); height: calc(44 * var(--px)); }
 .ld__loot .sprite { position: absolute; inset: 0; width: 100%; }
