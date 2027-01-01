@@ -84,7 +84,7 @@ function Lane({ player, bowler, view, now, lane }: { player: Player; bowler: Bow
       data-bumpers={setupOf(view.lane, view.frame).bumpers?.length ?? 0}
     >
       <span className="bwl__name" style={{ '--letters': [...player.name].length } as CSSProperties}>{player.name}</span>
-      <span className="bwl__lane" ref={lane} role="img" aria-label={player.name}>
+      <span className="bwl__lane" ref={lane}>
         {shot && landed && !settled && (
           <span key={shot.n} className={`bwl__call${shot.after === 0 ? ' bwl__call--big' : ''}`}>
             {callOf(shot)}
