@@ -58,15 +58,18 @@ test('whichever version answers during a deploy, a page finds its script and its
   const live = await build('index-A.js', 'index-A.css');
   // What `keep-old-assets.mjs` leaves: the new build with the files of the one before beside its own.
   const next = await build('index-B.js', 'index-B.css', 'index-A.js', 'index-A.css');
-  const settled = vi.fn();
+  // The site is asked for the new files while it still hands out the page before.
+  const settled = vi.fn(async () => expect(await readFile(join(next, 'index.html'), 'utf8')).toBe(pageOf('index-A.js', 'index-A.css')));
 
   const versions = await rollOut(next, live, settled);
+
+  expect(versions).toHaveLength(3);
 
   expect(await missing(versions)).toEqual([]);
   expect(await readFile(join(versions.at(-1)!, 'index.html'), 'utf8')).toBe(pageOf('index-B.js', 'index-B.css'));
   expect(await readFile(join(next, 'index.html'), 'utf8')).toBe(pageOf('index-B.js', 'index-B.css'));
   // The new page goes out once the site has its files everywhere, and not before.
-  expect(settled).toHaveBeenCalledExactlyOnceWith(['index-B.js', 'index-B.css']);
+  expect(settled).toHaveBeenCalledExactlyOnceWith(['index-B.css', 'index-B.js']);
 });
 
 test('a deploy that changes no page, or has no page before to hand out, goes out at once', async () => {
