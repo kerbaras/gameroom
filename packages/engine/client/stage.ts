@@ -1,4 +1,5 @@
 import { useEffect, useRef, type RefObject } from 'react';
+import * as pixi from 'pixi.js';
 import type { Container, Renderer, Sprite, Texture, TextureSource } from 'pixi.js';
 
 export type { Texture };
@@ -141,11 +142,10 @@ export interface RunningStage {
 }
 
 /**
- * Starts a stage filling `host`, on a canvas of its own. PixiJS is loaded here, on first use, so only a screen that
- * shows a stage downloads it.
+ * Starts a stage filling `host`, on a canvas of its own. PixiJS comes with this module, so it is downloaded with the
+ * first game that draws on a stage, as part of that game's own loading, and by nothing else.
  */
 export async function createStage(host: HTMLElement, options: StageOptions = {}): Promise<RunningStage> {
-  const pixi = await import('pixi.js');
   const asked = options.renderer ?? stageRendererAsked(location.search);
   const resolution = window.devicePixelRatio || 1;
   const canvas = document.createElement('canvas');
