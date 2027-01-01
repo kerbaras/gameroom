@@ -199,3 +199,29 @@ test('Spy Among Us: the clues start without a player whose phone is gone having 
   await expect(tv.getByTestId('spy-call')).toContainText('say one clue', { timeout: 2_000 });
   await expect(tv.getByTestId('spy-seat')).toHaveCount(3);
 });
+
+test('License to Crash: a mate drives the car alone when the other phone of its crew is gone', async ({ browser }) => {
+  test.setTimeout(60_000);
+  const { tv, phone } = await start(browser, 'License to Crash', ['Ann', 'Bob']);
+  const [ann, bob] = [phone('Ann'), phone('Bob')];
+  const wheel = 'Hold a side to steer';
+  await expect(ann.getByLabel(wheel)).toBeVisible({ timeout: 10_000 });
+  await expect(bob.getByLabel('Gas')).toBeVisible();
+  await expect(bob.getByTestId('controller-big')).toHaveText('Lap 1/3', { timeout: 10_000 });
+
+  // Ann has the wheel and Bob the pedals, and Ann's phone goes.
+  await drop(ann);
+  // The race has 120 s on its clock.
+  await tv.waitForTimeout(GONE_MS);
+  await shot(tv, 'license-to-crash');
+  // The wheel is Bob's now, and the car goes without a foot on the gas.
+  await expect(bob.getByLabel(wheel)).toBeVisible({ timeout: 2_000 });
+  await expect(bob.getByLabel('Gas')).toHaveCount(0);
+  await expect(bob.getByText('The car keeps its own speed')).toBeVisible();
+  const car = tv.getByTestId('ltc-car');
+  const x = () => car.evaluate((node) => parseFloat((node as HTMLElement).style.getPropertyValue('--x')));
+  const from = await x();
+  await expect.poll(x, { timeout: 3_000 }).not.toBe(from);
+  // Ann still rides in it.
+  await expect(car.locator('.ltc__rider .avatar')).toHaveCount(2);
+});
