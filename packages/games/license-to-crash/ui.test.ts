@@ -63,4 +63,28 @@ describe('License to Crash on the TV', () => {
       expect(labelY + 0.9).toBeLessThanOrEqual(WORLD_H);
     });
   });
+
+  it.each([
+    ['one CRASH! for two cars that ran into each other', [80, 13], [84.6, 13], 1],
+    ['a CRASH! each for two cars that crashed apart', [40, 13], [120, 70], 2],
+  ] as const)('shows %s', (_, one, other, labels) => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+    playGame(licenseToCrash, 4, (g) => {
+      g.advance(5_000);
+      const view = g.tv();
+      const hitAt = g.now() - view.startsAt;
+      const cars = [one, other].map(([x, y], i) => ({ ...view.cars[i]!, x, y, hitAt }));
+      const stage = document.createElement('div');
+      const root = createRoot(stage);
+      flushSync(() => root.render(createElement(licenseToCrashUi.Tv, { view: { ...view, cars }, players: g.players, now: g.now })));
+      expect(stage.querySelectorAll('.ltc__bang')).toHaveLength(labels);
+      const show = (x: number, y: number) => flushSync(() => root.render(createElement(licenseToCrashUi.Tv, { view: { ...view, cars: [cars[0]!, { ...cars[1]!, x, y }] }, players: g.players, now: g.now })));
+      // Cars that come together share a label from then on: it does not come back as they part.
+      show(one[0] + 3, one[1]);
+      expect(stage.querySelectorAll('.ltc__bang')).toHaveLength(1);
+      show(one[0], one[1] + 40);
+      expect(stage.querySelectorAll('.ltc__bang')).toHaveLength(1);
+      root.unmount();
+    });
+  });
 });
