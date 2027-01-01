@@ -236,3 +236,38 @@ for (const [swipesUp, level, trick] of [[0, 'green-light', 'none'], [1, 'decoys'
     await expect(tv.getByTestId('result')).toHaveCount(4);
   });
 }
+
+test('a phone whose clock is set back mid game still has a fair tap timed', async ({ browser }) => {
+  test.setTimeout(60_000);
+  const { tv, joinUrl } = await openTv(browser);
+  const ann = await openPhone(browser, joinUrl, 'Ann');
+  const bob = await openPhone(browser, joinUrl, 'Bob');
+  await expectSeats(tv, ['Ann', 'Bob']);
+  await chooseGame(ann, 'Reaction Duel');
+  await gesture(ann.getByTestId('gesture'));
+
+  const light = tv.getByTestId('rd-light');
+  const time = bob.getByTestId('controller-big');
+  // Both tap well after green, as people do.
+  const round = async () => {
+    await expect(light).toHaveAttribute('data-state', 'wait', { timeout: 10_000 });
+    await expect(light).toHaveAttribute('data-state', 'go', { timeout: 10_000 });
+    await tv.waitForTimeout(350);
+    await Promise.all([ann, bob].map((phone) => gesture(phone.getByTestId('gesture'))));
+    await expect(light).toHaveAttribute('data-state', 'reveal', { timeout: 10_000 });
+  };
+  await round();
+  await expect(time).toHaveText(/ ms$/);
+
+  // Long enough for the phone to have asked whether its tap arrived: the clock goes back to before that ping.
+  await bob.waitForTimeout(500);
+  await bob.evaluate(() => {
+    const real = Date.now.bind(Date);
+    Date.now = () => real() - 120_000;
+  });
+  // A phone asks the time again as it wakes, which is when its clock gets set.
+  await bob.evaluate(() => void document.dispatchEvent(new Event('visibilitychange')));
+  await round();
+  await expect(time).toHaveText(/ ms$/);
+  expect(parseInt(await time.innerText())).toBeLessThan(1_000);
+});
