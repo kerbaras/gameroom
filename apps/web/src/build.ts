@@ -6,12 +6,18 @@ import { BASE } from './site';
 const MOVED_TO = 'gameroom.build';
 /** Kept by the page's own HTML (`index.html`), which loads the page again when its script or its styles fail to arrive. */
 const BLANK = 'gameroom.blank';
-/** How often a page loads itself again for one build, and how long it waits before each further time, times the tries so far. */
-const MAX_MOVES = 5;
-const MOVE_AGAIN_MS = 5_000;
+/**
+ * How long a page waits before each further time it loads itself again for one build: a second apart first, for a
+ * site that answers from the old files and the new ones by turns, then longer, for one that hands out the old page
+ * for good.
+ */
+const MOVE_AGAIN_MS = [1_000, 5_000, 10_000, 15_000];
 const RETRY_MS = 5_000;
 /** How long a resting room can be on the build before without knowing: a deploy leaves its connections open. */
 const ASK_AGAIN_MS = 10_000;
+/** How soon, and how many times, a page asks again after the site stopped naming a build it could not yet load itself for. */
+const SOON_MS = 1_000;
+const SOON_ASKS = 5;
 
 /** The build a page belongs to: the script its HTML starts, which every build names by its content. */
 export function buildOf(doc: Document): string | undefined {
@@ -39,23 +45,42 @@ export async function liveBuild(
 }
 
 /**
+ * How long it is until the page may load itself again to reach `build`: nothing for a build it has not tried, and
+ * `Infinity` once it has tried as often as it will, or when it cannot remember having tried.
+ */
+export function movesAgainIn(
+  build: string,
+  // Asked for inside the `try`: a browser that blocks storage throws on the read of `sessionStorage` itself.
+  storage: () => Pick<Storage, 'getItem'> = () => sessionStorage,
+  now = Date.now(),
+): number {
+  try {
+    const [moves, at, to] = (storage().getItem(MOVED_TO) ?? '').split(' ');
+    const tries = to === build ? Number(moves) : 0;
+    if (tries === 0) return 0;
+    const wait = MOVE_AGAIN_MS[tries - 1];
+    return wait === undefined ? Infinity : Math.max(0, Number(at) + wait - now);
+  } catch {
+    return Infinity;
+  }
+}
+
+/**
  * Loads the page again to reach `build`. The load can bring the page before back while the site is still settling, so
- * it is tried again, each time after a longer wait and no more than `MAX_MOVES` times for a build: a site that hands
- * out the page before for good must not be asked for it without end. Returns whether it did.
+ * it is tried again, each time after a longer wait and no more than a few times for a build: a site that hands out
+ * the page before for good must not be asked for it without end. Returns whether it did.
  */
 export function moveTo(
   build: string,
   reload: () => void = () => location.reload(),
-  // Asked for inside the `try`: a browser that blocks storage throws on the read of `sessionStorage` itself.
   storage: () => Pick<Storage, 'getItem' | 'setItem'> = () => sessionStorage,
   now = Date.now(),
 ): boolean {
   try {
+    if (movesAgainIn(build, storage, now) > 0) return false;
     const store = storage();
-    const [moves, at, to] = (store.getItem(MOVED_TO) ?? '').split(' ');
-    const tries = to === build ? Number(moves) : 0;
-    if (tries >= MAX_MOVES || (tries > 0 && now - Number(at) < tries * MOVE_AGAIN_MS)) return false;
-    store.setItem(MOVED_TO, `${tries + 1} ${now} ${build}`);
+    const [moves, , to] = (store.getItem(MOVED_TO) ?? '').split(' ');
+    store.setItem(MOVED_TO, `${(to === build ? Number(moves) : 0) + 1} ${now} ${build}`);
   } catch {
     // Storage is blocked, so nothing would stop a second reload: stay on this page.
     return false;
@@ -85,13 +110,27 @@ export function useLiveBuild(status: Status, rest: RoomPhase | null): void {
     if (status !== 'open' || rest === null) return;
     let wanted = true;
     let next: number | undefined;
+    let soon = 0;
     const ask = async () => {
       const build = await liveBuild();
       if (!wanted) return;
       const own = buildOf(document);
-      // Asked of each answer, not of each new one: a load that brought the page before back is tried again later.
-      if (build && own && build !== own) moveTo(build);
-      next = window.setTimeout(ask, build ? ASK_AGAIN_MS : RETRY_MS);
+      let wait = build ? ASK_AGAIN_MS : RETRY_MS;
+      // Asked of each answer, not of each new one: a load that brought the page before back is tried again, and as
+      // soon as it may be, not a whole round later: the room holds a start for every screen that is still on it.
+      if (build && own && build !== own) {
+        const again = moveTo(build) ? 0 : movesAgainIn(build);
+        // A page that cannot remember its loads, or has loaded as often as it will, has nothing to hurry for.
+        if (again > 0 && again < Infinity) {
+          soon = SOON_ASKS;
+          wait = Math.min(again, ASK_AGAIN_MS);
+        }
+      } else if (soon > 0) {
+        // The site named another build a moment ago and not now: it answers from the old files and the new by turns.
+        soon--;
+        wait = SOON_MS;
+      }
+      next = window.setTimeout(ask, wait);
     };
     void ask();
     return () => {
