@@ -94,7 +94,10 @@ interface Level {
   house?: HouseId;
   /** One string per row, `#` for floor. */
   grid: string[];
+  /** The lamp, where the seekers wait and start from. */
   home: Spot;
+  /** Where the hider starts: the room farthest from the lamp. Absent on a round from before hiders started apart. */
+  den?: Spot;
   /** Who hides this round and who still will, by their place in the order they joined. */
   turns: number[];
   /** Seekers who squeezed in, first first. */
@@ -145,6 +148,21 @@ export function vault(rng: () => number, house: House = HOUSES.cottage): { grid:
   for (let i = 0; i < rooms.length; i++) join(rooms[i]!, rooms[(i + 1) % rooms.length]!);
   for (const [a, b] of house.shortcuts) join(rooms[a]!, rooms[b]!);
   return { grid: cells.map((row) => row.map((floor) => (floor ? '#' : '.')).join('')), rooms };
+}
+
+/** How many steps it is from `from` to every tile that can be walked to, by `x,y`. */
+export function stepsFrom(grid: string[], from: Spot): Map<string, number> {
+  const steps = new Map([[`${from.x},${from.y}`, 0]]);
+  const queue = [from];
+  for (const { x, y } of queue) {
+    for (const [dx, dy] of Object.values(STEP)) {
+      const next = { x: x + dx, y: y + dy };
+      if (!isFloor(grid, next.x, next.y) || steps.has(`${next.x},${next.y}`)) continue;
+      steps.set(`${next.x},${next.y}`, steps.get(`${x},${y}`)! + 1);
+      queue.push(next);
+    }
+  }
+  return steps;
 }
 
 /** The phone is tall and the vault is wide, so the phone shows it mirrored along its diagonal, and a hider's swipes turn with it. */
@@ -212,15 +230,18 @@ export const sardines = game({
       const left = before ? Object.values(before.bodies).flatMap(({ waits }, i) => (waits ? [i] : [])) : Array.from({ length: players }, (_, i) => i);
       const turns: number[] = [];
       while (left.length && turns.length < MAX_ROUNDS) turns.push(...left.splice(Math.floor(rng() * left.length), 1));
-      return { house: id, grid, home: pick(rooms, rng), turns, found: [], done: false };
+      const home = pick(rooms, rng);
+      // The hider starts as far from the seekers as the house allows, so one who hardly moves still takes a search to find.
+      const steps = stepsFrom(grid, home);
+      const far = (room: Spot) => steps.get(`${room.x},${room.y}`)!;
+      const den = rooms.reduce((a, b) => (far(b) > far(a) ? b : a));
+      return { house: id, grid, home, den, turns, found: [], done: false };
     },
-    spawn: (index, _count, { home: { x, y }, turns }, _before, { avatar, color }) => ({
-      x, y, fromX: x, fromY: y, movedAt: 0, dir: null, want: null,
-      role: index === turns[0] ? 'hider' : 'seeker',
-      waits: turns.indexOf(index) > 0,
-      gained: 0,
-      look: { avatar, color },
-    }),
+    spawn(index, _count, { home, den = home, turns }, _before, { avatar, color }) {
+      const role = index === turns[0] ? 'hider' : 'seeker';
+      const { x, y } = role === 'hider' ? den : home;
+      return { x, y, fromX: x, fromY: y, movedAt: 0, dir: null, want: null, role, waits: turns.indexOf(index) > 0, gained: 0, look: { avatar, color } };
+    },
     // A phone that dropped cannot tap to stop, so its player stands still until it is back.
     away: stop,
     leave(world, playerId) {
@@ -240,7 +261,7 @@ export const sardines = game({
         const hider = bodies[hiderOf(world)]!;
         if (now < HIDE_MS) return walk(map.grid, hider, now);
         if (now >= HIDE_MS + SEEK_MS) return reveal(world);
-        // A hider who never left the lamp is found by everyone at once.
+        // A hider who is at the lamp when the time is up is found by everyone at once.
         if (t < HIDE_MS) stop(hider);
         else for (const id of searching(world)) walk(map.grid, bodies[id]!, now);
         squeeze(world);

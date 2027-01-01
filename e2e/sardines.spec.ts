@@ -5,6 +5,66 @@ const SHOTS = process.env.SARDINES_SHOTS;
 
 const tileOf = async (player: Locator) => `${await player.getAttribute('data-x')},${await player.getAttribute('data-y')}`;
 
+const WAYS = { up: [0, -1], right: [1, 0], down: [0, 1], left: [-1, 0] } as const;
+type Way = keyof typeof WAYS;
+
+/** The first swipe of the shortest walk from one tile to another, both as `x,y`. */
+function wayTo(grid: string[], from: string, to: string): Way | undefined {
+  const first = new Map<string, Way | undefined>([[from, undefined]]);
+  const queue = [from];
+  for (const tile of queue) {
+    if (tile === to) return first.get(tile);
+    const [x, y] = tile.split(',').map(Number) as [number, number];
+    for (const way of Object.keys(WAYS) as Way[]) {
+      const next = `${x + WAYS[way][0]},${y + WAYS[way][1]}`;
+      if (grid[y + WAYS[way][1]]?.[x + WAYS[way][0]] !== '#' || first.has(next)) continue;
+      first.set(next, first.get(tile) ?? way);
+      queue.push(next);
+    }
+  }
+  throw new Error(`no way from ${from} to ${to}`);
+}
+
+/** Who hides this round, and who seeks, each phone with its row on the TV. */
+async function cast(tv: Page, phones: Page[]) {
+  const rows = tv.getByTestId('sd-player');
+  await expect(tv.locator('[data-testid="sd-player"][data-role="hider"]')).toHaveCount(1);
+  const hiding = await rows.evaluateAll((els) => els.findIndex((el) => el.getAttribute('data-role') === 'hider'));
+  const seekers = phones.flatMap((phone, i) => (i === hiding ? [] : [{ phone, row: rows.nth(i) }]));
+  return { hider: phones[hiding]!, seekers };
+}
+
+/** Swipes a seeker along the shortest way to the hiding spot, which only the hider's phone knows, until they squeeze in. */
+async function seek(tv: Page, hider: Page, { phone, row }: { phone: Page; row: Locator }) {
+  const grid = (await tv.getByTestId('sd-vault').getAttribute('data-grid'))!.split('/');
+  const spot = (await hider.getByTestId('sd-vault').getAttribute('data-spot'))!;
+  let from = '';
+  const until = Date.now() + 40_000;
+  for (;;) {
+    expect(Date.now(), 'the seeker reaches the hiding spot').toBeLessThan(until);
+    // A squeezed player has no place on the TV any more.
+    const at = await row.evaluate((el) => (el.dataset.x === undefined ? null : `${el.dataset.x},${el.dataset.y}`));
+    if (at === null) break;
+    if (at !== from) await gesture(phone.getByTestId('gesture'), wayTo(grid, at, spot));
+    from = at;
+  }
+  await expect(row).toHaveAttribute('data-role', 'squeezed');
+}
+
+/** Plays the rounds that are left with every seeker finding the hider, so none runs out its time. */
+async function finish(tv: Page, phones: Page[]) {
+  while (!(await tv.getByTestId('results').isVisible())) {
+    const hiding = tv.locator('.sd[data-phase="hide"]');
+    const next = await Promise.race([hiding.waitFor().then(() => true), tv.getByTestId('results').waitFor().then(() => false)]);
+    if (!next) return;
+    const { hider, seekers } = await cast(tv, phones);
+    await expect(tv.locator('.sd')).toHaveAttribute('data-phase', 'seek', { timeout: 15_000 });
+    for (const seeker of seekers) await seek(tv, hider, seeker);
+    await expect(tv.locator('.sd')).toHaveAttribute('data-phase', 'reveal');
+    await expect(tv.locator('.sd[data-phase="reveal"]')).toHaveCount(0, { timeout: 10_000 });
+  }
+}
+
 test('Sardines: the hider hides on their phone, seekers walk the dark TV, and finders squeeze in until the results', async ({ browser }) => {
   test.setTimeout(150_000);
   const { tv, joinUrl } = await openTv(browser);
@@ -21,9 +81,8 @@ test('Sardines: the hider hides on their phone, seekers walk the dark TV, and fi
   for (const phone of phones) expect(await buttonCount(phone)).toBeLessThanOrEqual(2);
 
   // Only the hider's phone shows the vault.
-  const hiding = await tv.getByTestId('sd-player').evaluateAll((els) => els.findIndex((el) => el.getAttribute('data-role') === 'hider'));
-  const hider = phones[hiding]!;
-  const seekers = phones.filter((phone) => phone !== hider);
+  const { hider, seekers: seeking } = await cast(tv, phones);
+  const seekers = seeking.map(({ phone }) => phone);
   await expect(hider.getByTestId('sd-vault')).toBeVisible();
   for (const seeker of seekers) {
     await expect(seeker.getByTestId('sd-vault')).toHaveCount(0);
@@ -42,14 +101,17 @@ test('Sardines: the hider hides on their phone, seekers walk the dark TV, and fi
   await expect(hider.getByTestId('gesture')).toHaveCount(0);
   for (const seeker of seekers) await expect(seeker.getByTestId('gesture')).toHaveAccessibleName('Swipe to walk. Tap to stop');
 
-  // Both seekers take the same way and squeeze in, which ends the round.
-  for (const seeker of seekers) await gesture(seeker.getByTestId('gesture'), 'right');
-  await expect(tv.locator('[data-testid="sd-player"][data-role="squeezed"]')).toHaveCount(2, { timeout: 10_000 });
+  // The hider started rooms away from the lamp, so nobody is found as the lights come on.
+  await expect(tv.locator('.sd')).toHaveAttribute('data-phase', 'seek');
+  await expect(tv.locator('[data-testid="sd-player"][data-role="squeezed"]')).toHaveCount(0);
+
+  // Both seekers walk to the hiding spot and squeeze in, which ends the round.
+  for (const seeker of seeking) await seek(tv, hider, seeker);
   await expect(tv.getByTestId('sd-banner')).toHaveText('Packed like sardines!');
   for (const seeker of seekers) await expect(seeker.getByTestId('sd-vault')).toBeVisible();
 
-  // Nobody leaves the lamp in the next rounds, so they end as soon as the lights come on.
-  await expect(tv.getByTestId('results')).toBeVisible({ timeout: 90_000 });
+  await finish(tv, phones);
+  await expect(tv.getByTestId('results')).toBeVisible();
 });
 
 for (const [swipesUp, house, name, cols, rows] of [[0, 'cottage', 'Cottage', 20, 11], [1, 'mansion', 'Mansion', 26, 16], [2, 'blackout', 'Blackout', 20, 11]] as const) {
@@ -71,9 +133,8 @@ for (const [swipesUp, house, name, cols, rows] of [[0, 'cottage', 'Cottage', 20,
     // A room is six tiles wide and five tall, so a house with more of them is a bigger picture.
     expect(await tv.getByTestId('sd-vault').evaluate((vault: HTMLElement) => Number(vault.dataset.cols) / Number(vault.dataset.rows))).toBeCloseTo(cols / rows, 5);
 
-    const hiding = await tv.getByTestId('sd-player').evaluateAll((els) => els.findIndex((el) => el.getAttribute('data-role') === 'hider'));
-    const hider = phones[hiding]!;
-    const seekers = phones.filter((phone) => phone !== hider);
+    const { hider, seekers: seeking } = await cast(tv, phones);
+    const seekers = seeking.map(({ phone }) => phone);
     // The phones are what they are in every house.
     await expect(hider.getByTestId('gesture')).toHaveAccessibleName('Swipe to walk. Tap to stop');
     await expect(hider.getByText('Swipe to a hiding spot, tap to stop')).toBeVisible();
@@ -82,7 +143,7 @@ for (const [swipesUp, house, name, cols, rows] of [[0, 'cottage', 'Cottage', 20,
     if (SHOTS) await hider.screenshot({ path: `${SHOTS}/sardines-${house}-pad-hider.png` });
     await shot('hide');
 
-    // The hider runs right to a wall, then one seeker follows while the other tries the other way.
+    // The hider runs right to a wall, then one seeker walks to the hiding spot while the other tries another way.
     await gesture(hider.getByTestId('gesture'), 'down');
     await expect(hider.getByTestId('controller-big')).toHaveText('Shh!', { timeout: 15_000 });
     for (const seeker of seekers) {
@@ -90,18 +151,19 @@ for (const [swipesUp, house, name, cols, rows] of [[0, 'cottage', 'Cottage', 20,
       await expect(seeker.getByText('Find the hiding spot')).toBeVisible();
     }
     await gesture(seekers[1]!.getByTestId('gesture'), 'left');
-    await gesture(seekers[0]!.getByTestId('gesture'), 'right');
     await tv.waitForTimeout(350);
     await shot('seek');
-    await expect(tv.locator('[data-testid="sd-player"][data-role="squeezed"]')).toHaveCount(1, { timeout: 10_000 });
+    await seek(tv, hider, seeking[0]!);
+    await expect(tv.locator('[data-testid="sd-player"][data-role="squeezed"]')).toHaveCount(1);
     await expect(seekers[0]!.getByText('You squeezed in. 1 still searching')).toBeVisible();
     await shot('found');
 
-    await gesture(seekers[1]!.getByTestId('gesture'), 'right');
-    await expect(tv.getByTestId('sd-banner')).toHaveText('Packed like sardines!', { timeout: 10_000 });
+    await seek(tv, hider, seeking[1]!);
+    await expect(tv.getByTestId('sd-banner')).toHaveText('Packed like sardines!');
     await tv.waitForTimeout(600);
     await shot('reveal');
-    await expect(tv.getByTestId('results')).toBeVisible({ timeout: 90_000 });
+    await finish(tv, phones);
+    await expect(tv.getByTestId('results')).toBeVisible();
   });
 }
 
