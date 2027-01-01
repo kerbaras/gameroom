@@ -15,8 +15,7 @@ export const SKY_H = 58;
 
 const SKY = ['#2a1273', '#40189a', '#6420b4', '#9328bd', '#c935b0', '#f0489c', '#ff6d86', '#ff9a70', '#ffc65e'];
 
-export function paintSky(): HTMLCanvasElement {
-  const c = document.createElement('canvas');
+export function paintSky(c: HTMLCanvasElement): void {
   c.width = SKY_W;
   c.height = SKY_H;
   const g = c.getContext('2d')!;
@@ -58,5 +57,4 @@ export function paintSky(): HTMLCanvasElement {
   };
   ridge(42, 62, 3, '#6a3bbd', '#55309f', '#ffe3f3');
   ridge(25, 41, 9, '#452586', '#381d70', '#f4d8ff');
-  return c;
 }

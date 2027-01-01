@@ -1,4 +1,5 @@
 import { avatarCanvas } from '@tapup/engine/client/avatar';
+import { fitCanvas, layCanvas } from '@tapup/engine/client/screen';
 import { effectCanvas, itemCanvas } from '@tapup/engine/client/sprites';
 import { CELL, X, Y, character, clips, duration, frameAt, type Action, type Avatar } from '@tapup/engine/avatar';
 import { effectClips, itemClip, type Effect } from '@tapup/engine/sprites';
@@ -93,11 +94,13 @@ function chestOf(avatar: Avatar, action: Action, frame: number): readonly [numbe
   return chest;
 }
 
-/** Draws the lake and its gates on a canvas. Flies the players on from the last view so they move every frame. */
-export function createScene(canvas: HTMLCanvasElement) {
+/**
+ * Draws the lake and its gates. Flies the players on from the last view so they move every frame. The flight is painted
+ * on `stage`, the names and scores on `canvas` over it.
+ */
+export function createScene(canvas: HTMLCanvasElement, stage: HTMLCanvasElement) {
   const g = canvas.getContext('2d')!;
-  const stage = document.createElement('canvas');
-  const p = stage.getContext('2d')!;
+  const p = stage.getContext('2d', { alpha: false })!;
   const shown = new Map<string, Shown>();
   const caught = new Set<number>();
   let pops: Pop[] = [];
@@ -166,21 +169,12 @@ export function createScene(canvas: HTMLCanvasElement) {
 
   return {
     draw(view: SceneView, players: Player[], now: number) {
-      const ratio = window.devicePixelRatio || 1;
-      const width = canvas.clientWidth;
-      const height = canvas.clientHeight;
+      const { w: width, h: height } = fitCanvas(canvas);
       if (!width || !height) return;
-      if (canvas.width !== Math.round(width * ratio) || canvas.height !== Math.round(height * ratio)) {
-        canvas.width = Math.round(width * ratio);
-        canvas.height = Math.round(height * ratio);
-      }
       const zoom = Math.max(1, Math.round(height / STAGE_ROWS));
       const w = Math.ceil(width / zoom);
       const h = Math.ceil(height / zoom);
-      if (stage.width !== w || stage.height !== h) {
-        stage.width = w;
-        stage.height = h;
-      }
+      layCanvas(stage, w, h, zoom);
       p.imageSmoothingEnabled = false;
 
       // The server flies in steps; carry on from its last one up to this frame.
@@ -329,10 +323,7 @@ export function createScene(canvas: HTMLCanvasElement) {
       }
       bursts.filter(inFront).forEach(play);
 
-      g.setTransform(ratio, 0, 0, ratio, 0, 0);
-      g.imageSmoothingEnabled = false;
-      g.drawImage(stage, 0, 0, w * zoom, h * zoom);
-
+      g.clearRect(0, 0, width, height);
       const size = Math.max(14, height * 0.032);
       const font = (px: number) => `${px}px Lilita, "Arial Rounded MT Bold", ui-rounded, system-ui, sans-serif`;
       g.font = font(size);

@@ -1,4 +1,5 @@
 import { avatarCanvas } from '@tapup/engine/client/avatar';
+import { fitCanvas, layCanvas } from '@tapup/engine/client/screen';
 import { effectCanvas } from '@tapup/engine/client/sprites';
 import { frameAt, type Avatar } from '@tapup/engine/avatar';
 import { effectClips, type Effect } from '@tapup/engine/sprites';
@@ -86,11 +87,13 @@ const mix = (from: string, to: string, share: number) =>
   `#${[1, 3, 5].map((i) => Math.round(parseInt(from.slice(i, i + 2), 16) * (1 - share) + parseInt(to.slice(i, i + 2), 16) * share).toString(16).padStart(2, '0')).join('')}`;
 const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 
-/** Draws the channel from above, scrolling with the pack. Rides the players on from the last view so they move every frame. */
-export function createScene(canvas: HTMLCanvasElement) {
+/**
+ * Draws the channel from above, scrolling with the pack. Rides the players on from the last view so they move every frame. The bay is
+ * painted on `stage`, the names on `canvas` over it.
+ */
+export function createScene(canvas: HTMLCanvasElement, stage: HTMLCanvasElement) {
   const g = canvas.getContext('2d')!;
-  const stage = document.createElement('canvas');
-  const p = stage.getContext('2d')!;
+  const p = stage.getContext('2d', { alpha: false })!;
   const hits = new Map<string, number>();
   const home = new Set<string>();
   const puffed = new Map<string, number>();
@@ -155,22 +158,13 @@ export function createScene(canvas: HTMLCanvasElement) {
 
   return {
     draw(view: SceneView, players: Player[], now: number) {
-      const ratio = window.devicePixelRatio || 1;
-      const w = canvas.clientWidth;
-      const h = canvas.clientHeight;
+      const { w, h } = fitCanvas(canvas);
       if (!w || !h) return;
-      if (canvas.width !== Math.round(w * ratio) || canvas.height !== Math.round(h * ratio)) {
-        canvas.width = Math.round(w * ratio);
-        canvas.height = Math.round(h * ratio);
-      }
       // Whole-number scale, held back in a tall window so the full channel stays in view.
       const zoom = Math.max(1, Math.min(Math.round(h / ROWS_PX), Math.floor(w / CHANNEL)));
       const vw = Math.ceil(w / zoom);
       const vh = Math.ceil(h / zoom);
-      if (stage.width !== vw || stage.height !== vh) {
-        stage.width = vw;
-        stage.height = vh;
-      }
+      layCanvas(stage, vw, vh, zoom);
       const bay = bayOf(view.bay);
       const shore = SHORES[view.bay ?? 'lagoon'];
       const pxPerMs = PX_PER_MS * bay.pace;
@@ -350,10 +344,7 @@ export function createScene(canvas: HTMLCanvasElement) {
       things.sort((a, b) => a.y - b.y).forEach((thing) => thing.draw());
       for (const burst of bursts) if (burst.name !== 'foam') effect(burst.name, now - burst.at, toX(burst.x), toY(burst.d) - burst.up);
 
-      g.setTransform(ratio, 0, 0, ratio, 0, 0);
-      g.imageSmoothingEnabled = false;
-      g.drawImage(stage, 0, 0, vw * zoom, vh * zoom);
-
+      g.clearRect(0, 0, w, h);
       // Names are lettering, not sprites: drawn at the screen's own sharpness, and stacked where two would run into each other.
       const px = Math.max(14, h * 0.032);
       g.font = `${px}px Lilita, "Arial Rounded MT Bold", ui-rounded, system-ui, sans-serif`;

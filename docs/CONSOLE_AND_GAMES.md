@@ -34,6 +34,7 @@ import { AvatarSprite } from '../../client/avatar';
 - It is an SVG of square pixels: give it a width or a height in CSS and it stays crisp. Its feet stand on the bottom edge, centred.
 - `action` is one of the clips in `packages/engine/avatar/motion.ts`: `idle`, `wave`, `cheer`, `runLeft`/`runRight`/`runUp`/`runDown`, `walk…`, `jump`, `swim`, `climb`, `push`, `punch`, `hit`, `win`, `lose`, `sleep` and more. `clips[action].frames` gives each frame's length in ms and `frameAt(clip, ms)` the frame showing at a time, for a game that drives animation from its own clock.
 - A game that draws on a canvas uses `avatarCanvas(avatar, action, frame)` from the same file: a cached 72 × 72 canvas for `drawImage`.
+- A canvas that fills the TV is paid for by the pixel, on the TV's CPU. `packages/engine/client/screen.ts` sizes both kinds: `layCanvas` for a layer of kit art at the art's own pixels, scaled up by the browser, and `fitCanvas` for the canvas over it that holds what needs the screen's sharpness, such as names. Paint as little as possible on the second.
 - Game logic never needs the art. `packages/engine/avatar` (no DOM) has the type, the lists and `avatarColor(avatar)`; `playGame` gives its test players avatars.
 
 ## Effects, props and cues

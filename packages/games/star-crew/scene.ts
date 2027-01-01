@@ -1,4 +1,5 @@
 import { avatarCanvas } from '@tapup/engine/client/avatar';
+import { fitCanvas, layCanvas } from '@tapup/engine/client/screen';
 import { effectCanvas, itemCanvas } from '@tapup/engine/client/sprites';
 import { CELL, clips, duration, frameAt } from '@tapup/engine/avatar';
 import { effectClips, itemClip, type Effect } from '@tapup/engine/sprites';
@@ -79,9 +80,13 @@ const noise = (n: number) => {
 /** Everyone aboard a ship, in the order they sit. */
 export const aboard = (ship: { crew: string[]; away: string[] }, players: Player[]) => players.filter(({ id }) => ship.crew.includes(id) || ship.away.includes(id));
 
-/** Draws the battle on a canvas. Flies everything on from the last view so it moves every frame. */
-export function createScene(canvas: HTMLCanvasElement) {
+/**
+ * Draws the battle. Flies everything on from the last view so it moves every frame. Space is painted on `space`, and the
+ * ships and foes, whose pixels come in several sizes, on `canvas` over it.
+ */
+export function createScene(canvas: HTMLCanvasElement, space: HTMLCanvasElement) {
   const g = canvas.getContext('2d')!;
+  const b = space.getContext('2d', { alpha: false })!;
   /** Where each ship is drawn: it eases to where the server says, so a late correction slides instead of jumping. */
   const shown = new Map<number, { x: number; y: number; a: number; tilt: number; nudge: number }>();
   /** Each tank's strength when it was first and last drawn, and when it last lost some: it flinches. */
@@ -103,30 +108,27 @@ export function createScene(canvas: HTMLCanvasElement) {
   /** The kit's space scene: its sky, its streaks of light drifting past, and a strip of its moon rock along the bottom. */
   function backdrop(w: number, h: number, ms: number) {
     const px = Math.max(w / SPACE.w, h / SPACE.h);
-    g.fillStyle = INK;
-    g.fillRect(0, 0, w, h);
-    g.save();
-    g.translate((w - SPACE.w * px) / 2, (h - SPACE.h * px) / 2);
-    g.scale(px, px);
+    layCanvas(space, SPACE.w, SPACE.h, px, (w - SPACE.w * px) / 2, (h - SPACE.h * px) / 2);
+    b.fillStyle = INK;
+    b.fillRect(0, 0, SPACE.w, SPACE.h);
     const sky = sheet('space');
-    if (sky) g.drawImage(sky, 0, 0);
+    if (sky) b.drawImage(sky, 0, 0);
     for (let i = 0; i < 82; i++) {
       const x = (((noise(i) * SPACE.w - ms * (0.02 + (i % 4) * 0.035)) % SPACE.w) + SPACE.w) % SPACE.w;
-      g.fillStyle = i % 2 ? '#68e6ff' : '#fff9e4';
-      g.fillRect(Math.round(x), Math.round(noise(i + 200) * SPACE.h), 1 + (i % 6), 1);
+      b.fillStyle = i % 2 ? '#68e6ff' : '#fff9e4';
+      b.fillRect(Math.round(x), Math.round(noise(i + 200) * SPACE.h), 1 + (i % 6), 1);
     }
     const tiles = sheet('terrain-side');
     const far = ms * GROUND_SPEED;
     const first = Math.floor(far / TILE);
     // Flat, top edge showing, and in the dusk: far below the ships and nothing to fly around.
     const [x, y] = moonTile(2 | 4 | 8);
-    g.fillStyle = 'rgb(27 13 60 / 0.45)';
+    b.fillStyle = 'rgb(27 13 60 / 0.45)';
     for (let column = first; tiles && (column - first - 1) * TILE < SPACE.w; column++) {
       const left = Math.round(column * TILE - far);
-      g.drawImage(tiles, x, y, TILE, TILE, left, SPACE.h - TILE, TILE, TILE);
-      g.fillRect(left, SPACE.h - TILE, TILE, TILE);
+      b.drawImage(tiles, x, y, TILE, TILE, left, SPACE.h - TILE, TILE, TILE);
+      b.fillRect(left, SPACE.h - TILE, TILE, TILE);
     }
-    g.restore();
   }
 
   /** Each foe is drawn around the origin, facing left. */
@@ -224,11 +226,8 @@ export function createScene(canvas: HTMLCanvasElement) {
   return {
     /** `now` is server ms. */
     draw(view: SceneView, players: Player[], now: number) {
-      const ratio = Math.min(2, window.devicePixelRatio || 1);
-      const w = Math.round(canvas.clientWidth * ratio);
-      const h = Math.round(canvas.clientHeight * ratio);
+      const { w, h } = fitCanvas(canvas);
       if (!w || !h) return;
-      if (canvas.width !== w || canvas.height !== h) [canvas.width, canvas.height] = [w, h];
       u = Math.min(w / SKY_W, h / SKY_H);
       ox = (w - SKY_W * u) / 2;
       oy = (h - SKY_H * u) / 2;
@@ -241,6 +240,7 @@ export function createScene(canvas: HTMLCanvasElement) {
       last = now;
 
       g.setTransform(1, 0, 0, 1, 0, 0);
+      g.clearRect(0, 0, w, h);
       g.imageSmoothingEnabled = false;
       backdrop(w, h, now % 3_600_000);
       g.setTransform(u, 0, 0, u, ox, oy);

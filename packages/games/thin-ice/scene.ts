@@ -1,4 +1,5 @@
 import { avatarCanvas } from '@tapup/engine/client/avatar';
+import { fitCanvas, layCanvas } from '@tapup/engine/client/screen';
 import { effectCanvas } from '@tapup/engine/client/sprites';
 import { CELL, clips, duration, frameAt, type Action, type Avatar } from '@tapup/engine/avatar';
 import { effectClips, type Effect } from '@tapup/engine/sprites';
@@ -66,10 +67,14 @@ interface Pop {
   born: number;
 }
 
-/** Draws the rink on a canvas that fills the TV. Everything is placed from the newest view and the server clock. */
-export function createScene(canvas: HTMLCanvasElement) {
+/**
+ * Draws the rink. Everything is placed from the newest view and the server clock. The dusk is painted once on `sky`, the
+ * water and the ice that lies still on `lake`, and everything that moves between their pixels on `canvas` over both.
+ */
+export function createScene(canvas: HTMLCanvasElement, lake: HTMLCanvasElement, sky: HTMLCanvasElement) {
   const g = canvas.getContext('2d')!;
-  const sky = paintSky();
+  const l = lake.getContext('2d')!;
+  paintSky(sky);
   const shown = new Map<string, Shown>();
   let round = 0;
   let cracks: number[] = [];
@@ -82,14 +87,9 @@ export function createScene(canvas: HTMLCanvasElement) {
 
   return {
     draw(view: SceneView, players: Player[], now: number) {
-      const dpr = Math.min(2, window.devicePixelRatio || 1);
-      const w = canvas.clientWidth;
-      const h = canvas.clientHeight;
-      if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
-        canvas.width = Math.round(w * dpr);
-        canvas.height = Math.round(h * dpr);
-      }
-      g.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const { w, h } = fitCanvas(canvas);
+      if (!w || !h) return;
+      g.clearRect(0, 0, w, h);
       g.imageSmoothingEnabled = false;
       const dt = Math.min(0.05, Math.max(0, now - lastNow) / 1000);
       lastNow = now;
@@ -106,7 +106,7 @@ export function createScene(canvas: HTMLCanvasElement) {
       const top = h * 0.32;
       // Tiles are the kit's square ones, sized so a kit pixel covers a whole number of quarter screen pixels.
       const fit = Math.min((h * 0.965 - top) / view.rows, (w * 0.79) / view.cols) / TILE;
-      unit = Math.max(1, Math.floor(fit * dpr * 4)) / (dpr * 4);
+      unit = Math.max(1, Math.floor(fit * 4)) / 4;
       const th = unit * TILE;
       const tw = th;
       const left = Math.round((w - tw * view.cols) / 2);
@@ -130,25 +130,36 @@ export function createScene(canvas: HTMLCanvasElement) {
       const p = h / 216;
       const shore = Math.round((h * SKY_H) / 216);
       const scale = Math.max(w / SKY_W, shore / SKY_H);
-      g.drawImage(sky, (w - SKY_W * scale) / 2, shore - SKY_H * scale, SKY_W * scale, SKY_H * scale);
+      layCanvas(sky, SKY_W, SKY_H, scale, (w - SKY_W * scale) / 2, shore - SKY_H * scale);
+      // The lake is laid on the rink's own grid, this many tiles out from it, so a hole shows the same water.
+      const aside = Math.ceil(left / tw);
+      const above = Math.ceil((rinkTop - shore) / th);
+      const lakeTop = rinkTop - above * th;
+      layCanvas(lake, Math.ceil(w / tw + 1) * TILE, Math.ceil((h - lakeTop) / th) * TILE, unit, left - aside * tw, lakeTop);
+      g.save();
+      g.beginPath();
+      g.rect(0, 0, w, lakeTop);
+      g.clip();
       for (const [i, across] of CLOUDS.entries()) {
         const x = ((across + now / (140_000 + i * 30_000)) % 1.2) * w - w * 0.1;
         stamp('terrain-props', fixture.cell('cloud', now), fixture.pivot, x, shore * (0.5 + 0.12 * i), FAR);
       }
-      // The kit's lagoon, its four variants in turn, on the rink's own grid so a hole shows the same water.
+      g.restore();
+      // The kit's lagoon, its four variants in turn.
+      l.clearRect(0, 0, lake.width, lake.height);
       const waves = sheet(WATER_SHEETS[Math.floor(now / WAVE_MS) % WATER_SHEETS.length]!);
       if (waves) {
         const [sx, sy, sw, sh] = tile('lagoon', 15);
-        for (let y = rinkTop - Math.ceil((rinkTop - shore) / th) * th; y < h; y += th) {
-          for (let x = left - Math.ceil(left / tw) * tw; x < w; x += tw) g.drawImage(waves, sx, sy, sw, sh, x, y, tw, th);
+        for (let y = 0; y < lake.height; y += TILE) {
+          for (let x = 0; x < lake.width; x += TILE) l.drawImage(waves, sx, sy, sw, sh, x, y, TILE, TILE);
         }
       }
       // Dusk on the water: deeper towards the viewer.
-      const dusk = g.createLinearGradient(0, shore, 0, h);
+      const dusk = l.createLinearGradient(0, (shore - lakeTop) / unit, 0, (h - lakeTop) / unit);
       dusk.addColorStop(0, DUSK[0]);
       dusk.addColorStop(1, DUSK[1]);
-      g.fillStyle = dusk;
-      g.fillRect(0, shore, w, h - shore);
+      l.fillStyle = dusk;
+      l.fillRect(0, (shore - lakeTop) / unit, lake.width, lake.height);
       // A snowy bank of the kit's frost with its pines and rocks.
       const bank = TILE * unit * FAR;
       for (let x = 0; x < w; x += bank) stamp('terrain-top', tile('frost', 11), [0, TILE * 0.6], x, shore, FAR);
@@ -157,6 +168,11 @@ export function createScene(canvas: HTMLCanvasElement) {
       // ---------- ice ----------
       // Thin ice starts as far along as thick ice with the same number of cracks left to take.
       const worn = CRACKS - (view.cracks ?? CRACKS);
+      const breaking = (cx: number, cy: number) => {
+        const goneAt = cx >= 0 && cx < view.cols && view.tiles[cy * view.cols + cx]?.[1];
+        return !!goneAt && now < goneAt + SINK_MS + FLOAT_MS;
+      };
+      const besideBreak = (cx: number, cy: number) => breaking(cx - 1, cy) || [-1, 0, 1].some((dx) => breaking(cx + dx, cy - 1));
       view.tiles.forEach(([n, goneAt], i) => {
         const [cx, cy] = [i % view.cols, Math.floor(i / view.cols)];
         const x = left + cx * tw;
@@ -165,7 +181,10 @@ export function createScene(canvas: HTMLCanvasElement) {
         cracks[i] = n;
         if (!goneAt) {
           const ice = floe(n + worn, worn > 0);
-          if (ice) g.drawImage(ice, x, y, tw, th);
+          if (!ice) return;
+          // One next to a floe on its way down hides the edge of the pieces, so it is painted over them.
+          if (besideBreak(cx, cy)) g.drawImage(ice, x, y, tw, th);
+          else l.drawImage(ice, (aside + cx) * TILE, (above + cy) * TILE);
           return;
         }
         if (now > goneAt + SINK_MS) {

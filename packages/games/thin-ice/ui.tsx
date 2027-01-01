@@ -38,11 +38,13 @@ export const thinIceUi: GameUi<TvView> = {
   Tv({ view, players, now }) {
     useTicker();
     const canvas = useRef<HTMLCanvasElement>(null);
+    const lake = useRef<HTMLCanvasElement>(null);
+    const sky = useRef<HTMLCanvasElement>(null);
     // The canvas draws every frame from whatever the newest view and player list are.
     const latest = useRef({ view, players, now });
     latest.current = { view, players, now };
     useEffect(() => {
-      const scene = createScene(canvas.current!);
+      const scene = createScene(canvas.current!, lake.current!, sky.current!);
       let frame = requestAnimationFrame(function draw() {
         const { view, players, now } = latest.current;
         scene.draw(view, players, now());
@@ -76,6 +78,8 @@ export const thinIceUi: GameUi<TvView> = {
     }, [banner]);
     return (
       <div className="ti">
+        <canvas ref={sky} className="ti__layer" aria-hidden />
+        <canvas ref={lake} className="ti__layer" aria-hidden />
         <canvas
           ref={canvas}
           className="ti__lake"

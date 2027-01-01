@@ -1,4 +1,5 @@
 .pln { flex: 1; position: relative; overflow: hidden; background: #5b3f93; color: #fff; font-family: var(--font-display); }
+.pln__dusk { position: absolute; top: 0; left: 0; display: block; }
 .pln__sky { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .pln__board { position: absolute; top: 2.2vh; left: 1.5vw; right: 1.5vw; list-style: none; display: flex; flex-wrap: wrap; justify-content: center; gap: 0.8vw; }
 .pln__flier {

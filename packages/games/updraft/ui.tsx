@@ -25,11 +25,12 @@ export const updraftUi: GameUi<TvView> = {
   Tv({ view, players, now }) {
     useTicker();
     const canvas = useRef<HTMLCanvasElement>(null);
+    const stage = useRef<HTMLCanvasElement>(null);
     // The canvas draws every frame from whatever the newest view and player list are.
     const latest = useRef({ view, players, now });
     latest.current = { view, players, now };
     useEffect(() => {
-      const scene = createScene(canvas.current!);
+      const scene = createScene(canvas.current!, stage.current!);
       let frame = requestAnimationFrame(function draw() {
         const { view, players, now } = latest.current;
         scene.draw(view, players, now());
@@ -45,6 +46,7 @@ export const updraftUi: GameUi<TvView> = {
     const board = players.filter((p) => p.id in view.flyers).sort((a, b) => view.flyers[b.id]!.score - view.flyers[a.id]!.score);
     return (
       <div className="ud">
+        <canvas ref={stage} className="ud__stage" aria-hidden />
         <canvas
           ref={canvas}
           className="ud__sky"

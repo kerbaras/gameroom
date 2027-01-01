@@ -11,11 +11,12 @@ export const paperPlanesUi: GameUi<SceneView> = {
   Tv({ view, players, now }) {
     useTicker();
     const canvas = useRef<HTMLCanvasElement>(null);
+    const dusk = useRef<HTMLCanvasElement>(null);
     // The canvas draws every frame from whatever the newest view and player list are.
     const latest = useRef({ view, players, now });
     latest.current = { view, players, now };
     useEffect(() => {
-      const scene = createScene(canvas.current!);
+      const scene = createScene(canvas.current!, dusk.current!);
       let frame = requestAnimationFrame(function draw() {
         const { view, players, now } = latest.current;
         scene.draw(view, players, now());
@@ -29,6 +30,7 @@ export const paperPlanesUi: GameUi<SceneView> = {
     const banner = view.over ? 'Splashdown!' : t < view.startsAt ? `${secondsLeft(view.startsAt, t)}` : t < view.startsAt + 900 ? 'Throw!' : '';
     return (
       <div className="pln">
+        <canvas ref={dusk} className="pln__dusk" aria-hidden />
         <canvas ref={canvas} className="pln__sky" data-testid="pln-sky" data-sky={view.sky ?? 'lakeside'} />
         <ol className="pln__board">
           {board.map((p) => {

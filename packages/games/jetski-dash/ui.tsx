@@ -12,11 +12,12 @@ export const jetskiDashUi: GameUi<SceneView> = {
   Tv({ view, players, now }) {
     useTicker();
     const canvas = useRef<HTMLCanvasElement>(null);
+    const stage = useRef<HTMLCanvasElement>(null);
     // The canvas draws every frame from whatever the newest view and player list are.
     const latest = useRef({ view, players, now });
     latest.current = { view, players, now };
     useEffect(() => {
-      const scene = createScene(canvas.current!);
+      const scene = createScene(canvas.current!, stage.current!);
       let frame = requestAnimationFrame(function draw() {
         const { view, players, now } = latest.current;
         scene.draw(view, players, now());
@@ -33,6 +34,7 @@ export const jetskiDashUi: GameUi<SceneView> = {
     const banner = view.final ? 'Finish!' : t < view.startsAt ? `${secondsLeft(view.startsAt, t)}` : t < view.startsAt + 900 ? 'Go!' : '';
     return (
       <div className="jd">
+        <canvas ref={stage} className="jd__water" aria-hidden />
         <canvas ref={canvas} className="jd__bay" data-testid="jd-bay" data-bay={view.bay ?? 'lagoon'} />
         <ol className="jd__board">
           {board.map((p) => (

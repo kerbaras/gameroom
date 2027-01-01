@@ -21,6 +21,7 @@
     "./client/fit": "./client/fit.ts",
     "./client/gestures": "./client/gestures.tsx",
     "./client/pixel-art": "./client/pixel-art.ts",
+    "./client/screen": "./client/screen.ts",
     "./client/sprites": "./client/sprites.tsx"
   },
   "dependencies": {

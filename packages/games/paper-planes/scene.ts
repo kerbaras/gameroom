@@ -1,4 +1,5 @@
 import { avatarCanvas } from '@tapup/engine/client/avatar';
+import { fitCanvas, layCanvas } from '@tapup/engine/client/screen';
 import { CELL, clips, frameAt, type Action, type Avatar } from '@tapup/engine/avatar';
 import type { Player } from '@tapup/shared/protocol';
 import { buildCourse, CEILING, climbOf, isRock, RING_R, skyOf, STALL_SPEED, STEP_MS, STORM_R, stepPlane, type Mark, type Plane, type Sky, type SkyId } from './logic';
@@ -92,9 +93,13 @@ const noise = (n: number) => {
   return x - Math.floor(x);
 };
 
-/** Draws the glide from the side. Flies the planes on from the last view so they move every frame. */
-export function createScene(canvas: HTMLCanvasElement) {
+/**
+ * Draws the glide from the side. Flies the planes on from the last view so they move every frame. The sky is painted on
+ * `dusk`, and everything in front of it on `canvas`.
+ */
+export function createScene(canvas: HTMLCanvasElement, dusk: HTMLCanvasElement) {
   const g = canvas.getContext('2d')!;
+  const b = dusk.getContext('2d')!;
   const seenOf = new Map<string, { rings: number; storms: number; scrapes: number; scrapedAt: number; down: boolean; boostUntil: number }>();
   let fx: Fx[] = [];
   let pops: Pop[] = [];
@@ -123,29 +128,22 @@ export function createScene(canvas: HTMLCanvasElement) {
     g.imageSmoothingEnabled = true;
   }
 
-  /** The painted dusk, tiled mirror to mirror so it can slide by for ever. */
+  /** The painted dusk, tiled mirror to mirror so it can slide by for ever, down to the water. */
   function backdrop(w: number, h: number, slid: number) {
-    g.fillStyle = '#5b3f93';
-    g.fillRect(0, 0, w, h);
     const art = sprite('dusk');
     if (!art) return;
-    const scale = Math.max(w / art.naturalWidth, (h * WATER) / (art.naturalHeight * ART_SHORE));
-    const width = Math.ceil(art.naturalWidth * scale);
-    const height = art.naturalHeight * scale;
-    const top = h * WATER - height * ART_SHORE;
-    const first = Math.floor(slid / width);
-    for (let i = first; (i - first) * width - (slid - first * width) < w; i++) {
-      const x = Math.round(i * width - slid);
-      g.save();
-      if (i % 2) {
-        g.translate(x + width, top);
-        g.scale(-1, 1);
-      } else {
-        g.translate(x, top);
-      }
-      g.drawImage(art, 0, 0, width + 1, height);
-      g.restore();
+    const { naturalWidth: width, naturalHeight: height } = art;
+    const scale = Math.max(w / width, (h * WATER) / (height * ART_SHORE));
+    // The layer is painted in whole pixels of the art, and moved by what is left over.
+    const from = Math.floor(slid / scale);
+    layCanvas(dusk, Math.ceil(w / scale) + 1, Math.ceil(height * ART_SHORE), scale, Math.round(from * scale - slid), h * WATER - height * ART_SHORE * scale);
+    for (let i = Math.floor(from / width); i * width - from < dusk.width; i++) {
+      const x = i * width - from;
+      if (i % 2) b.setTransform(-1, 0, 0, 1, x + width, 0);
+      else b.setTransform(1, 0, 0, 1, x, 0);
+      b.drawImage(art, 0, 0);
     }
+    b.setTransform(1, 0, 0, 1, 0, 0);
   }
 
   /** A folded paper dart in the player's colour, nose to the right, its middle at the origin. */
@@ -187,14 +185,9 @@ export function createScene(canvas: HTMLCanvasElement) {
 
   return {
     draw(view: SceneView, players: Player[], now: number) {
-      const ratio = window.devicePixelRatio || 1;
-      const w = canvas.clientWidth;
-      const h = canvas.clientHeight;
-      if (canvas.width !== Math.round(w * ratio) || canvas.height !== Math.round(h * ratio)) {
-        canvas.width = Math.round(w * ratio);
-        canvas.height = Math.round(h * ratio);
-      }
-      g.setTransform(ratio, 0, 0, ratio, 0, 0);
+      const { w, h } = fitCanvas(canvas);
+      if (!w || !h) return;
+      g.clearRect(0, 0, w, h);
       const sky = skyOf(view.sky);
       if (view.seed !== seed) {
         seed = view.seed;
@@ -229,8 +222,8 @@ export function createScene(canvas: HTMLCanvasElement) {
 
       // A storm front dims the dusk and rains across it, slanted the way the planes are flying.
       if (sky.rain) {
-        g.fillStyle = 'rgb(38 28 84 / 0.42)';
-        g.fillRect(0, 0, w, h * WATER);
+        b.fillStyle = 'rgb(38 28 84 / 0.42)';
+        b.fillRect(0, 0, dusk.width, dusk.height);
         g.lineCap = 'round';
         g.lineWidth = Math.max(1, h * 0.003);
         for (let i = 0; i < 90; i++) {

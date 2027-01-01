@@ -17,11 +17,12 @@ export const starCrewUi: GameUi<TvView> = {
     // For a moment after a deploy a new page can still hear from the server before it, whose ships have neither.
     const view = { ...sent, ships: sent.ships.map((ship, i) => ({ ...ship, id: ship.id ?? i, away: ship.away ?? [] })) };
     const canvas = useRef<HTMLCanvasElement>(null);
+    const space = useRef<HTMLCanvasElement>(null);
     // The canvas draws every frame from whatever the newest view and player list are.
     const latest = useRef({ view, players, now });
     latest.current = { view, players, now };
     useEffect(() => {
-      const scene = createScene(canvas.current!);
+      const scene = createScene(canvas.current!, space.current!);
       let frame = requestAnimationFrame(function draw() {
         const { view, players, now } = latest.current;
         scene.draw(view, players, now());
@@ -39,6 +40,7 @@ export const starCrewUi: GameUi<TvView> = {
       phase === 'ready' ? `${left}` : phase === 'over' ? 'Mission complete!' : phase === 'swap' ? 'Swap seats!' : t - (until - 24_000) < 900 ? 'Go!' : incoming ? 'Boss!' : '';
     return (
       <div className="sc" data-phase={phase} data-sector={view.sector ?? 'patrol'} data-boss={view.foes.find(([, kind]) => KINDS[kind!] === 'boss')?.[6]}>
+        <canvas ref={space} className="sc__space" aria-hidden />
         <canvas ref={canvas} className="sc__sky" data-testid="sc-sky" />
         <p className="sc__wave" data-testid="sc-wave">
           Wave {Math.min(WAVES, wave + 1)}/{WAVES}
