@@ -3,6 +3,7 @@ import type { GameUi } from '@tapup/engine/game-sdk';
 import { AvatarSprite } from '@tapup/engine/client/avatar';
 import { useTicker } from '@tapup/engine/client/clock';
 import { useFit } from '@tapup/engine/client/fit';
+import { stageLegacyAsked, useStage } from '@tapup/engine/client/stage';
 import { CRACKS, ROUNDS } from './logic';
 import { createScene, type SceneView } from './scene';
 import './thin-ice.css';
@@ -34,23 +35,63 @@ const how = ({ cracks = CRACKS, tiles, startsAt }: SceneView) =>
       : 'Swipe to hop, tap to stomp. Every step cracks the ice.';
 const secondsLeft = (until: number, now: number) => Math.max(0, Math.ceil((until - now) / 1000));
 
-export const thinIceUi: GameUi<TvView> = {
-  Tv({ view, players, now }) {
-    useTicker();
-    const canvas = useRef<HTMLCanvasElement>(null);
-    // The canvas draws every frame from whatever the newest view and player list are.
-    const latest = useRef({ view, players, now });
-    latest.current = { view, players, now };
-    useEffect(() => {
+type TvProps = Parameters<GameUi<TvView>['Tv']>[0];
+
+/** The scene draws every frame from whatever the newest view and player list are. */
+function useLatest(props: TvProps) {
+  const latest = useRef(props);
+  latest.current = props;
+  return latest;
+}
+
+/** What the tests read off the lake, whichever way it is drawn. */
+const lakeFacts = ({ cols, rows, cracks, tiles, startsAt }: TvView) => ({
+  'data-cols': cols,
+  'data-rows': rows,
+  'data-cracks': cracks,
+  'data-holes': tiles.flatMap(([, goneAt], i) => (goneAt && goneAt < startsAt ? [i] : [])).join(' '),
+});
+
+function Lake(props: TvProps) {
+  const latest = useLatest(props);
+  const lake = useStage((stage) => {
+    const scene = createScene(stage);
+    return () => {
+      const { view, players, now } = latest.current;
+      scene.draw(view, players, now());
+    };
+  }, { background: '#30239a' });
+  return <div ref={lake} className="ti__lake" data-testid="ti-lake" {...lakeFacts(props.view)} />;
+}
+
+/** TEMPORARY, with `legacy-scene.ts`: the drawing from before the stage, fetched only by `?stage=legacy`. */
+function LegacyLake(props: TvProps) {
+  const latest = useLatest(props);
+  const canvas = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    let frame = 0;
+    let gone = false;
+    import('./legacy-scene').then(({ createScene }) => {
+      if (gone) return;
       const scene = createScene(canvas.current!);
-      let frame = requestAnimationFrame(function draw() {
+      frame = requestAnimationFrame(function draw() {
         const { view, players, now } = latest.current;
         scene.draw(view, players, now());
         frame = requestAnimationFrame(draw);
       });
-      return () => cancelAnimationFrame(frame);
-    }, []);
+    }, console.error);
+    return () => {
+      gone = true;
+      cancelAnimationFrame(frame);
+    };
+  }, []);
+  return <canvas ref={canvas} className="ti__lake" data-testid="ti-lake" data-renderer="legacy" {...lakeFacts(props.view)} />;
+}
 
+export const thinIceUi: GameUi<TvView> = {
+  Tv(props) {
+    const { view, players, now } = props;
+    useTicker();
     // A banner wider than the TV is scaled down to fit it.
     const words = useRef<HTMLSpanElement>(null);
     const [fit, setFit] = useState(1);
@@ -76,15 +117,7 @@ export const thinIceUi: GameUi<TvView> = {
     }, [banner]);
     return (
       <div className="ti">
-        <canvas
-          ref={canvas}
-          className="ti__lake"
-          data-testid="ti-lake"
-          data-cols={view.cols}
-          data-rows={view.rows}
-          data-cracks={view.cracks}
-          data-holes={view.tiles.flatMap(([, goneAt], i) => (goneAt && goneAt < view.startsAt ? [i] : [])).join(' ')}
-        />
+{stageLegacyAsked() ? <LegacyLake {...props} /> : <Lake {...props} />}
         <ol className={`ti__board${cast.length > PILL_ROW ? ' ti__board--full' : ''}`}>
           {cast.map((p) => {
             const k = view.skaters[p.id]!;

@@ -91,3 +91,19 @@ export function floe(cracks: number, thin = false): HTMLCanvasElement | undefine
   }
   return floes[n];
 }
+
+const quarters = new Map<string, HTMLCanvasElement>();
+/** One quarter of a floe, for the pieces it breaks into: `qx` and `qy` are 0 or 1, from its top left. */
+export function floeQuarter(cracks: number, thin: boolean, qx: 0 | 1, qy: 0 | 1): HTMLCanvasElement | undefined {
+  const whole = floe(cracks, thin);
+  if (!whole) return undefined;
+  const key = `${cracks}:${thin}:${qx}:${qy}`;
+  let quarter = quarters.get(key);
+  if (!quarter) {
+    quarter = document.createElement('canvas');
+    quarter.width = quarter.height = TILE / 2;
+    quarter.getContext('2d')!.drawImage(whole, (-qx * TILE) / 2, (-qy * TILE) / 2);
+    quarters.set(key, quarter);
+  }
+  return quarter;
+}
