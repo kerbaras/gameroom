@@ -1,6 +1,6 @@
 import { useEffect, useRef, type RefObject } from 'react';
 import * as pixi from 'pixi.js';
-import type { Container, Renderer, Sprite, Texture, TextureSource } from 'pixi.js';
+import type { Container, RenderTexture, Renderer, Sprite, Texture, TextureSource } from 'pixi.js';
 
 export type { Texture };
 
@@ -63,6 +63,13 @@ export interface Put {
   /** Multiplies the picture's colours: `0xffffff` leaves them. */
   tint?: number;
   alpha?: number;
+  /**
+   * Shows only what falls inside this box of the screen, as [x, y, w, h] in CSS pixels: for a cut that moves every
+   * frame. Not for a picture that is turned or mirrored.
+   */
+  clip?: readonly [x: number, y: number, w: number, h: number];
+  /** `erase` removes what the layer holds under the picture, by the picture's own alpha: see `Stage.layer`. */
+  blend?: 'erase';
 }
 
 export interface TextStyle {
@@ -97,8 +104,16 @@ export interface Stage {
   text(text: string, x: number, y: number, style: TextStyle): void;
   /** A loaded image, or a cached canvas, as a texture: `pixelated` keeps pixel art's hard edges. */
   image(source: HTMLImageElement | HTMLCanvasElement, pixelated?: boolean): Texture;
+  /** Says a canvas already given to `image` was painted again, so the screen shows its new picture. */
+  repainted(source: HTMLCanvasElement): void;
   /** The part of a pixel art sheet at (x, y), `w` by `h` of its own pixels. */
-  part(sheet: HTMLImageElement, x: number, y: number, w: number, h: number): Texture;
+  part(sheet: HTMLImageElement | HTMLCanvasElement, x: number, y: number, w: number, h: number): Texture;
+  /**
+   * Everything `draw` puts is composed off screen, then put over the stage as one picture, `alpha` strong. Inside it
+   * a put with `blend: 'erase'` cuts a hole through what the layer holds so far and nothing else: overlapping holes
+   * in a sheet of darkness, say.
+   */
+  layer(draw: () => void, alpha?: number): void;
   /**
    * A texture `w` by `h` CSS pixels, painted once with Canvas 2D and kept under `key` while frames keep asking for
    * it: for gradients, curves and anything else drawn rather than loaded. Put what it depends on in the key.
@@ -166,9 +181,24 @@ export async function createStage(host: HTMLElement, options: StageOptions = {})
   host.append(canvas);
   const kind: StageRenderer = renderer.type === pixi.RendererType.CANVAS ? 'canvas' : 'webgl';
 
-  const root: Container = new pixi.Container();
-  const pool: Sprite[] = [];
-  let used = 0;
+  /** Somewhere sprites are put: the screen, or a layer composed off screen into `target`. */
+  interface Surface {
+    container: Container;
+    pool: Sprite[];
+    used: number;
+    target?: RenderTexture;
+  }
+  const surface = (target?: RenderTexture): Surface => ({ container: new pixi.Container(), pool: [], used: 0, target });
+  const hideUnused = ({ pool, used }: Surface) => {
+    for (let i = used; i < pool.length && pool[i]!.visible; i++) pool[i]!.visible = false;
+  };
+  const screen = surface();
+  let on = screen;
+  const layers: Surface[] = [];
+  let layersUsed = 0;
+  /** Textures for clipped puts, cut afresh every frame. */
+  const cuts: Texture[] = [];
+  let cutsUsed = 0;
 
   const sources = new Set<TextureSource>();
   const own = <S extends TextureSource>(source: S): S => {
@@ -181,7 +211,7 @@ export async function createStage(host: HTMLElement, options: StageOptions = {})
   };
   const painted = keptWhileUsed<Texture>(endTexture);
   const loaded = new WeakMap<HTMLImageElement | HTMLCanvasElement, Texture>();
-  const parts = new WeakMap<HTMLImageElement, Map<string, Texture>>();
+  const parts = new WeakMap<HTMLImageElement | HTMLCanvasElement, Map<string, Texture>>();
   const probe = document.createElement('canvas').getContext('2d')!;
   // Text painted before the display font arrived is in the wrong letters: paint it again.
   const onFonts = () => painted.clear();
@@ -196,13 +226,35 @@ export async function createStage(host: HTMLElement, options: StageOptions = {})
       return height;
     },
     put(texture, x, y, w, h, how) {
-      let sprite = pool[used];
+      let ox = how?.ox ?? 0;
+      let oy = how?.oy ?? 0;
+      if (how?.clip) {
+        const [cx, cy, cw, ch] = how.clip;
+        const left = Math.max(x + ox, cx);
+        const top = Math.max(y + oy, cy);
+        const right = Math.min(x + ox + w, cx + cw);
+        const bottom = Math.min(y + oy + h, cy + ch);
+        if (right <= left || bottom <= top) return;
+        let cut = cuts[cutsUsed];
+        if (!cut) cuts.push((cut = new pixi.Texture({ dynamic: true })));
+        cutsUsed += 1;
+        const from = texture.frame;
+        cut.source = texture.source;
+        cut.frame.x = from.x + ((left - x - ox) / w) * from.width;
+        cut.frame.y = from.y + ((top - y - oy) / h) * from.height;
+        cut.frame.width = ((right - left) / w) * from.width;
+        cut.frame.height = ((bottom - top) / h) * from.height;
+        cut.update();
+        texture = cut;
+        [x, y, w, h, ox, oy] = [left, top, right - left, bottom - top, 0, 0];
+      }
+      let sprite = on.pool[on.used];
       if (!sprite) {
         sprite = new pixi.Sprite();
-        pool.push(sprite);
-        root.addChild(sprite);
+        on.pool.push(sprite);
+        on.container.addChild(sprite);
       }
-      used += 1;
+      on.used += 1;
       const sx = w / texture.width;
       const sy = h / texture.height;
       sprite.texture = texture;
@@ -210,9 +262,10 @@ export async function createStage(host: HTMLElement, options: StageOptions = {})
       sprite.position.set(x, y);
       sprite.scale.set(sx, sy);
       sprite.rotation = how?.rotate ?? 0;
-      sprite.pivot.set(-(how?.ox ?? 0) / sx, -(how?.oy ?? 0) / sy);
+      sprite.pivot.set(-ox / sx, -oy / sy);
       sprite.tint = how?.tint ?? 0xffffff;
       sprite.alpha = how?.alpha ?? 1;
+      sprite.blendMode = how?.blend ?? 'normal';
     },
     fill(color, x, y, w, h, how) {
       stage.put(pixi.Texture.WHITE, x, y, w, h, { ...how, tint: color });
@@ -250,6 +303,22 @@ export async function createStage(host: HTMLElement, options: StageOptions = {})
         loaded.set(source, texture);
       }
       return texture;
+    },
+    repainted(source) {
+      loaded.get(source)?.source.update();
+    },
+    layer(draw, alpha) {
+      let layer = layers[layersUsed];
+      if (!layer) layers.push((layer = surface(pixi.RenderTexture.create({ width, height, resolution }))));
+      layersUsed += 1;
+      layer.target!.resize(width, height, resolution);
+      const under = on;
+      on = layer;
+      layer.used = 0;
+      draw();
+      hideUnused(layer);
+      on = under;
+      stage.put(layer.target!, 0, 0, width, height, { alpha });
     },
     part(sheet, x, y, w, h) {
       let cut = parts.get(sheet);
@@ -290,15 +359,29 @@ export async function createStage(host: HTMLElement, options: StageOptions = {})
         height = h;
         renderer.resize(w, h);
       }
-      used = 0;
+      screen.used = 0;
+      layersUsed = 0;
+      cutsUsed = 0;
       draw();
-      for (let i = used; i < pool.length && pool[i]!.visible; i++) pool[i]!.visible = false;
-      renderer.render(root);
+      hideUnused(screen);
+      // A layer inside a layer was started after it and is composed before it.
+      for (let i = layersUsed - 1; i >= 0; i--) {
+        const { container, target } = layers[i]!;
+        renderer.render({ container, target, clearColor: [0, 0, 0, 0] });
+        // Pixi's canvas renderer remembers one blend for all its canvases: a layer left on `erase` would erase its own
+        // next frame.
+        if (kind === 'canvas') (target!.source.resource as HTMLCanvasElement).getContext('2d')!.globalCompositeOperation = 'source-over';
+      }
+      renderer.render(screen.container);
       painted.sweep();
     },
     destroy() {
       document.fonts.removeEventListener('loadingdone', onFonts);
-      root.destroy({ children: true });
+      for (const { container, target } of [screen, ...layers]) {
+        container.destroy({ children: true });
+        target?.destroy(true);
+      }
+      for (const cut of cuts) cut.destroy();
       for (const source of sources) source.destroy();
       sources.clear();
       renderer.destroy(true);
