@@ -21,9 +21,11 @@
     "./client/fit": "./client/fit.ts",
     "./client/gestures": "./client/gestures.tsx",
     "./client/pixel-art": "./client/pixel-art.ts",
-    "./client/sprites": "./client/sprites.tsx"
+    "./client/sprites": "./client/sprites.tsx",
+    "./client/stage": "./client/stage.ts"
   },
   "dependencies": {
+    "pixi.js": "^8.24.0",
     "react": "^19.3.1",
     "zod": "^4.6.7"
   },

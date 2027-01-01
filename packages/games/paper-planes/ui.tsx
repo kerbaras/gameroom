@@ -1,7 +1,8 @@
-import { useEffect, useRef, type CSSProperties } from 'react';
+import { useRef, type CSSProperties } from 'react';
 import type { GameUi } from '@tapup/engine/game-sdk';
 import { AvatarSprite } from '@tapup/engine/client/avatar';
 import { useTicker } from '@tapup/engine/client/clock';
+import { useStage } from '@tapup/engine/client/stage';
 import { createScene, type SceneView } from './scene';
 import './paper-planes.css';
 
@@ -10,26 +11,23 @@ const secondsLeft = (until: number, now: number) => Math.max(0, Math.ceil((until
 export const paperPlanesUi: GameUi<SceneView> = {
   Tv({ view, players, now }) {
     useTicker();
-    const canvas = useRef<HTMLCanvasElement>(null);
-    // The canvas draws every frame from whatever the newest view and player list are.
+    // The scene draws every frame from whatever the newest view and player list are.
     const latest = useRef({ view, players, now });
     latest.current = { view, players, now };
-    useEffect(() => {
-      const scene = createScene(canvas.current!);
-      let frame = requestAnimationFrame(function draw() {
+    const sky = useStage((stage) => {
+      const scene = createScene(stage);
+      return () => {
         const { view, players, now } = latest.current;
         scene.draw(view, players, now());
-        frame = requestAnimationFrame(draw);
-      });
-      return () => cancelAnimationFrame(frame);
-    }, []);
+      };
+    }, { background: '#5b3f93' });
 
     const t = now();
     const board = players.filter((p) => p.id in view.planes).sort((a, b) => view.planes[b.id]!.x - view.planes[a.id]!.x);
     const banner = view.over ? 'Splashdown!' : t < view.startsAt ? `${secondsLeft(view.startsAt, t)}` : t < view.startsAt + 900 ? 'Throw!' : '';
     return (
       <div className="pln">
-        <canvas ref={canvas} className="pln__sky" data-testid="pln-sky" data-sky={view.sky ?? 'lakeside'} />
+        <div ref={sky} className="pln__sky" data-testid="pln-sky" data-sky={view.sky ?? 'lakeside'} />
         <ol className="pln__board">
           {board.map((p) => {
             const plane = view.planes[p.id]!;
