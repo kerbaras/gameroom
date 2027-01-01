@@ -111,6 +111,8 @@ export interface LinkHandlers {
   /** Called on every (re)connect: send the hello here. */
   onOpen(link: Link): void;
   onMessage(msg: ServerMsg): void;
+  /** The server answered a ping `rtt` ms after it left, with its own time `serverAt`. */
+  onPong?(rtt: number, serverAt: number): void;
   onStatus(status: Status, kind: TransportKind): void;
   /**
    * The room this screen belongs to, if it knows one, asked on every (re)connect. A server that
@@ -144,10 +146,14 @@ export function connect(handlers: LinkHandlers): Link {
   /** Numbers each input so the server counts one that is sent twice once; starts at the time so a reload never reuses one. */
   let inputNo = Date.now();
   let lastPing = 0;
+  /** When each ping not yet answered left, on the clock that setting the phone's time does not move. */
+  const pinged = new Map<number, number>();
   let confirmTimer: number | undefined;
 
   function ping() {
+    // A ping's number only orders it among the others: after the phone's clock is set back it is not the time.
     const c = (lastPing = Math.max(Date.now(), lastPing + 1));
+    pinged.set(c, performance.now());
     if (synced) for (const input of unconfirmed) input.ping ??= c;
     transport?.send({ t: 'ping', d: { c } });
   }
@@ -170,6 +176,10 @@ export function connect(handlers: LinkHandlers): Link {
   function heard(msg: ServerMsg) {
     if (msg.t === 'pong') {
       unconfirmed = unconfirmed.filter((input) => input.ping === undefined || input.ping > msg.d.c);
+      const left = pinged.get(msg.d.c);
+      // Pongs come back in the order their pings left: one that is passed over was lost.
+      for (const c of pinged.keys()) if (c <= msg.d.c) pinged.delete(c);
+      if (left !== undefined) handlers.onPong?.(performance.now() - left, msg.d.s);
     } else if (msg.t === 'room') {
       const playing = msg.d.phase === 'playing' ? msg.d.gameId : null;
       // An input belongs to one game: never hand it to the next one.
@@ -215,6 +225,7 @@ export function connect(handlers: LinkHandlers): Link {
         retryMs = 300;
         lastHeard = Date.now();
         handlers.onStatus('open', kind);
+        ping();
         handlers.onOpen(link);
       },
       onMessage(raw) {
@@ -239,6 +250,7 @@ export function connect(handlers: LinkHandlers): Link {
           synced = false;
           // A pong on the next connection says nothing about what was sent on this one.
           for (const input of unconfirmed) input.ping = undefined;
+          pinged.clear();
         }
         if (stopped) return;
         if (!opened && kind === 'ws' && forced !== 'ws' && !remoteServer && ++wsFailures >= WS_ATTEMPTS) kind = 'sse';
