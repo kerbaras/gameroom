@@ -30,7 +30,13 @@ export const peakPalsUi: GameUi<TvView> = {
     const theme = THEMES[view.level]!;
     const chapter = chapterOf(view.level);
     const pals = players.filter((p) => p.id in view.pals);
-    const coins = pals.reduce((sum, p) => sum + view.pals[p.id]!.coins, 0);
+    // The team's coins: those of whoever left stay in the count.
+    const coins = Object.values(view.pals).reduce((sum, pal) => sum + pal.coins, view.gone ?? 0);
+    // The level's hint is how to get the key: once somebody has it, or the door is open, the line says what is next.
+    // A shut gate still stands between somebody and the door, so there the level's own hint stays.
+    const holder = players.find((p) => p.id === view.holder);
+    const shut = map.gates.length > 0 && !view.gateOpen;
+    const hint = shut ? LEVELS[view.level]!.hint : view.doorOpen ? 'The door is open. Everyone walk in!' : holder ? `${holder.name} has the key. Take it to the door!` : LEVELS[view.level]!.hint;
     // The view says a pal is in the air, not which way it is going: that is read off its last height.
     const air = useRef<Record<string, Air & { x: number; y: number }>>({});
     // Read once per view: the TV also draws between views, and that must not undo what the last one showed.
@@ -99,7 +105,7 @@ export const peakPalsUi: GameUi<TvView> = {
             <strong>
               {view.level - chapter.from + 1}/{chapter.count} {LEVELS[view.level]!.name}
             </strong>
-            <span>{LEVELS[view.level]!.hint}</span>
+            <span data-testid="pp-hint">{hint}</span>
           </div>
           <span className="pp__coins">
             <PropSprite name="coin" /> {coins}

@@ -88,6 +88,8 @@ interface Climb {
   crate: Body | null;
   /** How many players are pushing the crate the same way. */
   pushing: number;
+  /** The coins of the players who left: the team keeps them. A climb saved before they were kept has none. */
+  gone?: number;
 }
 
 type State = World<Climb, Pal>;
@@ -424,6 +426,7 @@ export const peakPals = game({
     spawn: (index): Pal => ({ ...arrive(from, index, 0), dir: 0, coins: 0, away: false }),
     leave(s, playerId, { t }) {
       const { map, bodies } = s;
+      map.gone = (map.gone ?? 0) + bodies[playerId]!.coins;
       delete bodies[playerId];
       if (map.holder === playerId) map.holder = null;
       for (const p of Object.values(bodies)) if (p.on === playerId) p.on = null;
@@ -440,7 +443,9 @@ export const peakPals = game({
     readyMs: 0,
     playMs: GAME_MS,
     outroMs: 0,
-    score: (p, { map }) => p.coins * COIN_POINTS + map.cleared * LEVEL_POINTS,
+    // The climb is one team's: everyone has the score of all of them, so the results place nobody above a friend.
+    score: (_, { map, bodies }) => Object.values(bodies).reduce((coins, p) => coins + p.coins, map.gone ?? 0) * COIN_POINTS + map.cleared * LEVEL_POINTS,
+    team: () => 0,
     over: ({ map }) => map.phase === 'over',
   })
   .control('walk', walk('x', 'Hold a side to walk'), (p, by, s, { t, madeAt }) => {
@@ -482,6 +487,15 @@ export const peakPals = game({
         ),
       };
     },
-    // What happened is told by the TV and felt in the hand: walking, there is no time to read.
-    phone: (p, { map, bodies }) => ({ buzz: map.phase === 'clear' || p.inside || (map.holder !== null && bodies[map.holder] === p) }),
+    // What happened is felt in the hand, and said in a line for a phone that cannot buzz or a player who missed it on the TV.
+    phone: (p, { map, bodies }) => {
+      const mine = map.holder !== null && bodies[map.holder] === p;
+      const note = map.phase !== 'play' ? undefined
+        : p.inside ? 'You are in: Jump to hop back out'
+        : map.doorOpen ? 'The door is open: walk in'
+        : mine ? 'You have the key: take it to the door'
+        : map.holder ? 'A friend has the key'
+        : 'Find the key';
+      return { note, buzz: map.phase === 'clear' || p.inside || mine };
+    },
   });

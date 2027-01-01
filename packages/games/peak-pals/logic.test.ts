@@ -55,6 +55,9 @@ function pilot(g: Game) {
   return api;
 }
 
+/** Every coin the team has picked up, those of players who left included. */
+const teamCoins = (g: Game) => Object.values(g.tv().pals).reduce((sum, pal) => sum + pal.coins, g.tv().gone ?? 0);
+
 const two = (script: (g: Game, p: ReturnType<typeof pilot>) => void, level?: string) =>
   playGame(peakPals, ['Ann', 'Bob'], (g) => script(g as Game, pilot(g as Game)), { level });
 
@@ -339,11 +342,41 @@ describe('Peak Pals', () => {
       });
     }, id);
     const coins = (i: number) => game.tv().pals[`p${i + 1}`]!.coins;
-    expect(game.scores).toEqual({
-      p1: is.count * LEVEL_POINTS + coins(0) * COIN_POINTS,
-      p2: is.count * LEVEL_POINTS + coins(1) * COIN_POINTS,
-    });
+    // One score for the climb, whoever picked the coins up, and one team: the results name no winner among friends.
+    const team = is.count * LEVEL_POINTS + (coins(0) + coins(1)) * COIN_POINTS;
     expect(coins(0) + coins(1)).toBeGreaterThan(0);
+    expect(game.scores).toEqual({ p1: team, p2: team });
+    expect(game.teams).toEqual({ p1: 0, p2: 0 });
+  });
+
+  it('keeps the coins of a player who left in the score of those who climb on', () => {
+    const game = playGame(peakPals, ['Ann', 'Bob', 'Cy'], (g) => {
+      const p = pilot(g as Game);
+      p.walkTo(2, 15.5);
+      p.hop(2, 1, 600);
+      const coins = p.pal(2).coins;
+      expect(coins).toBeGreaterThan(0);
+      g.leave(2);
+      expect(teamCoins(g as Game)).toBe(coins);
+      g.advance(GAME_MS);
+    });
+    expect(game.scores).toEqual({ p1: teamCoins(game) * COIN_POINTS, p2: teamCoins(game) * COIN_POINTS });
+    expect(teamCoins(game)).toBeGreaterThan(0);
+    expect(game.teams).toEqual({ p1: 0, p2: 0, p3: 0 });
+  });
+
+  it('tells each phone where the key and the door stand', () => {
+    two((g, p) => {
+      const notes = () => [0, 1].map((i) => g.pad(i).note);
+      expect(notes()).toEqual(['Find the key', 'Find the key']);
+      p.walkTo(1, 8.5);
+      p.climbOn(0, 1);
+      p.hop(0, 1, 300, 250);
+      p.walkTo(0, 11.5);
+      expect(notes()).toEqual(['You have the key: take it to the door', 'A friend has the key']);
+      p.walkTo(0, 21.5);
+      expect(notes()).toEqual(['You are in: Jump to hop back out', 'The door is open: walk in']);
+    });
   });
 
   it('splits every level between the chapters, and starts on the foothills when the level is not one it has', () => {
@@ -498,7 +531,7 @@ describe('Peak Pals', () => {
       g.leave(0);
       g.advance(0);
     });
-    expect(game.scores).toEqual({ p2: LEVEL_POINTS + game.tv().pals.p2!.coins * COIN_POINTS });
+    expect(game.scores).toEqual({ p2: LEVEL_POINTS + teamCoins(game) * COIN_POINTS });
   });
 
   it('counts the level for a player already through the door when the last friend leaves', () => {
@@ -518,7 +551,7 @@ describe('Peak Pals', () => {
       g.leave(0);
       g.advance(0);
     });
-    expect(game.scores).toEqual({ p2: 2 * LEVEL_POINTS + game.tv().pals.p2!.coins * COIN_POINTS });
+    expect(game.scores).toEqual({ p2: 2 * LEVEL_POINTS + teamCoins(game) * COIN_POINTS });
   });
 
   describe('over a slow link', () => {
