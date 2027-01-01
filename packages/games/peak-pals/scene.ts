@@ -32,6 +32,8 @@ const SHUTTER_MS = 90;
 const SHUTTER_OPEN = FIXTURE.frames - 1;
 /** How long a gate takes to fade when its plates are held. */
 const GATE_MS = 200;
+/** How long the screen's size must hold before the pictures as big as the screen are baked for it. */
+const SETTLE_MS = 300;
 /** Things that move are eased between the server's steps. */
 const EASE_MS = 70;
 /** Kit pixels are painted this many screen pixels across and then scaled as a picture, so every one stays square. */
@@ -105,6 +107,9 @@ export function createScene(stage: Stage) {
   let gate = 0;
   let crate: ReturnType<typeof slide> | null = null;
   const bodies = new Map<string, { spot: ReturnType<typeof slide>; action: Action; since: number }>();
+  const sheets = new Map<string, HTMLCanvasElement>();
+  let sized = [0, 0];
+  let sizedAt = -Infinity;
   let effects: { name: Effect; x: number; y: number; size: number; at: number }[] = [];
 
   /** A texture of `w` × `h` kit pixels, painted with hard edges. */
@@ -114,9 +119,11 @@ export function createScene(stage: Stage) {
       g.imageSmoothingEnabled = false;
       paint(g);
     });
-  /** A picture of `w` × `h` kit pixels painted the same way, to be drawn once into a bigger one. */
-  const squared = (w: number, h: number, paint: (g: CanvasRenderingContext2D) => void) => {
-    const sheet = document.createElement('canvas');
+  /** A picture of `w` × `h` kit pixels painted the same way and kept for the level, to be drawn into a bigger one. */
+  const squared = (key: string, w: number, h: number, paint: (g: CanvasRenderingContext2D) => void) => {
+    let sheet = sheets.get(key);
+    if (sheet) return sheet;
+    sheets.set(key, (sheet = document.createElement('canvas')));
     sheet.width = w * ZOOM;
     sheet.height = h * ZOOM;
     const g = sheet.getContext('2d')!;
@@ -153,6 +160,7 @@ export function createScene(stage: Stage) {
         gate = view.gateOpen ? 1 : 0;
         crate = null;
         bodies.clear();
+        sheets.clear();
         effects = [];
       }
       if (view !== seen) {
@@ -165,6 +173,12 @@ export function createScene(stage: Stage) {
         }
         for (const id of bodies.keys()) if (!(id in view.pals)) bodies.delete(id);
       }
+      // A screen being resized has a new size every frame: the big pictures wait for it to settle.
+      if (width !== sized[0] || height !== sized[1]) {
+        if (sized[0]) sizedAt = now;
+        sized = [width, height];
+      }
+      const settled = now - sizedAt >= SETTLE_MS;
       const dt = now - last;
       last = now;
       const age = now - startedAt;
@@ -198,17 +212,26 @@ export function createScene(stage: Stage) {
       const backdrop = sheet(`backdrop_${theme.backdrop}` as Sheet);
       const across = Math.max(width, u * BACKDROP.tiles);
       const down = (across * BACKDROP.h) / BACKDROP.w;
-      const sky = stage.baked(`sky:${theme.backdrop}:${!!backdrop}:${width}x${height}`, width, height, (g) => {
+      const fade = (g: CanvasRenderingContext2D, w: number, h: number) => {
         const [from, mid, to] = SKIES[theme.backdrop];
-        const fade = g.createLinearGradient(0, 0, 0, height);
-        fade.addColorStop(0, from);
-        fade.addColorStop(0.6, mid);
-        fade.addColorStop(1, to);
-        g.fillStyle = fade;
-        g.fillRect(0, 0, width, height);
-        if (backdrop) g.drawImage(squared(backdrop.width, backdrop.height, (c) => c.drawImage(backdrop, 0, 0)), (width - across) / 2, 0, across, down);
-      });
-      stage.put(sky, 0, 0, width, height);
+        const colours = g.createLinearGradient(0, 0, 0, h);
+        colours.addColorStop(0, from);
+        colours.addColorStop(0.6, mid);
+        colours.addColorStop(1, to);
+        g.fillStyle = colours;
+        g.fillRect(0, 0, w, h);
+      };
+      const far = backdrop && squared(`backdrop:${theme.backdrop}`, BACKDROP.w, BACKDROP.h, (g) => g.drawImage(backdrop, 0, 0));
+      if (settled && far) {
+        const sky = stage.baked(`sky:${theme.backdrop}:${width}x${height}`, width, height, (g) => {
+          fade(g, width, height);
+          g.drawImage(far, (width - across) / 2, 0, across, down);
+        });
+        stage.put(sky, 0, 0, width, height);
+      } else {
+        stage.put(stage.baked(`fade:${theme.backdrop}`, 1, 256, (g) => fade(g, 1, 256)), 0, 0, width, height);
+        if (far) stage.put(stage.image(far, true), (width - across) / 2, 0, across, down);
+      }
       for (let i = 0; i < 3; i++) {
         const lap = (age / 1000 + i * 31) / (95 - i * 18);
         fixture('cloud', 0, still ? 0 : width * (-0.12 + 1.24 * (lap % 1)), u * (2.3 + i * 1.3), 0.9 + i * 0.35, { alpha: theme.backdrop === 'night' ? 0.3 : 0.9 });
@@ -236,8 +259,9 @@ export function createScene(stage: Stage) {
           }
           for (const d of decor) if (!d.behind) plant(d);
         };
-        const scenery = stage.baked(`scenery:${view.level}:${width}x${height}`, width, height, (g) => g.drawImage(squared(w, h, ground), X(-MARGIN), height - h * k, w * k, h * k));
-        stage.put(scenery, 0, 0, width, height);
+        const near = squared(`scenery:${view.level}`, w, h, ground);
+        if (settled) stage.put(stage.baked(`scenery:${view.level}:${width}x${height}`, width, height, (g) => g.drawImage(near, X(-MARGIN), height - h * k, w * k, h * k)), 0, 0, width, height);
+        else stage.put(stage.image(near, true), X(-MARGIN), height - h * k, w * k, h * k);
       }
 
       fixture('checkpoint', frameOf(fixtureClip, now), X(map.spawn[0] + 0.5), Y(map.spawn[1] + 1));
