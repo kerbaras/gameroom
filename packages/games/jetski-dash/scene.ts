@@ -205,7 +205,8 @@ export function createScene(stage: Stage) {
 
       // The ground is painted in the kit's pixels onto one picture, again only when a row scrolls in or the water moves on a frame; every other frame just slides it.
       const lastRow = Math.floor((scroll + front) / TILE);
-      const firstRow = Math.floor((scroll + front - vh) / TILE) - 2;
+      // Always the same number of rows, two or three past the top of the screen, so the picture keeps one size as it scrolls.
+      const firstRow = lastRow - Math.ceil(vh / TILE) - 2;
       const firstCol = Math.floor(-left / TILE);
       const cols = Math.ceil((vw - left) / TILE) - firstCol;
       const sheets = TILE_SHEETS.map((name) => sheet(name));
