@@ -73,4 +73,11 @@ describe('the name tags over the planes', () => {
       }
     }
   });
+
+  it('always finishes, whatever fractions of a pixel the tags sit on', () => {
+    for (let n = 0; n < 200; n++) {
+      const tags = Array.from({ length: 8 }, (_, seat) => ({ x: 400.3 - seat * 1.7 * n, y: 60.1 + n * 0.37 - seat * 0.1, half: 33.3 + seat / 3, height: seat % 2 ? 19.7 : 39.4 }));
+      expect(stackTags(tags, 52.9)).toHaveLength(8);
+    }
+  });
 });

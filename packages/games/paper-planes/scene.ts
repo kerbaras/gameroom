@@ -109,19 +109,21 @@ export interface Tag {
  * A stack that would pass `ceiling`, the top of what the TV shows, goes on downwards instead, so every name stays on screen.
  */
 export function stackTags(tags: Tag[], ceiling = -Infinity): number[] {
-  const placed: Tag[] = [];
+  // Each placed tag keeps both its edges, so one set against another shares that edge exactly and never counts as over it.
+  const placed: Array<{ x: number; half: number; y: number; top: number }> = [];
   const ys = tags.map((tag) => tag.y);
   const order = tags.map((_, i) => i).sort((a, b) => tags[b]!.y - tags[a]!.y || tags[a]!.x - tags[b]!.x);
   for (const i of order) {
     const tag = tags[i]!;
-    const hit = (y: number) => placed.find((other) => Math.abs(other.x - tag.x) < other.half + tag.half && y > other.y - other.height && y - tag.height < other.y);
-    let y = Math.max(tag.y, ceiling + tag.height);
-    for (let other; (other = hit(y)); ) y = other.y - other.height;
-    if (y - tag.height < ceiling) {
-      y = Math.max(tag.y, ceiling + tag.height);
-      for (let other; (other = hit(y)); ) y = other.y + tag.height;
+    const hit = (y: number, top: number) => placed.find((other) => Math.abs(other.x - tag.x) < other.half + tag.half && y > other.top && top < other.y);
+    const start = Math.max(tag.y, ceiling + tag.height);
+    let [y, top] = [start, start - tag.height];
+    for (let other; (other = hit(y, top)); ) [y, top] = [other.top, other.top - tag.height];
+    if (top < ceiling) {
+      [y, top] = [start, start - tag.height];
+      for (let other; (other = hit(y, top)); ) [y, top] = [other.y + tag.height, other.y];
     }
-    placed.push({ ...tag, y });
+    placed.push({ x: tag.x, half: tag.half, y, top });
     ys[i] = y;
   }
   return ys;
