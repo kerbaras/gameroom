@@ -1,4 +1,4 @@
-import { useEffect, useRef, type RefObject } from 'react';
+import { useLayoutEffect, useRef, type RefObject } from 'react';
 import * as pixi from 'pixi.js';
 import type { Container, RenderTexture, Renderer, Sprite, Texture, TextureSource } from 'pixi.js';
 
@@ -446,7 +446,9 @@ export async function createStage(host: HTMLElement, options: StageOptions = {})
 export function useStage<T extends HTMLElement = HTMLDivElement>(scene: (stage: Stage) => () => void | false, options?: StageOptions): RefObject<T | null> {
   const host = useRef<T>(null);
   const first = useRef({ scene, options });
-  useEffect(() => {
+  // A layout effect: its cleanup runs as the element is taken out, before React empties the refs a frame may read.
+  // A passive effect's cleanup runs a moment later, and a frame can land in between.
+  useLayoutEffect(() => {
     const el = host.current!;
     let running: RunningStage | undefined;
     let frame = 0;

@@ -248,3 +248,22 @@ test('Boardwalk Bowl: the longest name fits its lane’s name plate in full, in 
   await expect(plates).toHaveText(names);
   expect(await cut()).toEqual([]);
 });
+
+test('Boardwalk Bowl: the TV draws no frame after the game is taken off it', async ({ browser }) => {
+  test.setTimeout(90_000);
+  const { tv, joinUrl } = await openTv(browser);
+  const errors: string[] = [];
+  tv.on('pageerror', (error) => errors.push(error.message));
+  const host = await openPhone(browser, joinUrl, 'Ann', undefined, true);
+  await openPhone(browser, joinUrl, 'Bob', undefined, true);
+  // A frame lands between the boardwalk leaving the page and its stage stopping most times, not every time.
+  for (let round = 0; round < 6; round++) {
+    await chooseGame(host, 'Boardwalk Bowl');
+    await gesture(host.getByTestId('gesture'));
+    await expect(tv.locator('.bwl__stage[data-renderer]')).toBeVisible();
+    await endGame(host);
+    await expect(tv.getByTestId('bwl')).toHaveCount(0);
+  }
+  await tv.waitForTimeout(300);
+  expect(errors).toEqual([]);
+});
