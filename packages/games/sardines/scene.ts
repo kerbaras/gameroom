@@ -1,13 +1,19 @@
 import { avatarCanvas } from '@tapup/engine/client/avatar';
+import type { Put, Stage, Texture } from '@tapup/engine/client/stage';
 import { clips, frameAt, type Action, type Avatar } from '@tapup/engine/avatar';
 import { isFloor, STEP_MS, type Dir, type Spot, type Walker } from './logic';
 
-/** The vault as a canvas: sprite kit dungeon tiles at twice their size, the players' avatars at their own. */
+/** The vault, in its own pixels: sprite kit dungeon tiles at twice their size, the players' avatars at their own. */
 const TILE = 64;
 const INK = '#170f32';
-const DARK = 'rgba(9, 5, 26, 0.985)';
+/** The dark is soft all over, so it is composed at half the stage's resolution. */
+const DARK = { color: 0x09051a, alpha: 0.985, scale: 0.5 };
+/** The shadow a player stands on, ringed in their colour. */
+const RING = { w: 48, h: 22 };
 const BAT_MS = 72;
 const LAMP_MS = 130;
+/** The side of the picture a light is cut out of the dark with, in its own pixels. */
+const HOLE = 256;
 
 const FILES = import.meta.glob<string>('./art/*.png', { eager: true, query: '?url', import: 'default' });
 const art = Object.fromEntries(
@@ -48,6 +54,7 @@ export interface Frame {
 
 const WALKS: Record<Dir, Action> = { up: 'walkBack', down: 'walkFront', left: 'walkLeft', right: 'walkRight' };
 
+/** The vault's walls and floors, one canvas pixel to a vault pixel. */
 function paintMap(grid: string[]): HTMLCanvasElement {
   const map = document.createElement('canvas');
   map.width = grid[0]!.length * TILE;
@@ -79,33 +86,39 @@ function roosts(grid: string[], home: Spot): Spot[] {
   return tiles.sort((a, b) => noise(a.y, a.x) - noise(b.y, b.x)).slice(0, 5);
 }
 
-export function createScene(canvas: HTMLCanvasElement) {
-  const g = canvas.getContext('2d')!;
-  const shade = document.createElement('canvas');
-  const sg = shade.getContext('2d')!;
+/** Draws the vault as large as fits the stage, in the middle of it. */
+export function createScene(stage: Stage) {
   let key = '';
-  let map: HTMLCanvasElement | null = null;
   let bats: Spot[] = [];
-
-  const hole = (x: number, y: number, radius: number) => {
-    const fade = sg.createRadialGradient(x, y, radius * 0.45, x, y, radius);
-    fade.addColorStop(0, '#000');
-    fade.addColorStop(1, 'transparent');
-    sg.fillStyle = fade;
-    sg.fillRect(x - radius, y - radius, radius * 2, radius * 2);
-  };
 
   return {
     draw({ grid, home, dark, glow, actors, light: reach }: Frame, t: number) {
       if (!grid.length || !ready()) return;
       if (key !== grid.join()) {
         key = grid.join();
-        map = paintMap(grid);
         bats = roosts(grid, home);
-        [canvas.width, canvas.height] = [shade.width, shade.height] = [map.width, map.height];
       }
-      g.imageSmoothingEnabled = false;
-      g.drawImage(map!, 0, 0);
+      const width = grid[0]!.length * TILE;
+      const height = grid.length * TILE;
+      // Everything below is placed in vault pixels: `scale` stage pixels each, from (left, top).
+      const scale = Math.min(stage.width / width, stage.height / height);
+      const left = Math.round((stage.width - width * scale) / 2);
+      const top = Math.round((stage.height - height * scale) / 2);
+      const put = (texture: Texture, x: number, y: number, w: number, h: number, how?: Put) =>
+        stage.put(texture, left + x * scale, top + y * scale, w * scale, h * scale, how);
+      /** Something painted in vault pixels, at the size the stage shows it. */
+      const baked = (name: string, w: number, h: number, paint: (g: CanvasRenderingContext2D) => void) =>
+        stage.baked(`${name}:${scale}`, w * scale, h * scale, (g) => {
+          g.scale(scale, scale);
+          paint(g);
+        });
+
+      // The map is pixel art, so it is enlarged once, with hard edges, and then shown as it is.
+      const map = stage.baked(`map:${key}:${scale}`, width * scale, height * scale, (g) => {
+        g.imageSmoothingEnabled = false;
+        g.drawImage(paintMap(grid), 0, 0, width * scale, height * scale);
+      });
+      stage.put(map, left, top, map.width, map.height);
 
       // Players sharing a tile stand in a huddle, so none hides another.
       const sharing = new Map<string, number>();
@@ -137,43 +150,56 @@ export function createScene(canvas: HTMLCanvasElement) {
         .sort((a, b) => a.py - b.py);
 
       if (!dark) {
+        const radius = reach * TILE;
         for (const { light, px, py, color } of placed) {
           if (!light) continue;
-          g.globalAlpha = 0.28;
-          g.fillStyle = color;
-          g.beginPath();
-          g.arc(px, py - 14, reach * TILE, 0, Math.PI * 2);
-          g.fill();
-          g.globalAlpha = 1;
+          const disc = baked(`reach:${color}:${radius}`, radius * 2, radius * 2, (g) => {
+            g.fillStyle = color;
+            g.beginPath();
+            g.arc(radius, radius, radius, 0, Math.PI * 2);
+            g.fill();
+          });
+          put(disc, px - radius, py - 14 - radius, radius * 2, radius * 2, { alpha: 0.28 });
         }
       }
       bats.forEach(({ x, y }, i) => {
         const frame = Math.floor(t / BAT_MS + i * 2) % 6;
-        g.drawImage(art.bat, frame * 72, 0, 72, 72, (x + 0.5) * TILE - 36, (y + 0.3) * TILE - 36 + Math.sin(t / 400 + i) * 5, 72, 72);
+        put(stage.part(art.bat, frame * 72, 0, 72, 72), (x + 0.5) * TILE - 36, (y + 0.3) * TILE - 36 + Math.sin(t / 400 + i) * 5, 72, 72);
       });
-      g.drawImage(art.lamp, (Math.floor(t / LAMP_MS) % 8) * 80, 0, 80, 96, (home.x + 0.5) * TILE - 80 - 26, (home.y + 0.6) * TILE - 160, 160, 192);
+      put(stage.part(art.lamp, (Math.floor(t / LAMP_MS) % 8) * 80, 0, 80, 96), (home.x + 0.5) * TILE - 80 - 26, (home.y + 0.6) * TILE - 160, 160, 192);
 
       for (const { at, avatar, color, action, moving, px, py } of placed) {
-        g.fillStyle = 'rgba(15, 8, 40, 0.45)';
-        g.beginPath();
-        g.ellipse(px, py, 20, 7, 0, 0, Math.PI * 2);
-        g.fill();
-        g.strokeStyle = color;
-        g.lineWidth = 4;
-        g.stroke();
+        const ring = baked(`ring:${color}`, RING.w, RING.h, (g) => {
+          g.fillStyle = 'rgba(15, 8, 40, 0.45)';
+          g.beginPath();
+          g.ellipse(RING.w / 2, RING.h / 2, 20, 7, 0, 0, Math.PI * 2);
+          g.fill();
+          g.strokeStyle = color;
+          g.lineWidth = 4;
+          g.stroke();
+        });
+        put(ring, px - RING.w / 2, py - RING.h / 2, RING.w, RING.h);
         const clip = action ?? (moving && at.dir ? WALKS[at.dir] : 'idle');
-        g.drawImage(avatarCanvas(avatar, clip, frameAt(clips[clip], t)), Math.round(px - 36), Math.round(py - 60));
+        const cell = avatarCanvas(avatar, clip, frameAt(clips[clip], t));
+        put(stage.image(cell, true), Math.round(px - 36), Math.round(py - 60), cell.width, cell.height);
       }
 
       if (!dark) return;
-      sg.globalCompositeOperation = 'source-over';
-      sg.clearRect(0, 0, shade.width, shade.height);
-      sg.fillStyle = DARK;
-      sg.fillRect(0, 0, shade.width, shade.height);
-      sg.globalCompositeOperation = 'destination-out';
-      for (const { light, px, py } of placed) if (light) hole(px, py - 14, reach * TILE * 1.2);
-      for (const { x, y } of glow) hole((x + 0.5) * TILE, (y + 0.4) * TILE, TILE * 2.4);
-      g.drawImage(shade, 0, 0);
+      // One hole for every size of light: it fades out over the outer half of its radius.
+      const hole = stage.baked('hole', HOLE, HOLE, (g) => {
+        const fade = g.createRadialGradient(HOLE / 2, HOLE / 2, HOLE * 0.225, HOLE / 2, HOLE / 2, HOLE / 2);
+        fade.addColorStop(0, '#000');
+        fade.addColorStop(1, 'transparent');
+        g.fillStyle = fade;
+        g.fillRect(0, 0, HOLE, HOLE);
+      });
+      const lit = (x: number, y: number, radius: number) => put(hole, x - radius, y - radius, radius * 2, radius * 2, { blend: 'erase' });
+      // The dark is one picture with the lights cut out of it, so two lights that overlap leave no seam.
+      stage.layer(() => {
+        stage.fill(DARK.color, left, top, width * scale, height * scale);
+        for (const { light, px, py } of placed) if (light) lit(px, py - 14, reach * TILE * 1.2);
+        for (const { x, y } of glow) lit((x + 0.5) * TILE, (y + 0.4) * TILE, TILE * 2.4);
+      }, DARK.alpha, DARK.scale);
     },
   };
 }

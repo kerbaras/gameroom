@@ -69,7 +69,7 @@ for (const [swipesUp, house, name, cols, rows] of [[0, 'cottage', 'Cottage', 20,
     await gesture(phones[0]!.getByTestId('gesture'));
     await expect(tv.locator('.sd')).toHaveAttribute('data-house', house);
     // A room is six tiles wide and five tall, so a house with more of them is a bigger picture.
-    expect(await tv.getByTestId('sd-vault').evaluate((canvas: HTMLCanvasElement) => canvas.width / canvas.height)).toBeCloseTo(cols / rows, 5);
+    expect(await tv.getByTestId('sd-vault').evaluate((vault: HTMLElement) => Number(vault.dataset.cols) / Number(vault.dataset.rows))).toBeCloseTo(cols / rows, 5);
 
     const hiding = await tv.getByTestId('sd-player').evaluateAll((els) => els.findIndex((el) => el.getAttribute('data-role') === 'hider'));
     const hider = phones[hiding]!;
