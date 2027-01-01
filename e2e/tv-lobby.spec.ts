@@ -82,13 +82,33 @@ test('a long join address breaks only after a dot, never inside a host label', a
   }
 });
 
-test('player names are shown in full, inside their seats', async ({ browser }) => {
+/** A full room: names that need no fit, that shrink by a little or a lot, and that wrap. */
+const FULL_ROOM = ['Ann', 'Guadalupe_99', 'Christopher', 'Maximilian12', 'Bartholomew', ...LONG_NAMES];
+
+test('player names are shown in full, centred inside their seats', async ({ browser }) => {
   const { tv, joinUrl } = await openTv(browser);
-  for (const name of LONG_NAMES) await openPhone(browser, joinUrl, name);
-  await expectSeats(tv, LONG_NAMES);
+  await resize(tv, 1920, 1080);
+  for (const name of FULL_ROOM) await openPhone(browser, joinUrl, name);
+  await expectSeats(tv, FULL_ROOM);
 
   for (const seat of await tv.getByTestId('seat').all()) {
     const name = seat.locator('.seat__name');
+    // The room each side of the text, inside the card's padding: never negative, and the same on both sides.
+    const gap = await name.evaluate((el) => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      const text = range.getBoundingClientRect();
+      const card = el.getBoundingClientRect();
+      const style = getComputedStyle(el);
+      return {
+        left: text.left - card.left - parseFloat(style.borderLeftWidth) - parseFloat(style.paddingLeft),
+        right: card.right - parseFloat(style.borderRightWidth) - parseFloat(style.paddingRight) - text.right,
+      };
+    });
+    const label = await name.innerText();
+    expect(gap.left, label).toBeGreaterThanOrEqual(-1);
+    expect(gap.right, label).toBeGreaterThanOrEqual(-1);
+    expect(Math.abs(gap.left - gap.right), label).toBeLessThanOrEqual(1);
     const cut = await name.evaluate((el) => ({
       hidden: el.scrollWidth - el.clientWidth,
       overflow: getComputedStyle(el).overflow,

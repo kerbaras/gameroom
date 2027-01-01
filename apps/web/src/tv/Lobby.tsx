@@ -55,17 +55,34 @@ function SeatName({ name }: { name: string }) {
   // Refit when the room next to the name changes too: a tag arriving, or its font.
   useLayoutEffect(() => {
     const el = ref.current;
-    if (!el) return;
+    const text = el?.firstElementChild as HTMLElement | null;
+    if (!el || !text) return;
     const fit = () => {
       el.classList.remove('seat__name--wrap');
+      text.style.maxWidth = '';
+      // The room for the text is the card inside its padding.
+      const style = getComputedStyle(el);
+      const room = el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
       // Glyph widths round to whole pixels, so text does not shrink exactly with its size: measure again.
       let scale = 1;
-      for (let pass = 0; pass < 3; pass++) {
+      for (let pass = 0; pass < 8; pass++) {
         el.style.setProperty('--fit', String(Math.max(scale, NAME_MIN_SCALE)));
-        if (el.scrollWidth <= el.clientWidth || scale < NAME_MIN_SCALE) break;
-        scale *= el.clientWidth / el.scrollWidth;
+        if (text.offsetWidth <= room || scale < NAME_MIN_SCALE) break;
+        scale *= room / text.offsetWidth;
       }
-      el.classList.toggle('seat__name--wrap', scale < NAME_MIN_SCALE);
+      if (scale >= NAME_MIN_SCALE) return;
+      el.classList.add('seat__name--wrap');
+      // Even lines, not a full one and a stray letter: the narrowest the text can be without taking another line.
+      const height = text.offsetHeight;
+      let narrow = 0;
+      let wide = room;
+      while (wide - narrow > 1) {
+        const width = (narrow + wide) / 2;
+        text.style.maxWidth = `${width}px`;
+        if (text.offsetHeight > height) narrow = width;
+        else wide = width;
+      }
+      text.style.maxWidth = `${wide}px`;
     };
     const watcher = new ResizeObserver(fit);
     watcher.observe(el);
@@ -73,7 +90,7 @@ function SeatName({ name }: { name: string }) {
   }, [name, fonts]);
   return (
     <span className="seat__name" ref={ref}>
-      {name}
+      <span>{name}</span>
     </span>
   );
 }
