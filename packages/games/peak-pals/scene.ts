@@ -107,6 +107,13 @@ export function createScene(stage: Stage) {
   let gate = 0;
   let crate: ReturnType<typeof slide> | null = null;
   const bodies = new Map<string, { spot: ReturnType<typeof slide>; action: Action; since: number }>();
+  /** Text in the middle of a `w` × `h` box, on the line a browser would set it on. */
+  const centred = (g: CanvasRenderingContext2D, text: string, w: number, h: number) => {
+    const { fontBoundingBoxAscent: up, fontBoundingBoxDescent: down } = g.measureText(text);
+    g.textAlign = 'center';
+    g.textBaseline = 'alphabetic';
+    g.fillText(text, w / 2, (h + up - down) / 2);
+  };
   const sheets = new Map<string, HTMLCanvasElement>();
   let sized = [0, 0];
   let sizedAt = -Infinity;
@@ -311,10 +318,8 @@ export function createScene(stage: Stage) {
           g.fillStyle = trying ? '#ffd21f' : INK;
           pill(g, 0, 0, w, h, u * 0.2);
           g.font = face;
-          g.textAlign = 'center';
-          g.textBaseline = 'middle';
           g.fillStyle = trying ? INK : '#fff';
-          g.fillText(text, w / 2, h / 2);
+          centred(g, text, w, h);
         });
         stage.put(need, X(x) - w / 2, Y(y) - u * 0.24 - h - (trying && !still ? u * 0.1 * swing(now, 300) : 0), w, h, { alpha: trying ? 1 : 0.75 });
       }
@@ -368,10 +373,8 @@ export function createScene(stage: Stage) {
           g.fillStyle = player.color;
           pill(g, edge, edge, w - edge * 2, h - edge * 2, u * 0.14 - edge);
           g.font = face;
-          g.textAlign = 'center';
-          g.textBaseline = 'middle';
           g.fillStyle = '#fff';
-          g.fillText(player.glyph, w / 2, h / 2);
+          centred(g, player.glyph, w, h);
         });
         const shrink = under ? 0.8 : 1;
         stage.put(tag, X(x) - (w * shrink) / 2, Y(y) - u * (under ? 0.06 : 1.2) - h * shrink, w * shrink, h * shrink, { alpha });
