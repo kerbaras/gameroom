@@ -629,3 +629,190 @@ describe('levels', () => {
     expect(Math.min(...apart)).toBeGreaterThanOrEqual(APART_MS);
   });
 });
+
+describe('a phone that is gone', () => {
+  /** Longer than the engine waits for a phone before its game plays on without it. */
+  const GONE = 3_000 + 4 * TICK;
+  const id = (g: Game, player: number) => g.players[player]!.id;
+
+  it('is thrown past once it has been gone a while, and thrown to again when it is back', () => {
+    play(4, (g) => {
+      g.advance(READY + HOLD_MS);
+      const a = holder(g);
+      const b = (a + 1) % 4;
+      g.connection(b, false);
+      g.advance(GONE);
+      act(g, a, 'right');
+      const c = (a + 2) % 4;
+      expect(g.tv().flight?.to).toBe(id(g, c));
+      g.advance(WRAP_MS + HOLD_MS + TICK);
+      g.connection(b, true);
+      act(g, c, 'left');
+      expect(g.tv().flight?.to).toBe(id(g, b));
+      expect(g.tv().seats).toHaveLength(4);
+    });
+  });
+
+  it('keeps the bomb through a short drop, and hands it to the next player once it has been gone a while', () => {
+    play(4, (g) => {
+      g.advance(READY + HOLD_MS);
+      const a = holder(g);
+      g.connection(a, false);
+      g.advance(1_500);
+      expect(holder(g)).toBe(a);
+      g.connection(a, true);
+      g.advance(GONE);
+      expect(holder(g)).toBe(a);
+      g.connection(a, false);
+      g.advance(GONE);
+      const heir = (a + 1) % 4;
+      expect(holder(g)).toBe(heir);
+      expect(g.tv().flight).toBeNull();
+      // Nobody else throws: the bomb goes off on the player who is here, and the one asleep stays in.
+      untilBoom(g);
+      expect(g.tv().out).toEqual([id(g, heir)]);
+    });
+  });
+
+  it('gives whoever takes the bomb over time to pass it on, however little fuse was left', () => {
+    let blowsAt = 0;
+    play(4, (g) => {
+      const from = g.now();
+      untilBoom(g);
+      blowsAt = g.tv().boomAt - from;
+    });
+    play(4, (g) => {
+      const a = holder(g);
+      // The game stops waiting for the holder's phone a moment before the fuse runs out.
+      g.advance(blowsAt - GONE);
+      g.connection(a, false);
+      g.advance(GONE);
+      const heir = holder(g);
+      expect(heir).toBe((a + 1) % 4);
+      expect(g.tv().swell).toBe(false);
+      g.advance(HOLD_MS + TICK);
+      act(g, heir, 'right');
+      expect(g.tv().flight?.from).toBe(id(g, heir));
+      expect(g.tv().out).toEqual([]);
+    });
+  });
+
+  it('takes over a bomb in the air to a player whose phone is gone', () => {
+    play(4, (g) => {
+      g.advance(READY + HOLD_MS);
+      const a = holder(g);
+      const b = (a + 1) % 4;
+      g.connection(b, false);
+      // The throw leaves just before the game stops waiting for them.
+      g.advance(GONE - TICK - FLIGHT_MS);
+      act(g, a, 'right');
+      expect(g.tv().flight?.to).toBe(id(g, b));
+      g.advance(WRAP_MS + 2 * TICK);
+      expect(holder(g)).toBe((b + 1) % 4);
+    });
+  });
+
+  it('deals the next round to someone who is here', () => {
+    for (let seed = 1; seed <= 12; seed++) {
+      play(4, (g) => {
+        g.connection(0, false);
+        untilBoom(g);
+        expect(g.tv().out).not.toContain(id(g, 0));
+        g.advance(BOOM_MS + TICK);
+        expect(g.tv().phase).toBe('ready');
+        expect(holder(g)).toBeGreaterThan(0);
+      }, seed);
+    }
+  });
+
+  it('never wins by being asleep: with one player left who is here, the bomb goes to them as before', () => {
+    play(2, (g) => {
+      g.advance(READY + HOLD_MS);
+      const a = holder(g);
+      const b = 1 - a;
+      g.connection(b, false);
+      g.advance(GONE);
+      expect(holder(g)).toBe(a);
+      act(g, a, 'right');
+      g.advance(FLIGHT_MS + TICK);
+      expect(holder(g)).toBe(b);
+      untilBoom(g);
+      g.advance(BOOM_MS + TICK);
+      expect(g.tv().winner).toBe(id(g, a));
+    });
+  });
+
+  it('plays a whole game around it: the player asleep outlasts nobody who was here to the end', () => {
+    const g = play(5, (g) => {
+      g.connection(2, false);
+      for (let i = 0; i < 4_000 && !g.scores; i++) g.advance(100);
+    }, 2);
+    // The three who went out first did so with player 3 asleep in the row; the last one here then beats them.
+    expect(g.scores![id(g, 2)]).toBe(3);
+    expect(Math.max(...Object.values(g.scores!))).toBe(4);
+  });
+
+  it('Double Trouble plays one bomb while only two players are here, and nobody asleep ends up with it', () => {
+    for (let seed = 1; seed <= 10; seed++) {
+      play(3, (g) => {
+        const asleep = seatOf(g, owners(g)[0]);
+        g.connection(asleep, false);
+        g.advance(READY + GONE);
+        expect(owners(g)).toHaveLength(1);
+        expect(owners(g)).not.toContain(id(g, asleep));
+        const a = seatOf(g, owners(g)[0]);
+        g.advance(HOLD_MS);
+        act(g, a, 'right');
+        expect(g.tv().flight ?? g.tv().second?.flight).toMatchObject({ from: id(g, a), to: g.players.find((p) => p.id !== id(g, a) && p.id !== id(g, asleep))!.id });
+      }, seed, 'double-trouble');
+    }
+  });
+
+  it('holds whatever phones come and go: nobody asleep keeps a bomb, and no bomb is stuck', () => {
+    for (let seed = 1; seed <= 40; seed++) {
+      let r = seed * 48271;
+      const rnd = () => (r = (r * 16807) % 2147483647) / 2147483647;
+      const g = play(3 + (seed % 6), (g) => {
+        const off = new Map<number, number>();
+        for (let i = 0; i < 3_000 && !g.scores; i++) {
+          g.advance(100);
+          if (g.scores) break;
+          if (g.tv().phase === 'play') {
+            const standing = g.tv().seats.filter((seat) => !g.tv().out.includes(seat));
+            const asleep = standing.filter((seat) => g.now() - (off.get(seatOf(g, seat)) ?? Infinity) > GONE + 100);
+            const had = owners(g);
+            expect(new Set(had).size).toBe(had.length);
+            expect(had.length).toBeGreaterThan(0);
+            // With every phone gone it is the room that dropped, and the round waits for it.
+            if (standing.length - asleep.length > 1 && off.size < g.players.length) {
+              expect(had.length).toBeLessThan(standing.length - asleep.length);
+              for (const seat of asleep) expect(had).not.toContain(seat);
+            }
+          }
+          const who = Math.floor(rnd() * g.players.length);
+          if (rnd() < 0.02) {
+            if (off.delete(who)) g.connection(who, true);
+            else { off.set(who, g.now()); g.connection(who, false); }
+          } else if (!off.has(who) && rnd() < 0.7) act(g, who, rnd() < 0.6 ? (rnd() < 0.5 ? 'left' : 'right') : 'shield');
+        }
+      }, seed, seed % 2 ? 'double-trouble' : 'classic');
+      expect(g.scores).not.toBeNull();
+    }
+  });
+
+  it('a game saved before games were told whose phone is gone plays on', () => {
+    play(4, (g) => {
+      g.advance(READY + HOLD_MS);
+      const a = holder(g);
+      const saved = JSON.parse(JSON.stringify(g.save()));
+      delete saved.state.world.away;
+      delete saved.state.gone;
+      playGame(passThePanic, saved, (old) => {
+        expect(() => old.pad(a)).not.toThrow();
+        old.advance(TICK);
+        old.input(a, { control: 'pass', value: 'right', at: old.now() });
+        expect(old.tv().flight?.to).toBe(old.players[(a + 1) % 4]!.id);
+      }, { startAt: g.now() });
+    });
+  });
+});

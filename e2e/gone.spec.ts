@@ -199,3 +199,32 @@ test('Spy Among Us: the clues start without a player whose phone is gone having 
   await expect(tv.getByTestId('spy-call')).toContainText('say one clue', { timeout: 2_000 });
   await expect(tv.getByTestId('spy-seat')).toHaveCount(3);
 });
+
+test('Pass the Panic: the bomb is thrown past a player whose phone is gone, who keeps their seat', async ({ browser }) => {
+  test.setTimeout(60_000);
+  const names = ['Ann', 'Bob', 'Cy', 'Dee', 'Eli'];
+  const { tv, joinUrl } = await openTv(browser);
+  const phones: Page[] = [];
+  for (const name of names) phones.push(await openPhone(browser, joinUrl, name));
+  await expectSeats(tv, names);
+  await chooseGame(phones[0]!, 'Pass the Panic');
+  await gesture(phones[0]!.getByTestId('gesture'));
+
+  const seats = tv.getByTestId('ptp-seat');
+  await expect(tv.locator('.ptp')).toHaveAttribute('data-phase', 'play', { timeout: 15_000 });
+  const holder = () => seats.evaluateAll((els) => els.findIndex((el) => ['hold', 'panic'].includes(el.getAttribute('data-pose')!)));
+  const first = await holder();
+  const gone = (first + 1) % 5;
+  await phones[gone]!.context().close();
+
+  // The first fuse is 12 s at its shortest; the row stops waiting for a phone after 3 s.
+  await tv.waitForTimeout(3_600);
+  await gesture(phones[first]!.getByTestId('gesture'), 'right');
+  await expect(seats.nth((first + 2) % 5)).toHaveAttribute('data-pose', /hold|panic/, { timeout: 4_000 });
+  await shot(tv, 'pass-the-panic');
+
+  // Nobody passes again: it goes off in the hands of a player who is here.
+  await expect(seats.and(tv.locator('[data-pose="boom"], [data-pose="out"]'))).toHaveCount(1, { timeout: 20_000 });
+  await expect(seats.nth(gone)).toHaveAttribute('data-pose', 'idle');
+  await expect(seats).toHaveCount(5);
+});
