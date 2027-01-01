@@ -4,7 +4,7 @@ import type { Status } from './net';
 import { BASE } from './site';
 
 const MOVED_TO = 'gameroom.build';
-/** Kept by the page's own HTML (`index.html`), which loads the page again when its script fails to arrive. */
+/** Kept by the page's own HTML (`index.html`), which loads the page again when its script or its styles fail to arrive. */
 const BLANK = 'gameroom.blank';
 /** How often a page loads itself again for one build, and how long it waits before each further time, times the tries so far. */
 const MAX_MOVES = 5;
