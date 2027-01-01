@@ -332,6 +332,26 @@ test('deploy: a screen that is handed the page before again when it loads tries 
   await expect(bob.getByRole('heading', { name: "You're in, Bob!" })).toBeVisible();
 });
 
+test('deploy: a screen back on the page before keeps asking while the site answers from the old files and the new by turns', async ({ browser }) => {
+  test.skip(process.env.E2E_SERVER !== 'worker', 'the Node server keeps its rooms in memory only');
+  test.setTimeout(90_000);
+  const { tv, bob, next } = await openOldRoom(browser);
+  // The first page the phone loads is from the old files, and so is the answer to the second time that page asks.
+  let pages = 1;
+  let asks = -1;
+  await bob.route(/^[^?]*\/(j\/[A-Z]+)?$/, (route) => {
+    const old = route.request().isNavigationRequest() ? pages-- > 0 : asks >= 0 && asks++ === 1;
+    return old ? route.continue({ headers: { ...route.request().headers(), [OLD]: '1' } }) : route.fallback();
+  });
+  const stale = bob.waitForEvent('load').then(() => (asks = 0));
+
+  await deployed(tv, bob);
+
+  await stale;
+  await expect.poll(() => buildOf(bob), { timeout: 5_000 }).toContain(next);
+  await expectSeats(tv, ['Ann', 'Bob']);
+});
+
 test('deploy: a room resting on the results moves to the new build though its connections stay open', async ({ browser }) => {
   test.skip(process.env.E2E_SERVER !== 'worker', 'the Node server keeps its rooms in memory only');
   test.setTimeout(120_000);
