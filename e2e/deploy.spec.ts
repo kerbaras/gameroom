@@ -888,7 +888,7 @@ test('deploy: a game that has only just begun goes on after the server restarts'
   await expect(tv.getByTestId('results')).toBeVisible({ timeout: 60_000 });
 });
 
-for (const [what, files] of [['script', /-next\.js$/], ['styles', /\.css$/]] as const) {
+for (const [what, files, blocked] of [['script', /-next\.js$/], ['styles', /\.css$/], ['styles, in a browser that blocks storage,', /\.css$/, true]] as const) {
   test(`deploy: a page whose ${what} the site does not have yet shows the loading screen, then the room`, async ({ browser }, testInfo) => {
     test.skip(process.env.E2E_SERVER !== 'worker', 'the Node server keeps its rooms in memory only');
     test.setTimeout(90_000);
@@ -899,6 +899,15 @@ for (const [what, files] of [['script', /-next\.js$/], ['styles', /\.css$/]] as 
     lost = files;
 
     const tv = await (await browser.newContext({ viewport: { width: 1280, height: 720 } })).newPage();
+    if (blocked) {
+      await tv.addInitScript(() =>
+        Object.defineProperty(window, 'sessionStorage', {
+          get() {
+            throw new DOMException('blocked', 'SecurityError');
+          },
+        }),
+      );
+    }
     await tv.goto(front);
     const loading = tv.getByTestId('loading');
     // Held for longer than a second, so a page that loads itself again meanwhile is seen too.
@@ -907,10 +916,10 @@ for (const [what, files] of [['script', /-next\.js$/], ['styles', /\.css$/]] as 
       await expect(loading.getByRole('img', { name: 'TapUp' })).toBeVisible();
       await tv.waitForTimeout(400);
     }
-    await tv.screenshot({ path: testInfo.outputPath(`rollout-${what}.png`) });
+    await tv.screenshot({ path: testInfo.outputPath('rollout.png') });
 
     lost = undefined;
-    await expect(tv.getByTestId('code')).toHaveText(/^\s*([A-Z]\s*){4}$/, { timeout: 2_000 });
+    await expect(tv.getByTestId('code')).toHaveText(/^\s*([A-Z]\s*){4}$/, { timeout: blocked ? 5_000 : 2_000 });
     await expect(loading).toBeHidden();
     await expect(tv.locator('.tv')).toHaveCSS('display', 'grid');
   });

@@ -33,22 +33,27 @@
             var from = event.target;
             var file = !from ? '' : from.tagName === 'SCRIPT' && from.type === 'module' ? from.src : from.tagName === 'LINK' && from.rel === 'stylesheet' ? from.href : '';
             if (!file || asking) return;
-            var wait;
+            // Without the count nothing tells a first load from a tenth, so each load waits four seconds at least.
+            var tries = 0;
+            var least = 4000;
             try {
-              var tries = Number(sessionStorage.getItem('gameroom.blank')) || 0;
+              tries = Number(sessionStorage.getItem('gameroom.blank')) || 0;
               sessionStorage.setItem('gameroom.blank', String(tries + 1));
-              wait = 250 << Math.min(tries, 5);
+              least = 0;
             } catch (blocked) {
-              // Nothing would stop the reloads without the count.
-              return;
+              // Storage is blocked.
             }
+            var wait = 250 << Math.min(tries, 5);
             asking = true;
             (function ask() {
               setTimeout(function () {
                 fetch(file, { method: 'HEAD', cache: 'no-store' }).then(
                   function (res) {
-                    if (res.ok) location.reload();
-                    else ask();
+                    if (res.ok) {
+                      setTimeout(function () {
+                        location.reload();
+                      }, least - performance.now());
+                    } else ask();
                   },
                   ask,
                 );
