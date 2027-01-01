@@ -201,8 +201,8 @@ export function stepPlane(p: Plane, course: readonly Mark[], t: number, sky: Sky
   }
 }
 
-/** A plane's score, to the tenth of a metre. */
-export const metres = (p: Plane) => Math.round(p.x * 10) / 10;
+/** A plane's score: the whole metres the TV counted as it flew, so flights it showed level share a place. */
+export const metres = (p: Plane) => Math.round(p.x);
 
 const isDown = (p: Plane) => p.downAt >= 0;
 const allDown = (planes: Record<string, Plane>) => Object.values(planes).every(isDown);

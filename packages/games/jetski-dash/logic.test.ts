@@ -325,11 +325,20 @@ describe('Jetski Dash', () => {
   it('a rider who steers wins on distance, and the race ends when they cross the line', () => {
     for (const seed of [1, 7, 42]) {
       const game = raceWith(seed, 0);
-      const full = Math.round(RUN_MS * METRES_PER_MS * 10) / 10;
+      const full = Math.round(RUN_MS * METRES_PER_MS);
       expect(game.scores!.p1).toBe(full);
       // The rider who never steered ploughed through whatever was in their lane.
       expect(game.scores!.p2).toBeLessThan(full - 25);
       expect(game.now()).toBeLessThan(1_000_000 + READY + RUN_MS + SPIN_MS * 3 + 2_600);
+    }
+  });
+
+  it('scores the whole metres the TV counts, and only a rider over the line has the whole run', () => {
+    for (const bay of Object.values(BAYS)) {
+      const run = runMs(bay);
+      for (const d of [0, 1_234, run / 2, run - 1, run, run + 500]) expect(Number.isInteger(metres(d, bay))).toBe(true);
+      expect(metres(run - 1, bay)).toBe(metres(run, bay) - 1);
+      expect(metres(run + 500, bay)).toBe(metres(run, bay));
     }
   });
 
@@ -409,7 +418,7 @@ describe('Jetski Dash', () => {
       expect(course[0]).toEqual({ at: 2_600, x: 0.09154522321932018, r: 0.0390625, kind: 3 });
       expect(course.at(-1)).toEqual({ at: 46_240, x: 0.25613113612495364, r: 0.046875, kind: 2 });
       expect(RUN_MS).toBe(48_440);
-      expect(metres(RUN_MS, BAYS.lagoon)).toBe(Math.round(RUN_MS * METRES_PER_MS * 10) / 10);
+      expect(metres(RUN_MS, BAYS.lagoon)).toBe(Math.round(RUN_MS * METRES_PER_MS));
     });
 
     it('every bay keeps open water one slot away in every row', () => {
