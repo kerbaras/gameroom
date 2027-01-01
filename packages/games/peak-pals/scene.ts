@@ -110,9 +110,11 @@ export function createScene(stage: Stage) {
   /** Text in the middle of a `w` × `h` box, on the line a browser would set it on. */
   const centred = (g: CanvasRenderingContext2D, text: string, w: number, h: number) => {
     const { fontBoundingBoxAscent: up, fontBoundingBoxDescent: down } = g.measureText(text);
+    // An old TV's browser does not say how tall the font is: there the middle of the letters is near enough.
+    const measured = Number.isFinite(up) && Number.isFinite(down);
     g.textAlign = 'center';
-    g.textBaseline = 'alphabetic';
-    g.fillText(text, w / 2, (h + up - down) / 2);
+    g.textBaseline = measured ? 'alphabetic' : 'middle';
+    g.fillText(text, w / 2, measured ? (h + up - down) / 2 : h / 2);
   };
   const sheets = new Map<string, HTMLCanvasElement>();
   let sized = [0, 0];
