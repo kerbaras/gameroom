@@ -118,14 +118,25 @@ const bangAt = (car: { x: number; y: number }): [x: number, y: number] => [Math.
 const BANG_W = 14.4;
 const BANG_H = 5.2;
 
-/** The crashed cars that get a CRASH!: cars that ran into each other are one crash, so one whose label would print over an earlier one goes without. */
-function labelled(crashed: TvView['cars']): Set<number> {
-  const shown: Array<{ id: number; x: number; y: number }> = [];
+/** Whether a car's latest crash shows a CRASH!. */
+type Labels = Map<number, { hitAt: number; shown: boolean }>;
+
+/**
+ * The crashed cars that get a CRASH!: cars that ran into each other are one crash, so one whose label would print over an earlier one goes without.
+ * A crash is settled in `labels` when it is first seen, so its label does not pop up late as the cars part.
+ */
+function labelled(crashed: TvView['cars'], labels: Labels): Set<number> {
+  const shown: Array<[x: number, y: number]> = [];
   for (const car of [...crashed].sort((a, b) => a.hitAt - b.hitAt)) {
     const [x, y] = bangAt(car);
-    if (!shown.some((bang) => Math.abs(bang.x - x) < BANG_W && Math.abs(bang.y - y) < BANG_H)) shown.push({ id: car.id, x, y });
+    let label = labels.get(car.id);
+    if (label?.hitAt !== car.hitAt) {
+      label = { hitAt: car.hitAt, shown: !shown.some(([bx, by]) => Math.abs(bx - x) < BANG_W && Math.abs(by - y) < BANG_H) };
+      labels.set(car.id, label);
+    }
+    if (label.shown) shown.push([x, y]);
   }
-  return new Set(shown.map(({ id }) => id));
+  return new Set(crashed.filter((car) => labels.get(car.id)!.shown).map((car) => car.id));
 }
 
 export const licenseToCrashUi: GameUi<TvView> = {
@@ -147,7 +158,8 @@ export const licenseToCrashUi: GameUi<TvView> = {
 
     // A crash is timed on the race clock, which starts with the race.
     const crashed = view.cars.filter((car) => car.hitAt > 0 && t - view.startsAt - car.hitAt < BANG_MS);
-    const bangs = labelled(crashed);
+    const labels = useRef<Labels>(new Map());
+    const bangs = labelled(crashed, labels.current);
 
     // The kit's effects mark what happens on the road: where it happened, in world units.
     const fx = useEffects<{ x: number; y: number; size: number }>();

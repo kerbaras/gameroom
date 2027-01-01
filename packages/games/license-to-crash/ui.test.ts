@@ -78,6 +78,10 @@ describe('License to Crash on the TV', () => {
       const root = createRoot(stage);
       flushSync(() => root.render(createElement(licenseToCrashUi.Tv, { view: { ...view, cars }, players: g.players, now: g.now })));
       expect(stage.querySelectorAll('.ltc__bang')).toHaveLength(labels);
+      // The label a crash has is settled when it happens: none is added or taken away as the cars move on.
+      const moved = [cars[0]!, { ...cars[1]!, x: 80, y: 60 }];
+      flushSync(() => root.render(createElement(licenseToCrashUi.Tv, { view: { ...view, cars: moved }, players: g.players, now: g.now })));
+      expect(stage.querySelectorAll('.ltc__bang')).toHaveLength(labels);
       root.unmount();
     });
   });
