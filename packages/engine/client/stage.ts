@@ -8,6 +8,14 @@ export type { Texture };
 export type StageRenderer = 'webgl' | 'canvas';
 
 /**
+ * TEMPORARY: whether the address asks, with `?stage=legacy`, for the drawing a game had before the stage, kept only
+ * until the stage has been judged on a real TV.
+ */
+export function stageLegacyAsked(search: string = location.search): boolean {
+  return new URLSearchParams(search).get('stage') === 'legacy';
+}
+
+/**
  * The renderer the address asks for, to compare the two on one device: `?stage=webgl` uses WebGL even in software,
  * `?stage=canvas` never uses it. Without it the stage picks WebGL only where a graphics chip runs it.
  */
