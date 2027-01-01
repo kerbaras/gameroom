@@ -1,5 +1,5 @@
-// Temporary: the Canvas 2D and HTML drawing from before the PixiJS stage, unchanged, shown only for `?stage=legacy`
-// so that the two can be compared on a TV. Delete it with legacy-art.ts and legacy.css once the stage has settled.
+// TEMPORARY: the Canvas 2D and HTML drawing from before the PixiJS stage, word for word but for its two imports and
+// `data-renderer="legacy"`, shown only for `?stage=legacy`. Delete it with legacy-art.ts and legacy.css after the TV verdict.
 import { useEffect, useRef, type CSSProperties } from 'react';
 import type { GameUi, Player } from '@tapup/engine/game-sdk';
 import type { Avatar } from '@tapup/engine/avatar';
@@ -317,7 +317,7 @@ export const boardwalkBowlUi: GameUi<TvView> = {
     // The prize waits for the last ball on every lane to come to rest.
     const final = isFinal(view, t);
     return (
-      <div className={`bwl${view.lane ? ` bwl--${view.lane}` : ''}`} data-testid="bwl">
+      <div className={`bwl${view.lane ? ` bwl--${view.lane}` : ''}`} data-testid="bwl" data-renderer="legacy">
         <div className="bwl__sky">
           <Sky look={view.lane} />
           {FIXTURES.map((fixture) => (

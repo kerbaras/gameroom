@@ -1,7 +1,7 @@
 import { Suspense, lazy, useRef, type CSSProperties } from 'react';
 import type { GameUi, Player } from '@tapup/engine/game-sdk';
 import { useTicker } from '@tapup/engine/client/clock';
-import { useStage } from '@tapup/engine/client/stage';
+import { stageLegacyAsked, useStage } from '@tapup/engine/client/stage';
 import { RELEASE_MS, frameDone, scoreOf, type Bowler, type Shot, type boardwalkBowl } from './logic';
 import { PIN_COUNT, pinsIn } from './physics';
 import { RACKS, setupOf } from './racks';
@@ -104,8 +104,8 @@ function Lane({ player, bowler, view, now, lane }: { player: Player; bowler: Bow
   );
 }
 
-/** Temporary: `?stage=legacy` shows the drawing from before the stage, to compare the two on a TV. */
-const Legacy = new URLSearchParams(location.search).get('stage') === 'legacy' ? lazy(() => import('./legacy').then((m) => ({ default: m.boardwalkBowlUi.Tv }))) : null;
+/** TEMPORARY, with `legacy.tsx`: the drawing from before the stage, fetched only by `?stage=legacy`. */
+const Legacy = lazy(() => import('./legacy').then((m) => ({ default: m.boardwalkBowlUi.Tv })));
 
 function Tv({ view, players, now }: Parameters<GameUi<TvView>['Tv']>[0]) {
     useTicker();
@@ -184,7 +184,7 @@ function Tv({ view, players, now }: Parameters<GameUi<TvView>['Tv']>[0]) {
 
 export const boardwalkBowlUi: GameUi<TvView> = {
   Tv: (props) =>
-    Legacy ? (
+    stageLegacyAsked() ? (
       <Suspense>
         <Legacy {...props} />
       </Suspense>

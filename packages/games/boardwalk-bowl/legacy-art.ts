@@ -1,4 +1,4 @@
-// Temporary: see legacy.tsx.
+// TEMPORARY: see legacy.tsx.
 import { HEAD_PIN_X, LANE_END, PIN_SPOTS, bumperY, type Setup } from './physics';
 import type { Alleys } from './racks';
 
