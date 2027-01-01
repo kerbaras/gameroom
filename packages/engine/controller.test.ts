@@ -2,7 +2,7 @@
 import { act, createElement, StrictMode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { pick, write, type ControlInput, type Controls, type PhoneView } from '.';
+import { pick, tap, write, type ControlInput, type Controls, type PhoneView } from '.';
 import { Controller } from './Controller';
 
 const OPTIONS = [{ id: 'a', label: 'A' }, { id: 'b', label: 'B' }];
@@ -106,4 +106,18 @@ it('tells which option is on show only for a pick that shares', () => {
   show({ word: pick('Draw it', { share: true }) }, { options: OPTIONS });
   swipe('ArrowLeft');
   expect(sent).toMatchObject([{ control: 'word', value: 'a', shown: true, turn: 1 }]);
+});
+
+it('ticks once a beat when its clock is a moment behind the server at the start of a count-in', () => {
+  const ticks: number[] = [];
+  vi.stubGlobal('navigator', { vibrate: (pattern: unknown) => pattern === 12 && ticks.push(Date.now()) > 0 });
+  // The server starts a round four beats ahead, and the phone hears of it at once: by its own clock, 1 ms before the first of them.
+  const beatMs = 480;
+  const startsAt = Date.now() + 4 * beatMs + 1;
+  show({ pull: tap('Tap on the beat') }, { beatMs, startsAt });
+  for (let waited = 0; waited < 4 * beatMs; waited += 20) wait(20);
+  vi.unstubAllGlobals();
+  // One for each beat of the count-in, none of them twice.
+  expect(ticks.length).toBe(4);
+  expect(Math.min(...ticks.slice(1).map((at, i) => at - ticks[i]!))).toBeGreaterThan(beatMs / 2);
 });
