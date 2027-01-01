@@ -286,8 +286,14 @@ export function stepRace(riders: readonly Rider[], course: readonly Mark[], t: n
   riders.forEach((f, i) => riding[i] && meet(f, at[i]!, course, t));
 }
 
-/** How far `d` ms of a bay is in metres, to the tenth: one step of the race is 0.6 m or more, so only riders level on the water tie. */
-export const metres = (d: number, bay: Bay) => Math.round(Math.min(d, runMs(bay)) * METRES_PER_MS * bay.pace * 10) / 10;
+/**
+ * How far `d` ms of a bay is, in the whole metres the TV counts as it is ridden: riders it shows level share a place.
+ * Only a rider over the line has the whole run, so one a step short of it never shares the win.
+ */
+export function metres(d: number, bay: Bay): number {
+  const whole = (ms: number) => Math.round(ms * METRES_PER_MS * bay.pace);
+  return d >= runMs(bay) ? whole(runMs(bay)) : Math.min(whole(d), whole(runMs(bay)) - 1);
+}
 
 const called = (riders: Record<string, Rider>) => Object.values(riders).some((f) => f.final !== undefined);
 

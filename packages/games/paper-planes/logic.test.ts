@@ -305,16 +305,16 @@ describe('paper planes', () => {
   });
 });
 
-/** What the autopilot and a level plane scored on `SEEDS`, and how course 7 opened, on main before there were skies. */
+/** What the autopilot and a level plane scored on `SEEDS`, to the metre, and how course 7 opened, on main before there were skies. */
 const LAKESIDE_BEFORE = [
-  { p1: 589.8, p2: 363.6 },
+  { p1: 590, p2: 364 },
   { p1: 360, p2: 248 },
-  { p1: 572.9, p2: 404.3 },
-  { p1: 596.2, p2: 369.3 },
-  { p1: 843.2, p2: 346.9 },
-  { p1: 412.6, p2: 329.8 },
-  { p1: 700.9, p2: 325.6 },
-  { p1: 660.7, p2: 329.8 },
+  { p1: 573, p2: 404 },
+  { p1: 596, p2: 369 },
+  { p1: 843, p2: 347 },
+  { p1: 413, p2: 330 },
+  { p1: 701, p2: 326 },
+  { p1: 661, p2: 330 },
 ];
 const COURSE_BEFORE = [
   { x: 70, y: 51, storm: false },

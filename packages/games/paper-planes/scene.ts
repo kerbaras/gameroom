@@ -30,7 +30,7 @@ const FX_FRAMES = 10;
 /** A plane's drawn length and its pilot's cell, in metres: larger than life so they read from the sofa. */
 const PLANE = 18;
 const PILOT = 26;
-/** How far apart the planes queue on the hilltop, and how long after the throw they take to close up. */
+/** How far apart the planes queue on the hilltop, and how long after the throw they take to fall into formation. */
 const QUEUE = 13;
 const QUEUE_MS = 1_200;
 /** Planes closer together than this, in metres, are drawn spread out: each this far back and up from the one before. */
@@ -70,6 +70,8 @@ const HILL = {
 const TILE = 32;
 const PROP = { w: 80, h: 96, x: 40, y: 80 };
 const INK = '#1b0d3c';
+/** The stage's own lettering, to measure a name in. */
+const FONT = 'Lilita, "Arial Rounded MT Bold", ui-rounded, system-ui, sans-serif';
 const GOLD = '#ffd23f';
 
 interface Fx {
@@ -94,6 +96,29 @@ const noise = (n: number) => {
 
 /** Draws the glide from the side. Flies the planes on from the last view so they move every frame. */
 /** Draws the glide from the side. Flies the planes on from the last view so they move every frame. */
+/** A name tag over a plane: centred on `x`, `half` wide each side, and `height` tall upwards from `y`. */
+export interface Tag {
+  x: number;
+  y: number;
+  half: number;
+  height: number;
+}
+
+/** Where each tag is drawn so that none runs into another: the lowest keep their place and the rest are stacked over them. */
+export function stackTags(tags: Tag[]): number[] {
+  const placed: Tag[] = [];
+  const ys = tags.map((tag) => tag.y);
+  const order = tags.map((_, i) => i).sort((a, b) => tags[b]!.y - tags[a]!.y || tags[a]!.x - tags[b]!.x);
+  for (const i of order) {
+    const tag = tags[i]!;
+    let y = tag.y;
+    for (let hit; (hit = placed.find((other) => Math.abs(other.x - tag.x) < other.half + tag.half && y > other.y - other.height && y - tag.height < other.y)); ) y = hit.y - hit.height;
+    placed.push({ ...tag, y });
+    ys[i] = y;
+  }
+  return ys;
+}
+
 export function createScene(stage: Stage) {
   const seenOf = new Map<string, { rings: number; storms: number; scrapes: number; scrapedAt: number; down: boolean; boostUntil: number }>();
   let fx: Fx[] = [];
@@ -101,6 +126,7 @@ export function createScene(stage: Stage) {
   let course: Mark[] = [];
   let seed = -1;
   let camera = Number.NaN;
+  const measure = document.createElement('canvas').getContext('2d')!;
 
   const label = (text: string, x: number, y: number, size: number, fill: string, align?: 'center' | 'left', alpha?: number) =>
     stage.text(text, x, y, { size, fill, align, alpha });
@@ -343,14 +369,16 @@ export function createScene(stage: Stage) {
       /** Heights of the planes drawn where the markers go. */
       const beside: number[] = [];
       const drawn: Array<{ x: number; y: number }> = [];
+      const tags: Array<{ name: string; metres?: string; fill: string; x: number; y: number }> = [];
+      // Everyone is thrown from the same spot, so the flights compare; they only stand in a line to be seen before it.
+      const queued = Math.max(0, 1 - t / QUEUE_MS);
       const live = new Set<string>();
       for (const [seat, [id, p]] of planes.entries()) {
         const player = players.find((q) => q.id === id);
         if (!player) continue;
         live.add(id);
         const down = p.downAt >= 0;
-        // Everyone is thrown from the same spot, so the flights compare; they only stand in a line to be seen before it.
-        let x = toX(p.x - seat * QUEUE * Math.max(0, 1 - t / QUEUE_MS));
+        let x = toX(p.x);
         let y = toY(p.y) + (down ? Math.sin(now / 420 + p.x) * 0.5 * m : 0);
         const was = seenOf.get(id);
         const scrapes = p.scrapes ?? 0;
@@ -372,11 +400,12 @@ export function createScene(stage: Stage) {
         seenOf.set(id, { rings: p.rings, storms: p.storms, scrapes, scrapedAt, down, boostUntil: was && p.rings > was.rings ? now + BOOST_MS : (was?.boostUntil ?? 0) });
 
         // Planes on the very same path fly in formation, each a little back and up, so nobody hides behind anybody.
-        const wing = t < QUEUE_MS ? 0 : drawn.filter((d) => Math.abs(d.x - x) < OVERLAP * m && Math.abs(d.y - y) < OVERLAP * m).length;
+        // The line on the hilltop opens into that formation as it is thrown, so the planes never close up on each other.
+        const wing = drawn.filter((d) => Math.abs(d.x - x) < OVERLAP * m && Math.abs(d.y - y) < OVERLAP * m).length;
         drawn.push({ x, y });
         const spread = spreadOf(wing, p.y, sky);
-        x -= spread.back * m;
-        if (!down) y -= spread.up * m;
+        x -= (seat * QUEUE * queued + spread.back * (1 - queued)) * m;
+        if (!down) y -= spread.up * (1 - queued) * m;
         if (x < (down ? 14 : 5) * m) {
           pinned.push({ text: down ? `${player.name} ${Math.round(p.x)} m` : player.name, color: player.color, y: Math.min(y, h * (WATER - 0.03)) });
           continue;
@@ -392,17 +421,31 @@ export function createScene(stage: Stage) {
         const fold = dart(PLANE * m, player.color);
         stage.put(fold, x, y, fold.width, fold.height, { rotate, ox: -fold.width / 2, oy: -fold.height / 2 });
         // Each pilot is its player's own character, riding the fold.
-        const action: Action = down ? (view.over && lead <= p.x ? 'win' : 'swim') : stalling ? 'fall' : 'glide';
+        const action: Action = down ? (view.over && Math.round(lead) <= Math.round(p.x) ? 'win' : 'swim') : stalling ? 'fall' : 'glide';
         const pilot = PILOT * m;
         stage.put(stage.image(avatarCanvas(player.avatar as Avatar, action, frameAt(clips[action], now)), true), x, y, pilot, pilot, {
           rotate,
           ox: -pilot / 2 - 1.8 * m,
           oy: -pilot * (60 / CELL) + 0.8 * m,
         });
-        label(player.name, x, y - 19 * m, h * 0.036, player.color);
-        if (down) label(`${Math.round(p.x)} m`, x, y - 24.5 * m, h * 0.032, '#ffffff');
+        tags.push({ name: player.name, metres: down ? `${Math.round(p.x)} m` : undefined, fill: player.color, x, y: y - 19 * m });
       }
       for (const id of seenOf.keys()) if (!live.has(id)) seenOf.delete(id);
+
+      // The distance flown goes over the name of a plane that is down.
+      const line = 5.5 * m;
+      measure.font = `${h * 0.036}px ${FONT}`;
+      const boxes = tags.map((tag) => ({
+        x: tag.x,
+        y: tag.y,
+        half: Math.max(measure.measureText(tag.name).width, measure.measureText(tag.metres ?? '').width) / 2 + line * 0.3,
+        height: (tag.metres ? 2 : 1) * line,
+      }));
+      for (const [i, y] of stackTags(boxes).entries()) {
+        const tag = tags[i]!;
+        label(tag.name, tag.x, y, h * 0.036, tag.fill);
+        if (tag.metres) label(tag.metres, tag.x, y - line, h * 0.032, '#ffffff');
+      }
 
       for (const mark of inShot) if (!mark.storm) ring(mark, true);
 

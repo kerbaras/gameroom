@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
 import { LEVELS, SKIES, skyOf } from './logic';
-import { spreadOf } from './scene';
+import { spreadOf, stackTags, type Tag } from './scene';
 
 /** The pilot's head, in metres above its plane (`HEAD` in the scene). */
 const HEAD = 14;
@@ -35,5 +35,31 @@ describe('the formation planes on one path are drawn in', () => {
     expect(spreadOf(7, 62, SKIES.canyon)).toEqual({ back: 119, up: 0 });
     expect(spreadOf(1, 40, SKIES.canyon)).toEqual({ back: 17, up: 5 });
     expect(spreadOf(7, 40, SKIES.canyon)).toEqual({ back: 119, up: 12 });
+  });
+});
+
+describe('the name tags over the planes', () => {
+  const overlap = (a: Tag, b: Tag) => Math.abs(a.x - b.x) < a.half + b.half && a.y > b.y - b.height && a.y - a.height < b.y;
+
+  it('stay where they are when none runs into another', () => {
+    const tags = [
+      { x: 100, y: 300, half: 40, height: 20 },
+      { x: 200, y: 300, half: 40, height: 20 },
+      { x: 100, y: 270, half: 40, height: 20 },
+    ];
+    expect(stackTags(tags)).toEqual([300, 300, 270]);
+  });
+
+  it('never overlap, however the planes bunch up: eight thrown together, some down with their distance', () => {
+    for (const gap of [0, 3, 17, 40]) {
+      const tags = Array.from({ length: 8 }, (_, seat) => ({ x: 400 - seat * gap, y: 300 - seat * 5, half: 30 + seat * 6, height: seat % 3 ? 20 : 40 }));
+      const placed = stackTags(tags).map((y, i) => ({ ...tags[i]!, y }));
+      for (const [i, a] of placed.entries()) {
+        expect(a.y).toBeLessThanOrEqual(tags[i]!.y);
+        for (const b of placed.slice(i + 1)) expect(overlap(a, b)).toBe(false);
+      }
+      // The lowest tag keeps its place, so a stack always starts on a plane.
+      expect(placed[0]!.y).toBe(300);
+    }
   });
 });

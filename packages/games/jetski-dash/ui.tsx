@@ -74,7 +74,7 @@ export const jetskiDashUi: GameUi<SceneView> = {
               <AvatarSprite className="jd__face" avatar={p.avatar} label="" />
               <span className="jd__name">{p.name}</span>
               <span className="jd__metres" data-testid="jd-metres">
-                {Math.round(metres(p.id))} m
+                {metres(p.id)} m
               </span>
             </li>
           ))}
