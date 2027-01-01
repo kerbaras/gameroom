@@ -1,5 +1,6 @@
 import { avatarCanvas } from '@tapup/engine/client/avatar';
 import { effectCanvas } from '@tapup/engine/client/sprites';
+import type { Stage } from '@tapup/engine/client/stage';
 import { frameAt, type Avatar } from '@tapup/engine/avatar';
 import { effectClips, type Effect } from '@tapup/engine/sprites';
 import type { Player } from '@tapup/shared/protocol';
@@ -87,10 +88,8 @@ const mix = (from: string, to: string, share: number) =>
 const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 
 /** Draws the channel from above, scrolling with the pack. Rides the players on from the last view so they move every frame. */
-export function createScene(canvas: HTMLCanvasElement) {
-  const g = canvas.getContext('2d')!;
-  const stage = document.createElement('canvas');
-  const p = stage.getContext('2d')!;
+export function createScene(stage: Stage) {
+  const measure = document.createElement('canvas').getContext('2d')!;
   const hits = new Map<string, number>();
   const home = new Set<string>();
   const puffed = new Map<string, number>();
@@ -100,20 +99,24 @@ export function createScene(canvas: HTMLCanvasElement) {
   let seed = -1;
   let bayId: BayId | undefined;
   let camera = -1;
+  let ground2d: CanvasRenderingContext2D | undefined;
+  let groundKey = '';
+  /** How many screen pixels one of the kit's is shown as: everything but the names is placed in the kit's pixels. */
+  let zoom = 1;
 
-  /** A jetski sheet with the kit's paint swapped for the player's colour. */
-  function paint(layer: 'jetski-rear' | 'jetski-front', colour: string): HTMLCanvasElement | undefined {
+  /** One cell of a jetski sheet with the kit's paint swapped for the player's colour. */
+  function paint(layer: 'jetski-rear' | 'jetski-front', colour: string, [sx, sy, sw, sh]: readonly [number, number, number, number]): HTMLCanvasElement | undefined {
     const art = sheet(layer);
     if (!art) return undefined;
-    const key = layer + colour;
+    const key = `${layer}${colour}${sx},${sy}`;
     let mine = painted.get(key);
     if (!mine) {
       mine = document.createElement('canvas');
-      mine.width = art.naturalWidth;
-      mine.height = art.naturalHeight;
+      mine.width = sw;
+      mine.height = sh;
       const c = mine.getContext('2d')!;
-      c.drawImage(art, 0, 0);
-      const pixels = c.getImageData(0, 0, mine.width, mine.height);
+      c.drawImage(art, sx, sy, sw, sh, 0, 0, sw, sh);
+      const pixels = c.getImageData(0, 0, sw, sh);
       const swaps = [colour, mix(colour, INK, 0.38), mix(colour, '#ffffff', 0.45)].map((to, i) => [rgb(jetski.paint[i]!), rgb(to)] as const);
       for (let i = 0; i < pixels.data.length; i += 4) {
         const to = swaps.find(([from]) => from[0] === pixels.data[i] && from[1] === pixels.data[i + 1] && from[2] === pixels.data[i + 2])?.[1];
@@ -126,51 +129,33 @@ export function createScene(canvas: HTMLCanvasElement) {
   }
 
   /** One cell of a sheet with its pivot at (x, y), mirrored if `flip`. */
-  function cell(art: CanvasImageSource | undefined, [sx, sy, sw, sh]: readonly number[], [px, py]: readonly number[], x: number, y: number, flip = false) {
+  function cell(art: HTMLImageElement | undefined, [sx, sy, sw, sh]: readonly number[], [px, py]: readonly number[], x: number, y: number, flip = false, alpha?: number) {
     if (!art) return;
-    if (flip) {
-      p.save();
-      p.translate(x, 0);
-      p.scale(-1, 1);
-      p.drawImage(art, sx!, sy!, sw!, sh!, px! - sw!, y - py!, sw!, sh!);
-      p.restore();
-    } else p.drawImage(art, sx!, sy!, sw!, sh!, x - px!, y - py!, sw!, sh!);
+    const texture = stage.part(art, sx!, sy!, sw!, sh!);
+    if (flip) stage.put(texture, (x - px! + sw!) * zoom, (y - py!) * zoom, -sw! * zoom, sh! * zoom, { alpha });
+    else stage.put(texture, (x - px!) * zoom, (y - py!) * zoom, sw! * zoom, sh! * zoom, { alpha });
+  }
+
+  /** A 72 × 72 canvas of pixel art with its corner at (x, y). */
+  function stamp(art: HTMLCanvasElement, x: number, y: number) {
+    stage.put(stage.image(art, true), x * zoom, y * zoom, art.width * zoom, art.height * zoom);
   }
 
   /** One of the console's effects, `ms` into it, centred on (x, y). Nothing once a one-shot is over. */
   function effect(name: Effect, ms: number, x: number, y: number) {
     const clip = effectClips[name];
     if (!clip.loop && ms >= clip.frames.reduce((sum, frame) => sum + frame.ms, 0)) return;
-    p.drawImage(effectCanvas(name, frameAt(clip, ms)), x - 36, y - 36);
-  }
-
-  function label(text: string, x: number, y: number, px: number, fill: string) {
-    g.lineJoin = 'round';
-    g.lineWidth = px * 0.36;
-    g.strokeStyle = INK;
-    g.strokeText(text, x, y);
-    g.fillStyle = fill;
-    g.fillText(text, x, y);
+    stamp(effectCanvas(name, frameAt(clip, ms)), x - 36, y - 36);
   }
 
   return {
     draw(view: SceneView, players: Player[], now: number) {
-      const ratio = window.devicePixelRatio || 1;
-      const w = canvas.clientWidth;
-      const h = canvas.clientHeight;
-      if (!w || !h) return;
-      if (canvas.width !== Math.round(w * ratio) || canvas.height !== Math.round(h * ratio)) {
-        canvas.width = Math.round(w * ratio);
-        canvas.height = Math.round(h * ratio);
-      }
+      const w = stage.width;
+      const h = stage.height;
       // Whole-number scale, held back in a tall window so the full channel stays in view.
-      const zoom = Math.max(1, Math.min(Math.round(h / ROWS_PX), Math.floor(w / CHANNEL)));
+      zoom = Math.max(1, Math.min(Math.round(h / ROWS_PX), Math.floor(w / CHANNEL)));
       const vw = Math.ceil(w / zoom);
       const vh = Math.ceil(h / zoom);
-      if (stage.width !== vw || stage.height !== vh) {
-        stage.width = vw;
-        stage.height = vh;
-      }
       const bay = bayOf(view.bay);
       const shore = SHORES[view.bay ?? 'lagoon'];
       const pxPerMs = PX_PER_MS * bay.pace;
@@ -218,21 +203,40 @@ export function createScene(canvas: HTMLCanvasElement) {
       // Far things first, so whatever is nearer the bottom of the screen is drawn over them.
       const things: Array<{ y: number; draw: () => void }> = [];
 
-      p.imageSmoothingEnabled = false;
-      p.fillStyle = '#2aa5e8';
-      p.fillRect(0, 0, vw, vh);
+      // The ground is painted in the kit's pixels onto one picture, again only when a row scrolls in or the water moves on a frame; every other frame just slides it.
       const lastRow = Math.floor((scroll + front) / TILE);
-      for (let row = Math.floor((scroll + front - vh) / TILE) - 2; row <= lastRow; row++) {
+      const firstRow = Math.floor((scroll + front - vh) / TILE) - 2;
+      const firstCol = Math.floor(-left / TILE);
+      const cols = Math.ceil((vw - left) / TILE) - firstCol;
+      const sheets = TILE_SHEETS.map((name) => sheet(name));
+      const key = [seed, bayId, firstRow, lastRow, firstCol, cols, Math.floor(now / 214) % 4, sheets.filter(Boolean).length].join();
+      const fresh = key !== groundKey;
+      if (fresh) {
+        groundKey = key;
+        const gw = cols * TILE;
+        const gh = (lastRow - firstRow + 1) * TILE;
+        // A texture keeps the size of the canvas it was made from, so another size is another canvas.
+        if (!ground2d || ground2d.canvas.width !== gw || ground2d.canvas.height !== gh) {
+          const canvas = document.createElement('canvas');
+          canvas.width = gw;
+          canvas.height = gh;
+          ground2d = canvas.getContext('2d')!;
+        }
+        ground2d.clearRect(0, 0, gw, gh);
+      }
+      for (let row = firstRow; row <= lastRow; row++) {
         const y = front - ((row + 1) * TILE - scroll);
-        for (let col = Math.floor(-left / TILE); col * TILE + left < vw; col++) {
+        for (let col = firstCol; col < firstCol + cols; col++) {
           const x = left + col * TILE;
           const here = ground(col, row);
-          const same = (c: number, r: number) => (ground(c, r) === here ? 1 : 0);
-          const mask = same(col, row + 1) | (same(col + 1, row) << 1) | (same(col, row - 1) << 2) | (same(col - 1, row) << 3);
-          const variant = Math.floor(chance(col, row) * 4) + (here === 'lagoon' ? Math.floor(now / 214) : 0);
-          const art = sheet(TILE_SHEETS[variant % 4]!);
-          const [sx, sy] = tile(here, mask);
-          if (art) p.drawImage(art, sx, sy, TILE, TILE, x, y, TILE, TILE);
+          if (fresh) {
+            const same = (c: number, r: number) => (ground(c, r) === here ? 1 : 0);
+            const mask = same(col, row + 1) | (same(col + 1, row) << 1) | (same(col, row - 1) << 2) | (same(col - 1, row) << 3);
+            const variant = Math.floor(chance(col, row) * 4) + (here === 'lagoon' ? Math.floor(now / 214) : 0);
+            const art = sheets[variant % 4];
+            const [sx, sy] = tile(here, mask);
+            if (art) ground2d!.drawImage(art, sx, sy, TILE, TILE, (col - firstCol) * TILE, (lastRow - row) * TILE, TILE, TILE);
+          }
 
           const inChannel = col >= 0 && col < columns;
           if (inChannel) continue;
@@ -245,6 +249,10 @@ export function createScene(canvas: HTMLCanvasElement) {
         }
       }
 
+      const groundArt = ground2d!.canvas;
+      if (fresh) stage.repainted(groundArt);
+      stage.put(stage.image(groundArt, true), (left + firstCol * TILE) * zoom, (front - ((lastRow + 1) * TILE - scroll)) * zoom, groundArt.width * zoom, groundArt.height * zoom);
+
       // The line is the kit's chequered tile laid bank to bank, with a flag on each bank.
       if (inShot(view.runMs)) {
         const y = toY(view.runMs);
@@ -254,7 +262,7 @@ export function createScene(canvas: HTMLCanvasElement) {
         const to = columns + shallows(row, 1);
         const art = sheet('terrain-props');
         // The tile itself is the 32 × 32 standing on the cell's pivot.
-        for (let col = from; art && col < to; col++) p.drawImage(art, sx + fixtures.pivot[0] - TILE / 2, sy + fixtures.pivot[1] - TILE, TILE, TILE, left + col * TILE, y - TILE / 2, TILE, TILE);
+        for (let col = from; art && col < to; col++) stage.put(stage.part(art, sx + fixtures.pivot[0] - TILE / 2, sy + fixtures.pivot[1] - TILE, TILE, TILE), (left + col * TILE) * zoom, (y - TILE / 2) * zoom, TILE * zoom, TILE * zoom);
         for (const x of [left + from * TILE - TILE / 2, left + to * TILE + TILE / 2]) {
           things.push({ y: y + TILE / 2, draw: () => cell(art, fixtures.cell('checkpoint', now), fixtures.pivot, x, y + TILE / 2) });
         }
@@ -267,9 +275,7 @@ export function createScene(canvas: HTMLCanvasElement) {
         const east = noise(d + 1) < 0.5;
         const span = CHANNEL - 72;
         const swum = (noise(d + 2) * span + now * 0.012) % span;
-        p.globalAlpha = 0.4;
-        cell(sheet('koi'), life.cell('swim', now + d), life.pivot, left + 36 + (east ? swum : span - swum), toY(d + 400) + SUNK, !east);
-        p.globalAlpha = 1;
+        cell(sheet('koi'), life.cell('swim', now + d), life.pivot, left + 36 + (east ? swum : span - swum), toY(d + 400) + SUNK, !east, 0.4);
       }
 
       for (const [i, mark] of course.entries()) {
@@ -314,24 +320,24 @@ export function createScene(canvas: HTMLCanvasElement) {
           bursts.push({ name: 'confetti', x: across, d, up: 44, at: now });
         }
         const { turn, action, pose } = riderPose(f, raced, now, view.final && { final: view.final, id, runMs: view.runMs });
-        const frame = jetski.frame(turn, now + f.x * 800);
+        const bob = jetski.frame(turn, now + f.x * 800);
         // Foam is left on the water where the hull was, a puff from each side in turn, so the wake follows every swerve.
         if (t > 0 && !spin && !done && now - (puffed.get(id) ?? 0) >= PUFF_MS) {
           puffed.set(id, now);
           const side = Math.floor(now / PUFF_MS) % 2 ? 1 : -1;
-          bursts.push({ name: 'foam', x: across + (side * (jetski.pivot[0] - frame.wake[0]) * 0.4) / LANE, d: d - 30, up: jetski.pivot[1] - frame.wake[1] - 6, at: now });
+          bursts.push({ name: 'foam', x: across + (side * (jetski.pivot[0] - bob.wake[0]) * 0.4) / LANE, d: d - 30, up: jetski.pivot[1] - bob.wake[1] - 6, at: now });
         }
         things.push({
           y,
           draw() {
             const corner = [x - jetski.pivot[0], y - jetski.pivot[1]] as const;
             const hull = (layer: 'jetski-rear' | 'jetski-front') => {
-              const art = paint(layer, player.color);
-              if (art) p.drawImage(art, ...frame.rect, ...corner, frame.rect[2], frame.rect[3]);
+              const art = paint(layer, player.color, bob.rect);
+              if (art) stamp(art, ...corner);
             };
             hull('jetski-rear');
             // Each rider is its player's own character on the kit's seat: seen from behind, turned to the screen once over the line.
-            p.drawImage(avatarCanvas(player.avatar as Avatar, action, pose), corner[0] + frame.seat[0] - 36 + Math.round(f.v * 4), corner[1] + frame.seat[1] - 60);
+            stamp(avatarCanvas(player.avatar as Avatar, action, pose), corner[0] + bob.seat[0] - 36 + Math.round(f.v * 4), corner[1] + bob.seat[1] - 60);
             hull('jetski-front');
             if (spin) effect('stun', now, x, y - 62);
           },
@@ -350,23 +356,17 @@ export function createScene(canvas: HTMLCanvasElement) {
       things.sort((a, b) => a.y - b.y).forEach((thing) => thing.draw());
       for (const burst of bursts) if (burst.name !== 'foam') effect(burst.name, now - burst.at, toX(burst.x), toY(burst.d) - burst.up);
 
-      g.setTransform(ratio, 0, 0, ratio, 0, 0);
-      g.imageSmoothingEnabled = false;
-      g.drawImage(stage, 0, 0, vw * zoom, vh * zoom);
-
       // Names are lettering, not sprites: drawn at the screen's own sharpness, and stacked where two would run into each other.
       const px = Math.max(14, h * 0.032);
-      g.font = `${px}px Lilita, "Arial Rounded MT Bold", ui-rounded, system-ui, sans-serif`;
-      g.textAlign = 'center';
-      g.textBaseline = 'middle';
+      measure.font = `${px}px Lilita, "Arial Rounded MT Bold", ui-rounded, system-ui, sans-serif`;
       const placed: Array<{ x: number; y: number; half: number }> = [];
       for (const name of names.sort((a, b) => b.y - a.y || a.x - b.x)) {
-        const half = g.measureText(name.text).width / 2 + px * 0.3;
+        const half = measure.measureText(name.text).width / 2 + px * 0.3;
         const x = Math.min(w - half, Math.max(half, name.x));
         let y = name.y;
         while (placed.some((other) => Math.abs(other.x - x) < other.half + half && Math.abs(other.y - y) < px * 1.05)) y -= px * 1.05;
         placed.push({ x, y, half });
-        label(name.text, x, y, px, name.fill);
+        stage.text(name.text, x, y, { size: px, fill: name.fill });
       }
     },
   };

@@ -2,28 +2,62 @@ import { useEffect, useRef, type CSSProperties } from 'react';
 import type { GameUi } from '@tapup/engine/game-sdk';
 import { AvatarSprite } from '@tapup/engine/client/avatar';
 import { useTicker } from '@tapup/engine/client/clock';
+import { stageLegacyAsked, useStage } from '@tapup/engine/client/stage';
 import { bayOf, metres as metresOf } from './logic';
 import { createScene, type SceneView } from './scene';
 import './jetski-dash.css';
 
 const secondsLeft = (until: number, now: number) => Math.max(0, Math.ceil((until - now) / 1000));
 
-export const jetskiDashUi: GameUi<SceneView> = {
-  Tv({ view, players, now }) {
-    useTicker();
-    const canvas = useRef<HTMLCanvasElement>(null);
-    // The canvas draws every frame from whatever the newest view and player list are.
-    const latest = useRef({ view, players, now });
-    latest.current = { view, players, now };
-    useEffect(() => {
+type TvProps = Parameters<GameUi<SceneView>['Tv']>[0];
+
+/** The scene draws every frame from whatever the newest view and player list are. */
+function useLatest(props: TvProps) {
+  const latest = useRef(props);
+  latest.current = props;
+  return latest;
+}
+
+function Bay(props: TvProps) {
+  const latest = useLatest(props);
+  const bay = useStage((stage) => {
+    const scene = createScene(stage);
+    return () => {
+      const { view, players, now } = latest.current;
+      scene.draw(view, players, now());
+    };
+  }, { background: '#2aa5e8' });
+  return <div ref={bay} className="jd__bay" data-testid="jd-bay" data-bay={props.view.bay ?? 'lagoon'} />;
+}
+
+/** TEMPORARY, with `legacy-scene.ts`: the drawing from before the stage, fetched only by `?stage=legacy`. */
+function LegacyBay(props: TvProps) {
+  const latest = useLatest(props);
+  const canvas = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    let frame = 0;
+    let gone = false;
+    import('./legacy-scene').then(({ createScene }) => {
+      if (gone) return;
       const scene = createScene(canvas.current!);
-      let frame = requestAnimationFrame(function draw() {
+      frame = requestAnimationFrame(function draw() {
         const { view, players, now } = latest.current;
         scene.draw(view, players, now());
         frame = requestAnimationFrame(draw);
       });
-      return () => cancelAnimationFrame(frame);
-    }, []);
+    }, console.error);
+    return () => {
+      gone = true;
+      cancelAnimationFrame(frame);
+    };
+  }, []);
+  return <canvas ref={canvas} className="jd__bay" data-testid="jd-bay" data-renderer="legacy" data-bay={props.view.bay ?? 'lagoon'} />;
+}
+
+export const jetskiDashUi: GameUi<SceneView> = {
+  Tv(props) {
+    const { view, players, now } = props;
+    useTicker();
 
     const t = now();
     // Once the line is crossed the chips hold the scores the results will show, though everyone rides on for the photo.
@@ -33,7 +67,7 @@ export const jetskiDashUi: GameUi<SceneView> = {
     const banner = view.final ? 'Finish!' : t < view.startsAt ? `${secondsLeft(view.startsAt, t)}` : t < view.startsAt + 900 ? 'Go!' : '';
     return (
       <div className="jd">
-        <canvas ref={canvas} className="jd__bay" data-testid="jd-bay" data-bay={view.bay ?? 'lagoon'} />
+        {stageLegacyAsked() ? <LegacyBay {...props} /> : <Bay {...props} />}
         <ol className="jd__board">
           {board.map((p) => (
             <li key={p.id} className="jd__rider" data-testid="jd-rider" style={{ '--player': p.color } as CSSProperties}>
