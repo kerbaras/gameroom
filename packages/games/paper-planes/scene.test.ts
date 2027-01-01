@@ -62,4 +62,15 @@ describe('the name tags over the planes', () => {
       expect(placed[0]!.y).toBe(300);
     }
   });
+
+  it('stay under the top of the screen: a stack that would pass it goes on downwards', () => {
+    for (const from of [40, 90, 150]) {
+      const tags = Array.from({ length: 8 }, (_, seat) => ({ x: 400 - seat * 17, y: from - seat * 5, half: 90, height: 20 }));
+      const placed = stackTags(tags, 50).map((y, i) => ({ ...tags[i]!, y }));
+      for (const [i, a] of placed.entries()) {
+        expect(a.y - a.height).toBeGreaterThanOrEqual(50);
+        for (const b of placed.slice(i + 1)) expect(overlap(a, b)).toBe(false);
+      }
+    }
+  });
 });

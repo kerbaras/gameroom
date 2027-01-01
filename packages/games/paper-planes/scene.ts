@@ -104,15 +104,23 @@ export interface Tag {
   height: number;
 }
 
-/** Where each tag is drawn so that none runs into another: the lowest keep their place and the rest are stacked over them. */
-export function stackTags(tags: Tag[]): number[] {
+/**
+ * Where each tag is drawn so that none runs into another: the lowest keep their place and the rest are stacked over them.
+ * A stack that would pass `ceiling`, the top of what the TV shows, goes on downwards instead, so every name stays on screen.
+ */
+export function stackTags(tags: Tag[], ceiling = -Infinity): number[] {
   const placed: Tag[] = [];
   const ys = tags.map((tag) => tag.y);
   const order = tags.map((_, i) => i).sort((a, b) => tags[b]!.y - tags[a]!.y || tags[a]!.x - tags[b]!.x);
   for (const i of order) {
     const tag = tags[i]!;
-    let y = tag.y;
-    for (let hit; (hit = placed.find((other) => Math.abs(other.x - tag.x) < other.half + tag.half && y > other.y - other.height && y - tag.height < other.y)); ) y = hit.y - hit.height;
+    const hit = (y: number) => placed.find((other) => Math.abs(other.x - tag.x) < other.half + tag.half && y > other.y - other.height && y - tag.height < other.y);
+    let y = Math.max(tag.y, ceiling + tag.height);
+    for (let other; (other = hit(y)); ) y = other.y - other.height;
+    if (y - tag.height < ceiling) {
+      y = Math.max(tag.y, ceiling + tag.height);
+      for (let other; (other = hit(y)); ) y = other.y + tag.height;
+    }
     placed.push({ ...tag, y });
     ys[i] = y;
   }
@@ -441,7 +449,7 @@ export function createScene(stage: Stage) {
         half: Math.max(measure.measureText(tag.name).width, measure.measureText(tag.metres ?? '').width) / 2 + line * 0.3,
         height: (tag.metres ? 2 : 1) * line,
       }));
-      for (const [i, y] of stackTags(boxes).entries()) {
+      for (const [i, y] of stackTags(boxes, h * 0.08).entries()) {
         const tag = tags[i]!;
         label(tag.name, tag.x, y, h * 0.036, tag.fill);
         if (tag.metres) label(tag.metres, tag.x, y - line, h * 0.032, '#ffffff');
