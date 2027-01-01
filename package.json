@@ -17,7 +17,7 @@
     "start": "node dist/server/index.js",
     "build:worker": "vite build apps/web --configLoader runner",
     "dev:worker": "vite build apps/web --configLoader runner && wrangler dev -c apps/api/wrangler.jsonc",
-    "deploy:worker": "vite build apps/web --configLoader runner && node scripts/keep-old-assets.mjs && wrangler deploy -c apps/api/wrangler.jsonc",
+    "deploy:worker": "vite build apps/web --configLoader runner && node scripts/keep-old-assets.mjs && node scripts/deploy-worker.mjs",
     "typecheck": "tsc --noEmit && tsc --noEmit -p apps/api/worker",
     "test": "vitest run",
     "e2e": "playwright test",
