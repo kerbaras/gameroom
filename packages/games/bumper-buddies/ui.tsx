@@ -4,7 +4,7 @@ import { AvatarSprite } from '@tapup/engine/client/avatar';
 import { useTicker } from '@tapup/engine/client/clock';
 import { stageLegacyAsked, useStage } from '@tapup/engine/client/stage';
 import { ROUNDS, type bumperBuddies } from './logic';
-import { WATER, createScene, type Snap } from './scene';
+import { H, W, WATER, createScene, type Snap } from './scene';
 import './bumper-buddies.css';
 
 type TvView = ReturnType<typeof bumperBuddies.tvView>;
@@ -47,7 +47,7 @@ function Lagoon(props: TvProps) {
   const stage = useStage((stage) => {
     const scene = createScene(stage);
     return () => scene.draw(snaps.current, live.current.players, live.current.now());
-  }, { background: WATER });
+  }, { background: WATER, size: { width: W, height: H } });
   return <div ref={stage} className="bump__stage" />;
 }
 

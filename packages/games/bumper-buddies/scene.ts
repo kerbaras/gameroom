@@ -6,13 +6,11 @@ import { effectClips, type Effect } from '@tapup/engine/sprites';
 import { BUDDY_R, TICK_MS, aimAt, floorAt, powerOf, type Bump } from './logic';
 import { EAST, NORTH, SOUTH, TILE, WEST, fish, fixture, ready, tile, type Fish, type Fixture, type PutPart } from './sprites';
 
-/** The scene is laid out as a small picture and scaled up with hard pixels. */
-const W = 480;
-const H = 270;
+/** The scene is a small picture, scaled up with hard pixels. */
+export const W = 480;
+export const H = 270;
 const CX = 240;
 const CY = 140;
-/** From this shape up the picture is shown whole; a narrower screen is filled and crops it. */
-const WIDE = 22 / 9;
 /** Picture pixels per arena radius, and how much the floor is squashed by looking at it from the side. */
 const S = 140;
 const Q = 0.6;
@@ -198,15 +196,11 @@ function sized(w: number, h: number): HTMLCanvasElement {
 
 /** Draws the whole scene on `stage` each time `draw` is called. */
 export function createScene(stage: Stage): Scene {
-  // Where the picture's corner is on the screen, and how many screen pixels one of its own takes.
-  let left = 0;
-  let top = 0;
-  let scale = 1;
-  // Both edges of a box land on whole screen pixels, so boxes that touch in the picture touch on the screen.
-  const toX = (x: number) => Math.round(left + x * scale);
-  const toY = (y: number) => Math.round(top + y * scale);
-  const put = (texture: Texture, x: number, y: number, w: number, h: number) => stage.put(texture, toX(x), toY(y), toX(x + w) - toX(x), toY(y + h) - toY(y));
-  const fill = (color: number, x: number, y: number, w: number, h: number) => stage.fill(color, toX(x), toY(y), toX(x + w) - toX(x), toY(y + h) - toY(y));
+  // How far a hard bump has shaken the picture.
+  let shakeX = 0;
+  let shakeY = 0;
+  const put = (texture: Texture, x: number, y: number, w: number, h: number) => stage.put(texture, x + shakeX, y + shakeY, w, h);
+  const fill = (color: number, x: number, y: number, w: number, h: number) => stage.fill(color, x + shakeX, y + shakeY, w, h);
   const putPart: PutPart = (sheet, sx, sy, sw, sh, x, y, w = sw) => put(stage.part(sheet, sx, sy, sw, sh), x, y, w, sh);
 
   const painted = new Map<string, HTMLCanvasElement>();
@@ -381,18 +375,14 @@ export function createScene(stage: Stage): Scene {
 
       const hardest = view.bumps.reduce((most, [at, , , speed]) => (t - at < 140 ? Math.max(most, speed) : most), 0);
       const shake = hardest > 1 ? Math.round(Math.min(3, hardest)) : 0;
-      const whole = stage.width / stage.height >= WIDE;
-      scale = whole ? Math.min(stage.width / W, stage.height / H) : Math.max(stage.width / W, stage.height / H);
-      // A wider screen crops more of the far water than of the near edge, so the whole float stays on it.
-      const [middle, near] = [(stage.width - W * scale) * 0.5, (stage.height - H * scale) * 0.6];
       lay();
       if (shake) {
         // The sea also lies still under the shaken picture, so no gap opens along its edges.
-        [left, top] = [middle, near];
+        shakeX = shakeY = 0;
         sea(t);
       }
-      left = middle + Math.round(Math.sin(t / 17) * shake) * scale;
-      top = near + Math.round(Math.cos(t / 13) * shake) * scale;
+      shakeX = shake && Math.round(Math.sin(t / 17) * shake);
+      shakeY = shake && Math.round(Math.cos(t / 13) * shake);
       sea(t);
       for (const [name, x, y] of SCENERY) if (y < CY) fixture(putPart, name, x, y, t + x * 9);
       for (const [x, y] of BUOYS) if (y < CY) fixture(putPart, 'buoy', x, y, t + x * 9);
@@ -483,12 +473,6 @@ export function createScene(stage: Stage): Scene {
         const [sx, sy] = [CX + x * S, CY + y * S * Q - 14];
         if (speed > HARD) fx('shock', sx, sy, t - at);
         fx('impact', sx, sy, t - at);
-      }
-
-      // A screen that shows the picture whole has open water beside it.
-      if (whole && middle > 0) {
-        stage.fill(packed(WATER), 0, 0, Math.round(middle), stage.height);
-        stage.fill(packed(WATER), Math.round(middle + W * scale), 0, Math.ceil(middle), stage.height);
       }
     },
   };
