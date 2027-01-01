@@ -157,7 +157,6 @@ export function createScene(stage: HTMLCanvasElement, over: HTMLElement) {
     }
   }
 
-  /** A name or a score, on the screen itself: lettering stays as sharp as the TV can show it. */
   return {
     draw(view: SceneView, players: Player[], now: number) {
       const { clientWidth: width, clientHeight: height } = over;
