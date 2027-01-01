@@ -108,16 +108,29 @@ it('tells which option is on show only for a pick that shares', () => {
   expect(sent).toMatchObject([{ control: 'word', value: 'a', shown: true, turn: 1 }]);
 });
 
-it('ticks once a beat when its clock is a moment behind the server at the start of a count-in', () => {
+/** When the phone ticks, in ms from now, until just before the round starts, through a count-in of four beats that the server starts `ago` ms before the phone hears of it. */
+function ticksOf(beatMs: number, ago: number): number[] {
   const ticks: number[] = [];
-  vi.stubGlobal('navigator', { vibrate: (pattern: unknown) => pattern === 12 && ticks.push(Date.now()) > 0 });
-  // The server starts a round four beats ahead, and the phone hears of it at once: by its own clock, 1 ms before the first of them.
-  const beatMs = 480;
-  const startsAt = Date.now() + 4 * beatMs + 1;
-  show({ pull: tap('Tap on the beat') }, { beatMs, startsAt });
-  for (let waited = 0; waited < 4 * beatMs; waited += 20) wait(20);
+  const from = Date.now();
+  vi.stubGlobal('navigator', { vibrate: (pattern: unknown) => pattern === 12 && ticks.push(Date.now() - from) > 0 });
+  show({ pull: tap('Tap on the beat') }, { beatMs, startsAt: from - ago + 4 * beatMs });
+  for (let waited = 20; waited < 4 * beatMs - ago; waited += 20) wait(20);
   vi.unstubAllGlobals();
-  // One for each beat of the count-in, none of them twice.
+  return ticks;
+}
+const gaps = (ticks: number[]) => ticks.slice(1).map((at, i) => at - ticks[i]!);
+
+it('ticks once a beat when its clock is a moment behind the server at the start of a count-in', () => {
+  // By the phone's clock the round is told 1 ms before its first beat.
+  const ticks = ticksOf(480, -1);
   expect(ticks.length).toBe(4);
-  expect(Math.min(...ticks.slice(1).map((at, i) => at - ticks[i]!))).toBeGreaterThan(beatMs / 2);
+  expect(Math.min(...gaps(ticks))).toBeGreaterThan(400);
+});
+
+it('ticks every beat that starts after a late word of the count-in, and none in the middle of one', () => {
+  // Word of the round took 300 ms: the first beat is well underway, and the other three are still to come.
+  const ticks = ticksOf(480, 300);
+  expect(ticks.length).toBe(3);
+  expect(ticks[0]).toBeGreaterThanOrEqual(180);
+  expect(Math.min(...gaps(ticks))).toBeGreaterThan(400);
 });

@@ -94,12 +94,10 @@ export function Controller({ controls, view: told, send, now, Scene, Option, ahe
   }, [buzz]);
   const beats = beatMs ? (t - view.startsAt) / beatMs : null;
   const beat = beats === null ? null : Math.floor(beats);
-  // A phone whose clock is a moment behind the server's hears of a round just before its first beat: that beat ticks once, not twice.
-  const tickedAt = useRef(-Infinity);
   useEffect(() => {
-    if (!beatMs || over || performance.now() - tickedAt.current < beatMs / 2) return;
-    tickedAt.current = performance.now();
-    navigator.vibrate?.(12);
+    // A beat ticks as it starts. A phone told of the beat late into one waits for the next: its clock a moment behind
+    // the server's, it hears of a round just before the first beat, and would tick that one twice.
+    if (beats !== null && beats - beat! < 0.5 && !over) navigator.vibrate?.(12);
   }, [beat]);
   const sendAs = (name: string, looking?: true) => (value: ControlInput['value'], madeAt = performance.now()) => {
     if (controls[name]!.kind !== 'write' && !looking) flush.current?.();
