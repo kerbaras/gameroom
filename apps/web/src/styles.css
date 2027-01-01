@@ -661,7 +661,12 @@ h1, h2, p, ul { margin: 0; padding: 0; }
 .wardrobe__dots .on { background: var(--violet); }
 
 .pad--in { align-items: center; text-align: center; gap: 1rem; }
-.badge { width: 10rem; }
+/*
+ * A character is drawn past the top of its box (`AvatarSprite`): `--reach` is how far, in the 44 rows of that box.
+ * Standing, the tallest ears reach 7 rows; the winner's jump takes them to 15. The badge keeps that clear of the tag over it.
+ */
+.badge { --size: 10rem; --reach: 7; width: var(--size); margin-top: calc(var(--size) * var(--reach) / 44); }
+.badge--win { --reach: 15; }
 /* The seated player: their character over their name, on a card edged in their colour. */
 .me {
   width: 100%;
@@ -737,7 +742,7 @@ h1, h2, p, ul { margin: 0; padding: 0; }
   .pad--in > .badge, .pad--in > .in__score { grid-column: 1; grid-row: 1 / span 6; }
   /* With the player's character in that column, their score joins the text. */
   .pad--in > .badge ~ .in__score { grid-column: 2; grid-row: auto; font-size: 3.5rem; }
-  .badge { width: 8rem; }
+  .badge { --size: 8rem; }
   .pad--in .in__title { font-size: 1.7rem; }
   .pad--in .in__sub { font-size: 1.05rem; max-width: none; }
   .pad--in .alert { text-align: left; }
