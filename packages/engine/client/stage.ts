@@ -180,26 +180,34 @@ export async function createStage(host: HTMLElement, options: StageOptions = {})
   const asked = options.renderer ?? stageRendererAsked(location.search);
   const { size } = options;
   const resolution = size ? 1 : window.devicePixelRatio || 1;
-  const canvas = document.createElement('canvas');
-  canvas.style.cssText =
-    'position:absolute;inset:0;width:100%;height:100%;display:block' + (size ? ';image-rendering:pixelated' : '');
   let width = size?.width ?? Math.max(1, host.clientWidth);
   let height = size?.height ?? Math.max(1, host.clientHeight);
+  const start = async (renderer: Renderer) => {
+    const canvas = document.createElement('canvas');
+    canvas.style.cssText =
+      'position:absolute;inset:0;width:100%;height:100%;display:block' + (size ? ';image-rendering:pixelated' : '');
+    await renderer.init({
+      // The stage draws sprites only, which need none of what PixiJS would fetch here (events, filters, masks).
+      skipExtensionImports: true,
+      canvas,
+      width,
+      height,
+      resolution,
+      autoDensity: false,
+      antialias: false,
+      background: options.background ?? '#000000',
+      powerPreference: 'high-performance',
+    });
+    return renderer;
+  };
   // Both renderers are imported with this module, not fetched by PixiJS when one is picked: see `createStage`.
   const wanted = asked ?? (hasGraphicsChip() ? 'webgl' : 'canvas');
-  const renderer: Renderer = wanted === 'webgl' && pixi.isWebGLSupported() ? new pixi.WebGLRenderer() : new pixi.CanvasRenderer();
-  await renderer.init({
-    // The stage draws sprites only, which need none of what PixiJS would fetch here (events, filters, masks).
-    skipExtensionImports: true,
-    canvas,
-    width,
-    height,
-    resolution,
-    autoDensity: false,
-    antialias: false,
-    background: options.background ?? '#000000',
-    powerPreference: 'high-performance',
-  });
+  // A TV that offers WebGL and then cannot start it still gets its game, on the canvas renderer.
+  const renderer =
+    wanted === 'webgl' && pixi.isWebGLSupported()
+      ? await start(new pixi.WebGLRenderer()).catch(() => start(new pixi.CanvasRenderer()))
+      : await start(new pixi.CanvasRenderer());
+  const canvas = renderer.canvas as HTMLCanvasElement;
   host.append(canvas);
   const kind: StageRenderer = renderer.type === pixi.RendererType.CANVAS ? 'canvas' : 'webgl';
 
