@@ -94,7 +94,7 @@ test('Peak Pals: one player stands on the other to reach the key, and both go th
   await expect(tv.getByTestId('pp-pal')).toHaveCount(2);
   // Each player is the character they were seated as in the lobby.
   expect(seated[0]).not.toBe(seated[1]);
-  for (const i of [0, 1]) await expect(tv.getByTestId('pp-pal').nth(i).locator('.avatar')).toHaveAttribute('data-avatar', seated[i]!);
+  for (const i of [0, 1]) await expect(tv.getByTestId('pp-pal').nth(i)).toHaveAttribute('data-avatar', seated[i]!);
   for (const phone of [ann, bob]) expect(await buttonCount(phone)).toBeLessThanOrEqual(2);
   // The two thumbs get half of the phone each.
   await expect(jumpOn(bob)).toHaveText('Jump');
