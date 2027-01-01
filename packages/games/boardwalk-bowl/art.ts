@@ -2,9 +2,9 @@ import { HEAD_PIN_X, LANE_END, PIN_SPOTS, bumperY, type Setup } from './physics'
 import type { Alleys } from './racks';
 
 /**
- * The lane and the sky, painted here for this game, plank by plank and band by band. Canvases are a few hundred
- * pixels wide and shown with `image-rendering: pixelated`. The pins, the balls and everything that pops off them are
- * the console's sprites, laid over the lane by `ui.tsx`; `laneMap` says where.
+ * The lane and the sky, painted here for this game, plank by plank and band by band, a few hundred pixels wide;
+ * `scene.ts` stretches them over the screen with hard edges. The pins, the balls and everything that pops off them
+ * are the console's sprites, which it lays over the lane; `laneMap` says where.
  */
 
 const INK = '#1b0d3c';
@@ -127,16 +127,12 @@ export function paintLane(g: CanvasRenderingContext2D, width: number, look?: All
   g.fillRect(width - 8, 2, 1, LANE_H - 4);
 }
 
-/** The sweep bar across the lane at `x`, in lane widths, over `paintLane`'s picture. */
-export function paintSweep(g: CanvasRenderingContext2D, width: number, x: number): void {
-  const left = Math.round(laneMap(width).x(x));
-  g.fillStyle = INK;
-  g.fillRect(left - 1, LANE_TOP - 4, 5, ACROSS + 8);
-  g.fillStyle = '#57f5ce';
-  g.fillRect(left, LANE_TOP - 3, 3, ACROSS + 6);
-  g.fillStyle = '#c9fff1';
-  g.fillRect(left, LANE_TOP - 3, 1, ACROSS + 6);
-}
+/** The sweep bar across the lane: boxes of one colour, in lane pixels from where the bar stands. */
+export const SWEEP = [
+  { color: 0x1b0d3c, x: -1, y: LANE_TOP - 4, w: 5, h: ACROSS + 8 },
+  { color: 0x57f5ce, x: 0, y: LANE_TOP - 3, w: 3, h: ACROSS + 6 },
+  { color: 0xc9fff1, x: 0, y: LANE_TOP - 3, w: 1, h: ACROSS + 6 },
+];
 
 // ---------- The sky over the boardwalk ----------
 

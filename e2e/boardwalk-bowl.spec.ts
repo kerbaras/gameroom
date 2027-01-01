@@ -78,7 +78,7 @@ test('Boardwalk Bowl: a swing of the phone bowls, a phone without motion flicks,
   await expect(tv.getByTestId('bwl-lane')).toHaveCount(2);
   // Each player bowls as the character they built, in seat order.
   for (const [seat, look] of looks.entries()) {
-    await expect(lane(tv, seat).locator('.avatar')).toHaveAttribute('data-avatar', look!);
+    await expect(lane(tv, seat)).toHaveAttribute('data-avatar', look!);
   }
 
   await expect(ann.getByText('Hold, swing, let go!')).toBeVisible({ timeout: 8_000 });
@@ -192,7 +192,7 @@ for (const [ups, level] of ['Ten Pins', 'Trick Racks', 'Bumper Lane'].entries())
     await shot(tv, `${tag}-picked`);
     await gesture(phones[0]!.getByTestId('gesture'));
     await expect(tv.getByTestId('launch-level')).toHaveText(level);
-    await expect(tv.getByTestId('bwl-bumper')).toHaveCount(level === 'Bumper Lane' ? 8 : 0);
+    await expect(tv.getByTestId('bwl-lane').first()).toHaveAttribute('data-bumpers', level === 'Bumper Lane' ? '2' : '0');
 
     for (let frame = 1; frame <= 5; frame++) {
       const headline = tv.getByText(`Frame ${frame} of 5`);
