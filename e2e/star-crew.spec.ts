@@ -56,21 +56,36 @@ async function startStarCrew(browser: Parameters<typeof openTv>[0], names: strin
   return { tv, phones, looks };
 }
 
-/** Where a colour is on the TV's canvas, as shares of its width and height: nothing if it is not there. */
+/**
+ * Where a colour is on the TV's stage, as shares of its width and height: nothing if it is not there. The stage is
+ * copied in the frame it was painted in, after its own turn, which is the only time a WebGL canvas can be read.
+ */
 const find = (tv: Page, hex: string) =>
-  tv.getByTestId('sc-sky').evaluate((canvas: HTMLCanvasElement, hex: string) => {
-    const { data, width, height } = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height);
-    const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
-    let [n, x, y, top] = [0, 0, 0, 1];
-    for (let i = 0; i < data.length; i += 4) {
-      if (data[i] !== r || data[i + 1] !== g || data[i + 2] !== b) continue;
-      n++;
-      x += ((i / 4) % width) / width;
-      y += Math.floor(i / 4 / width) / height;
-      top = Math.min(top, Math.floor(i / 4 / width) / height);
-    }
-    return n ? { x: x / n, y: y / n, top } : null;
-  }, hex);
+  tv.getByTestId('sc-sky').evaluate(
+    (sky, hex: string) =>
+      new Promise<{ x: number; y: number; top: number } | null>((found) =>
+        requestAnimationFrame(() => {
+          const stage = sky.querySelector('canvas');
+          if (!stage) return found(null);
+          const copy = document.createElement('canvas');
+          [copy.width, copy.height] = [stage.width, stage.height];
+          const g = copy.getContext('2d')!;
+          g.drawImage(stage, 0, 0);
+          const { data, width, height } = g.getImageData(0, 0, copy.width, copy.height);
+          const [r, green, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+          let [n, x, y, top] = [0, 0, 0, 1];
+          for (let i = 0; i < data.length; i += 4) {
+            if (data[i] !== r || data[i + 1] !== green || data[i + 2] !== b) continue;
+            n++;
+            x += ((i / 4) % width) / width;
+            y += Math.floor(i / 4 / width) / height;
+            top = Math.min(top, Math.floor(i / 4 / width) / height);
+          }
+          found(n ? { x: x / n, y: y / n, top } : null);
+        }),
+      ),
+    hex,
+  );
 /** The first ship's fins are the only thing painted this colour. */
 const FINS = '#f35427';
 /** Where the first ship is. A ship that was just hit blinks, so this waits for a frame that has it. */

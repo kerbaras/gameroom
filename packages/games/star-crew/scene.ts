@@ -2,6 +2,7 @@ import { avatarCanvas } from '@tapup/engine/client/avatar';
 import { effectCanvas, itemCanvas } from '@tapup/engine/client/sprites';
 import { CELL, clips, duration, frameAt } from '@tapup/engine/avatar';
 import { effectClips, itemClip, type Effect } from '@tapup/engine/sprites';
+import type { Stage, Texture } from '@tapup/engine/client/stage';
 import type { Player } from '@tapup/shared/protocol';
 import { nudges, pointsAt } from './layout';
 import { FIRE_GAP_MS, PLAY_MS, PIVOT, RADIUS, SHIELD_MS, SKY_H, SKY_W, moveFoe, moveShip, type Flash } from './logic';
@@ -34,7 +35,7 @@ export interface SceneView {
   flashes: Flash[];
 }
 
-const INK = '#1b0d3c';
+const INK = 0x1b0d3c;
 /** Hull, shade and light for each ship, from the console's own player colours: the dropship is repainted in them. */
 export const LIVERY = [
   ['#ff9535', '#f35427', '#ffcc57'],
@@ -62,13 +63,25 @@ const FOES = [
 ] as const;
 const TANK = 1, DART = 2, ROCK = 3, STAR = 4, BOSS = 5;
 /** The boss's strength, shown over it: how wide and tall the bar is, in sky units, and its colours. */
-const BAR = { w: 2.4, h: 0.16, edge: 0.05, full: '#ff5d73', spent: '#3a2a66' };
+const BAR = { w: 2.4, h: 0.16, edge: 0.05, full: 0xff5d73, spent: 0x3a2a66 };
 /** The frame of the kit's shield in which its ring is whole. */
 const FIELD_FRAME = 3;
 /** The middle of the dropship's hull and crew in its cell: where the game says the ship is. */
 const SHIP_MID = [112, 62];
 /** The effect each flash plays. */
 const FLASHES: Record<Flash['k'], Effect> = { pop: 'impact', hit: 'pop', spark: 'spark', star: 'burst' };
+/** The points of a flash: how tall the letters are in sky units, their outline as a share of that, and how far above the line they stand on their middle is. */
+const POINTS = { size: 0.52, outline: 12 / 52, rise: 0.31 };
+/** The streaks of light drifting past, and the dusk over the moon rock. */
+const STREAKS = [0xfff9e4, 0x68e6ff];
+const DUSK = 0.45;
+
+/** Somewhere on the stage to draw around: a point in CSS pixels, and how far everything drawn there is turned about it. */
+interface Spot {
+  x: number;
+  y: number;
+  turn: number;
+}
 
 /** A number in 0..1 that is always the same for the same `n`. */
 const noise = (n: number) => {
@@ -79,9 +92,8 @@ const noise = (n: number) => {
 /** Everyone aboard a ship, in the order they sit. */
 export const aboard = (ship: { crew: string[]; away: string[] }, players: Player[]) => players.filter(({ id }) => ship.crew.includes(id) || ship.away.includes(id));
 
-/** Draws the battle on a canvas. Flies everything on from the last view so it moves every frame. */
-export function createScene(canvas: HTMLCanvasElement) {
-  const g = canvas.getContext('2d')!;
+/** Draws the battle on a stage. Flies everything on from the last view so it moves every frame. */
+export function createScene(stage: Stage) {
   /** Where each ship is drawn: it eases to where the server says, so a late correction slides instead of jumping. */
   const shown = new Map<number, { x: number; y: number; a: number; tilt: number; nudge: number }>();
   /** Each tank's strength when it was first and last drawn, and when it last lost some: it flinches. */
@@ -90,145 +102,130 @@ export function createScene(canvas: HTMLCanvasElement) {
   /** The time of the view drawn last, and how many ms after its time the TV gets one: the least of late, so one slow view does not count. */
   let seen = 0;
   let delay = Infinity;
-  /** Canvas px per sky unit, and the sky's top-left corner. */
+  /** CSS px per sky unit, and the sky's top-left corner. */
   let u = 1, ox = 0, oy = 0;
 
-  /** Draws `rect` of `image` with its point `mid` on the origin, `px` units to a pixel. */
-  const stamp = (image: CanvasImageSource | undefined, [x, y, w, h]: Rect, mid: readonly number[], px: number) => {
-    if (image) g.drawImage(image, x, y, w, h, -mid[0]! * px, -mid[1]! * px, w * px, h * px);
+  /** The spot at (x, y) of the sky, in sky units. */
+  const spot = (x: number, y: number, turn = 0): Spot => ({ x: ox + x * u, y: oy + y * u, turn });
+  /** The spot (dx, dy) sky units from `at`, measured along its turn, and turned `turn` more. */
+  const from = (at: Spot, dx: number, dy: number, turn = 0): Spot => {
+    const [cos, sin] = [Math.cos(at.turn), Math.sin(at.turn)];
+    return { x: at.x + (dx * cos - dy * sin) * u, y: at.y + (dx * sin + dy * cos) * u, turn: at.turn + turn };
+  };
+
+  /** The cell `rect` of a pixel art sheet. */
+  const cut = (art: HTMLImageElement | HTMLCanvasElement | undefined, [x, y, w, h]: Rect) => art && stage.part(art, x, y, w, h);
+  /** Puts a picture `w` by `h` of its own pixels with its point `mid` on `at`, `px` sky units to a pixel: `mirrored` is facing the other way. */
+  const stamp = (texture: Texture | undefined, at: Spot, [, , w, h]: Rect, mid: readonly number[], px: number, alpha = 1, mirrored = false) => {
+    if (!texture) return;
+    const k = px * u;
+    const way = mirrored ? -1 : 1;
+    stage.put(texture, at.x, at.y, way * w * k, h * k, { rotate: at.turn, ox: -way * mid[0]! * k, oy: -mid[1]! * k, alpha });
   };
   const whole: Rect = [0, 0, CELL, CELL];
-  const fx = (name: Effect, ms: number, px: number) => stamp(effectCanvas(name, frameAt(effectClips[name], ms)), whole, [CELL / 2, CELL / 2], px);
+  const fx = (name: Effect, frame: number, at: Spot, px: number, alpha?: number) => stamp(stage.image(effectCanvas(name, frame), true), at, whole, [CELL / 2, CELL / 2], px, alpha);
+  /** A box of one colour, its corner (x, y) sky units from `at`. */
+  const box = (color: number, at: Spot, x: number, y: number, w: number, h: number) => stage.fill(color, at.x + x * u, at.y + y * u, w * u, h * u);
 
   /** The kit's space scene: its sky, its streaks of light drifting past, and a strip of its moon rock along the bottom. */
   function backdrop(w: number, h: number, ms: number) {
     const px = Math.max(w / SPACE.w, h / SPACE.h);
-    g.fillStyle = INK;
-    g.fillRect(0, 0, w, h);
-    g.save();
-    g.translate((w - SPACE.w * px) / 2, (h - SPACE.h * px) / 2);
-    g.scale(px, px);
+    const left = (w - SPACE.w * px) / 2;
+    const top = (h - SPACE.h * px) / 2;
     const sky = sheet('space');
-    if (sky) g.drawImage(sky, 0, 0);
+    if (sky) stage.put(stage.image(sky, true), left, top, SPACE.w * px, SPACE.h * px);
     for (let i = 0; i < 82; i++) {
       const x = (((noise(i) * SPACE.w - ms * (0.02 + (i % 4) * 0.035)) % SPACE.w) + SPACE.w) % SPACE.w;
-      g.fillStyle = i % 2 ? '#68e6ff' : '#fff9e4';
-      g.fillRect(Math.round(x), Math.round(noise(i + 200) * SPACE.h), 1 + (i % 6), 1);
+      stage.fill(STREAKS[i % 2]!, left + Math.round(x) * px, top + Math.round(noise(i + 200) * SPACE.h) * px, (1 + (i % 6)) * px, px);
     }
-    const tiles = sheet('terrain-side');
     const far = ms * GROUND_SPEED;
     const first = Math.floor(far / TILE);
     // Flat, top edge showing, and in the dusk: far below the ships and nothing to fly around.
-    const [x, y] = moonTile(2 | 4 | 8);
-    g.fillStyle = 'rgb(27 13 60 / 0.45)';
-    for (let column = first; tiles && (column - first - 1) * TILE < SPACE.w; column++) {
-      const left = Math.round(column * TILE - far);
-      g.drawImage(tiles, x, y, TILE, TILE, left, SPACE.h - TILE, TILE, TILE);
-      g.fillRect(left, SPACE.h - TILE, TILE, TILE);
+    const tile = cut(sheet('terrain-side'), moonTile(2 | 4 | 8));
+    const ground = top + (SPACE.h - TILE) * px;
+    for (let column = first; tile && (column - first - 1) * TILE < SPACE.w; column++) {
+      const x = left + Math.round(column * TILE - far) * px;
+      stage.put(tile, x, ground, TILE * px, TILE * px);
+      stage.fill(INK, x, ground, TILE * px, TILE * px, { alpha: DUSK });
     }
-    g.restore();
   }
 
-  /** Each foe is drawn around the origin, facing left. */
-  function foe(kind: number, id: number, hp: number, vx: number, vy: number, ms: number) {
+  /** Each foe is drawn around `at`, facing left. */
+  function foe(at: Spot, kind: number, id: number, hp: number, vx: number, vy: number, ms: number) {
     const { sheet: name, px, mid } = FOES[kind]!;
-    const at = ms + id * 214;
-    if (kind === STAR) return stamp(itemCanvas('sunStar', frameAt(itemClip('sunStar'), at)), whole, mid, px);
+    const age = ms + id * 214;
+    if (kind === STAR) return stamp(stage.image(itemCanvas('sunStar', frameAt(itemClip('sunStar'), age)), true), at, whole, mid, px);
     if (kind === DART) {
       // The kit's rocket flies right: turned around, and tipped the way it is going.
-      g.scale(-1, 1);
-      g.rotate(Math.atan2(vy, -vx));
-      return stamp(sheet(name), shot.cell(at), mid, px);
+      const cell = shot.cell(age);
+      return stamp(cut(sheet(name), cell), from(at, 0, 0, -Math.atan2(vy, -vx)), cell, mid, px, 1, true);
     }
-    if (kind === ROCK) return stamp(sheet(id % 3 ? name : 'crystal'), life.cell('idle', at), mid, px);
+    if (kind === ROCK) {
+      const cell = life.cell('idle', age);
+      return stamp(cut(sheet(id % 3 ? name : 'crystal'), cell), at, cell, mid, px);
+    }
     const tank = tanks.get(id) ?? { full: hp, hp, hurtAt: -Infinity };
     if (hp < tank.hp) [tank.hp, tank.hurtAt] = [hp, ms];
     tanks.set(id, tank);
     const flinch = ms - tank.hurtAt;
     // The drone is wide and flat but is hit as a ball: its force field shows how far it reaches.
-    if (kind === TANK || kind === BOSS) {
-      g.globalAlpha = 0.75;
-      stamp(effectCanvas('shield', FIELD_FRAME), whole, [CELL / 2, CELL / 2], px);
-      g.globalAlpha = 1;
-    }
-    stamp(sheet(name), flinch < life.clips.hit.duration ? life.cell('hit', flinch) : life.cell('flap', at), mid, px);
+    if (kind === TANK || kind === BOSS) fx('shield', FIELD_FRAME, at, px, 0.75);
+    const cell = flinch < life.clips.hit.duration ? life.cell('hit', flinch) : life.cell('flap', age);
+    stamp(cut(sheet(name), cell), at, cell, mid, px);
     if (kind !== BOSS) return;
     // What is left of the boss, over its head: the whole crew can see how much more it takes.
     const top = -RADIUS[BOSS]! - 0.45;
-    g.fillStyle = INK;
-    g.fillRect(-BAR.w / 2 - BAR.edge, top - BAR.edge, BAR.w + 2 * BAR.edge, BAR.h + 2 * BAR.edge);
-    g.fillStyle = BAR.spent;
-    g.fillRect(-BAR.w / 2, top, BAR.w, BAR.h);
-    g.fillStyle = BAR.full;
-    g.fillRect(-BAR.w / 2, top, (BAR.w * hp) / tank.full, BAR.h);
+    box(INK, at, -BAR.w / 2 - BAR.edge, top - BAR.edge, BAR.w + 2 * BAR.edge, BAR.h + 2 * BAR.edge);
+    box(BAR.spent, at, -BAR.w / 2, top, BAR.w, BAR.h);
+    box(BAR.full, at, -BAR.w / 2, top, (BAR.w * hp) / tank.full, BAR.h);
   }
 
-  /** A ship around the origin: the kit's dropship in the ship's own paint, its crew sat in it, and the blaster on its nose. */
-  function ship(s: SceneShip, pose: { a: number }, crew: Player[], caught: number, t: number, ms: number) {
+  /** A ship around `at`: the kit's dropship in the ship's own paint, its crew sat in it, and the blaster on its nose. */
+  function ship(at: Spot, s: SceneShip, pose: { a: number }, crew: Player[], caught: number, t: number, ms: number) {
     const livery = LIVERY[s.id % LIVERY.length]!;
     const shielded = s.hitAt >= 0 && t - s.hitAt < SHIELD_MS;
-    if (shielded && Math.floor(ms / 90) % 2) g.globalAlpha = 0.45;
+    const alpha = shielded && Math.floor(ms / 90) % 2 ? 0.45 : 1;
     const { rect, seats, wake } = dropship.frame(ms);
     const px = SCALE.ship;
     // The streaks its engine leaves, only while it pushes forward.
-    if (s.dx > 0) {
-      g.save();
-      g.translate((wake[0]! - SHIP_MID[0]! - 24) * px, (wake[1]! - SHIP_MID[1]! - 12) * px);
-      fx('boost', ms, px);
-      g.restore();
-    }
-    stamp(painted('dropship-rear', dropship.paint, livery), rect, SHIP_MID, px);
+    if (s.dx > 0) fx('boost', frameAt(effectClips.boost, ms), from(at, (wake[0]! - SHIP_MID[0]! - 24) * px, (wake[1]! - SHIP_MID[1]! - 12) * px), px, alpha);
+    stamp(cut(painted('dropship-rear', dropship.paint, livery), rect), at, rect, SHIP_MID, px, alpha);
     const hurt = s.hitAt >= 0 ? t - s.hitAt : Infinity;
     crew.slice(0, dropship.seats).forEach((player, seat) => {
       const [x, y, size] = seats[seat]!;
-      g.save();
-      g.translate((x! - SHIP_MID[0]!) * px, (y! - SHIP_MID[1]!) * px);
       const action = hurt < duration(clips.hit) ? 'hit' : caught < duration(clips.cheer) || t >= PLAY_MS ? 'cheer' : 'idle';
-      const at = { hit: hurt, cheer: Math.min(caught, ms), idle: ms + seat * 287 }[action];
-      stamp(avatarCanvas(player.avatar, action, frameAt(clips[action], at)), whole, [36, 60], px * size!);
-      g.restore();
+      const age = { hit: hurt, cheer: Math.min(caught, ms), idle: ms + seat * 287 }[action];
+      const sat = from(at, (x! - SHIP_MID[0]!) * px, (y! - SHIP_MID[1]!) * px);
+      stamp(stage.image(avatarCanvas(player.avatar, action, frameAt(clips[action], age)), true), sat, whole, [36, 60], px * size!, alpha);
     });
-    stamp(painted('dropship-front', dropship.paint, livery), rect, SHIP_MID, px);
+    stamp(cut(painted('dropship-front', dropship.paint, livery), rect), at, rect, SHIP_MID, px, alpha);
     // The blaster turns with the gunner, its muzzle where the bolts leave, and kicks when it fires.
     const fired = s.firedAt >= 0 ? t - s.firedAt : Infinity;
-    g.save();
-    g.translate(PIVOT.x, PIVOT.y);
-    g.rotate(pose.a - blaster.rest);
-    stamp(sheet('blaster'), blaster.cell(fired < FIRE_GAP_MS ? 3 + Math.min(2, Math.floor((fired / FIRE_GAP_MS) * 3)) : 0), blaster.origin, px);
-    g.restore();
-    g.globalAlpha = 1;
-    if (shielded) fx('shield', t - s.hitAt, 6 * PX);
+    const cell = blaster.cell(fired < FIRE_GAP_MS ? 3 + Math.min(2, Math.floor((fired / FIRE_GAP_MS) * 3)) : 0);
+    stamp(cut(sheet('blaster'), cell), from(at, PIVOT.x, PIVOT.y, pose.a - blaster.rest), cell, blaster.origin, px, alpha);
+    if (shielded) fx('shield', frameAt(effectClips.shield, t - s.hitAt), at, 6 * PX);
   }
 
   function flash(f: Flash, age: number) {
-    fx(FLASHES[f.k], age, f.k === 'spark' ? SCALE.fx : 4 * PX);
+    const name = FLASHES[f.k];
+    fx(name, frameAt(effectClips[name], age), spot(f.x, f.y), f.k === 'spark' ? SCALE.fx : 4 * PX);
     if (!f.pts) return;
     const k = age / FLASH_MS;
     const at = pointsAt(f.x, f.y, k);
-    // Lettering is drawn at a real font size and scaled down: a canvas rounds a font of half a pixel badly.
-    g.globalAlpha = Math.min(1, 2 - 2 * k);
-    g.translate(at.x - f.x, at.y - f.y);
-    g.scale(0.01, 0.01);
-    g.font = '52px Lilita, sans-serif';
-    g.textAlign = 'center';
-    g.lineJoin = 'round';
-    g.lineWidth = 12;
-    g.strokeStyle = INK;
-    g.fillStyle = f.pts < 0 ? '#ff9d92' : '#fff36b';
-    const text = f.pts > 0 ? `+${f.pts}` : `${f.pts}`;
-    g.strokeText(text, 0, 0);
-    g.fillText(text, 0, 0);
-    g.globalAlpha = 1;
+    const size = POINTS.size * u;
+    stage.text(f.pts > 0 ? `+${f.pts}` : `${f.pts}`, ox + at.x * u, oy + at.y * u - POINTS.rise * size, {
+      size,
+      fill: f.pts < 0 ? '#ff9d92' : '#fff36b',
+      outline: POINTS.outline,
+      alpha: Math.min(1, 2 - 2 * k),
+      font: 'Lilita, sans-serif',
+    });
   }
 
   return {
     /** `now` is server ms. */
     draw(view: SceneView, players: Player[], now: number) {
-      const ratio = Math.min(2, window.devicePixelRatio || 1);
-      const w = Math.round(canvas.clientWidth * ratio);
-      const h = Math.round(canvas.clientHeight * ratio);
-      if (!w || !h) return;
-      if (canvas.width !== w || canvas.height !== h) [canvas.width, canvas.height] = [w, h];
+      const { width: w, height: h } = stage;
       u = Math.min(w / SKY_W, h / SKY_H);
       ox = (w - SKY_W * u) / 2;
       oy = (h - SKY_H * u) / 2;
@@ -239,26 +236,20 @@ export function createScene(canvas: HTMLCanvasElement) {
       seen = view.t;
       const frame = Math.min(100, now - last);
       last = now;
+      const clock = now % 3_600_000;
 
-      g.setTransform(1, 0, 0, 1, 0, 0);
-      g.imageSmoothingEnabled = false;
-      backdrop(w, h, now % 3_600_000);
-      g.setTransform(u, 0, 0, u, ox, oy);
+      backdrop(w, h, clock);
 
       for (const [id, kind, x, y, vx, vy, hp] of view.foes as Array<[number, number, number, number, number, number, number]>) {
         const at = { x, y, vx, vy, k: kind };
         moveFoe(at, ahead);
-        g.save();
-        g.translate(at.x, at.y);
-        foe(kind, id, hp, vx, vy, now % 3_600_000);
-        g.restore();
+        foe(spot(at.x, at.y), kind, id, hp, vx, vy, clock);
       }
       for (const id of tanks.keys()) if (!view.foes.some((one) => one[0] === id)) tanks.delete(id);
       for (const [, x, y, vx, vy, owner] of view.bolts as Array<[number, number, number, number, number, number]>) {
-        g.save();
-        g.translate(x + (vx * ahead) / 1000, y + (vy * ahead) / 1000);
-        stamp(painted('plasma', [shot.paint], [LIVERY[owner % LIVERY.length]![2]]), shot.cell(now % 3_600_000), shot.pivot, SCALE.shot);
-        g.restore();
+        const cell = shot.cell(clock);
+        const plasma = painted('plasma', [shot.paint], [LIVERY[owner % LIVERY.length]![2]]);
+        stamp(cut(plasma, cell), spot(x + (vx * ahead) / 1000, y + (vy * ahead) / 1000), cell, shot.pivot, SCALE.shot);
       }
       // A ship can stop at any moment, so it is drawn where it was as the view left and not guessed on to now: it would have to come back.
       const known = Math.min(ahead, Math.max(0, ms - view.t - delay));
@@ -280,19 +271,11 @@ export function createScene(canvas: HTMLCanvasElement) {
       // The lower of two ships is in front: its crew sits up against the other's hull and hides nobody.
       for (const { s, pose, y } of drawn.sort((a, b) => a.y - b.y)) {
         const star = view.flashes.filter((f) => f.k === 'star' && Math.hypot(f.x - s.x, f.y - s.y) < 3).at(-1);
-        g.save();
-        g.translate(pose.x, y + 0.04 * Math.sin(now / 300 + s.id * 2));
-        g.rotate(pose.tilt);
-        ship(s, pose, aboard(s, players), star ? t - star.t : Infinity, t, now % 3_600_000);
-        g.restore();
+        ship(spot(pose.x, y + 0.04 * Math.sin(now / 300 + s.id * 2), pose.tilt), s, pose, aboard(s, players), star ? t - star.t : Infinity, t, clock);
       }
       for (const f of view.flashes) {
         const age = t - f.t;
-        if (age < 0 || age >= FLASH_MS) continue;
-        g.save();
-        g.translate(f.x, f.y);
-        flash(f, age);
-        g.restore();
+        if (age >= 0 && age < FLASH_MS) flash(f, age);
       }
     },
   };
