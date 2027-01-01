@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { AWAY_MS } from '@tapup/engine';
 import { playGame } from '@tapup/engine/testing';
 import { JUMP_SPEED, LAPS, REWIND_MS, TICK_MS, licenseToCrash } from './logic';
 import { CELL, Surface, TRACKS, cellAt, type Pt, type Track } from './track';
@@ -232,6 +233,58 @@ describe('License to Crash', () => {
     });
     expect(game.scores).toEqual({ p2: 100 });
     expect(LAPS).toBe(3);
+  });
+
+  it.each([
+    ['pedals', 1, 0],
+    ['wheel', 0, 1],
+  ])('a mate drives alone while the phone on the %s stays away, and gives the seat back when it returns', (theirs, away, mate) => {
+    playGame(licenseToCrash, 2, (g) => {
+      g.advance(4_000);
+      pedal(g, 1, 1);
+      driveUntil(g, 1_000, () => false, () => chase(g, 0, [0], INSIDE));
+      g.connection(away, false);
+      // A phone that blinks out keeps its seat.
+      g.advance(AWAY_MS - TICK_MS);
+      expect([seat(g, 0), seat(g, 1)]).toEqual(['wheel', 'pedals']);
+      g.advance(2 * TICK_MS);
+      expect(seat(g, mate)).toBe('solo');
+      // Both of them still ride in it on the TV.
+      expect(car(g)).toMatchObject({ wheel: g.players[mate]!.id, pedals: g.players[away]!.id });
+      const from = car(g);
+      driveUntil(g, 8_000, () => false, () => chase(g, 0, [mate], INSIDE));
+      expect(Math.hypot(car(g).x - from.x, car(g).y - from.y)).toBeGreaterThan(40);
+      g.connection(away, true);
+      g.advance(TICK_MS);
+      expect([seat(g, away), seat(g, mate)]).toEqual([theirs, theirs === 'wheel' ? 'pedals' : 'wheel']);
+      expect(car(g)).toMatchObject({ wheel: 'p1', pedals: 'p2' });
+      // The pedals are a player's again: with no foot on them the car slows down.
+      const fast = car(g).v;
+      g.advance(1_000);
+      expect(car(g).v).toBeLessThan(fast);
+    });
+  });
+
+  it('a mate drives alone from the lights when the other phone was away before the game began', () => {
+    playGame(licenseToCrash, 2, (g) => {
+      g.advance(4_000 + TICK_MS);
+      expect(seat(g, 0)).toBe('solo');
+      g.advance(2_000);
+      expect(car(g).v).toBeGreaterThan(20);
+      g.connection(1, true);
+      g.advance(TICK_MS);
+      expect([seat(g, 0), seat(g, 1)]).toEqual(['wheel', 'pedals']);
+    }, { offline: [1] });
+  });
+
+  it('leaves the seats alone when both phones of a car are away', () => {
+    playGame(licenseToCrash, 2, (g) => {
+      g.advance(4_000);
+      g.connection(0, false);
+      g.connection(1, false);
+      g.advance(AWAY_MS + 1_000);
+      expect(car(g)).toMatchObject({ wheel: 'p1', pedals: 'p2', v: 0 });
+    });
   });
 
   it('offers three circuits with more traffic on each, and races the first when the level is not one it has', () => {
