@@ -5,6 +5,7 @@ import { arrived } from './build';
 import { EnterCode } from './pad/EnterCode';
 import { Pad } from './pad/Pad';
 import { appPath, joinPath } from './site';
+import { showFps, wantsFps } from './tv/fps';
 import { Tv } from './tv/Tv';
 import { trackVisibleArea } from './viewport';
 import './styles.css';
@@ -20,6 +21,7 @@ function App() {
 }
 
 trackVisibleArea();
+if (route.page === 'tv' && wantsFps(location.search)) showFps();
 arrived();
 
 createRoot(document.getElementById('root')!).render(

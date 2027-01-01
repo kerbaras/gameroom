@@ -430,6 +430,22 @@ h1, h2, p, ul { margin: 0; padding: 0; }
   to { opacity: 0; visibility: hidden; }
 }
 
+/* The frame rate readout (`?fps=1`): above everything, a game and the system layer included, and never in the way of a click. */
+.fps {
+  position: fixed;
+  left: 0;
+  bottom: 0;
+  z-index: 20;
+  padding: 0.4vw 0.9vw;
+  font: 900 1.6vw/1.2 ui-monospace, monospace;
+  white-space: nowrap;
+  color: #fff;
+  background: #000;
+  pointer-events: none;
+  /* Its text changes once a second: nothing outside this box is laid out or painted again for it. */
+  contain: content;
+}
+
 /* ---------- TV stage: a running game owns every pixel of the screen, and none of the console's look ---------- */
 
 .stage {
