@@ -173,6 +173,17 @@ export interface RunningStage {
 }
 
 /**
+ * PixiJS keeps one batch shader for the whole page, written for as many textures as the first renderer takes in a
+ * batch, while each renderer fills its batches up to its own limit. A WebGL stage that follows a canvas stage (which
+ * says 16) would draw every texture past the shader's count as another one, so the shader is written anew for it.
+ */
+function shareBatchShader(maxTextures: number): void {
+  const batcher = new pixi.DefaultBatcher({ maxTextures });
+  batcher._updateMaxTextures(maxTextures);
+  batcher.destroy();
+}
+
+/**
  * Starts a stage filling `host`, on a canvas of its own. PixiJS comes with this module, so it is downloaded with the
  * first game that draws on a stage, as part of that game's own loading, and by nothing else.
  */
@@ -210,6 +221,7 @@ export async function createStage(host: HTMLElement, options: StageOptions = {})
   const canvas = renderer.canvas as HTMLCanvasElement;
   host.append(canvas);
   const kind: StageRenderer = renderer.type === pixi.RendererType.CANVAS ? 'canvas' : 'webgl';
+  if (kind === 'webgl') shareBatchShader(renderer.limits.maxBatchableTextures);
 
   /** Somewhere sprites are put: the screen, or a layer composed off screen into `target`. */
   interface Surface {
