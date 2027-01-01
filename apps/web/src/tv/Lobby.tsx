@@ -45,10 +45,13 @@ function useFontsReady(): boolean {
   return ready;
 }
 
-/** Below this share of its full size a name wraps onto two lines instead of shrinking further. */
+/** Below this share of its full size a name wraps between its words instead of shrinking further. */
 const NAME_MIN_SCALE = 0.75;
 
-/** A name is never cut: one too wide for its seat shrinks to fit, down to a floor, and then wraps. */
+/**
+ * A name is never cut, and a word is never broken: one too wide for its seat shrinks to fit, down to a floor,
+ * then wraps between its words, and shrinks past the floor only when a single word is still too wide.
+ */
 function SeatName({ name }: { name: string }) {
   const ref = useRef<HTMLSpanElement>(null);
   const fonts = useFontsReady();
@@ -64,22 +67,27 @@ function SeatName({ name }: { name: string }) {
       const style = getComputedStyle(el);
       const room = el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
       // Glyph widths round to whole pixels, so text does not shrink exactly with its size: measure again.
-      let scale = 1;
-      for (let pass = 0; pass < 8; pass++) {
-        el.style.setProperty('--fit', String(Math.max(scale, NAME_MIN_SCALE)));
-        if (text.offsetWidth <= room || scale < NAME_MIN_SCALE) break;
-        scale *= room / text.offsetWidth;
-      }
-      if (scale >= NAME_MIN_SCALE) return;
+      const shrink = (from: number, floor: number) => {
+        let scale = from;
+        for (let pass = 0; pass < 8; pass++) {
+          el.style.setProperty('--fit', String(Math.max(scale, floor)));
+          const width = Math.max(text.offsetWidth, text.scrollWidth);
+          if (width <= room || scale < floor) break;
+          scale *= room / width;
+        }
+        return scale >= floor;
+      };
+      if (shrink(1, NAME_MIN_SCALE)) return;
       el.classList.add('seat__name--wrap');
-      // Even lines, not a full one and a stray letter: the narrowest the text can be without taking another line.
+      shrink(NAME_MIN_SCALE, 0);
+      // Even lines, not a full one and a short one: the narrowest the text can be without taking another line.
       const height = text.offsetHeight;
       let narrow = 0;
       let wide = room;
       while (wide - narrow > 1) {
         const width = (narrow + wide) / 2;
         text.style.maxWidth = `${width}px`;
-        if (text.offsetHeight > height) narrow = width;
+        if (text.offsetHeight > height || text.scrollWidth > text.clientWidth) narrow = width;
         else wide = width;
       }
       text.style.maxWidth = `${wide}px`;
