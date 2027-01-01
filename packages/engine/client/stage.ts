@@ -152,7 +152,7 @@ function hasGraphicsChip(): boolean {
 /** A `Stage` and what runs it: `frame` draws one frame, `destroy` gives everything back. */
 export interface RunningStage {
   stage: Stage;
-  frame(draw: () => void): void;
+  frame(draw: () => void | false): void;
   destroy(): void;
 }
 
@@ -354,7 +354,8 @@ export async function createStage(host: HTMLElement, options: StageOptions = {})
     frame(draw) {
       const w = Math.max(1, host.clientWidth);
       const h = Math.max(1, host.clientHeight);
-      if (w !== width || h !== height) {
+      const resized = w !== width || h !== height;
+      if (resized) {
         width = w;
         height = h;
         renderer.resize(w, h);
@@ -362,7 +363,11 @@ export async function createStage(host: HTMLElement, options: StageOptions = {})
       screen.used = 0;
       layersUsed = 0;
       cutsUsed = 0;
-      draw();
+      if (draw() === false) {
+        // Resizing wiped the canvas: the last frame's pictures are shown again until the scene draws anew.
+        if (resized) renderer.render(screen.container);
+        return;
+      }
       hideUnused(screen);
       // A layer inside a layer was started after it and is composed before it.
       for (let i = layersUsed - 1; i >= 0; i--) {
@@ -391,10 +396,11 @@ export async function createStage(host: HTMLElement, options: StageOptions = {})
 
 /**
  * Runs a stage in the element the returned ref is put on, for as long as it is mounted. `scene` is called once, when
- * the stage is ready, and returns what draws a frame: read the newest props there through a ref. The element gets
- * `data-renderer` once the stage draws, saying which renderer it got.
+ * the stage is ready, and returns what draws a frame: read the newest props there through a ref. A frame that would
+ * look like the last one can return `false` before putting anything, and the screen keeps what it shows. The element
+ * gets `data-renderer` once the stage draws, saying which renderer it got.
  */
-export function useStage<T extends HTMLElement = HTMLDivElement>(scene: (stage: Stage) => () => void, options?: StageOptions): RefObject<T | null> {
+export function useStage<T extends HTMLElement = HTMLDivElement>(scene: (stage: Stage) => () => void | false, options?: StageOptions): RefObject<T | null> {
   const host = useRef<T>(null);
   const first = useRef({ scene, options });
   useEffect(() => {
