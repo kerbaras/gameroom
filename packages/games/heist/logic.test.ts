@@ -413,6 +413,30 @@ describe('a lookout whose phone is gone', () => {
     });
   });
 
+  it('does not hold the getaway for the thief it left at the stairs', () => {
+    playGame(heist, 3, (g) => {
+      begin(g);
+      g.connection(0, false);
+      g.advance(AWAY_MS + 200);
+      cleanOut(g, 1, [2]);
+      expect(g.tv()).toMatchObject({ phase: 'recap', outcome: 'clean' });
+    });
+  });
+
+  it('hands the guards to a thief who is out already, so the one still inside keeps sneaking', () => {
+    playGame(heist, 3, (g) => {
+      begin(g);
+      cleanOut(g, 0, [2]);
+      expect(thief(g, 2).out).toBe(true);
+      g.connection(0, false);
+      g.advance(AWAY_MS + 200);
+      expect(g.tv().phase).toBe('play');
+      expect(seats(g)).toEqual(['thief', 'thief', 'lookout']);
+      act(g, 1, 'down');
+      expect(thief(g, 1).at).toBe(cell(1, 2));
+    });
+  });
+
   it('never has the guards when the phone was gone before the game began', () => {
     playGame(heist, 3, (g) => {
       begin(g);
