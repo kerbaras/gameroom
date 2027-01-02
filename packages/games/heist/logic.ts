@@ -341,6 +341,30 @@ export function sightOf(plan: string[], at: number, dir: Dir): number[] {
 
 const active = ({ bodies }: Heist) => Object.values(bodies).filter(({ role, out }) => role === 'thief' && !out);
 const lookoutOf = ({ bodies }: Heist) => Object.keys(bodies).find((id) => bodies[id]!.role === 'lookout') ?? '';
+/**
+ * Who watches the guards when it is the turn of the player at `turn`: they do, unless their phone is gone and two others
+ * are here, one to watch in their place and one to sneak. Then it is the next of those.
+ */
+function watcherOf(order: string[], turn: number, away: string[]): string {
+  const here = order.map((_, i) => order[(turn + i) % order.length]!).filter((id) => !away.includes(id));
+  return away.includes(order[turn]!) && here.length > 1 ? here[0]! : order[turn]!;
+}
+
+/** Only the lookout's phone has the guards: one that is gone hands them on, and its player sneaks when it is back. */
+function relieve(world: Heist) {
+  const { bodies, away } = world;
+  const order = Object.keys(bodies);
+  const [from, to] = [lookoutOf(world), watcherOf(order, order.indexOf(lookoutOf(world)), away)];
+  if (to === from) return;
+  bodies[from]!.role = 'thief';
+  Object.assign(bodies[to]!, { role: 'lookout', spotted: false });
+}
+
+/** The turn as lookout passes to the next player in the order they joined, and over one whose phone is gone. */
+function nextLookout(before: Heist): number {
+  const order = Object.keys(before.bodies);
+  return order.indexOf(watcherOf(order, (order.indexOf(lookoutOf(before)) + 1) % order.length, before.away));
+}
 
 function finish(world: Heist, outcome: Outcome) {
   world.map.outcome = outcome;
@@ -433,7 +457,7 @@ export const heist = game({
         look: building.look, plan, tickMs, guards, gems,
         start: find(plan, 'S')[0]!,
         exit: find(plan, 'X')[0]!,
-        lookout: before ? (Object.keys(before.bodies).indexOf(lookoutOf(before)) + 1) % players : 0,
+        lookout: before ? nextLookout(before) : 0,
         strikes: 0,
         loot: 0,
         banked: before ? before.map.banked + before.map.loot : 0,
@@ -459,6 +483,7 @@ export const heist = game({
       step(world, t) {
         const { map } = world;
         if (map.outcome) return;
+        relieve(world);
         const now = t + STEP_MS;
         if (now >= ROUND_MS) return finish(world, 'time');
         if (now % map.tickMs || now < map.jamUntil) return;
