@@ -1,8 +1,8 @@
-import { useEffect, useRef, type CSSProperties } from 'react';
+import { useRef, type CSSProperties } from 'react';
 import type { GameUi } from '@tapup/engine/game-sdk';
 import { AvatarSprite } from '@tapup/engine/client/avatar';
 import { useTicker } from '@tapup/engine/client/clock';
-import { stageLegacyAsked, useStage } from '@tapup/engine/client/stage';
+import { useStage } from '@tapup/engine/client/stage';
 import { ROUNDS, type bumperBuddies } from './logic';
 import { H, W, WATER, createScene, type Snap } from './scene';
 import './bumper-buddies.css';
@@ -51,29 +51,6 @@ function Lagoon(props: TvProps) {
   return <div ref={stage} className="bump__stage" />;
 }
 
-/** TEMPORARY, with `legacy-scene.ts`: the drawing from before the stage, fetched only by `?stage=legacy`. */
-function LegacyLagoon(props: TvProps) {
-  const { snaps, live } = useLatest(props);
-  const canvas = useRef<HTMLCanvasElement>(null);
-  useEffect(() => {
-    let frame = 0;
-    let gone = false;
-    import('./legacy-scene').then(({ createScene }) => {
-      if (gone) return;
-      const scene = createScene(canvas.current!);
-      frame = requestAnimationFrame(function paint() {
-        scene.draw(snaps.current, live.current.players, live.current.now());
-        frame = requestAnimationFrame(paint);
-      });
-    }, console.error);
-    return () => {
-      gone = true;
-      cancelAnimationFrame(frame);
-    };
-  }, []);
-  return <canvas ref={canvas} className="bump__stage" data-renderer="legacy" />;
-}
-
 export const bumperBuddiesUi: GameUi<TvView> = {
   Tv(props) {
     const { view, players, now } = props;
@@ -101,7 +78,7 @@ export const bumperBuddiesUi: GameUi<TvView> = {
 
     return (
       <div className="bump" data-testid="bump" data-phase={view.phase} data-round={view.round} data-float={view.ice ? 'ice-floe' : view.hole ? 'donut' : 'float'}>
-        {stageLegacyAsked() ? <LegacyLagoon {...props} /> : <Lagoon {...props} />}
+        <Lagoon {...props} />
         <header className="bump__hud">
           <ul className="bump__scores" data-crowd={buddies.length > ROW || undefined}>
             {buddies.map((p) => {

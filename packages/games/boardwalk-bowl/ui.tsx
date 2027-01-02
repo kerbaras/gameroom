@@ -1,7 +1,7 @@
-import { Suspense, lazy, useRef, type CSSProperties } from 'react';
+import { useRef, type CSSProperties } from 'react';
 import type { GameUi, Player } from '@tapup/engine/game-sdk';
 import { useTicker } from '@tapup/engine/client/clock';
-import { stageLegacyAsked, useStage } from '@tapup/engine/client/stage';
+import { useStage } from '@tapup/engine/client/stage';
 import { RELEASE_MS, frameDone, scoreOf, type Bowler, type Shot, type boardwalkBowl } from './logic';
 import { PIN_COUNT, pinsIn } from './physics';
 import { RACKS, setupOf } from './racks';
@@ -36,7 +36,7 @@ function callOf(shot: Shot): string {
 }
 
 /** The game is final once it is over and the last ball on every lane has come to rest. */
-export const isFinal = (view: TvView, t: number) => view.phase === 'over' && Object.values(view.bowlers).every((b) => t >= b.readyAt);
+const isFinal = (view: TvView, t: number) => view.phase === 'over' && Object.values(view.bowlers).every((b) => t >= b.readyAt);
 
 /** The line over the lanes. */
 export function headlineOf(view: TvView, t: number): string {
@@ -104,10 +104,8 @@ function Lane({ player, bowler, view, now, lane }: { player: Player; bowler: Bow
   );
 }
 
-/** TEMPORARY, with `legacy.tsx`: the drawing from before the stage, fetched only by `?stage=legacy`. */
-const Legacy = lazy(() => import('./legacy').then((m) => ({ default: m.boardwalkBowlUi.Tv })));
-
-function Tv({ view, players, now }: Parameters<GameUi<TvView>['Tv']>[0]) {
+export const boardwalkBowlUi: GameUi<TvView> = {
+  Tv({ view, players, now }) {
     useTicker();
     const t = now();
     const bowling = players.filter((p) => p.id in view.bowlers);
@@ -180,15 +178,5 @@ function Tv({ view, players, now }: Parameters<GameUi<TvView>['Tv']>[0]) {
         </ul>
       </div>
     );
-}
-
-export const boardwalkBowlUi: GameUi<TvView> = {
-  Tv: (props) =>
-    stageLegacyAsked() ? (
-      <Suspense>
-        <Legacy {...props} />
-      </Suspense>
-    ) : (
-      <Tv {...props} />
-    ),
+  },
 };

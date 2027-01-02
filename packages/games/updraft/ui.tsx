@@ -1,10 +1,10 @@
-import { useEffect, useRef, type CSSProperties } from 'react';
+import { useRef, type CSSProperties } from 'react';
 import type { GameUi } from '@tapup/engine/game-sdk';
 import { AvatarSprite } from '@tapup/engine/client/avatar';
 import { useTicker } from '@tapup/engine/client/clock';
 import { useFit } from '@tapup/engine/client/fit';
 import { CueSprite } from '@tapup/engine/client/sprites';
-import { stageLegacyAsked, useStage } from '@tapup/engine/client/stage';
+import { useStage } from '@tapup/engine/client/stage';
 import { CHIP_ROW, createScene, type SceneView } from './scene';
 import './updraft.css';
 
@@ -49,30 +49,6 @@ function Sky(props: TvProps) {
   return <div ref={sky} className="ud__sky" data-testid="ud-sky" {...courseOf(props.view)} />;
 }
 
-/** TEMPORARY, with `legacy-scene.ts`: the drawing from before the stage, fetched only by `?stage=legacy`. */
-function LegacySky(props: TvProps) {
-  const latest = useLatest(props);
-  const canvas = useRef<HTMLCanvasElement>(null);
-  useEffect(() => {
-    let frame = 0;
-    let gone = false;
-    import('./legacy-scene').then(({ createScene }) => {
-      if (gone) return;
-      const scene = createScene(canvas.current!);
-      frame = requestAnimationFrame(function draw() {
-        const { view, players, now } = latest.current;
-        scene.draw(view, players, now());
-        frame = requestAnimationFrame(draw);
-      });
-    }, console.error);
-    return () => {
-      gone = true;
-      cancelAnimationFrame(frame);
-    };
-  }, []);
-  return <canvas ref={canvas} className="ud__sky" data-testid="ud-sky" data-renderer="legacy" {...courseOf(props.view)} />;
-}
-
 export const updraftUi: GameUi<TvView> = {
   Tv(props) {
     const { view, players, now } = props;
@@ -85,7 +61,7 @@ export const updraftUi: GameUi<TvView> = {
     const board = players.filter((p) => p.id in view.flyers).sort((a, b) => view.flyers[b.id]!.score - view.flyers[a.id]!.score);
     return (
       <div className="ud">
-        {stageLegacyAsked() ? <LegacySky {...props} /> : <Sky {...props} />}
+        <Sky {...props} />
         <ol className={board.length > CHIP_ROW ? 'ud__board ud__board--full' : 'ud__board'}>
           {board.map((p) => (
             <li key={p.id} className="ud__flyer" data-testid="ud-flyer" style={{ '--player': p.color } as CSSProperties}>

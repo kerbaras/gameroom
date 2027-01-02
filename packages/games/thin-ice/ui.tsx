@@ -1,9 +1,9 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import type { GameUi } from '@tapup/engine/game-sdk';
 import { AvatarSprite } from '@tapup/engine/client/avatar';
 import { useTicker } from '@tapup/engine/client/clock';
 import { useFit } from '@tapup/engine/client/fit';
-import { stageLegacyAsked, useStage } from '@tapup/engine/client/stage';
+import { useStage } from '@tapup/engine/client/stage';
 import { CRACKS, ROUNDS } from './logic';
 import { createScene, type SceneView } from './scene';
 import './thin-ice.css';
@@ -64,30 +64,6 @@ function Lake(props: TvProps) {
   return <div ref={lake} className="ti__lake" data-testid="ti-lake" {...lakeFacts(props.view)} />;
 }
 
-/** TEMPORARY, with `legacy-scene.ts`: the drawing from before the stage, fetched only by `?stage=legacy`. */
-function LegacyLake(props: TvProps) {
-  const latest = useLatest(props);
-  const canvas = useRef<HTMLCanvasElement>(null);
-  useEffect(() => {
-    let frame = 0;
-    let gone = false;
-    import('./legacy-scene').then(({ createScene }) => {
-      if (gone) return;
-      const scene = createScene(canvas.current!);
-      frame = requestAnimationFrame(function draw() {
-        const { view, players, now } = latest.current;
-        scene.draw(view, players, now());
-        frame = requestAnimationFrame(draw);
-      });
-    }, console.error);
-    return () => {
-      gone = true;
-      cancelAnimationFrame(frame);
-    };
-  }, []);
-  return <canvas ref={canvas} className="ti__lake" data-testid="ti-lake" data-renderer="legacy" {...lakeFacts(props.view)} />;
-}
-
 export const thinIceUi: GameUi<TvView> = {
   Tv(props) {
     const { view, players, now } = props;
@@ -117,7 +93,7 @@ export const thinIceUi: GameUi<TvView> = {
     }, [banner]);
     return (
       <div className="ti">
-{stageLegacyAsked() ? <LegacyLake {...props} /> : <Lake {...props} />}
+        <Lake {...props} />
         <ol className={`ti__board${cast.length > PILL_ROW ? ' ti__board--full' : ''}`}>
           {cast.map((p) => {
             const k = view.skaters[p.id]!;
