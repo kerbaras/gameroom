@@ -2,11 +2,24 @@ import { useEffect, useRef, type CSSProperties } from 'react';
 import type { GameUi } from '@tapup/engine/game-sdk';
 import { AvatarSprite } from '@tapup/engine/client/avatar';
 import { useTicker } from '@tapup/engine/client/clock';
+import { useFit } from '@tapup/engine/client/fit';
 import { stageLegacyAsked, useStage } from '@tapup/engine/client/stage';
 import { createScene, type SceneView } from './scene';
 import './paper-planes.css';
 
 const secondsLeft = (until: number, now: number) => Math.max(0, Math.ceil((until - now) / 1000));
+
+/** A row of score chips holds this many: a fuller room gets a second row. */
+const ROW = 4;
+
+/** A player's name on their score chip, in letters small enough for all of it to show. */
+function Name({ name }: { name: string }) {
+  return (
+    <span className="pln__name" data-testid="pln-name" ref={useFit<HTMLSpanElement>(name)}>
+      {name}
+    </span>
+  );
+}
 
 type TvProps = Parameters<GameUi<SceneView>['Tv']>[0];
 
@@ -64,13 +77,13 @@ export const paperPlanesUi: GameUi<SceneView> = {
     return (
       <div className="pln">
         {stageLegacyAsked() ? <LegacySky {...props} /> : <Sky {...props} />}
-        <ol className="pln__board">
+        <ol className="pln__board" data-crowd={board.length > ROW || undefined}>
           {board.map((p) => {
             const plane = view.planes[p.id]!;
             return (
               <li key={p.id} className="pln__flier" data-testid="pln-flier" data-down={plane.downAt >= 0 || undefined} style={{ '--player': p.color } as CSSProperties}>
                 <AvatarSprite className="pln__face" avatar={p.avatar} label="" />
-                <span className="pln__name">{p.name}</span>
+                <Name name={p.name} />
                 <span className="pln__metres" data-testid="pln-metres">
                   {Math.max(0, Math.round(plane.x))} m
                 </span>

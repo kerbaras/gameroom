@@ -13,17 +13,24 @@
 .bump__hud { position: absolute; inset: 1.6vw 1.6vw auto; display: flex; align-items: flex-start; gap: 1.2vw; }
 /* One row, whatever the room: a second one would sit on whoever is in the water behind the float. */
 .bump__scores { --chip: 1vw; flex: 1; min-width: 0; list-style: none; margin: 0; padding: 0; display: flex; gap: calc(0.8 * var(--chip)); }
-.bump__scores[data-crowd] { --chip: 0.74vw; }
+.bump__scores[data-crowd] { --chip: 0.85vw; }
+/* The chips share the row evenly and none is wider than what it holds: a name wider than its share is the one that shrinks. */
 .bump__scores li {
-  display: flex; align-items: center; min-width: 0; gap: calc(0.7 * var(--chip)); padding: calc(0.35 * var(--chip)) calc(1.1 * var(--chip)) calc(0.35 * var(--chip)) calc(0.9 * var(--chip));
+  flex: 1 1 0; max-width: max-content; display: flex; align-items: center; min-width: 0; gap: calc(0.7 * var(--chip)); padding: calc(0.35 * var(--chip)) calc(1.1 * var(--chip)) calc(0.35 * var(--chip)) calc(0.9 * var(--chip));
   font-size: calc(2.2 * var(--chip));
   background: var(--ink); border: 0.3vw solid var(--player); border-radius: 99vw; box-shadow: 0 0.35vw 0 var(--ink);
 }
 .bump__scores li[data-out] { opacity: 0.55; }
 /* The whole character stands in its chip, head and hat above the rim. */
 .bump__face { flex: none; width: calc(4.2 * var(--chip)); margin: calc(-1.6 * var(--chip)) calc(-0.3 * var(--chip)) calc(-0.1 * var(--chip)) calc(-0.5 * var(--chip)); }
-.bump__who { max-width: calc(11 * var(--chip)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--player); }
-.bump__score { color: #ffdf4d; font-variant-numeric: tabular-nums; }
+/* `--fit` shrinks the letters of a name too wide for its chip; its line keeps its height. */
+.bump__who { --name: calc(2.2 * var(--chip)); min-width: 0; white-space: nowrap; overflow: hidden; font-size: calc(var(--name) * var(--fit, 1)); line-height: var(--name); color: var(--player); }
+.bump__score { flex: none; color: #ffdf4d; font-variant-numeric: tabular-nums; }
+/* A full room: the name across the top of its chip, where it has the chip's whole width. */
+.bump__scores[data-crowd] li { display: grid; grid-template-columns: 1fr auto 1fr; gap: 0 calc(0.6 * var(--chip)); padding: calc(0.5 * var(--chip)) calc(0.8 * var(--chip)) calc(0.3 * var(--chip)); border-radius: calc(2 * var(--chip)); }
+.bump__scores[data-crowd] .bump__who { --name: calc(1.9 * var(--chip)); grid-area: 1 / 1 / auto / -1; text-align: center; }
+.bump__scores[data-crowd] .bump__face { grid-area: 2 / 1; justify-self: end; margin: 0; }
+.bump__scores[data-crowd] .bump__score { grid-area: 2 / 2; }
 .bump__round {
   padding: 0.6vw 1.2vw; font-size: 2.2vw; white-space: nowrap; color: var(--ink);
   background: #ffdf4d; border: 0.3vw solid var(--ink); border-radius: 1vw; box-shadow: 0 0.35vw 0 var(--ink);

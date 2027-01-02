@@ -16,12 +16,13 @@
 .sc__score { min-width: 3ch; text-align: center; font-size: calc(4.4 * var(--u)); line-height: 1; color: var(--ship); font-variant-numeric: tabular-nums; -webkit-text-stroke: calc(0.5 * var(--u)) #1b0d3c; paint-order: stroke fill; }
 .sc__seats { list-style: none; display: flex; gap: calc(0.8 * var(--u)); min-width: 0; margin: 0; padding: 0; }
 .sc__seat {
-  display: flex; align-items: center; gap: calc(0.5 * var(--u)); padding: calc(0.3 * var(--u)) calc(1.1 * var(--u)) calc(0.3 * var(--u)) calc(0.4 * var(--u)); min-width: 0;
+  flex: 1 1 0; max-width: max-content; display: flex; align-items: center; gap: calc(0.5 * var(--u)); padding: calc(0.3 * var(--u)) calc(1.1 * var(--u)) calc(0.3 * var(--u)) calc(0.4 * var(--u)); min-width: 0;
   border-radius: 99rem; background: var(--player); color: #1b0d3c; border: calc(0.3 * var(--u)) solid #1b0d3c;
 }
 .sc__face { flex: none; height: calc(4.6 * var(--u)); margin: calc(-1.4 * var(--u)) 0 calc(-0.2 * var(--u)); }
 .sc__who { display: flex; flex-direction: column; min-width: 0; line-height: 1.05; }
-.sc__name { font-size: calc(1.5 * var(--u)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: calc(9 * var(--u)); }
+/* `--fit` shrinks the letters of a name too wide for its seat; its line keeps its height. */
+.sc__name { --name: calc(1.5 * var(--u)); font-size: calc(var(--name) * var(--fit, 1)); line-height: calc(var(--name) * 1.05); white-space: nowrap; overflow: hidden; }
 .sc__job { font-size: calc(1.9 * var(--u)); white-space: nowrap; }
 .sc__seat--away { background: #8d86a3; }
 /* Two ships share the width, so a seat stands its face on its name and station: both strips fit in one row with every station whole. */

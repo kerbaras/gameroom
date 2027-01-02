@@ -2,10 +2,20 @@ import { useEffect, useRef, type CSSProperties } from 'react';
 import type { GameUi } from '@tapup/engine/game-sdk';
 import { AvatarSprite } from '@tapup/engine/client/avatar';
 import { useTicker } from '@tapup/engine/client/clock';
+import { useFit } from '@tapup/engine/client/fit';
 import { stageLegacyAsked, useStage } from '@tapup/engine/client/stage';
 import { ROUNDS, type bumperBuddies } from './logic';
 import { H, W, WATER, createScene, type Snap } from './scene';
 import './bumper-buddies.css';
+
+/** A player's name on their score chip, in letters small enough for all of it to show. */
+function Name({ name }: { name: string }) {
+  return (
+    <span className="bump__who" data-testid="bump-name" ref={useFit<HTMLSpanElement>(name)}>
+      {name}
+    </span>
+  );
+}
 
 type TvView = ReturnType<typeof bumperBuddies.tvView>;
 
@@ -18,8 +28,8 @@ const KO_LINES = 3;
 const vars = (v: Record<string, string | number>) => v as CSSProperties;
 /** The countdown is "3, 2, 1": the first half second of getting ready is still a 3. */
 const secondsLeft = (until: number, t: number) => Math.min(3, Math.max(1, Math.ceil((until - t) / 1000)));
-/** A row of score chips holds this many at full size; a fuller room gets smaller ones, so the row never wraps onto the float. */
-const ROW = 6;
+/** A row of score chips holds this many side by side; a fuller room gets smaller ones with the name on top, so the row never wraps onto the float. */
+const ROW = 4;
 /** More names than this do not fit one line of the banner. */
 const NAMED = 3;
 const list = (names: string[]) => (names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : (names[0] ?? ''));
@@ -109,7 +119,7 @@ export const bumperBuddiesUi: GameUi<TvView> = {
               return (
                 <li key={p.id} data-testid="bump-buddy" data-out={b.out !== null || undefined} data-x={b.x} data-y={b.y} style={vars({ '--player': p.color })}>
                   <AvatarSprite className="bump__face" avatar={p.avatar} action={b.out !== null ? 'lose' : 'idle'} frame={b.out !== null ? 3 : 0} label="" />
-                  <span className="bump__who">{p.name}</span>
+                  <Name name={p.name} />
                   <span className="bump__score">{view.scores[p.id]}</span>
                 </li>
               );

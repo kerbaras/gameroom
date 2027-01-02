@@ -4,12 +4,18 @@
 .pln__flier {
   display: flex; align-items: center; gap: 0.7vw; padding: 0.4vh 0.6vw 0.4vh 0.5vw; border-radius: 99rem;
   background: var(--player); color: #1b0d3c; border: 0.35vh solid #1b0d3c; box-shadow: 0 0.5vh 0 #1b0d3c;
-  font-size: 2.2vw; font-weight: 400; line-height: 1.1; max-width: 23.5vw;
+  font-size: 2.2vw; font-weight: 400; line-height: 1.1; min-width: 0; max-width: 100%;
 }
+/* Up to four chips share one row and none is wider than what it holds: a name wider than its share is the one that shrinks. */
+.pln__board:not([data-crowd]) { flex-wrap: nowrap; }
+.pln__board:not([data-crowd]) .pln__flier { flex: 1 1 0; max-width: max-content; }
+/* Four chips to a row in a fuller room: two rows hold all eight. */
+.pln__board[data-crowd] .pln__flier { max-width: 23.5vw; }
 .pln__flier[data-down] { filter: saturate(0.55) brightness(0.92); }
 .pln__face { flex: none; height: 5.4vh; margin: -1.6vh 0 -0.2vh; }
-.pln__name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.pln__metres { font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* `--fit` shrinks the letters of a name too wide for its chip. */
+.pln__name { min-width: 0; white-space: nowrap; overflow: hidden; font-size: calc(1em * var(--fit, 1)); }
+.pln__metres { flex: none; font-variant-numeric: tabular-nums; white-space: nowrap; }
 /* How many rings: the number sits inside a little ring. */
 .pln__rings {
   flex: none; min-width: 2.1vw; height: 2.1vw; padding: 0 0.3vw; display: grid; place-items: center; border-radius: 99rem;

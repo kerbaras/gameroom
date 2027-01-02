@@ -3,11 +3,21 @@ import type { GameUi } from '@tapup/engine/game-sdk';
 import type { Player } from '@tapup/shared/protocol';
 import { AvatarSprite } from '@tapup/engine/client/avatar';
 import { useTicker } from '@tapup/engine/client/clock';
+import { useFit } from '@tapup/engine/client/fit';
 import { stageLegacyAsked, useStage } from '@tapup/engine/client/stage';
 import { wordsAt } from './layout';
 import { BOSS, JOBS, KINDS, PLAY_MS, WAVES, stationOf, timeline, type starCrew } from './logic';
 import { LIVERY, aboard, createScene, type SceneView } from './scene';
 import './star-crew.css';
+
+/** A player's name on their seat, in letters small enough for all of it to show. */
+function Name({ name }: { name: string }) {
+  return (
+    <span className="sc__name" data-testid="sc-name" ref={useFit<HTMLSpanElement>(name)}>
+      {name}
+    </span>
+  );
+}
 
 type TvView = ReturnType<typeof starCrew.tvView>;
 
@@ -100,7 +110,7 @@ export const starCrewUi: GameUi<TvView> = {
                     <li key={player.id} className={`sc__seat${player.connected ? '' : ' sc__seat--away'}`} data-testid="sc-seat" data-station={station} style={{ '--player': player.color } as CSSProperties}>
                       <AvatarSprite className="sc__face" avatar={player.avatar} label={player.name} />
                       <span className="sc__who">
-                        <span className="sc__name">{player.name}</span>
+                        <Name name={player.name} />
                         <span className="sc__job">{station && player.connected ? JOBS[station] : 'Away'}</span>
                       </span>
                     </li>

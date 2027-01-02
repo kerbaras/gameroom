@@ -1,11 +1,24 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import type { GameUi, Player } from '@tapup/engine/game-sdk';
 import { AvatarSprite } from '@tapup/engine/client/avatar';
+import { useFit } from '@tapup/engine/client/fit';
 import { EffectSprite, PropSprite } from '@tapup/engine/client/sprites';
 import { FALL_PX, FIELD, GROUND_PX, POINTS, VIEW_MS, drawnX, dropX, dropY, nightOf, type Drop, type Kind, type NightId } from './logic';
 import { playCatch } from './sound';
 import { SKY, creature, fixture, shipFrame, useGround, useShip, type Fixture } from './sprites';
 import './star-scoop.css';
+
+/** A row of score chips holds this many at any length of name: a fuller room caps each name's width. */
+const ROW = 4;
+
+/** A player's name on their score chip, in letters small enough for all of it to show. */
+function Name({ name }: { name: string }) {
+  return (
+    <span className="ss__who" data-testid="ss-name" ref={useFit<HTMLSpanElement>(name)}>
+      {name}
+    </span>
+  );
+}
 
 interface Hit {
   /** Ms into the round. */
@@ -160,11 +173,11 @@ export const starScoopUi: GameUi<TvView> = {
       <div className="ss" data-testid="ss-night" data-night={view.night ?? 'clear'} style={vars({ '--field': FIELD, '--fall': FALL_PX, '--above': ABOVE, '--ground': GROUND_PX, '--sky': `url("${SKY}")` })}>
 
         <header className="ss__hud">
-          <ul className="ss__scores">
+          <ul className="ss__scores" data-crowd={pilots.length > ROW || undefined}>
             {pilots.map((p) => (
               <li key={p.id} style={vars({ '--player': p.color })}>
                 <AvatarSprite className="ss__face" avatar={p.avatar} label="" />
-                <span className="ss__who">{p.name}</span>
+                <Name name={p.name} />
                 <span className="ss__score">{then(p.id).score}</span>
               </li>
             ))}
