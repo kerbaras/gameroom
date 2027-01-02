@@ -123,9 +123,15 @@ function lay(plan: Plan) {
     if (distToSegment(x, y, ...crateRun) <= DIRT_HALF || (jump && distToSegment(x, y, ...jump.run) <= DIRT_HALF)) return Surface.Dirt;
     return Surface.Grass;
   }
-  const cells = new Uint8Array(WORLD_W * GRID * WORLD_H * GRID);
-  for (let j = 0; j < WORLD_H * GRID; j++) {
-    for (let i = 0; i < WORLD_W * GRID; i++) cells[j * WORLD_W * GRID + i] = surfaceOf((i + 0.5) / GRID, (j + 0.5) / GRID);
+  let cells: Uint8Array | undefined;
+  /** The ground of the whole circuit, worked out the first time a race or a screen asks: laying every circuit's as the module loads was most of the Worker's startup. */
+  function ground(): Uint8Array {
+    if (cells) return cells;
+    cells = new Uint8Array(WORLD_W * GRID * WORLD_H * GRID);
+    for (let j = 0; j < WORLD_H * GRID; j++) {
+      for (let i = 0; i < WORLD_W * GRID; i++) cells[j * WORLD_W * GRID + i] = surfaceOf((i + 0.5) / GRID, (j + 0.5) / GRID);
+    }
+    return cells;
   }
 
   const lengths = loop.map((p, i) => Math.hypot(loop[(i + 1) % loop.length]![0] - p[0], loop[(i + 1) % loop.length]![1] - p[1]));
@@ -207,7 +213,7 @@ function lay(plan: Plan) {
     surfaceAt(x: number, y: number): Surface {
       const i = Math.max(0, Math.min(WORLD_W * GRID - 1, Math.floor(x * GRID)));
       const j = Math.max(0, Math.min(WORLD_H * GRID - 1, Math.floor(y * GRID)));
-      return cells[j * WORLD_W * GRID + i] as Surface;
+      return ground()[j * WORLD_W * GRID + i] as Surface;
     },
     /** Slow traffic keeps to the outside lane and never stops, so everyone can work out where it is from the clock. */
     trafficAt(i: number, raceMs: number): { x: number; y: number; a: number } {
