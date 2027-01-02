@@ -342,16 +342,17 @@ export function sightOf(plan: string[], at: number, dir: Dir): number[] {
 const active = ({ bodies }: Heist) => Object.values(bodies).filter(({ role, out }) => role === 'thief' && !out);
 const lookoutOf = ({ bodies }: Heist) => Object.keys(bodies).find((id) => bodies[id]!.role === 'lookout') ?? '';
 /**
- * Who watches the guards when it is the turn of the player at `turn`: they do, unless their phone is gone and two others
- * are here, one to watch in their place and one who `sneaks`. Then it is the next one who leaves somebody sneaking.
+ * Who watches the guards when it is the turn of the player at `turn`, so that somebody who is here can always sneak. The
+ * only player here puts the guards down for the next player, whose phone is gone. A player whose phone is gone hands them
+ * to the next one here who leaves somebody sneaking, when there is one.
  */
 function watcherOf(order: string[], turn: number, away: string[], sneaks: (id: string) => boolean = () => true): string {
-  if (!away.includes(order[turn]!)) return order[turn]!;
   const here = order.map((_, i) => order[(turn + i) % order.length]!).filter((id) => !away.includes(id));
+  if (here[0] === order[turn]) return here.length > 1 ? order[turn]! : order[(turn + 1) % order.length]!;
   return here.find((id) => here.some((other) => other !== id && sneaks(other))) ?? order[turn]!;
 }
 
-/** Only the lookout's phone has the guards: one that is gone hands them on, and its player sneaks when it is back. */
+/** The guards move as phones come and go, and a player who put them down or handed them on sneaks. */
 function relieve(world: Heist) {
   const { bodies, away } = world;
   const order = Object.keys(bodies);
