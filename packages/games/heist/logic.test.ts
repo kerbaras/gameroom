@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { ControlInput, PhoneView } from '@tapup/engine';
+import { AWAY_MS, type ControlInput, type PhoneView } from '@tapup/engine';
 import { playGame, type Played } from '@tapup/engine/testing';
 import {
   BRIEF_MS, ESCAPE_POINTS, GEM_POINTS, JAM_COOLDOWN_MS, JAM_MS, RECAP_MS, LEVELS, ROUNDS, ROUND_MS, STRIKES, VAULTS,
@@ -385,6 +385,82 @@ describe('heist', () => {
     });
     expect(g.scores).toEqual({ p2: 0 });
   });
+
+describe('a lookout whose phone is gone', () => {
+  const seats = (g: Game) => g.players.map((_, i) => g.pad(i).seat);
+
+  it('hands the guards to the next player once the phone has been gone a while, and sneaks as a thief when it is back', () => {
+    playGame(heist, 3, (g) => {
+      begin(g);
+      g.connection(0, false);
+      // A phone that blinks out keeps the guards.
+      g.advance(AWAY_MS - 200);
+      expect(g.tv().lookout).toBe('p1');
+      g.advance(400);
+      expect(g.tv().lookout).toBe('p2');
+      expect(seats(g)).toEqual(['thief', 'lookout', 'thief']);
+      expect(guards(g, 1)).toHaveLength(LEVELS[0]!.is.guards);
+      expect(Object.keys(g.tv().thieves)).toEqual(['p1', 'p3']);
+      // The jammer is in the new lookout's hands.
+      act(g, 1, 'jam');
+      expect(g.pad(1).note).toBe('Guards jammed!');
+
+      g.connection(0, true);
+      g.advance(200);
+      expect(seats(g)).toEqual(['thief', 'lookout', 'thief']);
+      act(g, 0, 'down');
+      expect(thief(g, 0).at).toBe(cell(1, 2));
+    });
+  });
+
+  it('never has the guards when the phone was gone before the game began', () => {
+    playGame(heist, 3, (g) => {
+      begin(g);
+      g.advance(200);
+      expect(g.tv().lookout).toBe('p2');
+      expect(seats(g)).toEqual(['thief', 'lookout', 'thief']);
+    }, { offline: [0] });
+  });
+
+  it('is passed over when the next vault would make them the lookout', () => {
+    playGame(heist, 4, (g) => {
+      begin(g);
+      g.connection(1, false);
+      // The vault runs out of time, and the next one is briefed.
+      g.advance(ROUND_MS + RECAP_MS);
+      expect(g.tv()).toMatchObject({ round: 1, phase: 'brief', lookout: 'p3' });
+      expect(seats(g)).toEqual(['thief', 'thief', 'lookout', 'thief']);
+    });
+  });
+
+  it('passes over the phones that are gone too', () => {
+    playGame(heist, 4, (g) => {
+      begin(g);
+      g.connection(0, false);
+      g.connection(1, false);
+      g.advance(AWAY_MS + 200);
+      expect(seats(g)).toEqual(['thief', 'thief', 'lookout', 'thief']);
+    });
+  });
+
+  it('keeps the guards when that would leave nobody to sneak', () => {
+    playGame(heist, 2, (g) => {
+      begin(g);
+      g.connection(0, false);
+      g.advance(AWAY_MS + 200);
+      expect(seats(g)).toEqual(['lookout', 'thief']);
+      act(g, 1, 'down');
+      expect(thief(g, 1).at).toBe(cell(1, 2));
+    });
+    playGame(heist, 3, (g) => {
+      begin(g);
+      g.connection(0, false);
+      g.connection(2, false);
+      g.advance(AWAY_MS + 200);
+      expect(seats(g)).toEqual(['lookout', 'thief', 'thief']);
+    });
+  });
+});
 
 describe('levels', () => {
   it('offers three buildings, the first being the game as it was', () => {
