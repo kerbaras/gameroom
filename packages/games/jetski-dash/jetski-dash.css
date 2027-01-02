@@ -40,7 +40,8 @@
 @media (orientation: portrait) {
   .jd__board { row-gap: 1.2vh; padding: 0; }
   .jd__board:not([data-crowd]) { flex-wrap: wrap; }
-  .jd__board .jd__rider { flex: none; font-size: 3.4vw; max-width: 47vw; }
+  .jd__rider { font-size: 3.4vw; }
+  .jd__board:is([data-crowd], :not([data-crowd])) .jd__rider { flex: 0 1 auto; max-width: 47vw; }
   .jd__banner { top: 17vh; }
   .jd__board:has(.jd__rider:nth-child(5)) ~ .jd__banner { top: 28vh; font-size: 12vh; }
 }
