@@ -85,8 +85,10 @@ test('Thin Ice with a full room: every score pill shows its whole name, and the 
   const pills = await tv.getByTestId('ti-skater').evaluateAll((els) => els.map((el) => el.getBoundingClientRect()).map(({ left, right, bottom }) => ({ left, right, bottom })));
   expect(pills[0]!.left).toBeGreaterThanOrEqual(0);
   expect(pills[7]!.right).toBeLessThanOrEqual(1280);
-  const banner = await tv.getByTestId('ti-banner').boundingBox();
-  expect(banner!.y).toBeGreaterThanOrEqual(Math.max(...pills.map((pill) => pill.bottom)));
+  // Each second of the countdown is a new element, and a locator finds one and then measures it in a second step.
+  // One step in the page cannot come up with the second that has just left.
+  const bannerTop = await tv.evaluate(() => document.querySelector('[data-testid="ti-banner"]')!.getBoundingClientRect().top);
+  expect(bannerTop).toBeGreaterThanOrEqual(Math.max(...pills.map((pill) => pill.bottom)));
 });
 
 const WAYS = [['left', -1, 0], ['right', 1, 0], ['up', 0, -1], ['down', 0, 1]] as const;
