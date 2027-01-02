@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 /** A phone whose clock the test can move, pinging a server whose clock is the test's own. */
 async function phone() {
   vi.resetModules();
-  const { sampleClock, serverNow } = await import('./clock');
+  const { heardAt, sampleClock, serverNow } = await import('./clock');
   const server = Date.now.bind(Date);
   let skew = 0;
   vi.spyOn(Date, 'now').mockImplementation(() => server() + skew);
@@ -12,6 +12,12 @@ async function phone() {
     off: () => serverNow() - server(),
     jump(by: number) {
       skew += by;
+    },
+    /** Something the server stamped with its time, `down` ms on its way. */
+    heard(down: number) {
+      const serverAt = server();
+      vi.advanceTimersByTime(down);
+      heardAt(serverAt);
     },
     /** A ping that takes `up` ms to get there and `down` ms back, the phone clock moving by `jumps` on the way. */
     ping(up: number, down: number, jumps = 0) {
@@ -56,6 +62,18 @@ describe('sampleClock', () => {
     // No jump since: a slower ping is again the worse guess.
     ping(200, 20);
     expect(off()).toBe(0);
+  });
+
+  it('is never behind a time the server has stamped on what it sent', async () => {
+    const { ping, off, heard } = await phone();
+    // All of the round trip was the way back, so the guess is half of it behind.
+    ping(0, 8);
+    expect(off()).toBe(-4);
+    heard(1);
+    expect(off()).toBe(-1);
+    // A slow message says nothing new.
+    heard(300);
+    expect(off()).toBe(-1);
   });
 
   it('reads the time from the ping a clock jumps under, either way', async () => {

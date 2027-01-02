@@ -275,8 +275,8 @@ export class Hub {
         now: Date.now,
         setTimeout: (fn, ms) => setTimeout(fn, ms),
         clearTimeout: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
-        sendTv: (v, rev) => this.links.get(code)?.tv?.send({ t: 'view', d: { v, rev } }),
-        sendPad: (id, v, rev) => this.links.get(code)?.pads.get(id)?.send({ t: 'view', d: { v, rev } }),
+        sendTv: (v, rev) => this.links.get(code)?.tv?.send({ t: 'view', d: { v, rev, s: Date.now() } }),
+        sendPad: (id, v, rev) => this.links.get(code)?.pads.get(id)?.send({ t: 'view', d: { v, rev, s: Date.now() } }),
         fx: (to, name, fx) => {
           const links = this.links.get(code);
           if (!links) return;

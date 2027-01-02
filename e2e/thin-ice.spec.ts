@@ -19,6 +19,15 @@ test('Thin Ice: swipes hop, a tap stomps, standing still sinks, and three rounds
   const looks = await tv.getByTestId('seat').locator('.avatar').evaluateAll((els) => els.map((el) => el.getAttribute('data-avatar')));
 
   await chooseGame(ann, 'Thin Ice');
+  // Each number of the countdown is a new element, so the page keeps what the banner says as it changes.
+  const counted = await tv.evaluateHandle(() => {
+    const texts: string[] = [];
+    new MutationObserver(() => {
+      const text = document.querySelector('[data-testid="ti-banner"]')?.textContent;
+      if (text && text !== texts.at(-1)) texts.push(text);
+    }).observe(document.body, { childList: true, subtree: true });
+    return texts;
+  });
   await gesture(ann.getByTestId('gesture'));
   await expect(tv.getByTestId('stage')).toHaveAttribute('data-game', 'thin-ice');
   const skaters = tv.getByTestId('ti-skater');
@@ -35,6 +44,8 @@ test('Thin Ice: swipes hop, a tap stomps, standing still sinks, and three rounds
   // The countdown is the TV's alone.
   await expect(ann.getByTestId('controller-big')).toHaveCount(0);
   await expect(tv.getByTestId('ti-banner')).toHaveText('Go!', { timeout: 10_000 });
+  // Four seconds are counted from 4: the TV's guess at the room's clock never makes them look like more.
+  expect((await counted.jsonValue())[0]).toBe('4');
   const [x, y] = await tileOf(skaters.first());
   await gesture(pad, 'left');
   await expect.poll(() => tileOf(skaters.first())).toEqual([x! - 1, y]);
