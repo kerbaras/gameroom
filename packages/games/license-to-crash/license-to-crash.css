@@ -1,11 +1,11 @@
 /* License to Crash: a meadow circuit seen from above, laid in the sprite kit's tiles. The TV is sized from the screen, never from the console. */
 .ltc {
-  --ink: #1b0d3c; --u: calc(100cqw / 160);
-  flex: 1; display: grid; place-items: center; overflow: hidden; container-type: size;
+  --ink: #1b0d3c; --world: min(100 * var(--cqw), 100 * var(--cqh) * 16 / 9);
+  flex: 1; display: grid; place-items: center; overflow: hidden; container-type: size; --cqw: 1cqw; --cqh: 1cqh;
   background: #67c842; color: #fff; font-family: var(--font-display, inherit); font-weight: 400;
 }
 /* The world keeps the circuit's 16:9 shape; `--u` is one world unit for everything inside it. */
-.ltc__world { position: relative; width: min(100cqw, 100cqh * 16 / 9); aspect-ratio: 16 / 9; container-type: size; }
+.ltc__world { position: relative; width: var(--world); aspect-ratio: 16 / 9; container-type: size; --cqw: 1cqw; --cqh: 1cqh; --u: calc(100 * var(--cqw) / 160); }
 .ltc__ground { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; }
 
 .ltc__crate, .ltc__traffic, .ltc__car, .ltc__fx {

@@ -5,6 +5,7 @@ import type { RoomState } from '@tapup/shared/protocol';
 import { standings } from '@tapup/shared/results';
 import { AvatarSprite, showAway } from '@tapup/engine/client/avatar';
 import { serverNow } from '@tapup/engine/client/clock';
+import { sizeContainer } from '@tapup/engine/client/container';
 import { useGameUi, useLoadedReport, usePreloadedGameUi } from '../games';
 import { Logo } from '../Logo';
 import { pickedLevel, useStarting } from '../pad/Remote';
@@ -61,6 +62,7 @@ function Results({ room }: { room: RoomState }) {
           return team.length === 0 ? null : (
             <li
               key={team[0]!.id}
+              ref={sizeContainer}
               className={won ? 'results__row--first' : undefined}
               style={{ '--player': team[0]!.color, '--lines': Math.ceil(team.length / TEAM_COLUMNS) } as React.CSSProperties}
               data-testid="result"

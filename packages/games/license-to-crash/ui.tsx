@@ -2,6 +2,7 @@ import { Fragment, useEffect, useRef, useState, type CSSProperties, type ReactNo
 import type { GameUi, Player } from '@tapup/engine/game-sdk';
 import { AvatarSprite } from '@tapup/engine/client/avatar';
 import { useTicker } from '@tapup/engine/client/clock';
+import { sizeContainer } from '@tapup/engine/client/container';
 import { GestureSurface } from '@tapup/engine/client/gestures';
 import { CueSprite, EffectSprite, PropSprite, useEffects } from '@tapup/engine/client/sprites';
 import { stageLegacyAsked, useStage } from '@tapup/engine/client/stage';
@@ -183,8 +184,8 @@ export const licenseToCrashUi: GameUi<TvView> = {
     }, [view]);
 
     return (
-      <div className="ltc" data-testid="ltc" data-track={track.id}>
-        <div className="ltc__world" style={vars({ '--w': WORLD_W, '--h': WORLD_H, '--px': 1 / PX })}>
+      <div ref={sizeContainer} className="ltc" data-testid="ltc" data-track={track.id}>
+        <div ref={sizeContainer} className="ltc__world" style={vars({ '--w': WORLD_W, '--h': WORLD_H, '--px': 1 / PX })}>
           {stageLegacyAsked() ? <LegacyIsland track={track} /> : <Island track={track} />}
 
           {crates.map(([x, y], i) => view.crates[i] && <div key={i} className="ltc__crate" data-testid="ltc-crate" style={{ ...at(x, y), ...CRATE }} />)}

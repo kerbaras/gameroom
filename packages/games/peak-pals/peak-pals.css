@@ -1,7 +1,7 @@
 /* TV: the game owns the whole screen. One tile is --u; half a tile of the painted margin shows past each side wall. */
 .pp {
-  flex: 1; position: relative; overflow: hidden; container-type: size; color: #fff; font-weight: 900;
-  --u: min(calc(100cqw / (var(--cols) + 1)), calc(100cqh / var(--rows))); --ink: #1d1a3a;
+  flex: 1; position: relative; overflow: hidden; container-type: size; --cqw: 1cqw; --cqh: 1cqh; color: #fff; font-weight: 900;
+  --u: min(calc(100 * var(--cqw) / (var(--cols) + 1)), calc(100 * var(--cqh) / var(--rows))); --ink: #1d1a3a;
   --sky: linear-gradient(#1493ff, #7fe0ff 60%, #d8fff0);
   background: var(--sky);
 }
@@ -29,37 +29,37 @@
 .pp__pal[data-under] .pp__tag { bottom: calc(var(--u) * 0.06); scale: 0.8; transform-origin: bottom; }
 
 .pp__hud {
-  position: absolute; inset: 0 0 auto; display: flex; align-items: flex-start; gap: 2cqw; padding: 1.6cqh 2cqw;
-  -webkit-text-stroke: 0.5cqw var(--ink); paint-order: stroke fill;
+  position: absolute; inset: 0 0 auto; display: flex; align-items: flex-start; gap: calc(2 * var(--cqw)); padding: calc(1.6 * var(--cqh)) calc(2 * var(--cqw));
+  -webkit-text-stroke: calc(0.5 * var(--cqw)) var(--ink); paint-order: stroke fill;
 }
-.pp__level { flex: 0 1 50cqw; margin-right: auto; display: flex; flex-direction: column; }
-.pp__level strong { font-size: 3.4cqw; line-height: 1.1; color: #ffd21f; }
-.pp__level span { font-size: 2.1cqw; line-height: 1.3; }
+.pp__level { flex: 0 1 calc(50 * var(--cqw)); margin-right: auto; display: flex; flex-direction: column; }
+.pp__level strong { font-size: calc(3.4 * var(--cqw)); line-height: 1.1; color: #ffd21f; }
+.pp__level span { font-size: calc(2.1 * var(--cqw)); line-height: 1.3; }
 /* The crate's count is painted on the stage: this says it to a screen reader. */
 .pp__say { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
-.pp__coins { display: flex; align-items: center; gap: 0.6cqw; font-size: 3.4cqw; line-height: 1.1; font-variant-numeric: tabular-nums; }
-.pp__coins .sprite { width: 4.4cqw; margin: -0.5cqw; }
-.pp__clock { font-size: 3.4cqw; line-height: 1.1; font-variant-numeric: tabular-nums; color: #ffd21f; }
+.pp__coins { display: flex; align-items: center; gap: calc(0.6 * var(--cqw)); font-size: calc(3.4 * var(--cqw)); line-height: 1.1; font-variant-numeric: tabular-nums; }
+.pp__coins .sprite { width: calc(4.4 * var(--cqw)); margin: calc(-0.5 * var(--cqw)); }
+.pp__clock { font-size: calc(3.4 * var(--cqw)); line-height: 1.1; font-variant-numeric: tabular-nums; color: #ffd21f; }
 .pp__door-list {
-  position: absolute; right: 2cqw; top: 7.5cqh; max-width: 44cqw; list-style: none; margin: 0; padding: 0;
-  display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.6cqw; font-size: 1.5cqw;
+  position: absolute; right: calc(2 * var(--cqw)); top: calc(7.5 * var(--cqh)); max-width: calc(44 * var(--cqw)); list-style: none; margin: 0; padding: 0;
+  display: flex; flex-wrap: wrap; justify-content: flex-end; gap: calc(0.6 * var(--cqw)); font-size: calc(1.5 * var(--cqw));
 }
 .pp__door-list li[data-away] { opacity: 0.4; border-style: dashed; }
-.pp__door-list li { padding: 0.2cqh 0.8cqw; border-radius: 99px; background: var(--ink); border: 0.25cqw solid var(--player); opacity: 0.8; }
+.pp__door-list li { padding: calc(0.2 * var(--cqh)) calc(0.8 * var(--cqw)); border-radius: 99px; background: var(--ink); border: calc(0.25 * var(--cqw)) solid var(--player); opacity: 0.8; }
 .pp__door-list .pp__in { background: var(--player); opacity: 1; }
 .pp__door-list .pp__in::after { content: ' ✓'; }
 
 .pp__banner {
   position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
-  background: rgb(29 26 58 / 0.55); -webkit-text-stroke: 0.9cqw var(--ink); paint-order: stroke fill; animation: pp-pop 0.35s ease-out;
+  background: rgb(29 26 58 / 0.55); -webkit-text-stroke: calc(0.9 * var(--cqw)) var(--ink); paint-order: stroke fill; animation: pp-pop 0.35s ease-out;
 }
-.pp__prize { width: 16cqw; }
+.pp__prize { width: calc(16 * var(--cqw)); }
 /* Confetti bursts either side of the prize, in the prize's own pixel size. */
-.pp__confetti { position: absolute; top: 30%; width: 22cqw; translate: -50% -50%; }
+.pp__confetti { position: absolute; top: 30%; width: calc(22 * var(--cqw)); translate: -50% -50%; }
 .pp__confetti--left { left: 36%; }
 .pp__confetti--right { left: 64%; scale: -1 1; }
-.pp__banner p { margin: 0; font-size: 7cqw; line-height: 1.1; color: #ffd21f; }
-.pp__banner span { font-size: 3.2cqw; -webkit-text-stroke-width: 0.5cqw; }
+.pp__banner p { margin: 0; font-size: calc(7 * var(--cqw)); line-height: 1.1; color: #ffd21f; }
+.pp__banner span { font-size: calc(3.2 * var(--cqw)); -webkit-text-stroke-width: calc(0.5 * var(--cqw)); }
 
 @keyframes pp-pop { from { opacity: 0; scale: 1.15; } }
 @media (prefers-reduced-motion: reduce) {

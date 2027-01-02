@@ -2,6 +2,7 @@ import { memo, type CSSProperties, type ReactNode } from 'react';
 import type { GameUi, Player } from '@tapup/engine/game-sdk';
 import { AvatarSprite } from '@tapup/engine/client/avatar';
 import { useTicker } from '@tapup/engine/client/clock';
+import { inlineSizeContainer, sizeContainer } from '@tapup/engine/client/container';
 import { EffectSprite } from '@tapup/engine/client/sprites';
 import type { Action } from '@tapup/engine/avatar';
 import { CardArt, CardBack } from './art';
@@ -125,9 +126,9 @@ export const daydreamUi: GameUi<TvView> = {
           </p>
         </header>
 
-        <ol className={`dd__table${view.phase === 'reveal' ? ' dd__table--reveal' : ''}${view.lineup.length > 5 ? ' dd__table--many' : ''}`}>
+        <ol ref={sizeContainer} className={`dd__table${view.phase === 'reveal' ? ' dd__table--reveal' : ''}${view.lineup.length > 5 ? ' dd__table--many' : ''}`}>
           {Array.from({ length: backs }, (_, i) => (
-            <li key={`back-${i}`} className="dd-slot dd-slot--back">
+            <li key={`back-${i}`} ref={inlineSizeContainer} className="dd-slot dd-slot--back">
               <div className="dd-slot__card">
                 <CardBack />
               </div>
@@ -139,6 +140,7 @@ export const daydreamUi: GameUi<TvView> = {
             return (
               <li
                 key={entry.card}
+                ref={inlineSizeContainer}
                 className={`dd-slot${isStory ? ' dd-slot--story' : ''}`}
                 style={{ '--owner': owner?.color } as CSSProperties}
                 data-testid="dd-slot"

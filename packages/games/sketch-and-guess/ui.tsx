@@ -2,6 +2,7 @@ import { useEffect, useRef, type CSSProperties } from 'react';
 import type { GameUi } from '@tapup/engine/game-sdk';
 import type { Action } from '@tapup/engine/avatar';
 import { AvatarSprite } from '@tapup/engine/client/avatar';
+import { inlineSizeContainer } from '@tapup/engine/client/container';
 import { Drawing } from '@tapup/engine/client/drawing';
 import { useTicker } from '@tapup/engine/client/clock';
 import { useFit } from '@tapup/engine/client/fit';
@@ -124,7 +125,7 @@ export const sketchAndGuessUi: GameUi<TvView> = {
                 : drawing ? (view.phase === 'choose' ? 'look' : 'ready')
                 : solved ? 'cheer' : 'idle';
               return (
-                <li key={p.id} className="sg__actor" style={{ '--at': at } as CSSProperties} data-testid="sg-actor" data-action={action}>
+                <li key={p.id} ref={inlineSizeContainer} className="sg__actor" style={{ '--at': at } as CSSProperties} data-testid="sg-actor" data-action={action}>
                   {gained > 0 && <i className={solved ? 'sg__gain sg__gain--solved' : 'sg__gain'}>+{gained}</i>}
                   {solved && <PropSprite name="heart" play className="sg__heart" />}
                   {drawing && view.phase === 'draw' && p.connected && <i className="sg__pencil" />}

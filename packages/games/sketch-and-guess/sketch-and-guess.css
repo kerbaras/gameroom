@@ -132,11 +132,11 @@
  */
 .sg__cast { position: relative; list-style: none; margin: 0; padding: 0; height: calc(var(--ground) + 26vh); flex-shrink: 0; }
 .sg__actor {
-  position: absolute; bottom: 0; left: calc(100% / var(--players) * var(--at)); width: calc(100% / var(--players)); container-type: inline-size;
+  position: absolute; bottom: 0; left: calc(100% / var(--players) * var(--at)); width: calc(100% / var(--players)); container-type: inline-size; --cqw: 1cqw;
   display: flex; flex-direction: column; align-items: center; text-align: center; transition: left 0.4s ease-out, width 0.4s ease-out;
 }
 /* An avatar is as big as its place allows, and what it holds and wears is sized by it. */
-.sg__actor > * { --body: min(14vh, 100cqw); }
+.sg__actor > * { --body: min(14vh, 100 * var(--cqw)); }
 .sg__body { width: var(--body); }
 .sg__heart { position: absolute; z-index: 1; top: calc(-0.92 * var(--body)); left: 50%; translate: -50% 0; width: var(--body); }
 .sg__burst { position: absolute; z-index: 2; top: calc(-1 * var(--body)); left: 50%; translate: -50% 0; width: calc(1.5 * var(--body)); pointer-events: none; }
@@ -154,10 +154,10 @@
 .sg__points { display: block; font-weight: 400; font-variant-numeric: tabular-nums; }
 /* `--fit` shrinks a name too long to show whole. In a crowd names are twice as wide as a place, in two rows. */
 .sg__name {
-  display: block; box-sizing: border-box; width: 100cqw; padding: 0 0.3em; overflow: hidden; white-space: nowrap;
+  display: block; box-sizing: border-box; width: calc(100 * var(--cqw)); padding: 0 0.3em; overflow: hidden; white-space: nowrap;
   font-size: calc(1em * var(--fit, 1)); line-height: calc(2.6 * var(--u));
 }
-.sg__cast--crowd .sg__name { width: 200cqw; margin-left: -50cqw; font-size: calc(0.9em * var(--fit, 1)); line-height: calc(2.3 * var(--u)); }
+.sg__cast--crowd .sg__name { width: calc(200 * var(--cqw)); margin-left: calc(-50 * var(--cqw)); font-size: calc(0.9em * var(--fit, 1)); line-height: calc(2.3 * var(--u)); }
 .sg__cast--crowd .sg__actor:nth-child(even) .sg__name { margin-top: calc(2.1 * var(--u)); }
 
 @media (prefers-reduced-motion: reduce) {
