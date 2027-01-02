@@ -254,3 +254,25 @@ test('License to Crash: a mate drives the car alone when the other phone of its 
   // Ann still rides in it.
   await expect(car.locator('.ltc__rider .avatar')).toHaveCount(2);
 });
+
+test('Heist: the guards go to the next player when the lookout\'s phone is gone', async ({ browser }) => {
+  test.setTimeout(60_000);
+  const { tv, phone } = await start(browser, 'Heist', ['Ann', 'Bob', 'Cleo']);
+  const [ann, bob, cleo] = [phone('Ann'), phone('Bob'), phone('Cleo')];
+  await expect(tv.getByTestId('hst')).toHaveAttribute('data-phase', 'play', { timeout: 10_000 });
+  await expect(tv.getByTestId('hst-lookout')).toContainText('Ann');
+  await expect(ann.getByTestId('hst-pad-guard')).toHaveCount(2);
+  await expect(bob.getByTestId('hst-pad-guard')).toHaveCount(0);
+
+  await drop(ann);
+  // The vault has 80 s on its clock.
+  await tv.waitForTimeout(GONE_MS);
+  await shot(tv, 'heist');
+  await expect(tv.getByTestId('hst-lookout')).toContainText('Bob', { timeout: 2_000 });
+  await expect(bob.getByTestId('hst-pad-guard')).toHaveCount(2);
+  await expect(bob.getByTestId('gesture')).toHaveAccessibleName('Tap to jam the guards');
+  // Bob's thief is put down, Ann has one at the stairs, and Cleo still sneaks.
+  await expect(tv.getByTestId('hst-thief')).toHaveCount(2);
+  await gesture(cleo.getByTestId('gesture'), 'right');
+  await expect(tv.locator('[data-testid="hst-thief"][data-x="2"][data-y="1"]')).toHaveCount(1);
+});

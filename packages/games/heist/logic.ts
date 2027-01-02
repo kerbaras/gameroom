@@ -341,6 +341,32 @@ export function sightOf(plan: string[], at: number, dir: Dir): number[] {
 
 const active = ({ bodies }: Heist) => Object.values(bodies).filter(({ role, out }) => role === 'thief' && !out);
 const lookoutOf = ({ bodies }: Heist) => Object.keys(bodies).find((id) => bodies[id]!.role === 'lookout') ?? '';
+/**
+ * Who watches the guards when it is the turn of the player at `turn`, so that somebody who is here can always sneak. The
+ * only player here puts the guards down for the next player, whose phone is gone. A player whose phone is gone hands them
+ * to the next one here who leaves somebody sneaking, when there is one.
+ */
+function watcherOf(order: string[], turn: number, away: string[], sneaks: (id: string) => boolean = () => true): string {
+  const here = order.map((_, i) => order[(turn + i) % order.length]!).filter((id) => !away.includes(id));
+  if (here[0] === order[turn]) return here.length > 1 ? order[turn]! : order[(turn + 1) % order.length]!;
+  return here.find((id) => here.some((other) => other !== id && sneaks(other))) ?? order[turn]!;
+}
+
+/** The guards move as phones come and go, and a player who put them down or handed them on sneaks. */
+function relieve(world: Heist) {
+  const { bodies, away } = world;
+  const order = Object.keys(bodies);
+  const [from, to] = [lookoutOf(world), watcherOf(order, order.indexOf(lookoutOf(world)), away, (id) => !bodies[id]!.out)];
+  if (to === from) return;
+  bodies[from]!.role = 'thief';
+  Object.assign(bodies[to]!, { role: 'lookout', spotted: false });
+}
+
+/** The turn as lookout passes to the next player in the order they joined, and over one whose phone is gone. */
+function nextLookout(before: Heist): number {
+  const order = Object.keys(before.bodies);
+  return order.indexOf(watcherOf(order, (order.indexOf(lookoutOf(before)) + 1) % order.length, before.away));
+}
 
 function finish(world: Heist, outcome: Outcome) {
   world.map.outcome = outcome;
@@ -385,8 +411,12 @@ function escape(world: Heist) {
   }
 }
 
+/** The getaway is clean once nobody is left inside. It does not wait for a phone that is gone when somebody made it out. */
 function settle(world: Heist) {
-  if (!world.map.outcome && active(world).length === 0) finish(world, 'clean');
+  const { bodies, away } = world;
+  const inside = Object.keys(bodies).filter((id) => bodies[id]!.role === 'thief' && !bodies[id]!.out);
+  const someoneOut = Object.values(bodies).some(({ out }) => out);
+  if (!world.map.outcome && inside.every((id) => someoneOut && away.includes(id))) finish(world, 'clean');
 }
 
 function step(world: Heist, thief: Body, dir: Dir, t: number) {
@@ -433,7 +463,7 @@ export const heist = game({
         look: building.look, plan, tickMs, guards, gems,
         start: find(plan, 'S')[0]!,
         exit: find(plan, 'X')[0]!,
-        lookout: before ? (Object.keys(before.bodies).indexOf(lookoutOf(before)) + 1) % players : 0,
+        lookout: before ? nextLookout(before) : 0,
         strikes: 0,
         loot: 0,
         banked: before ? before.map.banked + before.map.loot : 0,
@@ -458,6 +488,9 @@ export const heist = game({
       stepMs: STEP_MS,
       step(world, t) {
         const { map } = world;
+        if (map.outcome) return;
+        relieve(world);
+        settle(world);
         if (map.outcome) return;
         const now = t + STEP_MS;
         if (now >= ROUND_MS) return finish(world, 'time');
