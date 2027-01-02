@@ -242,6 +242,51 @@ describe('sardines', () => {
     });
   });
 
+  /** Runs the round out with nobody moving, into the next one or the results. */
+  const nextRound = (g: Game) => {
+    const { round } = g.tv();
+    while (!g.scores && g.tv().round === round) g.advance(STEP_MS);
+  };
+
+  it('puts off the hiding turn of a player whose phone is away, and gives it back once the phone is', () => {
+    for (let seed = 1; seed <= 6; seed++) {
+      for (let dropped = 0; dropped < 4; dropped++) {
+        playGame(sardines, 4, (g) => {
+          if (dropped === hider(g)) return;
+          const id = g.players[dropped]!.id;
+          g.connection(dropped, false);
+          const hiders = [g.tv().hider];
+          nextRound(g);
+          expect(g.tv().hider).not.toBe(id);
+          hiders.push(g.tv().hider);
+          g.connection(dropped, true);
+          for (nextRound(g); !g.scores; nextRound(g)) hiders.push(g.tv().hider);
+          // Everyone hid once, the player whose phone was away in one of the last two rounds.
+          expect(new Set(hiders).size).toBe(4);
+          expect(hiders.indexOf(id)).toBeGreaterThanOrEqual(2);
+        }, { seed });
+      }
+    }
+  });
+
+  it('has a player whose phone stays away hide last, so the rounds the TV counts are all played', () => {
+    for (let seed = 1; seed <= 6; seed++) {
+      for (let dropped = 0; dropped < 4; dropped++) {
+        playGame(sardines, 4, (g) => {
+          if (dropped === hider(g)) return;
+          g.connection(dropped, false);
+          const hiders = [g.tv().hider];
+          for (nextRound(g); !g.scores; nextRound(g)) {
+            expect(g.tv().rounds).toBe(4);
+            hiders.push(g.tv().hider);
+          }
+          expect(new Set(hiders).size).toBe(4);
+          expect(hiders[3]).toBe(g.players[dropped]!.id);
+        }, { seed });
+      }
+    }
+  });
+
   it('gives a new hider and a new vault each round and ends after everyone, four at most, has hidden', () => {
     for (const n of [2, 3, 8]) {
       const g = playGame(sardines, n, (g) => {

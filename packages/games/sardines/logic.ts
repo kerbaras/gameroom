@@ -98,7 +98,7 @@ interface Level {
   home: Spot;
   /** Where the hider starts: the room farthest from the lamp. Absent on a round from before hiders started apart. */
   den?: Spot;
-  /** Who hides this round and who still will, by their place in the order they joined. */
+  /** Who hides this round and who still will, by their place in the order they joined. Redrawn each round, with those whose phone is away last. */
   turns: number[];
   /** Seekers who squeezed in, first first. */
   found: string[];
@@ -230,6 +230,10 @@ export const sardines = game({
       const left = before ? Object.values(before.bodies).flatMap(({ waits }, i) => (waits ? [i] : [])) : Array.from({ length: players }, (_, i) => i);
       const turns: number[] = [];
       while (left.length && turns.length < MAX_ROUNDS) turns.push(...left.splice(Math.floor(rng() * left.length), 1));
+      // A player whose phone is away hides after those whose phone is here: they may be back by then, and keep their turn either way.
+      const ids = Object.keys(before?.bodies ?? {});
+      const away = (i: number) => Number(!!before?.away?.includes(ids[i]!));
+      turns.sort((a, b) => away(a) - away(b));
       const home = pick(rooms, rng);
       // The hider starts as far from the seekers as the house allows, so one who hardly moves still takes a search to find.
       const steps = stepsFrom(grid, home);
