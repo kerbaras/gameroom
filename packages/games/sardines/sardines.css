@@ -3,27 +3,38 @@
 /* TEMPORARY, with `legacy-scene.ts`: the canvas `?stage=legacy` draws on. */
 .sd__vault[data-renderer='legacy'] { width: 100%; height: calc(100% - 9vh); object-fit: contain; image-rendering: pixelated; }
 .sd-pad__vault[data-renderer='legacy'] { object-fit: contain; image-rendering: pixelated; }
-/* Every chip grows from nothing at the same rate and stops at its own width, so when the row is full
-   only the longest names are cut and they share what the short ones leave. */
+/* Names are never cut: `--fit` shrinks the whole row, chips and letters alike, until it ends before the clock.
+   Every length of a chip is in em for that. The outer margins centre a row with room to spare, and the row keeps
+   the height of a full size chip, so smaller chips stay on its middle line. */
 .sd__board {
-  position: absolute; top: 1.6vh; left: 1.5vw; right: 9vw; list-style: none;
-  display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, max-content); justify-content: center; gap: 0.8vw;
+  position: absolute; top: 3.1vh; left: 1.5vw; right: 9vw; height: 5.1vh; margin: 0; padding: 0; list-style: none;
+  display: flex; align-items: center; gap: 0.42em;
+  font-size: calc(3.4vh * var(--fit, 1)); font-weight: 400; line-height: 1.1; white-space: nowrap;
 }
-.sd__board--full { gap: 0.4vw; }
-.sd__board--full .sd__player { font-size: 2.7vh; padding-right: 0.7vw; }
+/* Letters smaller than `SMALLEST_ROW` of full size are hard to read from the sofa: the row breaks in two at that
+   size instead, each half centred, in the strip above the house. The halves are lines of text that cannot wrap, so
+   a half too wide for the row still overflows sideways and `--fit` shrinks it. */
+.sd__board[data-wrapped] {
+  top: 0.55vh; height: auto; display: block; text-align: center; font-size: calc(2.25vh * var(--fit, 1)); line-height: 0;
+}
+.sd__board[data-wrapped] .sd__player { display: inline-flex; vertical-align: top; margin: 0 0.21em 0.53em; line-height: 1.1; }
 .sd__player {
-  position: relative; display: flex; align-items: center; gap: 0.6vw; padding: 0.3vh 1.1vw 0.3vh 0.5vw; border-radius: 99rem;
-  background: var(--player); color: #1b0d3c; border: 0.35vh solid #1b0d3c; box-shadow: 0 0.5vh 0 #1b0d3c;
-  font-size: 3.4vh; font-weight: 400; line-height: 1.1; min-width: 0;
+  position: relative; flex: none; display: flex; align-items: center; gap: 0.31em; padding: 0.09em 0.58em 0.09em 0.26em;
+  border-radius: 99rem; background: var(--player); color: #1b0d3c; border: 0.1em solid #1b0d3c; box-shadow: 0 0.15em 0 #1b0d3c;
 }
+.sd__player:first-child { margin-left: auto; }
+.sd__player:last-child { margin-right: auto; }
+.sd__break { display: none; }
+.sd__board[data-wrapped] .sd__break { display: block; }
 .sd__player--hider, .sd__player--squeezed { background: #3a2a6e; color: #e8dcff; border-color: var(--player); }
-.sd__face { flex: none; height: 5.2vh; margin: -1.2vh 0 -0.2vh; }
-.sd__name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sd__face { flex: none; height: 1.53em; margin: -0.35em 0 -0.06em; }
 .sd__score { font-variant-numeric: tabular-nums; }
 .sd__won {
-  position: absolute; right: -0.6vw; top: 4.2vh; z-index: 1; font-size: 4.6vh; color: #fff36b;
-  -webkit-text-stroke: 0.7vh #1b0d3c; paint-order: stroke fill; animation: sd-pop 0.4s cubic-bezier(0.2, 1.6, 0.4, 1) both;
+  position: absolute; right: -0.23em; top: 0.92em; z-index: 1; font-size: 1.35em; color: #fff36b;
+  -webkit-text-stroke: 0.15em #1b0d3c; paint-order: stroke fill; animation: sd-pop 0.4s cubic-bezier(0.2, 1.6, 0.4, 1) both;
 }
+/* Hung under a chip of the upper half it would cover the chip below: in two rows it takes a place in its chip. */
+.sd__board[data-wrapped] .sd__won { position: static; margin: -0.2em 0; font-size: 1.15em; }
 .sd__clock {
   position: absolute; top: 1.2vh; right: 2vw; min-width: 6vw; text-align: center; font-size: 5.6vh; line-height: 1.1;
   font-variant-numeric: tabular-nums; color: #fff36b; -webkit-text-stroke: 0.8vh #1b0d3c; paint-order: stroke fill;
