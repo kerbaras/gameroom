@@ -14,15 +14,19 @@ describe('a huddle on the hiding spot', () => {
     for (let seed = 1; seed <= 20; seed++) {
       const { grid: built } = vault(seeded(seed), house);
       for (const grid of [built, turned(built)]) {
+        // One assertion for the whole vault: an assertion for each pair of players in each crowd on each tile takes seconds.
+        const wrong: string[] = [];
         grid.forEach((line, y) => [...line].forEach((_, x) => {
           if (!isFloor(grid, x, y)) return;
           for (let crowd = 1; crowd <= 8; crowd++) {
             const spots = Array.from({ length: crowd }, (_, slot) => standing(grid, { x, y }, crowd, slot, false));
             const off = spots.filter((p) => [-FEET, FEET].some((dx) => !isFloor(grid, Math.floor((p.x + dx) / TILE), Math.floor(p.y / TILE))));
-            expect(off, `${crowd} at ${x},${y} in\n${grid.join('\n')}`).toEqual([]);
-            spots.forEach((a, i) => spots.slice(i + 1).forEach((b) => expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThan(29)));
+            const covered = spots.some((a, i) => spots.slice(i + 1).some((b) => !(Math.hypot(a.x - b.x, a.y - b.y) > 29)));
+            if (off.length) wrong.push(`${crowd} at ${x},${y}: ${JSON.stringify(off)} off the floor`);
+            if (covered) wrong.push(`${crowd} at ${x},${y}: ${JSON.stringify(spots)} cover each other`);
           }
         }));
+        expect(wrong, `in\n${grid.join('\n')}`).toEqual([]);
       }
     }
   });
