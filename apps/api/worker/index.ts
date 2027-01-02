@@ -6,6 +6,8 @@ export { RoomObject } from './room';
 export interface Env {
   ROOMS: DurableObjectNamespace;
   ASSETS: Fetcher;
+  /** The version of the Worker this is; a room in play through a deploy stays on the one before. */
+  CF_VERSION_METADATA?: WorkerVersionMetadata;
   ROOM_TTL_MIN?: string;
   SEAT_GRACE_SEC?: string;
 }

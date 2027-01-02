@@ -181,10 +181,10 @@ const pinned = (page: Page) => page.setExtraHTTPHeaders({ [OLD]: '1' });
 const deployed = (...pages: Page[]) => Promise.all(pages.map((page) => page.setExtraHTTPHeaders({})));
 
 /** A room whose server is already on the next build, named `next`, with its screens still on the one before. */
-async function openOldRoom(browser: Browser) {
+async function openOldRoom(browser: Browser, script?: string) {
   rmSync(STATE, { recursive: true, force: true });
   const next = nextBuild();
-  await serve(NEXT_BUILD);
+  await serve(NEXT_BUILD, script);
   await serveFront();
   const tv = await (await browser.newContext({ viewport: { width: 1280, height: 720 } })).newPage();
   await pinned(tv);
@@ -395,6 +395,29 @@ test('deploy: a game in play with its connections left open is left alone, and i
   for (const screen of screens) await expect.poll(() => buildOf(screen), { timeout: 20_000 }).toContain(next);
   expect(reconnects).toEqual([]);
   await expect(tv.locator('.results__name')).toHaveText(['Bob', 'Ann']);
+});
+
+test('deploy: a room still on the version before, whose screens moved after its game, starts the next one without sending them away', async ({ browser }) => {
+  test.skip(process.env.E2E_SERVER !== 'worker', 'the Node server keeps its rooms in memory only');
+  test.setTimeout(120_000);
+  // A deploy does not restart a room with a game in play: the site is on the next build, the room on the one before.
+  const { tv, ann, bob, screens, next } = await openOldRoom(browser, 'apps/api/worker/behind.e2e.ts');
+  await startCountUp(tv, ann, bob);
+  await expect(tv.getByTestId('results')).toBeVisible({ timeout: 40_000 });
+  await deployed(...screens);
+  for (const screen of screens) await expect.poll(() => buildOf(screen), { timeout: 20_000 }).toContain(next);
+  const again = ann.getByRole('button', { name: 'Play again' });
+  await expect(again).toBeEnabled({ timeout: 20_000 });
+  const reconnects = reconnectsOf(screens);
+
+  const pressed = Date.now();
+  await again.dispatchEvent('pointerdown', { pointerId: 9, pointerType: 'touch', bubbles: true });
+
+  // Well inside the 15 s a start is held for screens that do not move.
+  await expect(tv.getByText(/^Tap!/)).toBeVisible({ timeout: 10_000 });
+  console.log(`next game in play ${((Date.now() - pressed) / 1000).toFixed(1)} s after Play again, ${reconnects.length} sockets reopened`);
+  expect(reconnects).toEqual([]);
+  for (const screen of screens) expect(await buildOf(screen)).toContain(next);
 });
 
 test('deploy: a game the host starts before the screens have moved waits for them, and starts by itself on the new build', async ({ browser }) => {
