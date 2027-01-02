@@ -162,6 +162,9 @@ export const tugOfWar = game({
     score: ({ team }, { map }) => worth(map, team),
     // Whoever leaves keeps the rounds their team took, but not one still being pulled, however far ahead they were.
     kept: ({ team }, { map }, t) => (settled(map, t) ? worth(map, team) : 0),
+    // The results place Team Sun and Team Moon, not their players, and a match nobody took more of is a draw.
+    team: ({ team }) => team,
+    draws: true,
     decided: ({ bodies }, scores) => Math.max(...Object.values(scores)) > ROUNDS / 2 || !sizeOf(bodies, 0) || !sizeOf(bodies, 1),
   }))
   .control('pull', tap('Tap on the beat'), (p, _, { map, bodies }, { t, madeAt, finishIn }) => {
