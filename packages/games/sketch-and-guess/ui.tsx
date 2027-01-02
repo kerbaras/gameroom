@@ -1,5 +1,5 @@
-import { useEffect, useRef, type CSSProperties } from 'react';
-import type { GameUi } from '@tapup/engine/game-sdk';
+import { useEffect, useLayoutEffect, useRef, type CSSProperties } from 'react';
+import type { GameUi, Player } from '@tapup/engine/game-sdk';
 import type { Action } from '@tapup/engine/avatar';
 import { AvatarSprite } from '@tapup/engine/client/avatar';
 import { Drawing } from '@tapup/engine/client/drawing';
@@ -36,6 +36,45 @@ function Name({ name, color }: { name: string; color: string }) {
   );
 }
 
+/**
+ * Keeps the feed as tall as the whole rows of guesses its parent has room for. Put the ref on the feed; `empty` says
+ * there is no guess to measure a row by yet.
+ */
+function useWholeRows(empty: boolean) {
+  const ref = useRef<HTMLOListElement>(null);
+  useLayoutEffect(() => {
+    const feed = ref.current;
+    const room = feed?.parentElement;
+    if (!feed || !room || empty) return;
+    const fit = () => {
+      // The oldest guess leaves the feed as new ones come: measure whichever is first now.
+      const guess = feed.firstElementChild;
+      if (!(guess instanceof HTMLElement)) return;
+      const gap = parseFloat(getComputedStyle(feed).rowGap) || 0;
+      const rows = Math.floor((room.clientHeight + gap) / (guess.offsetHeight + gap));
+      feed.style.maxHeight = `${Math.max(0, rows * (guess.offsetHeight + gap) - gap)}px`;
+    };
+    fit();
+    const watcher = new ResizeObserver(fit);
+    watcher.observe(room);
+    return () => watcher.disconnect();
+  }, [empty]);
+  return ref;
+}
+
+function Guess({ item, by }: { item: TvView['feed'][number]; by?: Player }) {
+  const says = item.kind === 'solved' ? ' got it!' : item.kind === 'close' ? ' is so close!' : `: ${item.text}`;
+  return (
+    <li className={`sg__guess sg__guess--${item.kind}`}>
+      {by && <AvatarSprite className="sg__speaker" avatar={by.avatar} action={item.kind === 'solved' ? 'cheer' : 'idle'} frame={1} />}
+      <span className="sg__bubble" ref={useFit<HTMLSpanElement>(by?.name + says)}>
+        <b style={{ color: by?.color }}>{by?.name}</b>
+        {says}
+      </span>
+    </li>
+  );
+}
+
 function Word({ mask }: { mask: string }) {
   return (
     <span className="sg-word" aria-label={mask.replace(/_/g, ' blank ')}>
@@ -51,6 +90,7 @@ function Word({ mask }: { mask: string }) {
 export const sketchAndGuessUi: GameUi<TvView> = {
   Tv({ view, players, now }) {
     useTicker(250);
+    const feed = useWholeRows(view.feed.length === 0);
     const byId = new Map(players.map((p) => [p.id, p]));
     const drawer = byId.get(view.drawer);
     const left = secondsLeft(view.deadline, now(), view.phase === 'choose' ? CHOOSE_MS : DRAW_MS);
@@ -100,20 +140,13 @@ export const sketchAndGuessUi: GameUi<TvView> = {
           <p className={view.phase === 'reveal' ? 'sg__word sg__word--shown' : 'sg__word'} data-testid="sg-word">
             {view.phase === 'choose' ? 'Guessers, get your thumbs ready!' : <Word mask={view.mask} />}
           </p>
-          <ol className="sg__feed">
-            {view.feed.map((item) => {
-              const by = byId.get(item.by);
-              return (
-                <li key={item.n} className={`sg__guess sg__guess--${item.kind}`} style={{ order: -item.n }}>
-                  {by && <AvatarSprite className="sg__speaker" avatar={by.avatar} action={item.kind === 'solved' ? 'cheer' : 'idle'} frame={1} />}
-                  <span className="sg__bubble">
-                    <b style={{ color: by?.color }}>{by?.name}</b>
-                    {item.kind === 'solved' ? ' got it!' : item.kind === 'close' ? ' is so close!' : `: ${item.text}`}
-                  </span>
-                </li>
-              );
-            })}
-          </ol>
+          <div className="sg__talk">
+            <ol className="sg__feed" ref={feed}>
+              {view.feed.map((item) => (
+                <Guess key={item.n} item={item} by={byId.get(item.by)} />
+              ))}
+            </ol>
+          </div>
           <ul className={cast.length > 4 ? 'sg__cast sg__cast--crowd' : 'sg__cast'} style={{ '--players': cast.length } as CSSProperties}>
             {cast.map((p, at) => {
               const drawing = p.id === view.drawer;
