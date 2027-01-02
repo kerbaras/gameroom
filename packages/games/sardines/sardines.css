@@ -12,19 +12,20 @@
   font-size: calc(3.4vh * var(--fit, 1)); font-weight: 400; line-height: 1.1; white-space: nowrap;
 }
 /* Letters smaller than `SMALLEST_ROW` of full size are hard to read from the sofa: the row breaks in two at that
-   size instead, each half centred, in the strip above the house. */
+   size instead, each half centred, in the strip above the house. The halves are lines of text that cannot wrap, so
+   a half too wide for the row still overflows sideways and `--fit` shrinks it. */
 .sd__board[data-wrapped] {
-  top: 0; height: 9vh; flex-wrap: wrap; align-content: center; row-gap: 0.28em; font-size: calc(2.25vh * var(--fit, 1));
+  top: 0.55vh; height: auto; display: block; text-align: center; font-size: calc(2.25vh * var(--fit, 1)); line-height: 0;
 }
+.sd__board[data-wrapped] .sd__player { display: inline-flex; vertical-align: top; margin: 0 0.21em 0.53em; line-height: 1.1; }
 .sd__player {
   position: relative; flex: none; display: flex; align-items: center; gap: 0.31em; padding: 0.09em 0.58em 0.09em 0.26em;
   border-radius: 99rem; background: var(--player); color: #1b0d3c; border: 0.1em solid #1b0d3c; box-shadow: 0 0.15em 0 #1b0d3c;
 }
-.sd__player:first-child, .sd__board[data-wrapped] .sd__break + .sd__player { margin-left: auto; }
-.sd__player:last-child, .sd__board[data-wrapped] .sd__player--ends { margin-right: auto; }
-/* An empty line of its own between the two halves: the row's gap falls on both sides of it. */
+.sd__player:first-child { margin-left: auto; }
+.sd__player:last-child { margin-right: auto; }
 .sd__break { display: none; }
-.sd__board[data-wrapped] .sd__break { display: block; flex: none; width: 100%; }
+.sd__board[data-wrapped] .sd__break { display: block; }
 .sd__player--hider, .sd__player--squeezed { background: #3a2a6e; color: #e8dcff; border-color: var(--player); }
 .sd__face { flex: none; height: 1.53em; margin: -0.35em 0 -0.06em; }
 .sd__score { font-variant-numeric: tabular-nums; }

@@ -136,7 +136,7 @@ export const sardinesUi: GameUi<TvView> = {
             return (
               <Fragment key={p.id}>
                 <li
-                  className={`sd__player sd__player--${role}${i === half - 1 ? ' sd__player--ends' : ''}`}
+                  className={`sd__player sd__player--${role}`}
                   data-testid="sd-player"
                   data-role={role}
                   data-x={at?.x}
