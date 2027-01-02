@@ -4,6 +4,7 @@ import { routeFor } from '@tapup/shared/join-link';
 import { arrived } from './build';
 import { EnterCode } from './pad/EnterCode';
 import { Pad } from './pad/Pad';
+import { markStrokeOverFill } from './paint-order';
 import { appPath, joinPath } from './site';
 import { showFps, wantsFps } from './tv/fps';
 import { Tv } from './tv/Tv';
@@ -21,6 +22,7 @@ function App() {
 }
 
 trackVisibleArea();
+markStrokeOverFill();
 if (route.page === 'tv' && wantsFps(location.search)) showFps();
 arrived();
 
