@@ -15,9 +15,13 @@ const MOVE_AGAIN_MS = [1_000, 5_000, 10_000, 15_000];
 const RETRY_MS = 5_000;
 /** How long a resting room can be on the build before without knowing: a deploy leaves its connections open. */
 const ASK_AGAIN_MS = 10_000;
-/** How soon, and how many times, a page asks again after the site stopped naming a build it could not yet load itself for. */
+/** How soon a page asks again while it is behind a build it loaded itself for. */
 const SOON_MS = 1_000;
-const SOON_ASKS = 5;
+/**
+ * How long after a load that brought the page before back the site may still answer from the old files and the new by
+ * turns: it names the old build to a page that is on it, or the new one before its script is there.
+ */
+const SETTLING_MS = 20_000;
 
 /** The build a page belongs to: the script its HTML starts, which every build names by its content. */
 export function buildOf(doc: Document): string | undefined {
@@ -66,6 +70,24 @@ export function movesAgainIn(
 }
 
 /**
+ * Whether the page, on `own`, loaded itself a moment ago to reach another build and may do so again. The page keeps
+ * that with its tab, not with its connection: the room closes the socket of a screen behind its build, and the page
+ * that connects again must not take the site's next answer from the old files for a site that has nothing new.
+ */
+export function cameBackBehind(
+  own: string | undefined,
+  storage: () => Pick<Storage, 'getItem'> = () => sessionStorage,
+  now = Date.now(),
+): boolean {
+  try {
+    const [, at, to] = (storage().getItem(MOVED_TO) ?? '').split(' ');
+    return !!to && to !== own && now - Number(at) < SETTLING_MS && movesAgainIn(to, storage, now) < Infinity;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Loads the page again to reach `build`. The load can bring the page before back while the site is still settling, so
  * it is tried again, each time after a longer wait and no more than a few times for a build: a site that hands out
  * the page before for good must not be asked for it without end. Returns whether it did.
@@ -110,7 +132,6 @@ export function useLiveBuild(status: Status, rest: RoomPhase | null): void {
     if (status !== 'open' || rest === null) return;
     let wanted = true;
     let next: number | undefined;
-    let soon = 0;
     const ask = async () => {
       const build = await liveBuild();
       if (!wanted) return;
@@ -121,13 +142,9 @@ export function useLiveBuild(status: Status, rest: RoomPhase | null): void {
       if (build && own && build !== own) {
         const again = moveTo(build) ? 0 : movesAgainIn(build);
         // A page that cannot remember its loads, or has loaded as often as it will, has nothing to hurry for.
-        if (again > 0 && again < Infinity) {
-          soon = SOON_ASKS;
-          wait = Math.min(again, ASK_AGAIN_MS);
-        }
-      } else if (soon > 0) {
+        if (again > 0 && again < Infinity) wait = Math.min(again, ASK_AGAIN_MS);
+      } else if (cameBackBehind(own)) {
         // The site named another build a moment ago and not now: it answers from the old files and the new by turns.
-        soon--;
         wait = SOON_MS;
       }
       next = window.setTimeout(ask, wait);

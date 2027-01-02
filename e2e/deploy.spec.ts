@@ -352,6 +352,66 @@ test('deploy: a screen back on the page before keeps asking while the site answe
   await expectSeats(tv, ['Ann', 'Bob']);
 });
 
+test('deploy: a screen back on the page before asks again soon though the first answer is from the old files too', async ({ browser }) => {
+  test.skip(process.env.E2E_SERVER !== 'worker', 'the Node server keeps its rooms in memory only');
+  test.setTimeout(90_000);
+  const { tv, bob, next } = await openOldRoom(browser);
+  // The first page the phone loads is from the old files, and so are the answers to the first two times that page asks.
+  let pages = 1;
+  let asks = -1;
+  await bob.route(/^[^?]*\/(j\/[A-Z]+)?$/, (route) => {
+    const old = route.request().isNavigationRequest() ? pages-- > 0 : asks >= 0 && asks++ < 2;
+    return old ? route.continue({ headers: { ...route.request().headers(), [OLD]: '1' } }) : route.fallback();
+  });
+  const stale = bob.waitForEvent('load').then(() => (asks = 0));
+
+  await deployed(tv, bob);
+
+  await stale;
+  // A few asks a second apart, not the ten seconds a page on the site's own build waits.
+  await expect.poll(() => buildOf(bob), { timeout: 6_000 }).toContain(next);
+  await expectSeats(tv, ['Ann', 'Bob']);
+});
+
+test('deploy: a start is not held ten seconds for a screen back on the page before whose socket the room closed', async ({ browser }) => {
+  test.skip(process.env.E2E_SERVER !== 'worker', 'the Node server keeps its rooms in memory only');
+  test.setTimeout(90_000);
+  const { tv, ann, bob, screens, next } = await openOldRoom(browser);
+  await chooseGame(ann, 'Count Up');
+  // The site is not settled: the page Bob's phone loads is the old one, and the site names the old build to it, until
+  // the room has closed its socket for the start and it has asked once more.
+  let pages = 1;
+  let old = false;
+  let pressed = false;
+  let reconnected = false;
+  await bob.route(/^[^?]*\/(j\/[A-Z]+)?$/, (route) => {
+    const stale = route.request().isNavigationRequest() ? pages-- > 0 : old;
+    if (stale && reconnected && !route.request().isNavigationRequest()) old = false;
+    return stale ? route.continue({ headers: { ...route.request().headers(), [OLD]: '1' } }) : route.fallback();
+  });
+  bob.on('websocket', () => (reconnected = pressed));
+  const stale = bob.waitForEvent('load').then(() => (old = true));
+
+  await deployed(...screens);
+  await stale;
+  await expect(bob.getByRole('heading', { name: "You're in, Bob!" })).toBeVisible();
+  expect(await buildOf(bob)).not.toContain(next);
+  for (const screen of [tv, ann]) await expect.poll(() => buildOf(screen), { timeout: 20_000 }).toContain(next);
+  await expect(ann.getByTestId('gesture')).toBeVisible();
+
+  pressed = true;
+  const at = Date.now();
+  await gesture(ann.getByTestId('gesture'));
+
+  // Two asks a second apart after the socket came back, not the ten seconds a page on the site's own build waits.
+  await expect.poll(() => buildOf(bob), { timeout: 5_000 }).toContain(next);
+  console.log(`Bob's phone on the new build ${Date.now() - at} ms after the press`);
+  expect(reconnected).toBe(true);
+  await expect(tv.getByText(/^Tap!/)).toBeVisible({ timeout: 10_000 });
+  console.log(`Tap! on the TV ${Date.now() - at} ms after the press`);
+  for (const screen of screens) expect(await buildOf(screen)).toContain(next);
+});
+
 test('deploy: a room resting on the results moves to the new build though its connections stay open', async ({ browser }) => {
   test.skip(process.env.E2E_SERVER !== 'worker', 'the Node server keeps its rooms in memory only');
   test.setTimeout(120_000);

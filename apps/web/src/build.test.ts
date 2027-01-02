@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest';
-import { arrived, buildOf, liveBuild, moveTo, movesAgainIn } from './build';
+import { arrived, buildOf, cameBackBehind, liveBuild, moveTo, movesAgainIn } from './build';
 
 const page = (script: string) =>
   `<!doctype html><html><head><title>TapUp</title></head><body><div id="root"></div>${script}</body></html>`;
@@ -91,6 +91,26 @@ describe('moving to a build', () => {
     for (const at of [1_000, 6_000, 16_000, 31_000]) moveTo(build, reload, () => kept, at);
     expect(movesAgainIn(build, () => kept, 3_600_000)).toBe(Infinity);
     expect(movesAgainIn(build, () => { throw new DOMException('denied', 'SecurityError'); })).toBe(Infinity);
+  });
+
+  it('knows for a while that a reload brought the page before back, whatever the site answers and on any connection', () => {
+    const reload = vi.fn();
+    const kept = store();
+    const [own, build] = ['/assets/index-AAA.js', '/assets/index-BBB.js'];
+    // A page that has not loaded itself for anything is behind nothing it knows of.
+    expect(cameBackBehind(own, () => kept, 0)).toBe(false);
+    moveTo(build, reload, () => kept, 0);
+    expect(cameBackBehind(own, () => kept, 300)).toBe(true);
+    expect(cameBackBehind(own, () => kept, 19_900)).toBe(true);
+    // The load that reached the build, and a site that has long settled on the page before.
+    expect(cameBackBehind(build, () => kept, 300)).toBe(false);
+    expect(cameBackBehind(own, () => kept, 20_000)).toBe(false);
+    // A page that has loaded as often as it will has nothing to hurry for, nor has one that cannot remember.
+    for (const at of [1_000, 6_000, 16_000, 31_000]) moveTo(build, reload, () => kept, at);
+    expect(cameBackBehind(own, () => kept, 31_300)).toBe(false);
+    kept.setItem('gameroom.build', build);
+    expect(cameBackBehind(own, () => kept, 300)).toBe(false);
+    expect(cameBackBehind(own, () => { throw new DOMException('denied', 'SecurityError'); })).toBe(false);
   });
 
   it('reloads for a build a page before this one remembered by its name alone', () => {
