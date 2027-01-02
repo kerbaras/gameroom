@@ -1,4 +1,4 @@
-import { useEffect, useRef, type CSSProperties } from 'react';
+import { Fragment, useEffect, useRef, type CSSProperties } from 'react';
 import { AvatarSprite } from '@tapup/engine/client/avatar';
 import { useTicker } from '@tapup/engine/client/clock';
 import { useFit } from '@tapup/engine/client/fit';
@@ -10,6 +10,8 @@ import './sardines.css';
 
 type TvView = ReturnType<typeof sardines.tvView>;
 
+/** The share of full size below which the TV's score row breaks in two instead of shrinking: 24px letters at 1080p. */
+const SMALLEST_ROW = 0.66;
 const secondsLeft = (until: number, now: number) => Math.max(0, Math.ceil((until - now) / 1000));
 const standing = ({ x, y }: Spot): Walker => ({ x, y, fromX: x, fromY: y, movedAt: 0, dir: null, want: null });
 
@@ -90,7 +92,10 @@ export const sardinesUi: GameUi<TvView> = {
     const hider = players.find((p) => p.id === view.hider);
     const searching = cast.filter((p) => p.id in view.lights);
     const inside = [view.hider, ...view.found];
-    const board = useFit<HTMLOListElement>(cast.map((p) => `${p.name} ${view.scores[p.id] ?? 0}`).join('\n'));
+    const gain = (id: string) => (view.phase === 'reveal' && view.gained[id]) || 0;
+    const board = useFit<HTMLOListElement>(cast.map((p) => `${p.name} ${view.scores[p.id] ?? 0} ${gain(p.id)}`).join('\n'), SMALLEST_ROW);
+    // Where the row breaks in two when it has to: as many chips above as below, the odd one above.
+    const half = Math.ceil(cast.length / 2);
 
     const frame: Frame = {
       light: houseOf(view.house).light,
@@ -125,26 +130,28 @@ export const sardinesUi: GameUi<TvView> = {
       <div className="sd" data-phase={view.phase} data-house={view.house ?? 'cottage'}>
         <Vault frame={frame} now={now} className="sd__vault" background="#09051a" />
         <ol className="sd__board" ref={board}>
-          {cast.map((p) => {
+          {cast.map((p, i) => {
             const role = p.id === view.hider ? 'hider' : view.found.includes(p.id) ? 'squeezed' : 'seeker';
             const at = view.lights[p.id];
             return (
-              <li
-                key={p.id}
-                className={`sd__player sd__player--${role}`}
-                data-testid="sd-player"
-                data-role={role}
-                data-x={at?.x}
-                data-y={at?.y}
-                style={{ '--player': p.color } as CSSProperties}
-              >
-                <AvatarSprite className="sd__face" avatar={p.avatar} label="" action={role === 'seeker' ? 'idle' : 'crouch'} />
-                <span className="sd__name">{p.name}</span>
-                <span className="sd__score" data-testid="sd-score">
-                  {view.scores[p.id] ?? 0}
-                </span>
-                {view.phase === 'reveal' && !!view.gained[p.id] && <span className="sd__won">+{view.gained[p.id]}</span>}
-              </li>
+              <Fragment key={p.id}>
+                <li
+                  className={`sd__player sd__player--${role}${i === half - 1 ? ' sd__player--ends' : ''}`}
+                  data-testid="sd-player"
+                  data-role={role}
+                  data-x={at?.x}
+                  data-y={at?.y}
+                  style={{ '--player': p.color } as CSSProperties}
+                >
+                  <AvatarSprite className="sd__face" avatar={p.avatar} label="" action={role === 'seeker' ? 'idle' : 'crouch'} />
+                  <span className="sd__name">{p.name}</span>
+                  <span className="sd__score" data-testid="sd-score">
+                    {view.scores[p.id] ?? 0}
+                  </span>
+                  {!!gain(p.id) && <span className="sd__won">+{gain(p.id)}</span>}
+                </li>
+                {i === half - 1 && <li className="sd__break" role="presentation" />}
+              </Fragment>
             );
           })}
         </ol>

@@ -188,7 +188,7 @@ test('Sardines: with eight players the score row shows every name whole, at one 
   // The row shrank to fit, and no further than names this long need: the letters stay readable from the sofa.
   const letters = parseFloat(shown[0]!.size) / tv.viewportSize()!.height;
   expect(letters).toBeLessThan(0.034);
-  expect(letters).toBeGreaterThan(0.02);
+  expect(letters).toBeGreaterThan(0.022);
 
   // The row still ends before the clock.
   const row = (await tv.locator('.sd__board').boundingBox())!;
@@ -196,4 +196,37 @@ test('Sardines: with eight players the score row shows every name whole, at one 
   const clock = (await tv.getByTestId('sd-clock').boundingBox())!;
   expect(last.x + last.width).toBeLessThanOrEqual(row.x + row.width + 1);
   expect(last.x + last.width).toBeLessThan(clock.x);
+});
+
+test('Sardines: eight long names break the score row in two, at letters still readable from the sofa', async ({ browser }) => {
+  test.setTimeout(60_000);
+  const { tv, joinUrl } = await openTv(browser);
+  const names = ['Guadalupe_99', 'Christopher', 'Maximilian12', 'WWWWWWWWWWWW', 'Bartholomew1', 'Alexandrina_', 'MMMMMMMMMMMM', 'Wilhelmina22'];
+  const phones: Page[] = [];
+  for (const name of names) phones.push(await openPhone(browser, joinUrl, name, undefined, true));
+  await expectSeats(tv, names);
+
+  await chooseGame(phones[0]!, 'Sardines');
+  await gesture(phones[0]!.getByTestId('gesture'));
+  await expect(tv.getByTestId('sd-player')).toHaveCount(8);
+
+  const shown = await tv.locator('.sd__name').evaluateAll((els) =>
+    els.map((el) => ({ name: el.textContent, width: el.clientWidth, needs: el.scrollWidth, size: getComputedStyle(el).fontSize })),
+  );
+  for (const n of shown) expect(n.needs, n.name!).toBeLessThanOrEqual(n.width);
+  // 24px letters on a 1080p TV, and no smaller.
+  for (const n of shown) expect(parseFloat(n.size) / tv.viewportSize()!.height, n.name!).toBeGreaterThan(0.022);
+
+  // Four chips above and four below, all over the house and before the clock.
+  const chips = await Promise.all((await tv.getByTestId('sd-player').all()).map(async (chip) => (await chip.boundingBox())!));
+  const rows = [...new Set(chips.map((chip) => chip.y))];
+  expect(rows).toHaveLength(2);
+  for (const y of rows) expect(chips.filter((chip) => chip.y === y)).toHaveLength(4);
+  const house = (await tv.locator('.sd__vault').boundingBox())!;
+  const clock = (await tv.getByTestId('sd-clock').boundingBox())!;
+  for (const chip of chips) {
+    expect(chip.y).toBeGreaterThanOrEqual(0);
+    expect(chip.y + chip.height).toBeLessThanOrEqual(house.y);
+    expect(chip.x + chip.width).toBeLessThan(clock.x);
+  }
 });

@@ -11,12 +11,20 @@
   display: flex; align-items: center; gap: 0.42em;
   font-size: calc(3.4vh * var(--fit, 1)); font-weight: 400; line-height: 1.1; white-space: nowrap;
 }
+/* Letters smaller than `SMALLEST_ROW` of full size are hard to read from the sofa: the row breaks in two at that
+   size instead, each half centred, in the strip above the house. */
+.sd__board[data-wrapped] {
+  top: 0; height: 9vh; flex-wrap: wrap; align-content: center; row-gap: 0.28em; font-size: calc(2.25vh * var(--fit, 1));
+}
 .sd__player {
   position: relative; flex: none; display: flex; align-items: center; gap: 0.31em; padding: 0.09em 0.58em 0.09em 0.26em;
   border-radius: 99rem; background: var(--player); color: #1b0d3c; border: 0.1em solid #1b0d3c; box-shadow: 0 0.15em 0 #1b0d3c;
 }
-.sd__player:first-child { margin-left: auto; }
-.sd__player:last-child { margin-right: auto; }
+.sd__player:first-child, .sd__board[data-wrapped] .sd__break + .sd__player { margin-left: auto; }
+.sd__player:last-child, .sd__board[data-wrapped] .sd__player--ends { margin-right: auto; }
+/* An empty line of its own between the two halves: the row's gap falls on both sides of it. */
+.sd__break { display: none; }
+.sd__board[data-wrapped] .sd__break { display: block; flex: none; width: 100%; }
 .sd__player--hider, .sd__player--squeezed { background: #3a2a6e; color: #e8dcff; border-color: var(--player); }
 .sd__face { flex: none; height: 1.53em; margin: -0.35em 0 -0.06em; }
 .sd__score { font-variant-numeric: tabular-nums; }
@@ -24,6 +32,8 @@
   position: absolute; right: -0.23em; top: 0.92em; z-index: 1; font-size: 1.35em; color: #fff36b;
   -webkit-text-stroke: 0.15em #1b0d3c; paint-order: stroke fill; animation: sd-pop 0.4s cubic-bezier(0.2, 1.6, 0.4, 1) both;
 }
+/* Hung under a chip of the upper half it would cover the chip below: in two rows it takes a place in its chip. */
+.sd__board[data-wrapped] .sd__won { position: static; margin: -0.2em 0; font-size: 1.15em; }
 .sd__clock {
   position: absolute; top: 1.2vh; right: 2vw; min-width: 6vw; text-align: center; font-size: 5.6vh; line-height: 1.1;
   font-variant-numeric: tabular-nums; color: #fff36b; -webkit-text-stroke: 0.8vh #1b0d3c; paint-order: stroke fill;
