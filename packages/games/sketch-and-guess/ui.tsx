@@ -1,5 +1,5 @@
 import { useEffect, useRef, type CSSProperties } from 'react';
-import type { GameUi } from '@tapup/engine/game-sdk';
+import type { GameUi, Player } from '@tapup/engine/game-sdk';
 import type { Action } from '@tapup/engine/avatar';
 import { AvatarSprite } from '@tapup/engine/client/avatar';
 import { Drawing } from '@tapup/engine/client/drawing';
@@ -33,6 +33,19 @@ function Name({ name, color }: { name: string; color: string }) {
     <span className="sg__name" style={{ color }} ref={useFit<HTMLSpanElement>(name)}>
       {name}
     </span>
+  );
+}
+
+function Guess({ item, by }: { item: TvView['feed'][number]; by?: Player }) {
+  const says = item.kind === 'solved' ? ' got it!' : item.kind === 'close' ? ' is so close!' : `: ${item.text}`;
+  return (
+    <li className={`sg__guess sg__guess--${item.kind}`}>
+      {by && <AvatarSprite className="sg__speaker" avatar={by.avatar} action={item.kind === 'solved' ? 'cheer' : 'idle'} frame={1} />}
+      <span className="sg__bubble" ref={useFit<HTMLSpanElement>(by?.name + says)}>
+        <b style={{ color: by?.color }}>{by?.name}</b>
+        {says}
+      </span>
+    </li>
   );
 }
 
@@ -100,20 +113,13 @@ export const sketchAndGuessUi: GameUi<TvView> = {
           <p className={view.phase === 'reveal' ? 'sg__word sg__word--shown' : 'sg__word'} data-testid="sg-word">
             {view.phase === 'choose' ? 'Guessers, get your thumbs ready!' : <Word mask={view.mask} />}
           </p>
-          <ol className="sg__feed">
-            {view.feed.map((item) => {
-              const by = byId.get(item.by);
-              return (
-                <li key={item.n} className={`sg__guess sg__guess--${item.kind}`} style={{ order: -item.n }}>
-                  {by && <AvatarSprite className="sg__speaker" avatar={by.avatar} action={item.kind === 'solved' ? 'cheer' : 'idle'} frame={1} />}
-                  <span className="sg__bubble">
-                    <b style={{ color: by?.color }}>{by?.name}</b>
-                    {item.kind === 'solved' ? ' got it!' : item.kind === 'close' ? ' is so close!' : `: ${item.text}`}
-                  </span>
-                </li>
-              );
-            })}
-          </ol>
+          <div className="sg__talk">
+            <ol className="sg__feed">
+              {view.feed.map((item) => (
+                <Guess key={item.n} item={item} by={byId.get(item.by)} />
+              ))}
+            </ol>
+          </div>
           <ul className={cast.length > 4 ? 'sg__cast sg__cast--crowd' : 'sg__cast'} style={{ '--players': cast.length } as CSSProperties}>
             {cast.map((p, at) => {
               const drawing = p.id === view.drawer;
