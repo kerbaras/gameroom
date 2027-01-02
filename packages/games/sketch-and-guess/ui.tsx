@@ -45,9 +45,11 @@ function useWholeRows(empty: boolean) {
   useLayoutEffect(() => {
     const feed = ref.current;
     const room = feed?.parentElement;
-    const guess = feed?.firstElementChild;
-    if (!feed || !room || !(guess instanceof HTMLElement)) return;
+    if (!feed || !room || empty) return;
     const fit = () => {
+      // The oldest guess leaves the feed as new ones come: measure whichever is first now.
+      const guess = feed.firstElementChild;
+      if (!(guess instanceof HTMLElement)) return;
       const gap = parseFloat(getComputedStyle(feed).rowGap) || 0;
       const rows = Math.floor((room.clientHeight + gap) / (guess.offsetHeight + gap));
       feed.style.maxHeight = `${Math.max(0, rows * (guess.offsetHeight + gap) - gap)}px`;
