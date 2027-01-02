@@ -1,9 +1,9 @@
-import { useEffect, useRef, type CSSProperties } from 'react';
+import { useRef, type CSSProperties } from 'react';
 import type { GameUi } from '@tapup/engine/game-sdk';
 import { AvatarSprite } from '@tapup/engine/client/avatar';
 import { useTicker } from '@tapup/engine/client/clock';
 import { useFit } from '@tapup/engine/client/fit';
-import { stageLegacyAsked, useStage } from '@tapup/engine/client/stage';
+import { useStage } from '@tapup/engine/client/stage';
 import { bayOf, metres as metresOf } from './logic';
 import { createScene, type SceneView } from './scene';
 import './jetski-dash.css';
@@ -43,30 +43,6 @@ function Bay(props: TvProps) {
   return <div ref={bay} className="jd__bay" data-testid="jd-bay" data-bay={props.view.bay ?? 'lagoon'} />;
 }
 
-/** TEMPORARY, with `legacy-scene.ts`: the drawing from before the stage, fetched only by `?stage=legacy`. */
-function LegacyBay(props: TvProps) {
-  const latest = useLatest(props);
-  const canvas = useRef<HTMLCanvasElement>(null);
-  useEffect(() => {
-    let frame = 0;
-    let gone = false;
-    import('./legacy-scene').then(({ createScene }) => {
-      if (gone) return;
-      const scene = createScene(canvas.current!);
-      frame = requestAnimationFrame(function draw() {
-        const { view, players, now } = latest.current;
-        scene.draw(view, players, now());
-        frame = requestAnimationFrame(draw);
-      });
-    }, console.error);
-    return () => {
-      gone = true;
-      cancelAnimationFrame(frame);
-    };
-  }, []);
-  return <canvas ref={canvas} className="jd__bay" data-testid="jd-bay" data-renderer="legacy" data-bay={props.view.bay ?? 'lagoon'} />;
-}
-
 export const jetskiDashUi: GameUi<SceneView> = {
   Tv(props) {
     const { view, players, now } = props;
@@ -80,7 +56,7 @@ export const jetskiDashUi: GameUi<SceneView> = {
     const banner = view.final ? 'Finish!' : t < view.startsAt ? `${secondsLeft(view.startsAt, t)}` : t < view.startsAt + 900 ? 'Go!' : '';
     return (
       <div className="jd">
-        {stageLegacyAsked() ? <LegacyBay {...props} /> : <Bay {...props} />}
+        <Bay {...props} />
         <ol className="jd__board" data-crowd={board.length > ROW || undefined}>
           {board.map((p) => (
             <li key={p.id} className="jd__rider" data-testid="jd-rider" style={{ '--player': p.color } as CSSProperties}>

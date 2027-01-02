@@ -5,10 +5,9 @@
   font-family: var(--font-display); line-height: 1;
 }
 .bump__stage { position: absolute; inset: 0; }
-/* The legacy drawing is the canvas itself, the stage's is inside. */
-.bump__stage:is(canvas), .bump__stage canvas { width: 100%; height: 100%; object-fit: cover; object-position: 50% 60%; image-rendering: pixelated; }
+.bump__stage canvas { width: 100%; height: 100%; object-fit: cover; object-position: 50% 60%; image-rendering: pixelated; }
 /* A wider screen crops more of the far water than of the near edge, so the whole float stays on it; wider still, the stage is shown whole. */
-@media (min-aspect-ratio: 22/9) { .bump__stage:is(canvas), .bump__stage canvas { object-fit: contain; } }
+@media (min-aspect-ratio: 22/9) { .bump__stage canvas { object-fit: contain; } }
 
 .bump__hud { position: absolute; inset: 1.6vw 1.6vw auto; display: flex; align-items: flex-start; gap: 1.2vw; }
 /* One row, whatever the room: a second one would sit on whoever is in the water behind the float. */

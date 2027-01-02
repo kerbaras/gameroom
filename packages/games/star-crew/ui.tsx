@@ -1,10 +1,10 @@
-import { useEffect, useRef, type CSSProperties } from 'react';
+import { useRef, type CSSProperties } from 'react';
 import type { GameUi } from '@tapup/engine/game-sdk';
 import type { Player } from '@tapup/shared/protocol';
 import { AvatarSprite } from '@tapup/engine/client/avatar';
 import { useTicker } from '@tapup/engine/client/clock';
 import { useFit } from '@tapup/engine/client/fit';
-import { stageLegacyAsked, useStage } from '@tapup/engine/client/stage';
+import { useStage } from '@tapup/engine/client/stage';
 import { wordsAt } from './layout';
 import { BOSS, JOBS, KINDS, PLAY_MS, WAVES, stationOf, timeline, type starCrew } from './logic';
 import { LIVERY, aboard, createScene, type SceneView } from './scene';
@@ -49,30 +49,6 @@ function Sky(props: SkyProps) {
   return <div ref={sky} className="sc__sky" data-testid="sc-sky" />;
 }
 
-/** TEMPORARY, with `legacy-scene.ts`: the drawing from before the stage, fetched only by `?stage=legacy`. */
-function LegacySky(props: SkyProps) {
-  const latest = useLatest(props);
-  const canvas = useRef<HTMLCanvasElement>(null);
-  useEffect(() => {
-    let frame = 0;
-    let gone = false;
-    import('./legacy-scene').then(({ createScene }) => {
-      if (gone) return;
-      const scene = createScene(canvas.current!);
-      frame = requestAnimationFrame(function draw() {
-        const { view, players, now } = latest.current;
-        scene.draw(view, players, now());
-        frame = requestAnimationFrame(draw);
-      });
-    }, console.error);
-    return () => {
-      gone = true;
-      cancelAnimationFrame(frame);
-    };
-  }, []);
-  return <canvas ref={canvas} className="sc__sky" data-testid="sc-sky" data-renderer="legacy" />;
-}
-
 export const starCrewUi: GameUi<TvView> = {
   Tv({ view: sent, players, now }) {
     useTicker();
@@ -88,7 +64,7 @@ export const starCrewUi: GameUi<TvView> = {
       phase === 'ready' ? `${left}` : phase === 'over' ? 'Mission complete!' : phase === 'swap' ? 'Swap seats!' : t - (until - 24_000) < 900 ? 'Go!' : incoming ? 'Boss!' : '';
     return (
       <div className="sc" data-phase={phase} data-sector={view.sector ?? 'patrol'} data-boss={view.foes.find(([, kind]) => KINDS[kind!] === 'boss')?.[6]}>
-        {stageLegacyAsked() ? <LegacySky {...drawn} /> : <Sky {...drawn} />}
+        <Sky {...drawn} />
         <p className="sc__wave" data-testid="sc-wave">
           Wave {Math.min(WAVES, wave + 1)}/{WAVES}
           {phase === 'play' && <span className="sc__clock">{left}</span>}

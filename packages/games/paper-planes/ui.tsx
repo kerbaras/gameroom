@@ -1,9 +1,9 @@
-import { useEffect, useRef, type CSSProperties } from 'react';
+import { useRef, type CSSProperties } from 'react';
 import type { GameUi } from '@tapup/engine/game-sdk';
 import { AvatarSprite } from '@tapup/engine/client/avatar';
 import { useTicker } from '@tapup/engine/client/clock';
 import { useFit } from '@tapup/engine/client/fit';
-import { stageLegacyAsked, useStage } from '@tapup/engine/client/stage';
+import { useStage } from '@tapup/engine/client/stage';
 import { createScene, type SceneView } from './scene';
 import './paper-planes.css';
 
@@ -42,30 +42,6 @@ function Sky(props: TvProps) {
   return <div ref={sky} className="pln__sky" data-testid="pln-sky" data-sky={props.view.sky ?? 'lakeside'} />;
 }
 
-/** TEMPORARY, with `legacy-scene.ts`: the drawing from before the stage, fetched only by `?stage=legacy`. */
-function LegacySky(props: TvProps) {
-  const latest = useLatest(props);
-  const canvas = useRef<HTMLCanvasElement>(null);
-  useEffect(() => {
-    let frame = 0;
-    let gone = false;
-    import('./legacy-scene').then(({ createScene }) => {
-      if (gone) return;
-      const scene = createScene(canvas.current!);
-      frame = requestAnimationFrame(function draw() {
-        const { view, players, now } = latest.current;
-        scene.draw(view, players, now());
-        frame = requestAnimationFrame(draw);
-      });
-    }, console.error);
-    return () => {
-      gone = true;
-      cancelAnimationFrame(frame);
-    };
-  }, []);
-  return <canvas ref={canvas} className="pln__sky" data-testid="pln-sky" data-renderer="legacy" data-sky={props.view.sky ?? 'lakeside'} />;
-}
-
 export const paperPlanesUi: GameUi<SceneView> = {
   Tv(props) {
     const { view, players, now } = props;
@@ -76,7 +52,7 @@ export const paperPlanesUi: GameUi<SceneView> = {
     const banner = view.over ? 'Splashdown!' : t < view.startsAt ? `${secondsLeft(view.startsAt, t)}` : t < view.startsAt + 900 ? 'Throw!' : '';
     return (
       <div className="pln">
-        {stageLegacyAsked() ? <LegacySky {...props} /> : <Sky {...props} />}
+        <Sky {...props} />
         <ol className="pln__board" data-crowd={board.length > ROW || undefined}>
           {board.map((p) => {
             const plane = view.planes[p.id]!;

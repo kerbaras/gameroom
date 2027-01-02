@@ -1,8 +1,8 @@
-import { Fragment, useEffect, useRef, type CSSProperties } from 'react';
+import { Fragment, useRef, type CSSProperties } from 'react';
 import { AvatarSprite } from '@tapup/engine/client/avatar';
 import { useTicker } from '@tapup/engine/client/clock';
 import { useFit } from '@tapup/engine/client/fit';
-import { stageLegacyAsked, useStage } from '@tapup/engine/client/stage';
+import { useStage } from '@tapup/engine/client/stage';
 import type { GameUi, Player } from '@tapup/engine/game-sdk';
 import { houseOf, TURN, type Lit, type sardines, type Spot, type Walker } from './logic';
 import { createScene, type Actor, type Frame } from './scene';
@@ -39,7 +39,8 @@ function useLatest(props: VaultProps) {
   return latest;
 }
 
-function StageVault(props: VaultProps) {
+/** Draws the newest frame on every animation frame, over `background` where the vault leaves room. */
+function Vault(props: VaultProps) {
   const latest = useLatest(props);
   const host = useStage(
     (stage) => {
@@ -50,32 +51,6 @@ function StageVault(props: VaultProps) {
   );
   return <div ref={host} className={props.className} {...facts(props)} />;
 }
-
-/** TEMPORARY, with `legacy-scene.ts`: the drawing from before the stage, fetched only by `?stage=legacy`. */
-function LegacyVault(props: VaultProps) {
-  const latest = useLatest(props);
-  const canvas = useRef<HTMLCanvasElement>(null);
-  useEffect(() => {
-    let id = 0;
-    let gone = false;
-    import('./legacy-scene').then(({ createScene }) => {
-      if (gone) return;
-      const scene = createScene(canvas.current!);
-      id = requestAnimationFrame(function draw() {
-        scene.draw(latest.current.frame, latest.current.now());
-        id = requestAnimationFrame(draw);
-      });
-    }, console.error);
-    return () => {
-      gone = true;
-      cancelAnimationFrame(id);
-    };
-  }, []);
-  return <canvas ref={canvas} className={props.className} data-renderer="legacy" {...facts(props)} />;
-}
-
-/** Draws the newest frame on every animation frame, over `background` where the vault leaves room. */
-const Vault = (props: VaultProps) => (stageLegacyAsked() ? <LegacyVault {...props} /> : <StageVault {...props} />);
 
 /** The hider and everyone squeezed in with them, huddled on the hiding spot. */
 const huddle = (spot: Spot, ids: string[], players: Player[], action: Actor['action']): Actor[] =>

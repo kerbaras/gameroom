@@ -4,7 +4,7 @@ import { AvatarSprite } from '@tapup/engine/client/avatar';
 import { useTicker } from '@tapup/engine/client/clock';
 import { GestureSurface } from '@tapup/engine/client/gestures';
 import { CueSprite, EffectSprite, PropSprite, useEffects } from '@tapup/engine/client/sprites';
-import { stageLegacyAsked, useStage } from '@tapup/engine/client/stage';
+import { useStage } from '@tapup/engine/client/stage';
 import { kit } from './kit';
 import { LAPS, licenseToCrash } from './logic';
 import { PX, createIsland } from './scene';
@@ -30,32 +30,6 @@ function Island({ track }: { track: Track }) {
     return () => draw(still ? 0 : performance.now(), latest.current);
   }, { background: '#67c842' });
   return <div ref={ground} className="ltc__ground" aria-hidden />;
-}
-
-/** TEMPORARY, with `legacy-scene.ts`: the drawing from before the stage, fetched only by `?stage=legacy`. */
-function LegacyIsland({ track }: { track: Track }) {
-  const canvas = useRef<HTMLCanvasElement>(null);
-  useEffect(() => {
-    const c = canvas.current?.getContext('2d');
-    if (!c) return;
-    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    let id = 0;
-    let gone = false;
-    import('./legacy-scene').then(({ paintIsland }) => {
-      if (gone) return;
-      let painted = false;
-      const paint = () => {
-        if (!painted || !still) painted = paintIsland(c, still ? 0 : performance.now(), track);
-      };
-      paint();
-      id = window.setInterval(paint, 107);
-    }, console.error);
-    return () => {
-      gone = true;
-      clearInterval(id);
-    };
-  }, [track]);
-  return <canvas ref={canvas} className="ltc__ground" data-renderer="legacy" width={WORLD_W * PX} height={WORLD_H * PX} aria-hidden />;
 }
 
 /** A car from the kit's garage: its rear layer, whoever rides in it, then its front layer. */
@@ -185,7 +159,7 @@ export const licenseToCrashUi: GameUi<TvView> = {
     return (
       <div className="ltc" data-testid="ltc" data-track={track.id}>
         <div className="ltc__world" style={vars({ '--w': WORLD_W, '--h': WORLD_H, '--px': 1 / PX })}>
-          {stageLegacyAsked() ? <LegacyIsland track={track} /> : <Island track={track} />}
+          <Island track={track} />
 
           {crates.map(([x, y], i) => view.crates[i] && <div key={i} className="ltc__crate" data-testid="ltc-crate" style={{ ...at(x, y), ...CRATE }} />)}
 
