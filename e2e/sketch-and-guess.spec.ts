@@ -183,14 +183,15 @@ test('eight players with long names all read on the TV, clear of each other', as
   await guess(phones[6]!, 'nothing');
   await expect(tv.locator('.sg__guess').last()).toContainText('Christopher: nothing');
 
-  // The latest guesses show, each whole on one line or not at all, the long one included.
+  // The latest guesses show, each whole on one line or not at all, the long one included. The feed is what its lines
+  // are offset from.
   const shown = await tv.locator('.sg__guess').evaluateAll((lines) => {
     const feed = document.querySelector<HTMLElement>('.sg__feed')!;
     return (lines as HTMLElement[])
-      .filter((line) => line.offsetTop + line.offsetHeight > feed.offsetTop)
+      .filter((line) => line.offsetTop + line.offsetHeight > 0)
       .map((line) => {
         const bubble = line.querySelector('.sg__bubble')!;
-        const inside = line.offsetTop >= feed.offsetTop && line.offsetLeft + line.offsetWidth <= feed.offsetLeft + feed.offsetWidth;
+        const inside = line.offsetTop >= 0 && line.offsetLeft + line.offsetWidth <= feed.clientWidth;
         return { text: line.textContent, whole: inside && bubble.scrollWidth <= bubble.clientWidth };
       });
   });

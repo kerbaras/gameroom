@@ -106,18 +106,16 @@
 
 /*
  * The guesses run like words on a page, the latest one last on the bottom row, each on one line and as wide as what
- * it says. `--fit` shrinks a guess too long for a whole row. The list is as tall as the whole rows there is room
- * for, so a row shows whole or not at all.
+ * it says. `--fit` shrinks a guess too long for a whole row. `useWholeRows` makes the list as tall as the whole rows
+ * there is room for, so a row shows whole or not at all.
  */
-.sg__talk { flex: 1; min-height: 0; container-type: size; display: flex; align-items: flex-end; }
+.sg__talk { position: relative; flex: 1; min-height: 0; }
 .sg__feed {
-  --row: calc(3.6 * var(--u)); --gap: calc(0.5 * var(--u));
-  list-style: none; margin: 0; padding: 0; width: 100%; overflow: hidden;
-  max-height: 100cqh; max-height: calc(round(down, 100cqh + var(--gap), var(--row) + var(--gap)) - var(--gap));
-  display: flex; flex-flow: row wrap; align-content: flex-end; gap: var(--gap) calc(1.2 * var(--u));
+  position: absolute; inset: auto 0 0; max-height: 100%; list-style: none; margin: 0; padding: 0; overflow: hidden;
+  display: flex; flex-flow: row wrap; align-content: flex-end; gap: calc(0.5 * var(--u)) calc(1.2 * var(--u));
 }
 .sg__guess {
-  min-width: 0; max-width: 100%; height: var(--row);
+  min-width: 0; max-width: 100%; height: calc(3.6 * var(--u));
   display: flex; align-items: flex-start; gap: calc(0.4 * var(--u)); animation: sg-pop 0.25s ease-out backwards;
 }
 /* Whoever said it stands beside their speech bubble. */

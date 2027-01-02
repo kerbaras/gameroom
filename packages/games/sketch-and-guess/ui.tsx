@@ -1,4 +1,4 @@
-import { useEffect, useRef, type CSSProperties } from 'react';
+import { useEffect, useLayoutEffect, useRef, type CSSProperties } from 'react';
 import type { GameUi, Player } from '@tapup/engine/game-sdk';
 import type { Action } from '@tapup/engine/avatar';
 import { AvatarSprite } from '@tapup/engine/client/avatar';
@@ -36,6 +36,30 @@ function Name({ name, color }: { name: string; color: string }) {
   );
 }
 
+/**
+ * Keeps the feed as tall as the whole rows of guesses its parent has room for. Put the ref on the feed; `empty` says
+ * there is no guess to measure a row by yet.
+ */
+function useWholeRows(empty: boolean) {
+  const ref = useRef<HTMLOListElement>(null);
+  useLayoutEffect(() => {
+    const feed = ref.current;
+    const room = feed?.parentElement;
+    const guess = feed?.firstElementChild;
+    if (!feed || !room || !(guess instanceof HTMLElement)) return;
+    const fit = () => {
+      const gap = parseFloat(getComputedStyle(feed).rowGap) || 0;
+      const rows = Math.floor((room.clientHeight + gap) / (guess.offsetHeight + gap));
+      feed.style.maxHeight = `${Math.max(0, rows * (guess.offsetHeight + gap) - gap)}px`;
+    };
+    fit();
+    const watcher = new ResizeObserver(fit);
+    watcher.observe(room);
+    return () => watcher.disconnect();
+  }, [empty]);
+  return ref;
+}
+
 function Guess({ item, by }: { item: TvView['feed'][number]; by?: Player }) {
   const says = item.kind === 'solved' ? ' got it!' : item.kind === 'close' ? ' is so close!' : `: ${item.text}`;
   return (
@@ -64,6 +88,7 @@ function Word({ mask }: { mask: string }) {
 export const sketchAndGuessUi: GameUi<TvView> = {
   Tv({ view, players, now }) {
     useTicker(250);
+    const feed = useWholeRows(view.feed.length === 0);
     const byId = new Map(players.map((p) => [p.id, p]));
     const drawer = byId.get(view.drawer);
     const left = secondsLeft(view.deadline, now(), view.phase === 'choose' ? CHOOSE_MS : DRAW_MS);
@@ -114,7 +139,7 @@ export const sketchAndGuessUi: GameUi<TvView> = {
             {view.phase === 'choose' ? 'Guessers, get your thumbs ready!' : <Word mask={view.mask} />}
           </p>
           <div className="sg__talk">
-            <ol className="sg__feed">
+            <ol className="sg__feed" ref={feed}>
               {view.feed.map((item) => (
                 <Guess key={item.n} item={item} by={byId.get(item.by)} />
               ))}
