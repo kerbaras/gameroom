@@ -226,7 +226,7 @@ h1, h2, p, ul { margin: 0; padding: 0; }
   position: absolute;
   top: calc(-4.4 * var(--u));
   left: 50%;
-  translate: -50%;
+  transform: translateX(-50%);
   padding: calc(0.2 * var(--u)) calc(0.7 * var(--u));
   font-size: calc(1.5 * var(--u));
   color: var(--ink);
@@ -337,7 +337,9 @@ h1, h2, p, ul { margin: 0; padding: 0; }
 .lobby--home .tv__or { font-size: calc(1.3 * var(--u)); }
 .lobby--home .tv__or + .tv__or { display: none; }
 /* The code and the address keep their size; the QR code gives way when the players below need the room. */
-.lobby--home .qr { height: auto; flex: 0 1 calc(12 * var(--u)); min-height: calc(7 * var(--u)); }
+/* Its box is as wide as the panel and the image is a square in the middle of it: Chromium 94 and 96 do not size a flex item's width from its flexed height. */
+.lobby--home .qr { position: relative; align-self: stretch; height: auto; aspect-ratio: auto; flex: 0 1 calc(12 * var(--u)); min-height: calc(7 * var(--u)); }
+.lobby--home .qr img { position: absolute; inset: 0; margin: auto; width: auto; max-width: 100%; }
 .lobby--home .tv__how { flex: none; }
 .lobby--home .tv__step { font-size: calc(1.5 * var(--u)); white-space: nowrap; }
 .lobby--home .code { margin-top: calc(0.4 * var(--u)); gap: calc(0.4 * var(--u)); }

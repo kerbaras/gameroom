@@ -81,7 +81,7 @@
 .tt__won { display: inline-flex; align-items: center; margin-left: calc(0.6 * var(--u)); }
 .tt__won .sprite { width: calc(44 * var(--px)); margin: calc(-1.6 * var(--u)) calc(-1.3 * var(--u)); }
 .tt__clock {
-  position: absolute; left: calc(100% + 1.6 * var(--u)); top: 50%; translate: 0 -50%; margin: 0; width: calc(7 * var(--u)); height: calc(7 * var(--u)); display: grid; place-items: center; border-radius: 50%;
+  position: absolute; left: calc(100% + 1.6 * var(--u)); top: 50%; transform: translateY(-50%); margin: 0; width: calc(7 * var(--u)); height: calc(7 * var(--u)); display: grid; place-items: center; border-radius: 50%;
   background: var(--tt-paper); color: var(--tt-ink); font-family: var(--font-display); font-size: calc(3.6 * var(--u)); font-weight: 400; font-variant-numeric: tabular-nums;
   border: calc(0.5 * var(--u)) solid var(--tt-ink);
 }
@@ -116,7 +116,7 @@
 /* Silver until someone takes it, then in their colour. */
 .tt__prize--open .sprite { filter: grayscale(1) brightness(1.25); }
 .tt__prize--won { animation: tt-pop 0.5s steps(5); }
-.tt__prize .tt__prize-fx { position: absolute; left: 50%; top: 50%; margin: 0; translate: -50% -50%; }
+.tt__prize .tt__prize-fx { position: absolute; left: 50%; top: 50%; margin: 0; transform: translate(-50%, -50%); }
 
 .tt__node { position: absolute; width: calc(48 * var(--px)); height: calc(48 * var(--px)); transform: translate(-50%, -50%); }
 .tt__node--cursor::after {
@@ -138,7 +138,7 @@
 .tt__node--shut { filter: grayscale(1) brightness(1.2); }
 .tt__node--box.tt__node--cursor::after { inset: calc(-12 * var(--px)); }
 /* The toy box is the kit's chest at twice the size, so it reads as the place toys march from and to. */
-.tt__chest { position: absolute; left: 50%; top: 50%; width: calc(88 * var(--px)); translate: -50% -52%; filter: drop-shadow(0 calc(2 * var(--px)) 0 rgb(27 13 60 / 0.45)); }
+.tt__chest { position: absolute; left: 50%; top: 50%; width: calc(88 * var(--px)); transform: translate(-50%, -52%); filter: drop-shadow(0 calc(2 * var(--px)) 0 rgb(27 13 60 / 0.45)); }
 
 .tt-unit { display: block; aspect-ratio: 1; background-repeat: no-repeat; image-rendering: pixelated; }
 /* Above the aim rings, which would otherwise cross the strength badge. */
@@ -147,10 +147,10 @@
 .tt-toy--2 { background-image: url(./art/pad-2.png); }
 .tt-toy--3 { background-image: url(./art/pad-3.png); }
 /* A unit's cell is 72 px with its feet at (36, 60); they stand a little below the middle of the pad. */
-.tt-toy__unit { position: absolute; left: 50%; top: 50%; width: calc(72 * var(--px)); translate: -50% calc(-54 * var(--px)); filter: drop-shadow(0 calc(1 * var(--px)) 0 rgb(27 13 60 / 0.5)); }
-.tt-toy--flip .tt-toy__unit { scale: -1 1; }
+.tt-toy__unit { position: absolute; left: 50%; top: 50%; width: calc(72 * var(--px)); transform: translate(-50%, calc(-54 * var(--px))) scaleX(var(--tt-face, 1)); filter: drop-shadow(0 calc(1 * var(--px)) 0 rgb(27 13 60 / 0.5)); }
+.tt-toy--flip .tt-toy__unit { --tt-face: -1; }
 .tt-toy__unit--out { animation: tt-out 0.5s steps(6) forwards; }
-.tt-toy__fx { position: absolute; left: 50%; top: 50%; width: calc(44 * var(--px)); translate: -50% -50%; pointer-events: none; }
+.tt-toy__fx { position: absolute; left: 50%; top: 50%; width: calc(44 * var(--px)); transform: translate(-50%, -50%); pointer-events: none; }
 .tt-toy__rank {
   position: absolute; right: calc(-6 * var(--px)); bottom: calc(-6 * var(--px)); width: calc(18 * var(--px)); height: calc(18 * var(--px));
   display: grid; place-items: center; background: var(--tt-sun); color: var(--tt-ink);
@@ -176,8 +176,8 @@
 .tt--turn1 .tt__held { background-image: url(./art/pad-1.png); }
 .tt--turn2 .tt__held { background-image: url(./art/pad-2.png); }
 .tt--turn3 .tt__held { background-image: url(./art/pad-3.png); }
-.tt__held .tt-unit { position: absolute; left: 50%; top: 50%; width: calc(36 * var(--px)); translate: -50% -62%; }
-.tt--flip .tt__held .tt-unit { scale: -1 1; }
+.tt__held .tt-unit { position: absolute; left: 50%; top: 50%; width: calc(36 * var(--px)); transform: translate(-50%, -62%); }
+.tt--flip .tt__held .tt-unit { transform: translate(-50%, -62%) scaleX(-1); }
 .tt__held .tt-toy__rank { right: calc(-7 * var(--px)); bottom: calc(-7 * var(--px)); width: calc(15 * var(--px)); height: calc(15 * var(--px)); font-size: calc(1.4 * var(--u)); }
 /* On the right of the mat they hold it on the inner side, clear of the toys along the edge. */
 .tt__walker--right .tt__held { left: auto; right: 86%; }
@@ -197,12 +197,12 @@
 .tt__legend-toy b { color: var(--tt-sun); }
 .tt__legend-toy small { font-size: calc(1 * var(--u)); opacity: 0.85; font-weight: 600; }
 
-@keyframes tt-out { to { translate: calc(-50% + 30 * var(--px)) calc(-80 * var(--px)); opacity: 0; } }
+@keyframes tt-out { to { transform: translate(calc(-50% + 30 * var(--px)), calc(-80 * var(--px))) scaleX(var(--tt-face, 1)); opacity: 0; } }
 @keyframes tt-aim { 50% { transform: scale(1.125); } }
 @keyframes tt-arrive { from { opacity: 0; margin-top: calc(-3 * var(--u)); } to { opacity: 1; margin-top: 0; } }
 @keyframes tt-pop { from { transform: translate(-50%, -50%) scale(0.2); } to { transform: translate(-50%, -50%) scale(1); } }
 @keyframes tt-pop-in { from { transform: scale(0.2); } }
-@keyframes tt-bob { 50% { transform: translateY(calc(-0.4 * var(--u))) scale(1.05); } }
+@keyframes tt-bob { 50% { transform: translateY(calc(-50% - 0.4 * var(--u))) scale(1.05); } }
 
 @media (prefers-reduced-motion: reduce) {
   .tt-toy__unit--out, .tt__walker, .tt__held, .tt__prize--won, .tt__clock--low, .tt__node--cursor::after { animation: none; }
@@ -230,7 +230,7 @@
 .tt-pad--2 .tt-pad__card { background: radial-gradient(circle at 35% 30%, #cdb0ff, var(--tt-lilac) 60%, var(--tt-lilac-deep)); }
 .tt-pad--3 .tt-pad__card { background: radial-gradient(circle at 35% 30%, #ffe88a, var(--tt-honey) 60%, var(--tt-honey-deep)); }
 /* The unit fills the middle 44 px of its 72 px cell. */
-.tt-pad__card .tt-unit { width: 130%; margin: -15%; translate: 0 -6%; filter: drop-shadow(0 0.3rem 0 rgb(0 0 0 / 0.35)); }
+.tt-pad__card .tt-unit { width: 130%; margin: -15%; transform: translateY(-6%); filter: drop-shadow(0 0.3rem 0 rgb(0 0 0 / 0.35)); }
 .tt-pad__rank, .tt-pad__copies {
   position: absolute; bottom: -4%; height: 30%; aspect-ratio: 1; display: grid; place-items: center; border-radius: 50%;
   border: 0.35rem solid var(--tt-ink); font-family: var(--font-display); font-weight: 400; font-style: normal; line-height: 1;

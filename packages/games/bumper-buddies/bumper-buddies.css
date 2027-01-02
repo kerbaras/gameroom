@@ -30,20 +30,21 @@
 }
 
 .bump__banner {
-  position: absolute; left: 50%; top: 40%; margin: 0; translate: -50% -50%; max-width: 90vw; text-align: center;
+  position: absolute; left: 50%; top: 40%; margin: 0; --bump-at: translate(-50%, -50%); transform: var(--bump-at); max-width: 90vw; text-align: center;
   font-size: 9vw; color: #ffdf4d; -webkit-text-stroke: 0.9vw var(--ink); paint-order: stroke fill;
   text-shadow: 0 0.8vw 0 var(--ink); animation: bump-pop 0.35s cubic-bezier(0.2, 1.6, 0.4, 1) both;
 }
 /* The count sits on the float's emblem, inside the ring everyone starts on, so it covers no buddy. */
 .bump__banner--ready { top: 52%; font-size: 10vw; }
 /* Who won is said under the float, clear of the winner wherever they stopped; long names wrap upwards from there. */
-.bump__banner--over { top: auto; bottom: 1.6vw; translate: -50% 0; font-size: 5vw; width: max-content; color: #57f5ce; }
+.bump__banner--over { top: auto; bottom: 1.6vw; --bump-at: translateX(-50%); font-size: 5vw; width: max-content; color: #57f5ce; }
 .bump__how, .bump__ko {
   margin: 0; padding: 0.8vw 1.8vw; white-space: nowrap;
   font-size: 2.6vw; color: var(--ink); background: #fff; border: 0.3vw solid var(--ink); border-radius: 1vw; box-shadow: 0 0.4vw 0 var(--ink);
 }
-.bump__how { position: absolute; left: 50%; bottom: 3vw; translate: -50% 0; }
+.bump__how { position: absolute; left: 50%; bottom: 3vw; transform: translateX(-50%); }
 /* Every knock-out gets its own line, stacked under the round in the corner, clear of the float and of who won. */
 .bump__kos { position: absolute; right: 1.6vw; top: 7.6vw; list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; align-items: flex-end; gap: 0.9vw; }
 .bump__ko { padding: 0.5vw 1.2vw; font-size: 1.8vw; transform-origin: right top; background: #ffdf4d; animation: bump-pop 0.3s cubic-bezier(0.2, 1.6, 0.4, 1) both; }
-@keyframes bump-pop { from { scale: 0.4; opacity: 0; } }
+/* The banner pops where it is centred; a knock-out line has no such offset. */
+@keyframes bump-pop { from { transform: var(--bump-at, translate(0)) scale(0.4); opacity: 0; } to { transform: var(--bump-at, translate(0)) scale(1); } }

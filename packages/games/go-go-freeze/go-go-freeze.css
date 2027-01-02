@@ -73,7 +73,7 @@
 .ggf__track { position: relative; height: 100%; margin: 0 calc(1 * var(--ggf-u)); }
 /* Start and finish sit under the feet of a runner at 0 m and at 100 m. */
 .ggf__track::before {
-  content: ''; position: absolute; inset: 0 auto 0 calc(var(--ggf-size) / 2); width: calc(2 * var(--ggf-px)); translate: -50%;
+  content: ''; position: absolute; inset: 0 auto 0 calc(var(--ggf-size) / 2); width: calc(2 * var(--ggf-px)); transform: translateX(-50%);
   background: #fff1ba;
 }
 /* The kit's chequered finish, two squares wide. */
@@ -105,12 +105,12 @@
   animation: ggf-glint 2.9s steps(10) infinite;
 }
 /* An effect, centred on the spot of the runner's box it happened at. */
-.ggf-fx { position: absolute; width: 100%; height: 100%; translate: -50% -50%; pointer-events: none; }
+.ggf-fx { position: absolute; width: 100%; height: 100%; transform: translate(-50%, -50%); pointer-events: none; }
 .ggf-fx .sprite { display: block; width: 100%; }
 .ggf-fx[data-fx='dust'] { width: 60%; height: 60%; }
 .ggf__oops {
   /* Centred on the lane's height, small enough to stay inside it while it slams in. */
-  position: absolute; left: 96%; bottom: calc(var(--ggf-lane) * 0.47); translate: 0 50%; white-space: nowrap; rotate: -6deg; z-index: 1;
+  position: absolute; left: 96%; bottom: calc(var(--ggf-lane) * 0.47); --ggf-at: translateY(50%) rotate(-6deg); transform: var(--ggf-at); white-space: nowrap; z-index: 1;
   padding: 0.1em 0.4em; border-radius: 0.35em;
   background: #ff5468; color: #fff; border: 0.15em solid var(--ink);
   font-size: min(calc(2.3 * var(--ggf-u)), calc(var(--ggf-lane) * 0.3)); line-height: 1.1; animation: ggf-slam 0.25s ease-out;
@@ -125,9 +125,10 @@
 .ggf__place[data-first='true'] { background-color: var(--sun); }
 .ggf__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-@keyframes ggf-slam { from { scale: 1.4; } to { scale: 1; } }
+/* The oops tag slams in where it sits, tilted; the headline has no such offset. */
+@keyframes ggf-slam { from { transform: var(--ggf-at, translate(0)) scale(1.4); } to { transform: var(--ggf-at, translate(0)) scale(1); } }
 @keyframes ggf-blink { from { opacity: 1; } to { opacity: 0.45; } }
-@keyframes ggf-glint { to { translate: -100%; } }
+@keyframes ggf-glint { to { transform: translateX(-100%); } }
 
 @media (prefers-reduced-motion: reduce) {
   .ggf [data-sprite='stoplight'], .ggf .ggf__headline, .ggf[data-psych] .ggf__headline, .ggf .ggf__oops, .ggf-ice::before { animation: none !important; }

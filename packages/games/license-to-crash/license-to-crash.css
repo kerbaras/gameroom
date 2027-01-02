@@ -13,47 +13,47 @@
 }
 /* A cell of the kit's fixtures sheet (80 x 96, standing on 40 80), at the size the island is painted. */
 .ltc__crate::before {
-  content: ''; position: absolute; width: calc(80 * 0.25 * 0.6 * var(--u)); aspect-ratio: 80 / 96; translate: -50% -70%;
+  content: ''; position: absolute; width: calc(80 * 0.25 * 0.6 * var(--u)); aspect-ratio: 80 / 96; transform: translate(-50%, -70%);
   background: inherit; image-rendering: pixelated;
 }
 .ltc__traffic { transition: left 60ms linear, top 60ms linear; }
 .ltc__fx { z-index: 150; pointer-events: none; }
-.ltc__fx .sprite, .ltc__boost { position: absolute; width: calc(var(--size, 12) * var(--u)); translate: -50% -50%; }
+.ltc__fx .sprite, .ltc__boost { position: absolute; width: calc(var(--size, 12) * var(--u)); transform: translate(-50%, -50%); }
 
 /* Twenty views a second arrive; the car glides between them. */
 .ltc__car { transition: left 70ms linear, top 70ms linear; }
 .ltc__shadow {
-  position: absolute; width: calc(9 * var(--u)); height: calc(3.4 * var(--u)); translate: -50% -30%;
+  position: absolute; width: calc(9 * var(--u)); height: calc(3.4 * var(--u)); transform: translate(-50%, -30%);
   border-radius: 50%; background: rgb(27 13 60 / 0.32);
 }
 /* A cell of a car sheet (224 x 112, standing on 112 96): `--k` is one of its pixels. The middle of its body sits on the car's place. */
 .ltc__ride {
   --k: calc(0.44 * var(--px) * var(--u));
   position: absolute; left: calc(-112 * var(--k)); top: calc(-86 * var(--k)); width: calc(224 * var(--k)); height: calc(112 * var(--k));
-  transition: translate 0.25s, scale 0.25s;
+  transition: transform 0.25s;
 }
 .ltc__layer { position: absolute; inset: 0; image-rendering: pixelated; background-repeat: no-repeat; }
 /* An avatar's box is 44 kit pixels, with the feet 22 across and 41 down. */
 .ltc__rider {
   position: absolute; left: calc(var(--sx) * var(--k)); top: calc(var(--sy) * var(--k));
-  width: calc(44 * var(--ss) * var(--k)); translate: -50% calc(-100% * 41 / 44);
+  width: calc(44 * var(--ss) * var(--k)); transform: translate(-50%, calc(-100% * 41 / 44));
 }
 .ltc__seat { display: inline-block; width: 1em; height: 1em; vertical-align: -0.15em; }
-.ltc__rider .avatar { display: block; width: 100%; scale: var(--flip) 1; }
+.ltc__rider .avatar { display: block; width: 100%; transform: scaleX(var(--flip)); }
 /* The seat's badge stands 8 above the car's place; at the top of the screen it comes down to stay in view. */
 .ltc__rider i {
-  position: absolute; left: 50%; bottom: 100%; translate: -50% calc(10% + max(0, 8 - var(--y)) * var(--u)); display: grid; place-items: center;
+  position: absolute; left: 50%; bottom: 100%; transform: translate(-50%, calc(10% + max(0, 8 - var(--y)) * var(--u))); display: grid; place-items: center;
   width: calc(2.4 * var(--u)); height: calc(2.4 * var(--u)); font-size: calc(1.7 * var(--u));
   color: var(--ink); background: var(--player); border: calc(0.3 * var(--u)) solid var(--ink); border-radius: 50%;
 }
-.ltc__car--air .ltc__ride { translate: 0 calc(-5 * var(--u)); scale: 1.25; }
-.ltc__car--air .ltc__shadow { scale: 0.7; opacity: 0.5; }
+.ltc__car--air .ltc__ride { --ltc-grow: 1.25; transform: translateY(calc(-5 * var(--u))) scale(1.25); }
+.ltc__car--air .ltc__shadow { transform: translate(-50%, -30%) scale(0.7); opacity: 0.5; }
 .ltc__boost { --size: 12; top: calc(-3 * var(--u)); z-index: -1; }
 .ltc__car--bang .ltc__ride { animation: ltc-shake 0.3s linear 2; }
 .ltc__car--wet .ltc__layer, .ltc__car--wet .ltc__shadow { opacity: 0.35; }
 .ltc__car--wet .ltc__ride { animation: ltc-bob 0.5s ease-in-out infinite alternate; }
 .ltc__bang, .ltc__splash, .ltc__whee {
-  position: absolute; left: 0; top: calc(-9 * var(--u)); translate: -50% -100%; z-index: 5; white-space: nowrap;
+  position: absolute; left: 0; top: calc(-9 * var(--u)); --ltc-at: translate(-50%, -100%); transform: var(--ltc-at); z-index: 5; white-space: nowrap;
   font-size: calc(3.4 * var(--u)); line-height: 1; color: #ffdf4d; -webkit-text-stroke: calc(0.9 * var(--u)) var(--ink); paint-order: stroke fill;
   animation: ltc-pop 0.6s ease-out both;
 }
@@ -66,7 +66,7 @@
 .ltc__board { position: absolute; inset: 0; pointer-events: none; }
 .ltc__logo {
   position: absolute; left: calc(var(--logo-x, 43) * var(--u)); top: calc(var(--logo-y, 40) * var(--u)); width: calc(28 * var(--u)); align-items: center;
-  margin: 0; font-size: calc(5.2 * var(--u)); line-height: 0.9; font-weight: 400; color: #ffdf4d; rotate: -4deg;
+  margin: 0; font-size: calc(5.2 * var(--u)); line-height: 0.9; font-weight: 400; color: #ffdf4d; transform: rotate(-4deg);
   -webkit-text-stroke: calc(1.1 * var(--u)) var(--ink); paint-order: stroke fill; text-shadow: 0 calc(0.6 * var(--u)) 0 var(--ink);
   display: flex; flex-direction: column;
 }
@@ -86,7 +86,7 @@
 .ltc__names { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--player); }
 .ltc__lap { color: #fff; font-variant-numeric: tabular-nums; }
 .ltc__clock {
-  position: absolute; left: calc(var(--clock-x, 57) * var(--u)); top: calc(var(--clock-y, 61) * var(--u)); translate: -50% 0; margin: 0; padding: 0 calc(1.4 * var(--u)); font-size: calc(2.6 * var(--u)); font-variant-numeric: tabular-nums;
+  position: absolute; left: calc(var(--clock-x, 57) * var(--u)); top: calc(var(--clock-y, 61) * var(--u)); transform: translateX(-50%); margin: 0; padding: 0 calc(1.4 * var(--u)); font-size: calc(2.6 * var(--u)); font-variant-numeric: tabular-nums;
   color: var(--ink); background: #ffdf4d; border: calc(0.4 * var(--u)) solid var(--ink); border-radius: 99vw; box-shadow: 0 calc(0.4 * var(--u)) 0 var(--ink);
 }
 
@@ -103,6 +103,11 @@
   color: #fff; background: var(--ink); border: calc(0.4 * var(--u)) solid #ffdf4d; border-radius: 99vw;
 }
 
-@keyframes ltc-shake { 25% { translate: -4% 3%; } 75% { translate: 4% -3%; } }
-@keyframes ltc-bob { to { translate: 0 calc(0.8 * var(--u)); } }
-@keyframes ltc-pop { from { scale: 0.3; opacity: 0; } 40% { scale: 1.2; opacity: 1; } to { scale: 1; } }
+/* A car in the air keeps its size while it shakes or bobs; a shout pops where it is centred, the countdown has no such offset. */
+@keyframes ltc-shake { 25% { transform: translate(-4%, 3%) scale(var(--ltc-grow, 1)); } 75% { transform: translate(4%, -3%) scale(var(--ltc-grow, 1)); } }
+@keyframes ltc-bob { to { transform: translateY(calc(0.8 * var(--u))) scale(var(--ltc-grow, 1)); } }
+@keyframes ltc-pop {
+  from { transform: var(--ltc-at, translate(0)) scale(0.3); opacity: 0; }
+  40% { transform: var(--ltc-at, translate(0)) scale(1.2); opacity: 1; }
+  to { transform: var(--ltc-at, translate(0)) scale(1); }
+}

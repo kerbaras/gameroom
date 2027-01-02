@@ -60,7 +60,7 @@
   font-size: calc(var(--size) * 0.34); line-height: 1; text-transform: uppercase; color: var(--wb-sun); -webkit-text-stroke: 0.16em var(--wb-ink); paint-order: stroke fill;
 }
 /* The kit's bomb is 24 of its sprite's 44 pixels across, around the middle: the sprite is sized so the bomb fills the box. */
-.wb__prop, .wb-icon .sprite { position: absolute; left: 50%; top: 50%; width: calc(100% * 44 / 24); translate: -50% -50%; }
+.wb__prop, .wb-icon .sprite { position: absolute; left: 50%; top: 50%; width: calc(100% * 44 / 24); transform: translate(-50%, -50%); }
 .wb__ball span { position: relative; }
 .wb__bomb[data-low='true'] .wb__prop { animation: wb-flash 0.36s steps(1) infinite; }
 /* The letters sit on the ball, which is a little down and left of the sprite's centre. */
@@ -77,15 +77,15 @@
 
 .wb__burst { --size: clamp(18vh, 100cqh - 32vh, 42vh); position: relative; flex: none; width: calc(var(--size) * 1.64); height: var(--size); display: grid; place-items: center; }
 /* The kit's burst, shock ring, smoke and confetti play behind the word. */
-.wb__fx { position: absolute; left: 50%; top: 50%; height: 125%; aspect-ratio: 1; translate: -50% -50%; }
+.wb__fx { position: absolute; left: 50%; top: 50%; height: 125%; aspect-ratio: 1; transform: translate(-50%, -50%); }
 /* Three puffs of smoke rise from under the word, one after the other. */
-.wb__smoke { position: absolute; left: 50%; top: 62%; height: 120%; aspect-ratio: 1; translate: -50% -50%; }
+.wb__smoke { position: absolute; left: 50%; top: 62%; height: 120%; aspect-ratio: 1; transform: translate(-50%, -50%); }
 .wb__smoke[data-at='0'] { left: 30%; }
 .wb__smoke[data-at='2'] { left: 70%; }
 /* The winner celebrates between two trophies. */
 .wb__trophy { position: absolute; left: 4%; top: 2%; width: 34%; }
 .wb__champ + .wb__trophy { left: auto; right: 4%; }
-.wb__champ { position: absolute; left: 50%; bottom: 30%; height: 56%; translate: -50% 0; }
+.wb__champ { position: absolute; left: 50%; bottom: 30%; height: 56%; transform: translateX(-50%); }
 .wb__word {
   position: relative; font-size: calc(var(--size) * 0.36); line-height: 1; color: var(--wb-sun); -webkit-text-stroke: 0.16em var(--wb-ink); paint-order: stroke fill;
   transform: rotate(-6deg); animation: wb-boom 0.45s cubic-bezier(0.2, 1.7, 0.4, 1);
@@ -111,8 +111,8 @@
 .wb__players { position: relative; list-style: none; display: flex; justify-content: center; gap: 1.2vw; min-width: 0; height: calc(var(--wb-ground) + 22vh); align-items: flex-end; }
 .wb__players li { flex: 1 1 0; max-width: 15vw; min-width: 0; height: calc(var(--wb-ground) + 15vh); display: flex; flex-direction: column; align-items: center; font-size: 3.2vh; line-height: 1; white-space: nowrap; }
 /* The avatar's feet are on its bottom edge, which is the top of the grass. */
-.wb__char { position: relative; flex: none; width: var(--wb-char); height: var(--wb-char); margin: calc(15vh - var(--wb-char)) 0 1.6vh; transform-origin: 50% 100%; transition: scale 0.2s; }
-.wb [data-pose='turn'] .wb__char, .wb [data-pose='win'] .wb__char { scale: 1.3; }
+.wb__char { position: relative; flex: none; width: var(--wb-char); height: var(--wb-char); margin: calc(15vh - var(--wb-char)) 0 1.6vh; transform-origin: 50% 100%; transition: transform 0.2s; }
+.wb [data-pose='turn'] .wb__char, .wb [data-pose='win'] .wb__char { transform: scale(1.3); }
 .wb [data-pose='out'] .wb__char { filter: grayscale(0.85) brightness(0.8); opacity: 0.75; }
 .wb__char .avatar { height: 100%; }
 /* An effect over a player's head. */
