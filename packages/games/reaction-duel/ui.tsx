@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { GameUi, Player } from '@tapup/engine/game-sdk';
 import { AvatarSprite, socketPosition } from '@tapup/engine/client/avatar';
+import { sizeContainer } from '@tapup/engine/client/container';
 import { CueSprite, EffectSprite, PropSprite, useEffects } from '@tapup/engine/client/sprites';
 import { useTicker } from '@tapup/engine/client/clock';
 import { REVEAL_MS, type Colour, type Decoy, type reactionDuel, type Result } from './logic';
@@ -194,7 +195,7 @@ export const reactionDuelUi: GameUi<TvView> = {
                 <Fit as="span" className="rd__name">
                   {p.name}
                 </Fit>
-                <span className="rd__lane">
+                <span ref={sizeContainer} className="rd__lane">
                   {i === 0 && <i className="rd__flag" />}
                   <span className="rd__runner" data-testid="rd-runner" data-action={action}>
                     <Runner player={p} action={action} alert={(light === 'go' || lies) && !r} />

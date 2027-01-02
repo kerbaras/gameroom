@@ -16,6 +16,7 @@
     "./sprites/*": "./sprites/*.ts",
     "./client/avatar": "./client/avatar.tsx",
     "./client/clock": "./client/clock.ts",
+    "./client/container": "./client/container.ts",
     "./client/die": "./client/die.tsx",
     "./client/drawing": "./client/drawing.tsx",
     "./client/fit": "./client/fit.ts",

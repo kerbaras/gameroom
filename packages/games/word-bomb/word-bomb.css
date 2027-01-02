@@ -37,7 +37,7 @@
   transform: rotate(-4deg); filter: drop-shadow(0 0.6vh 0 var(--wb-ink));
 }
 
-.wb__stage { container-type: size; position: relative; min-height: 0; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2vh; text-align: center; }
+.wb__stage { container-type: size; --cqw: 1cqw; --cqh: 1cqh; position: relative; min-height: 0; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2vh; text-align: center; }
 .wb__call {
   position: relative; z-index: 1; flex: none; display: flex; align-items: center; gap: 0.33em; line-height: 1; white-space: nowrap;
   background: var(--wb-paper); border: var(--wb-line) solid var(--wb-ink); border-radius: 2.4vh; box-shadow: var(--wb-drop);
@@ -52,7 +52,7 @@
 .wb__face .avatar { width: 1.78em; margin: 0.11em 0 0 -0.39em; }
 
 /* The bomb gives way on short screens. */
-.wb__bomb { --size: clamp(16vh, 100cqh - 32vh, 34vh); position: relative; flex: none; width: var(--size); height: var(--size); animation: wb-tick 1s ease-in-out infinite; }
+.wb__bomb { --size: clamp(16vh, 100 * var(--cqh) - 32vh, 34vh); position: relative; flex: none; width: var(--size); height: var(--size); animation: wb-tick 1s ease-in-out infinite; }
 .wb__bomb[data-low='true'] { animation: wb-rattle 0.18s linear infinite; }
 /* The ball sits low in its box, which leaves room above it for the fuse on the kit's bomb. */
 .wb__ball {
@@ -75,7 +75,7 @@
 }
 .wb__spark { position: absolute; left: 50%; top: 0; width: 18vh; height: 18vh; margin: -9vh; }
 
-.wb__burst { --size: clamp(18vh, 100cqh - 32vh, 42vh); position: relative; flex: none; width: calc(var(--size) * 1.64); height: var(--size); display: grid; place-items: center; }
+.wb__burst { --size: clamp(18vh, 100 * var(--cqh) - 32vh, 42vh); position: relative; flex: none; width: calc(var(--size) * 1.64); height: var(--size); display: grid; place-items: center; }
 /* The kit's burst, shock ring, smoke and confetti play behind the word. */
 .wb__fx { position: absolute; left: 50%; top: 50%; height: 125%; aspect-ratio: 1; translate: -50% -50%; }
 /* Three puffs of smoke rise from under the word, one after the other. */

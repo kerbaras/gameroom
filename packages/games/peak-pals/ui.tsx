@@ -2,6 +2,7 @@ import { useEffect, useRef, type CSSProperties } from 'react';
 import type { Effect } from '@tapup/engine/sprites';
 import type { GameUi } from '@tapup/engine/game-sdk';
 import { useTicker } from '@tapup/engine/client/clock';
+import { sizeContainer } from '@tapup/engine/client/container';
 import { EffectSprite, PropSprite } from '@tapup/engine/client/sprites';
 import { useStage } from '@tapup/engine/client/stage';
 import { COLS, LEVELS, PARSED, ROWS, chapterOf } from './levels';
@@ -79,7 +80,7 @@ export const peakPalsUi: GameUi<TvView> = {
     });
 
     return (
-      <div className={`pp pp--${theme.backdrop}`} style={vars({ '--cols': COLS, '--rows': ROWS })}>
+      <div ref={sizeContainer} className={`pp pp--${theme.backdrop}`} style={vars({ '--cols': COLS, '--rows': ROWS })}>
         <div ref={stage} className="pp__stage" />
         {/* What the stage draws, for whoever reads the page rather than looks at it: where each pal stands and what is open, held or pressed. */}
         <div className="pp__world" data-testid="pp-world" data-level={view.level}>

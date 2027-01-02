@@ -2,6 +2,7 @@ import { memo, useRef, type CSSProperties } from 'react';
 import type { GameUi, Player } from '@tapup/engine/game-sdk';
 import { AvatarSprite } from '@tapup/engine/client/avatar';
 import { useTicker } from '@tapup/engine/client/clock';
+import { inlineSizeContainer, sizeContainer } from '@tapup/engine/client/container';
 import { EffectSprite } from '@tapup/engine/client/sprites';
 import type { Action } from '@tapup/engine/avatar';
 import type { Effect } from '@tapup/engine/sprites';
@@ -336,8 +337,8 @@ export const burrowBlastUi: GameUi<TvView> = {
     const byId = new Map(players.map((p) => [p.id, p]));
     const t = now();
     return (
-      <div className="bb" style={{ '--player': byId.get(view.winner ?? view.turn ?? '')?.color } as CSSProperties}>
-        <div className="bb__stage">
+      <div ref={sizeContainer} className="bb" style={{ '--player': byId.get(view.winner ?? view.turn ?? '')?.color } as CSSProperties}>
+        <div ref={inlineSizeContainer} className="bb__stage">
           <Scene view={view} players={byId} now={t} />
           <div className="bb__hud">
             <p className="bb__status" data-testid="bb-status">

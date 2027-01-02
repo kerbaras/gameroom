@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 import type { GameUi } from '@tapup/engine/game-sdk';
 import { AvatarSprite } from '@tapup/engine/client/avatar';
 import { useTicker } from '@tapup/engine/client/clock';
+import { sizeContainer } from '@tapup/engine/client/container';
 import { useFit } from '@tapup/engine/client/fit';
 import { EffectSprite, PropSprite, useEffects } from '@tapup/engine/client/sprites';
 import type { Action } from '@tapup/engine/avatar';
@@ -114,7 +115,7 @@ export const wordBombUi: GameUi<TvView> = {
           Word Bomb
         </p>
 
-        <div className="wb__stage">
+        <div ref={sizeContainer} className="wb__stage">
           <p className="wb__call" data-testid="wb-call" ref={call}>
             {view.phase === 'done' ? (
               winner ? (

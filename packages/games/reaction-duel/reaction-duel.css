@@ -124,9 +124,9 @@
 }
 /* The start line on the left and the checkered finish line on the right. */
 .rd__lane {
-  align-self: stretch; position: relative; container-type: size;
+  align-self: stretch; position: relative; container-type: size; --cqw: 1cqw; --cqh: 1cqh;
   /* The avatars stand taller than a narrow lane, in front of the lane above. */
-  --rd-size: min(118cqh, calc(11.5 * var(--u)));
+  --rd-size: min(118 * var(--cqh), calc(11.5 * var(--u)));
   border-left: calc(0.6 * var(--u)) solid #fff;
   background: conic-gradient(#fff 25%, var(--rd-ink) 0 50%, #fff 0 75%, var(--rd-ink) 0) right top / calc(2 * var(--u)) calc(2 * var(--u)) repeat-y;
 }
