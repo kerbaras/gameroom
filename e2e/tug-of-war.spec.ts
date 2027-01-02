@@ -78,7 +78,12 @@ test('Tug of War: taps on the beat pull the rope, taps off it pull the wrong way
   }
 
   await expect(tv.getByTestId('results')).toBeVisible({ timeout: 10_000 });
-  await expect(tv.getByTestId('results')).toContainText('Ann');
+  // The results place the two teams, not three players: Team Sun's Ann and Cy share the winning row.
+  await expect(tv.locator('.results__rank')).toHaveText(['1', '2']);
+  await expect(tv.locator('.results__row--first .results__name')).toHaveText(['Ann', 'Cy']);
+  await expect(tv.getByTestId('result').nth(1).locator('.results__name')).toHaveText(['Bob']);
+  await expect(ann.locator('.in__title')).toHaveText('Your team won!');
+  await expect(bob.locator('.in__title')).toHaveText('Your team came 2nd');
 });
 
 test('Tug of War: eight pullers each show their whole name, apart from the others and on the TV however far the rope goes', async ({

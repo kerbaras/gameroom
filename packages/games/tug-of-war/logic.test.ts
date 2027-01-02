@@ -145,6 +145,23 @@ describe('Tug of War', () => {
       g.advance(SETTLE_MS + SHOW_MS);
     });
     expect(g.scores).toEqual({ p1: 0, p2: 2, p3: 0, p4: 2 });
+    // The results place the two teams, not four players.
+    expect(g.teams).toEqual({ p1: 0, p2: 1, p3: 0, p4: 1 });
+  });
+
+  it('calls a match of one round each a draw between the two teams, not four first places', () => {
+    const g = playGame(tugOfWar, 4, (g) => {
+      for (const team of [[0, 2], [1, 3]]) {
+        countIn(g);
+        pullUntilWon(g, team);
+        g.advance(SETTLE_MS + SHOW_MS);
+      }
+      countIn(g);
+      g.advance(ROUND_MS + SETTLE_MS + SHOW_MS);
+    });
+    expect(g.scores).toEqual({ p1: 1, p2: 1, p3: 1, p4: 1 });
+    expect(g.teams).toEqual({ p1: 0, p2: 1, p3: 0, p4: 1 });
+    expect(tugOfWar.draws).toBe(true);
   });
 
   it('settles a round on time by who holds more rope, and a level one for nobody', () => {
