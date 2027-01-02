@@ -129,7 +129,7 @@ export const daydreamUi: GameUi<TvView> = {
         <ol ref={sizeContainer} className={`dd__table${view.phase === 'reveal' ? ' dd__table--reveal' : ''}${view.lineup.length > 5 ? ' dd__table--many' : ''}`}>
           {Array.from({ length: backs }, (_, i) => (
             <li key={`back-${i}`} ref={inlineSizeContainer} className="dd-slot dd-slot--back">
-              <div className="dd-slot__card">
+              <div ref={inlineSizeContainer} className="dd-slot__card">
                 <CardBack />
               </div>
             </li>
@@ -146,7 +146,7 @@ export const daydreamUi: GameUi<TvView> = {
                 data-testid="dd-slot"
               >
                 {isStory && view.phase === 'reveal' && <EffectSprite name="star" className="dd-slot__star" />}
-                <div className="dd-slot__card">
+                <div ref={inlineSizeContainer} className="dd-slot__card">
                   <CardArt card={entry.card} />
                   <span className="dd-slot__number">{i + 1}</span>
                   {entry.voters.length > 0 && (

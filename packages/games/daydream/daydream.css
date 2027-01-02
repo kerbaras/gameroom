@@ -69,7 +69,7 @@
 .dd-slot:nth-child(2n) { --tilt: 2deg; animation-delay: 0.08s, -1.1s; }
 .dd-slot:nth-child(3n) { --tilt: -1deg; animation-delay: 0.16s, -2.2s; }
 .dd-slot__card {
-  position: relative; aspect-ratio: 3 / 4; border-radius: 1.3vw; overflow: hidden; container-type: inline-size;
+  position: relative; aspect-ratio: 3 / 4; border-radius: 1.3vw; overflow: hidden; container-type: inline-size; --cqw: 1cqw;
   border: min(0.55vw, 4 * var(--cqw)) solid var(--paper); outline: min(0.28vw, 2 * var(--cqw)) solid var(--ink); background: var(--ink);
   box-shadow: 0.5vw 0.7vw 0 var(--ink);
 }
