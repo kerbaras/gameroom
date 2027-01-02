@@ -1,6 +1,8 @@
 import { codeAllowed, randomCode } from '../src/rooms';
 import { RoomCode, type ServerMsg } from '@tapup/shared/protocol';
 
+import { servedBuild } from './room';
+
 export { RoomObject } from './room';
 
 export interface Env {
@@ -16,6 +18,9 @@ export interface Env {
 const OPEN_TRIES = 8;
 /** Longer than any script's path: a socket carries its build for as long as it is open. */
 const MAX_BUILD = 200;
+
+/** The build this version of the site serves, read once for as long as this instance runs. */
+let serving: Promise<string | undefined> | undefined;
 
 const notFound = () => Response.json({ error: 'not found' }, { status: 404 });
 
@@ -38,10 +43,18 @@ async function socket(req: Request, url: URL, env: Env): Promise<Response> {
 
   // The build the page is on, for a room that will not start a game on a page behind its own.
   const build = url.searchParams.get('build')?.slice(0, MAX_BUILD);
+  // The build the site serves now and when its version was made, for a room a deploy left on the version before.
+  const site = await (serving ??= servedBuild(env.ASSETS));
+  if (!site) serving = undefined;
+  const made = env.CF_VERSION_METADATA?.timestamp;
   const to = (code: string, open = false) => {
     const at = new URL(`${url.origin}/ws?room=${code}`);
     if (open) at.searchParams.set('open', '1');
     if (build) at.searchParams.set('build', build);
+    if (site && made) {
+      at.searchParams.set('site', site);
+      at.searchParams.set('at', made);
+    }
     return new Request(at, req);
   };
   const asked = url.searchParams.get('room');

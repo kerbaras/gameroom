@@ -75,9 +75,12 @@ export class RoomObject extends DurableObject<Env> {
   /** The screens sent for this build that a start still waits for. */
   private readonly moving = new Set<string>();
   private held: HeldStart | undefined;
+  /** When the version of the Worker that `build` belongs to was made; unknown without the binding, and then the room keeps its own. */
+  private builtAt: number;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
+    this.builtAt = Date.parse(env.CF_VERSION_METADATA?.timestamp ?? '');
     this.store = new RoomStore({
       roomTtlMs: Number(env.ROOM_TTL_MIN ?? 180) * 60_000,
       seatGraceMs: Number(env.SEAT_GRACE_SEC ?? 60) * 1000,
@@ -137,9 +140,24 @@ export class RoomObject extends DurableObject<Env> {
     if (opening && (this.store.size > 0 || held())) return new Response(null, { status: 409 });
     const [client, server] = Object.values(new WebSocketPair()) as [WebSocket, WebSocket];
     this.ctx.acceptWebSocket(server);
+    this.follow(url.searchParams.get('site'), url.searchParams.get('at'));
     const build = url.searchParams.get('build') ?? undefined;
     server.serializeAttachment({ code: this.code, ...(opening && { opening }), ...(build && { build }) } satisfies Attachment);
     return new Response(null, { status: 101, webSocket: client });
+  }
+
+  /**
+   * A deploy does not restart a room with a game in play: it stays on the version before while the site moves on, and its
+   * screens move with the site once the game is over. Every socket reaches the room through the site as it is now, which
+   * says the build it serves and when its version was made; a room told of a later one than its own takes that for the
+   * build its screens are to be on. An earlier one is the site still answering from the version before, and is not followed.
+   */
+  private follow(build: string | null, at: string | null): void {
+    const builtAt = Date.parse(at ?? '');
+    if (!build || !(builtAt > this.builtAt)) return;
+    this.build = build;
+    this.builtAt = builtAt;
+    this.sent.clear();
   }
 
   override webSocketMessage(ws: WebSocket, data: string | ArrayBuffer): void {
@@ -394,7 +412,7 @@ export class RoomObject extends DurableObject<Env> {
 }
 
 /** The build of the page these files hand out; `undefined` when it cannot be read. */
-async function servedBuild(assets: Fetcher): Promise<string | undefined> {
+export async function servedBuild(assets: Fetcher): Promise<string | undefined> {
   try {
     const page = await assets.fetch('https://tapup.tv/');
     return page.ok ? buildOf(await page.text()) : undefined;
