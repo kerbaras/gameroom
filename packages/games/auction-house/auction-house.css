@@ -51,12 +51,12 @@
 }
 .ah__plinth { position: relative; flex: none; width: calc(19 * var(--u)); height: calc(17 * var(--u)); }
 .ah__glow {
-  position: absolute; left: 50%; bottom: calc(-2.5 * var(--u)); width: 130%; aspect-ratio: 1; translate: -50% 0; border-radius: 50%;
+  position: absolute; left: 50%; bottom: calc(-2.5 * var(--u)); width: 130%; aspect-ratio: 1; transform: translateX(-50%); border-radius: 50%;
   background: radial-gradient(closest-side, rgb(255 244 214 / 0.75), rgb(255 210 63 / 0.35) 55%, transparent);
   animation: ah-pulse 2.4s ease-in-out infinite alternate;
 }
 /* The sprite stands on the bottom of its cell with most of the cell empty above it. */
-.ah__lot { position: absolute; left: 50%; bottom: calc(3.2 * var(--u)); width: calc(28 * var(--u)); translate: -50% 0; z-index: 1; }
+.ah__lot { position: absolute; left: 50%; bottom: calc(3.2 * var(--u)); width: calc(28 * var(--u)); transform: translateX(-50%); z-index: 1; }
 .ah[data-beat="bid"] .ah__lot { animation: ah-strip8 0.84s steps(8) infinite, ah-bob 1.6s ease-in-out infinite alternate; }
 .ah__stand {
   position: absolute; left: 6%; right: 6%; bottom: 0; height: calc(4.4 * var(--u));
@@ -68,7 +68,7 @@
   position: absolute; right: calc(-9.5 * var(--u)); bottom: calc(1.6 * var(--u)); width: calc(11 * var(--u)); z-index: 2; aspect-ratio: 1;
   image-rendering: pixelated; background: url('./art/hammer.png') 0 0 / 800% 100% no-repeat;
   /* The sprite's handle end, where the hand holds it. */
-  transform-origin: 25% 66%; rotate: 20deg;
+  transform-origin: 25% 66%; transform: rotate(20deg);
 }
 .ah[data-beat="sold"] .ah__hammer, .ah[data-beat="worth"] .ah__hammer { animation: ah-bang 0.5s ease-in 2 alternate; }
 .ah[data-beat="sold"] .ah__stand { animation: ah-thud 0.5s 0.45s; }
@@ -92,7 +92,7 @@
 .ah__verdict {
   align-self: center; padding: calc(0.3 * var(--u)) calc(1.6 * var(--u)); border: var(--line) solid var(--ah-ink);
   border-radius: calc(1.2 * var(--u)); font-size: calc(2.8 * var(--u)); text-transform: uppercase; letter-spacing: 0.04em;
-  background: var(--ah-gold); white-space: nowrap; animation: ah-pop 0.35s 0.5s ease-out backwards; rotate: -2deg;
+  background: var(--ah-gold); white-space: nowrap; animation: ah-pop 0.35s 0.5s ease-out backwards; --ah-tilt: rotate(-2deg); transform: var(--ah-tilt);
 }
 .ah__verdict--over { background: var(--ah-hot); color: #fff; }
 .ah__verdict--bargain { background: var(--ah-mint); }
@@ -110,7 +110,7 @@
 }
 /* The paddle's handle. */
 .ah-paddle::after {
-  content: ''; position: absolute; left: 50%; top: 100%; width: calc(1 * var(--u)); height: calc(2.2 * var(--u)); translate: -50% 0;
+  content: ''; position: absolute; left: 50%; top: 100%; width: calc(1 * var(--u)); height: calc(2.2 * var(--u)); transform: translateX(-50%);
   background: var(--ah-wood); border: var(--line) solid var(--ah-ink); border-top: 0;
 }
 .ah-paddle--in { background: var(--player); color: var(--ah-ink); animation: ah-pop 0.3s ease-out; }
@@ -122,12 +122,12 @@
 .ah-bidder:nth-child(6) .ah-paddle--up { animation-delay: 0.75s; }
 .ah-bidder:nth-child(7) .ah-paddle--up { animation-delay: 0.9s; }
 .ah-bidder:nth-child(8) .ah-paddle--up { animation-delay: 1.05s; }
-.ah-bidder--won .ah-paddle { background: var(--ah-gold); scale: 1.2; transition: scale 0.2s; }
+.ah-bidder--won .ah-paddle { background: var(--ah-gold); --ah-grow: scale(1.2); transform: var(--ah-grow); transition: transform 0.2s; }
 
 .ah-bidder__figure { position: relative; width: min(calc(8.5 * var(--u)), 80%); display: block; }
 .ah-bidder__avatar { display: block; width: 100%; }
 .ah-bidder__confetti {
-  position: absolute; left: 50%; bottom: 20%; width: 220%; aspect-ratio: 1; translate: -50% 0; z-index: 2; image-rendering: pixelated;
+  position: absolute; left: 50%; bottom: 20%; width: 220%; aspect-ratio: 1; transform: translateX(-50%); z-index: 2; image-rendering: pixelated;
   background: url('./art/confetti.png') 0 0 / 1000% 100% no-repeat; animation: ah-strip10 0.6s steps(10) 3;
 }
 .ah-bidder__plate {
@@ -140,12 +140,20 @@
 .ah-bidder__shelf { height: calc(4.2 * var(--u)); margin-top: calc(0.5 * var(--u)); display: flex; justify-content: center; align-items: flex-end; }
 .ah-bidder__item { flex: none; height: calc(9 * var(--u)); margin: 0 calc(-2.8 * var(--u)); animation: none; }
 
-@keyframes ah-pulse { from { opacity: 0.6; scale: 0.92; } to { opacity: 1; scale: 1.05; } }
-@keyframes ah-bob { from { translate: -50% 0; } to { translate: -50% calc(-1.2 * var(--u)); } }
-@keyframes ah-bang { from { rotate: 20deg; } to { rotate: -62deg; } }
-@keyframes ah-thud { 0%, 100% { translate: 0 0; } 30% { translate: 0 calc(0.6 * var(--u)); } }
-@keyframes ah-pop { from { scale: 0.6; opacity: 0; } 70% { scale: 1.08; } to { scale: 1; opacity: 1; } }
-@keyframes ah-raise { from { translate: 0 calc(3 * var(--u)); opacity: 0; } to { translate: 0 0; opacity: 1; } }
+@keyframes ah-pulse { from { opacity: 0.6; transform: translateX(-50%) scale(0.92); } to { opacity: 1; transform: translateX(-50%) scale(1.05); } }
+@keyframes ah-bob { from { transform: translate(-50%, 0); } to { transform: translate(-50%, calc(-1.2 * var(--u))); } }
+@keyframes ah-bang { from { transform: rotate(20deg); } to { transform: rotate(-62deg); } }
+@keyframes ah-thud { 0%, 100% { transform: translateY(0); } 30% { transform: translateY(calc(0.6 * var(--u))); } }
+/* The verdict keeps its tilt and a winning paddle its size while these play. */
+@keyframes ah-pop {
+  from { transform: var(--ah-tilt, rotate(0deg)) scale(0.6); opacity: 0; }
+  70% { transform: var(--ah-tilt, rotate(0deg)) scale(1.08); }
+  to { transform: var(--ah-tilt, rotate(0deg)) scale(1); opacity: 1; }
+}
+@keyframes ah-raise {
+  from { transform: translateY(calc(3 * var(--u))) var(--ah-grow, scale(1)); opacity: 0; }
+  to { transform: translateY(0) var(--ah-grow, scale(1)); opacity: 1; }
+}
 
 @media (prefers-reduced-motion: reduce) {
   .ah__glow, .ah[data-beat="bid"] .ah__lot { animation: none; }

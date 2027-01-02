@@ -69,7 +69,7 @@
 .bc__seat--churning .bc__barrel { --bc-swing: 0.5; }
 .bc__seat--wild .bc__barrel { --bc-swing: 1; }
 .bc__spray { position: absolute; left: calc(var(--px) * -4); bottom: calc(var(--px) * 10); width: var(--avatar); }
-.bc__confetti { position: absolute; z-index: 2; left: 50%; bottom: 40%; width: calc(var(--avatar) * 1.6); translate: -50% 0; }
+.bc__confetti { position: absolute; z-index: 2; left: 50%; bottom: 40%; width: calc(var(--avatar) * 1.6); transform: translateX(-50%); }
 .bc__score {
   /* Over the pair, clear of ears, hats, a full churn and the winner's jump. */
   position: absolute; left: 50%; bottom: 134%; z-index: 3; transform: translateX(-50%);

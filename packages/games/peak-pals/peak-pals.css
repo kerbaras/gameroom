@@ -11,7 +11,7 @@
 .pp__stage { position: absolute; inset: 0; }
 /* The level is drawn on the stage: this lies over it unseen, with each pal's box where the stage draws it. */
 .pp__world {
-  position: absolute; left: 50%; bottom: 0; translate: -50% 0; visibility: hidden;
+  position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); visibility: hidden;
   width: calc(var(--u) * var(--cols)); height: calc(var(--u) * var(--rows));
 }
 /* Things that move: placed by their feet, and eased between the server's steps. */
@@ -21,12 +21,12 @@
 }
 .pp__sprite { position: absolute; left: calc(var(--u) * -0.62); bottom: 0; width: calc(var(--u) * 1.24); height: calc(var(--u) * 1.24); }
 .pp__tag {
-  position: absolute; left: 0; bottom: calc(var(--u) * 1.2); translate: -50% 0; min-width: calc(var(--u) * 0.5);
+  position: absolute; left: 0; bottom: calc(var(--u) * 1.2); transform: translateX(-50%); min-width: calc(var(--u) * 0.5);
   padding: 0 calc(var(--u) * 0.1); text-align: center; font-size: calc(var(--u) * 0.36); line-height: 1.35;
   border: calc(var(--u) * 0.05) solid;
 }
 .pp__pal[data-put] { transition: none; }
-.pp__pal[data-under] .pp__tag { bottom: calc(var(--u) * 0.06); scale: 0.8; transform-origin: bottom; }
+.pp__pal[data-under] .pp__tag { bottom: calc(var(--u) * 0.06); transform: translateX(-50%) scale(0.8); transform-origin: bottom; }
 
 .pp__hud {
   position: absolute; inset: 0 0 auto; display: flex; align-items: flex-start; gap: calc(2 * var(--cqw)); padding: calc(1.6 * var(--cqh)) calc(2 * var(--cqw));
@@ -55,13 +55,13 @@
 }
 .pp__prize { width: calc(16 * var(--cqw)); }
 /* Confetti bursts either side of the prize, in the prize's own pixel size. */
-.pp__confetti { position: absolute; top: 30%; width: calc(22 * var(--cqw)); translate: -50% -50%; }
+.pp__confetti { position: absolute; top: 30%; width: calc(22 * var(--cqw)); transform: translate(-50%, -50%); }
 .pp__confetti--left { left: 36%; }
-.pp__confetti--right { left: 64%; scale: -1 1; }
+.pp__confetti--right { left: 64%; transform: translate(-50%, -50%) scaleX(-1); }
 .pp__banner p { margin: 0; font-size: calc(7 * var(--cqw)); line-height: 1.1; color: #ffd21f; }
 .pp__banner span { font-size: calc(3.2 * var(--cqw)); -webkit-text-stroke-width: calc(0.5 * var(--cqw)); }
 
-@keyframes pp-pop { from { opacity: 0; scale: 1.15; } }
+@keyframes pp-pop { from { opacity: 0; transform: scale(1.15); } }
 @media (prefers-reduced-motion: reduce) {
   .pp__banner { animation: none; }
 }

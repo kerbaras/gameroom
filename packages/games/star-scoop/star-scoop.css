@@ -36,14 +36,14 @@
   animation: ss-fall calc(var(--ms) * (var(--above) + var(--ground) / var(--fall))) linear both;
 }
 /* What falls is drawn larger than the ships so it reads from the couch: a star at three times, the rest at twice. */
-.ss__art { position: absolute; left: 50%; top: 50%; width: calc(var(--cell) * var(--zoom) * var(--px)); aspect-ratio: 1; translate: -50% -50%; }
+.ss__art { position: absolute; left: 50%; top: 50%; width: calc(var(--cell) * var(--zoom) * var(--px)); aspect-ratio: 1; transform: translate(-50%, -50%); }
 .ss__art--star { --cell: 44; --zoom: 3; }
 .ss__art--gold { --cell: 44; --zoom: 2; }
 /* The boulder sits low in its cell; this centres it. */
 .ss__art--rock { --cell: 72; --zoom: 2; margin-top: calc(-20 * var(--px)); }
 /* What a touched drop leaves: its effect, where it was touched. */
 .ss__pop { position: absolute; z-index: 4; left: calc(var(--x) * var(--px)); top: calc(var(--line) + var(--y) * var(--px)); pointer-events: none; }
-.ss__pop .ss__fx { position: absolute; width: calc(110 * var(--px)); translate: -50% -50%; }
+.ss__pop .ss__fx { position: absolute; width: calc(110 * var(--px)); transform: translate(-50%, -50%); }
 .ss__pop--rock .ss__fx { width: calc(150 * var(--px)); }
 
 /* A ship is placed by the starfighter's pivot: on the line, or its row's height above it. */
@@ -60,7 +60,7 @@
 .ss__ship--crash .ss__hull { animation: ss-crash 0.5s steps(1); }
 .ss__fx--stun { position: absolute; z-index: 1; left: calc(-22 * var(--px)); top: calc(-86 * var(--px)); width: calc(44 * var(--px)); pointer-events: none; }
 .ss__points {
-  position: absolute; z-index: 2; left: 0; translate: -50% 0; bottom: calc(74 * var(--px)); font-size: 3.4vw; color: #ffd21f; white-space: nowrap;
+  position: absolute; z-index: 2; left: 0; transform: translateX(-50%); bottom: calc(74 * var(--px)); font-size: 3.4vw; color: #ffd21f; white-space: nowrap;
   -webkit-text-stroke: 0.35vw var(--ink); paint-order: stroke fill; animation: ss-points 1s ease-out both;
 }
 .ss__ship--crash .ss__points { color: #ff4d6d; }
@@ -84,8 +84,8 @@
 .ss__drop-box { position: relative; width: var(--sprite); height: var(--sprite); }
 
 @keyframes ss-fall { from { transform: translateY(calc(var(--above) * var(--fall) * var(--px) * -1)); } to { transform: translateY(calc(var(--ground) * var(--px))); } }
-@keyframes ss-catch { 40% { translate: 0 calc(-6 * var(--px)); } }
-@keyframes ss-crash { 0%, 50% { translate: calc(-3 * var(--px)); } 25%, 75% { translate: calc(3 * var(--px)); } }
-@keyframes ss-points { from { translate: -50% 0; opacity: 1; } to { translate: -50% -9vh; opacity: 0; } }
+@keyframes ss-catch { 40% { transform: translateY(calc(-6 * var(--px))); } }
+@keyframes ss-crash { 0%, 50% { transform: translateX(calc(-3 * var(--px))); } 25%, 75% { transform: translateX(calc(3 * var(--px))); } }
+@keyframes ss-points { from { transform: translate(-50%, 0); opacity: 1; } to { transform: translate(-50%, -9vh); opacity: 0; } }
 
 @media (prefers-reduced-motion: reduce) { .ss__ship--catch .ss__hull, .ss__ship--crash .ss__hull { animation: none; } }

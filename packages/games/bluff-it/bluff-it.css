@@ -58,10 +58,10 @@
   /* One unit of the credits under the answer (who lied, who fell for it): they stop shrinking at 1vw of text, to stay readable from the couch. */
   --credit-floor: 0.6;
   --c: calc(1vw * max(var(--bi-fit, 1), var(--credit-floor)));
-  transform: rotate(-0.8deg); transition: background 0.3s, filter 0.3s;
+  --bi-tilt: -0.8deg; transform: rotate(var(--bi-tilt)); transition: background 0.3s, filter 0.3s;
   animation: bi-deal 0.35s cubic-bezier(0.2, 1.4, 0.4, 1) backwards;
 }
-.bi-option:nth-child(even) { transform: rotate(0.8deg); animation-delay: 0.08s; }
+.bi-option:nth-child(even) { --bi-tilt: 0.8deg; animation-delay: 0.08s; }
 .bi-option:nth-child(3n) { animation-delay: 0.16s; }
 .bi-option__fit { min-width: 0; display: flex; flex-direction: column; align-items: center; gap: calc(0.7 * var(--u)); }
 .bi-option__text { font-size: calc(3.1 * var(--u)); line-height: 1.08; overflow-wrap: anywhere; }
@@ -76,7 +76,7 @@
   position: absolute; top: -1.3vw; right: -1vw; padding: 0.5vw 1.1vw 0.35vw; font-size: 1.9vw; line-height: 1;
   color: var(--paper); background: var(--ink); border-radius: 0.6vw; transform: rotate(8deg);
 }
-.bi-option__trophy { position: absolute; top: -2.6vw; left: -2.4vw; width: 6.4vw; rotate: -10deg; }
+.bi-option__trophy { position: absolute; top: -2.6vw; left: -2.4vw; width: 6.4vw; transform: rotate(-10deg); }
 .bi-option--lie::after { content: 'Lie!'; }
 .bi-option--truth::after { content: 'True!'; color: var(--true); }
 .bi-chip {
@@ -96,7 +96,7 @@
 }
 /* Lamps, lanterns and planting along the back edge of the planks, eight frames each. */
 .bi-fixture {
-  position: absolute; z-index: -1; top: calc(var(--floor) - 79 * var(--px)); translate: -50% 0;
+  position: absolute; z-index: -1; top: calc(var(--floor) - 79 * var(--px)); transform: translateX(-50%);
   width: calc(80 * var(--px)); height: calc(96 * var(--px));
   background: url('./art/fixtures.png') 0 0 / 800% 400% no-repeat;
   animation: bi-frames 1.04s steps(8, jump-none) infinite;
@@ -107,8 +107,8 @@
 .bi-seat { position: relative; display: flex; flex-direction: column; align-items: center; min-width: 8vw; }
 .bi-seat__body { width: calc(44 * var(--px)); margin: 2.4vw 0 -0.5vw; }
 .bi-seat--done .bi-seat__body { animation: bi-hop 0.45s cubic-bezier(0.3, 1.6, 0.5, 1); }
-.bi-seat__emote { position: absolute; top: 0.2vw; left: 92%; translate: -50% 0; width: calc(44 * var(--px)); z-index: 1; pointer-events: none; }
-.bi-seat__confetti { position: absolute; top: 1vw; left: 50%; translate: -50% 0; width: calc(44 * var(--px)); z-index: 1; pointer-events: none; }
+.bi-seat__emote { position: absolute; top: 0.2vw; left: 92%; transform: translateX(-50%); width: calc(44 * var(--px)); z-index: 1; pointer-events: none; }
+.bi-seat__confetti { position: absolute; top: 1vw; left: 50%; transform: translateX(-50%); width: calc(44 * var(--px)); z-index: 1; pointer-events: none; }
 .bi-seat__podium {
   /* `--bi-plate` shrinks the plates of a stage whose names are too long to stand side by side (see useFittedPlates). */
   position: relative; display: flex; align-items: center; gap: 0.7vw; font-size: calc(1.7vw * var(--bi-plate, 1)); line-height: 1; white-space: nowrap;
@@ -148,10 +148,11 @@
 .bi--dense .bi-option__trophy { top: -2vw; left: -1.8vw; width: 4.8vw; }
 
 @keyframes bi-deal { from { opacity: 0; transform: translateY(3vw) rotate(-6deg); } }
-@keyframes bi-shake { 25% { translate: -0.6vw 0; } 75% { translate: 0.6vw 0; } }
-@keyframes bi-pop { from { scale: 0.85; } 60% { scale: 1.08; } }
-@keyframes bi-hop { 40% { translate: 0 -1.4vw; } }
-@keyframes bi-tick { 50% { scale: 1.12; } }
+/* An answer card keeps its tilt while it shakes or pops. */
+@keyframes bi-shake { 25% { transform: translateX(-0.6vw) rotate(var(--bi-tilt)); } 75% { transform: translateX(0.6vw) rotate(var(--bi-tilt)); } }
+@keyframes bi-pop { from { transform: rotate(var(--bi-tilt, 0deg)) scale(0.85); } 60% { transform: rotate(var(--bi-tilt, 0deg)) scale(1.08); } }
+@keyframes bi-hop { 40% { transform: translateY(-1.4vw); } }
+@keyframes bi-tick { 50% { transform: scale(1.12); } }
 @keyframes bi-frames { to { background-position-x: 100%; } }
 @media (prefers-reduced-motion: reduce) {
   .bi-option, .bi-option--lie, .bi-option--truth, .bi .bi-clock--low, .bi-seat--done .bi-seat__body, .bi-seat__gain, .bi-fixture { animation: none; }
