@@ -437,6 +437,36 @@ describe('a lookout whose phone is gone', () => {
     });
   });
 
+  it('gives the guards back when the one who took them is the only player here, so somebody can always sneak', () => {
+    playGame(heist, 3, (g) => {
+      begin(g);
+      g.connection(0, false);
+      g.advance(AWAY_MS + 200);
+      expect(seats(g)).toEqual(['thief', 'lookout', 'thief']);
+      g.connection(2, false);
+      g.advance(AWAY_MS + 200);
+      expect(seats(g)).toEqual(['thief', 'thief', 'lookout']);
+      act(g, 1, 'down');
+      expect(thief(g, 1).at).toBe(cell(1, 2));
+      // A phone that is back finds a thief to sneak with, or the guards it was left.
+      g.connection(2, true);
+      g.advance(200);
+      expect(seats(g)).toEqual(['thief', 'thief', 'lookout']);
+      expect(guards(g, 2)).toHaveLength(LEVELS[0]!.is.guards);
+    });
+  });
+
+  it('puts the guards down in a room of two when the thief is gone, so the lookout sneaks', () => {
+    playGame(heist, 2, (g) => {
+      begin(g);
+      g.connection(1, false);
+      g.advance(AWAY_MS + 200);
+      expect(seats(g)).toEqual(['thief', 'lookout']);
+      act(g, 0, 'down');
+      expect(thief(g, 0).at).toBe(cell(1, 2));
+    });
+  });
+
   it('never has the guards when the phone was gone before the game began', () => {
     playGame(heist, 3, (g) => {
       begin(g);
