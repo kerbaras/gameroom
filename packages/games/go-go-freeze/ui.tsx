@@ -4,9 +4,19 @@ import type { Action, Avatar } from '@tapup/engine/avatar';
 import type { Effect } from '@tapup/engine/sprites';
 import { AvatarSprite, socketPosition } from '@tapup/engine/client/avatar';
 import { useTicker } from '@tapup/engine/client/clock';
+import { useFit } from '@tapup/engine/client/fit';
 import { EffectSprite, PropSprite, useEffects } from '@tapup/engine/client/sprites';
 import { GOAL, SPEED, type Light, type Sky } from './logic';
 import './go-go-freeze.css';
+
+/** A player's name on their plate beside their lane, in letters small enough for all of it to show. */
+function Name({ name }: { name: string }) {
+  return (
+    <span className="ggf__name" data-testid="ggf-name" ref={useFit<HTMLSpanElement>(name)}>
+      {name}
+    </span>
+  );
+}
 
 /** How long the TV crows about an amber that was a bluff. */
 const PSYCH_MS = 900;
@@ -172,8 +182,8 @@ export const goGoFreezeUi: GameUi<TvView> = {
                   </span>
                 </span>
                 <span className="ggf__place" data-first={place === 0}>
-                  <span className="ggf__name">{p.name}</span>
-                  <span>{place >= 0 ? ORDINALS[place] : `${Math.floor(metres)}m`}</span>
+                  <Name name={p.name} />
+                  <span className="ggf__metres">{place >= 0 ? ORDINALS[place] : `${Math.floor(metres)}m`}</span>
                 </span>
               </li>
             );

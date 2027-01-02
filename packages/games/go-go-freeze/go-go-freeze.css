@@ -123,7 +123,9 @@
   font-size: clamp(calc(2.3 * var(--ggf-u)), calc(var(--ggf-lane) * 0.42), calc(3 * var(--ggf-u))); line-height: 1.1; font-variant-numeric: tabular-nums;
 }
 .ggf__place[data-first='true'] { background-color: var(--sun); }
-.ggf__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* `--fit` shrinks the letters of a name too wide for its plate. */
+.ggf__name { min-width: 0; overflow: hidden; white-space: nowrap; font-size: calc(1em * var(--fit, 1)); }
+.ggf__metres { flex: none; }
 
 @keyframes ggf-slam { from { scale: 1.4; } to { scale: 1; } }
 @keyframes ggf-blink { from { opacity: 1; } to { opacity: 0.45; } }

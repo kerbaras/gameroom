@@ -2,12 +2,25 @@ import { useEffect, useRef, type CSSProperties } from 'react';
 import type { GameUi } from '@tapup/engine/game-sdk';
 import { AvatarSprite } from '@tapup/engine/client/avatar';
 import { useTicker } from '@tapup/engine/client/clock';
+import { useFit } from '@tapup/engine/client/fit';
 import { stageLegacyAsked, useStage } from '@tapup/engine/client/stage';
 import { bayOf, metres as metresOf } from './logic';
 import { createScene, type SceneView } from './scene';
 import './jetski-dash.css';
 
 const secondsLeft = (until: number, now: number) => Math.max(0, Math.ceil((until - now) / 1000));
+
+/** A row of score chips holds this many: a fuller room gets a second row. */
+const ROW = 4;
+
+/** A player's name on their score chip, in letters small enough for all of it to show. */
+function Name({ name }: { name: string }) {
+  return (
+    <span className="jd__name" data-testid="jd-name" ref={useFit<HTMLSpanElement>(name)}>
+      {name}
+    </span>
+  );
+}
 
 type TvProps = Parameters<GameUi<SceneView>['Tv']>[0];
 
@@ -68,11 +81,11 @@ export const jetskiDashUi: GameUi<SceneView> = {
     return (
       <div className="jd">
         {stageLegacyAsked() ? <LegacyBay {...props} /> : <Bay {...props} />}
-        <ol className="jd__board">
+        <ol className="jd__board" data-crowd={board.length > ROW || undefined}>
           {board.map((p) => (
             <li key={p.id} className="jd__rider" data-testid="jd-rider" style={{ '--player': p.color } as CSSProperties}>
               <AvatarSprite className="jd__face" avatar={p.avatar} label="" />
-              <span className="jd__name">{p.name}</span>
+              <Name name={p.name} />
               <span className="jd__metres" data-testid="jd-metres">
                 {metres(p.id)} m
               </span>

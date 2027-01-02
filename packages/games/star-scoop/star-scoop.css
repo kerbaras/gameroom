@@ -10,15 +10,21 @@
 
 /* Room above the chips for the heads and hats that stand over their rims. */
 .ss__hud { position: absolute; inset: calc(2vh + 1.6vw) 2vw auto; z-index: 3; display: flex; align-items: flex-start; gap: 2vw; }
-.ss__scores { flex: 1; list-style: none; display: flex; flex-wrap: wrap; gap: 1vh 0.8vw; }
+.ss__scores { flex: 1; min-width: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 1vh 0.8vw; }
 .ss__scores li {
-  display: flex; align-items: center; gap: 0.8vw; padding: 0.4vh 1vw; font-size: 2.2vw;
+  display: flex; align-items: center; gap: 0.8vw; min-width: 0; padding: 0.4vh 1vw; font-size: 2.2vw;
   background: var(--ink); border: 0.3vw solid var(--player); border-radius: 99vw;
 }
 /* The whole character stands in its chip, head and hat above the rim. */
-.ss__face { width: 4.4vw; margin: -1.6vw -0.4vw -0.2vw -0.6vw; }
-.ss__who { max-width: 12vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--player); }
-.ss__score { color: #ffd21f; font-variant-numeric: tabular-nums; }
+.ss__face { flex: none; width: 4.4vw; margin: -1.6vw -0.4vw -0.2vw -0.6vw; }
+/* `--fit` shrinks the letters of a name too wide for its chip. */
+.ss__who { min-width: 0; white-space: nowrap; overflow: hidden; font-size: calc(1em * var(--fit, 1)); color: var(--player); }
+/* Up to four chips share one row and none is wider than what it holds: a name wider than its share is the one that shrinks. */
+.ss__scores:not([data-crowd]) { flex-wrap: nowrap; }
+.ss__scores:not([data-crowd]) li { flex: 1 1 0; max-width: max-content; }
+/* A fuller room wraps onto a second row, so each name keeps to a width that leaves four chips to a row. */
+.ss__scores[data-crowd] .ss__who { max-width: 12vw; }
+.ss__score { flex: none; color: #ffd21f; font-variant-numeric: tabular-nums; }
 .ss__clock { font-size: 5vw; line-height: 1; font-variant-numeric: tabular-nums; color: #ffd21f; -webkit-text-stroke: 0.35vw var(--ink); paint-order: stroke fill; }
 
 /* The field sits in the middle of the screen. Things in it are placed by --x, art pixels from its left edge, and from the line the ships fly on. */
