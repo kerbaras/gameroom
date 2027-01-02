@@ -343,18 +343,19 @@ const active = ({ bodies }: Heist) => Object.values(bodies).filter(({ role, out 
 const lookoutOf = ({ bodies }: Heist) => Object.keys(bodies).find((id) => bodies[id]!.role === 'lookout') ?? '';
 /**
  * Who watches the guards when it is the turn of the player at `turn`: they do, unless their phone is gone and two others
- * are here, one to watch in their place and one to sneak. Then it is the next of those.
+ * are here, one to watch in their place and one who `sneaks`. Then it is the next one who leaves somebody sneaking.
  */
-function watcherOf(order: string[], turn: number, away: string[]): string {
+function watcherOf(order: string[], turn: number, away: string[], sneaks: (id: string) => boolean = () => true): string {
+  if (!away.includes(order[turn]!)) return order[turn]!;
   const here = order.map((_, i) => order[(turn + i) % order.length]!).filter((id) => !away.includes(id));
-  return away.includes(order[turn]!) && here.length > 1 ? here[0]! : order[turn]!;
+  return here.find((id) => here.some((other) => other !== id && sneaks(other))) ?? order[turn]!;
 }
 
 /** Only the lookout's phone has the guards: one that is gone hands them on, and its player sneaks when it is back. */
 function relieve(world: Heist) {
   const { bodies, away } = world;
   const order = Object.keys(bodies);
-  const [from, to] = [lookoutOf(world), watcherOf(order, order.indexOf(lookoutOf(world)), away)];
+  const [from, to] = [lookoutOf(world), watcherOf(order, order.indexOf(lookoutOf(world)), away, (id) => !bodies[id]!.out)];
   if (to === from) return;
   bodies[from]!.role = 'thief';
   Object.assign(bodies[to]!, { role: 'lookout', spotted: false });
@@ -409,8 +410,12 @@ function escape(world: Heist) {
   }
 }
 
+/** The getaway is clean once nobody is left inside. It does not wait for a phone that is gone when somebody made it out. */
 function settle(world: Heist) {
-  if (!world.map.outcome && active(world).length === 0) finish(world, 'clean');
+  const { bodies, away } = world;
+  const inside = Object.keys(bodies).filter((id) => bodies[id]!.role === 'thief' && !bodies[id]!.out);
+  const someoneOut = Object.values(bodies).some(({ out }) => out);
+  if (!world.map.outcome && inside.every((id) => someoneOut && away.includes(id))) finish(world, 'clean');
 }
 
 function step(world: Heist, thief: Body, dir: Dir, t: number) {
@@ -484,6 +489,8 @@ export const heist = game({
         const { map } = world;
         if (map.outcome) return;
         relieve(world);
+        settle(world);
+        if (map.outcome) return;
         const now = t + STEP_MS;
         if (now >= ROUND_MS) return finish(world, 'time');
         if (now % map.tickMs || now < map.jamUntil) return;
