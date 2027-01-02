@@ -18,6 +18,15 @@ export function sampleClock(rtt: number, serverAt: number): void {
   offset = heard;
 }
 
+/**
+ * Feed the time the server stamped on anything it sent: its clock has reached that by now. A ping's guess can
+ * sit up to half its round trip behind, and then a deadline set a whole number of seconds ahead would read as
+ * a second more when it arrives.
+ */
+export function heardAt(serverAt: number): void {
+  offset = Math.max(offset, serverAt - Date.now());
+}
+
 /** Server epoch ms, for comparing against deadlines the server sent. */
 export const serverNow = (): number => Date.now() + offset;
 

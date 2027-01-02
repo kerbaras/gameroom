@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ErrorCode, RoomState, ServerMsg } from '@tapup/shared/protocol';
-import { sampleClock } from '@tapup/engine/client/clock';
+import { heardAt, sampleClock } from '@tapup/engine/client/clock';
 import { connect, type Link, type Status, type TransportKind } from './net';
 
 export interface RoomLink {
@@ -47,7 +47,11 @@ export function useRoom(hello: (link: Link) => void, room: () => string | undefi
             const sameGame = msg.d.phase === 'playing' && s.room?.gameId === msg.d.gameId;
             return { ...s, room: msg.d, view: sameGame ? s.view : null };
           });
-        } else if (msg.t === 'view') setState((s) => ({ ...s, view: msg.d.v }));
+        } else if (msg.t === 'view') {
+          // Before the view is drawn: its deadlines are read against the clock.
+          if (msg.d.s !== undefined) heardAt(msg.d.s);
+          setState((s) => ({ ...s, view: msg.d.v }));
+        }
         else if (msg.t === 'error') {
           // Another tab holds the seat or the room now: reconnecting would only take it back and start a fight.
           if (msg.d.code === 'replaced') link.close();
