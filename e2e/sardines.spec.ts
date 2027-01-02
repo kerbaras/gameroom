@@ -167,11 +167,10 @@ for (const [swipesUp, house, name, cols, rows] of [[0, 'cottage', 'Cottage', 20,
   });
 }
 
-test('Sardines: with eight players the score row keeps every short name whole', async ({ browser }) => {
+test('Sardines: with eight players the score row shows every name whole, at one size', async ({ browser }) => {
   test.setTimeout(60_000);
   const { tv, joinUrl } = await openTv(browser);
-  const short = ['Bo', 'Ann', 'Zed', 'Dmitri', 'Max'];
-  const names = ['WWWWWWWWWWWW', ...short, 'Guadalupe_99', 'Christopher'];
+  const names = ['WWWWWWWWWWWW', 'Bo', 'Ann', 'Maximilian12', 'Dmitri', 'Max', 'Guadalupe_99', 'Christopher'];
   const phones: Page[] = [];
   for (const name of names) phones.push(await openPhone(browser, joinUrl, name, undefined, true));
   await expectSeats(tv, names);
@@ -181,13 +180,15 @@ test('Sardines: with eight players the score row keeps every short name whole', 
   await expect(tv.getByTestId('sd-player')).toHaveCount(8);
 
   const shown = await tv.locator('.sd__name').evaluateAll((els) =>
-    els.map((el) => ({ name: el.textContent, width: el.clientWidth, needs: el.scrollWidth })),
+    els.map((el) => ({ name: el.textContent, width: el.clientWidth, needs: el.scrollWidth, size: getComputedStyle(el).fontSize })),
   );
-  // A name that is cut needs more room than it has; one squeezed out entirely has no width at all.
-  const whole = shown.filter((n) => n.width > 0 && n.needs <= n.width).map((n) => n.name);
-  expect(whole).toEqual(expect.arrayContaining(short));
-  // No name is squeezed down to nothing, however long the others are.
-  for (const n of shown) expect(n.width, n.name!).toBeGreaterThan(0);
+  // A name that is cut needs more room than it has.
+  for (const n of shown) expect(n.needs, n.name!).toBeLessThanOrEqual(n.width);
+  expect(new Set(shown.map((n) => n.size)).size).toBe(1);
+  // The row shrank to fit, and no further than names this long need: the letters stay readable from the sofa.
+  const letters = parseFloat(shown[0]!.size) / tv.viewportSize()!.height;
+  expect(letters).toBeLessThan(0.034);
+  expect(letters).toBeGreaterThan(0.02);
 
   // The row still ends before the clock.
   const row = (await tv.locator('.sd__board').boundingBox())!;

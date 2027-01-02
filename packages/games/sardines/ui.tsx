@@ -1,6 +1,7 @@
 import { useEffect, useRef, type CSSProperties } from 'react';
 import { AvatarSprite } from '@tapup/engine/client/avatar';
 import { useTicker } from '@tapup/engine/client/clock';
+import { useFit } from '@tapup/engine/client/fit';
 import { stageLegacyAsked, useStage } from '@tapup/engine/client/stage';
 import type { GameUi, Player } from '@tapup/engine/game-sdk';
 import { houseOf, TURN, type Lit, type sardines, type Spot, type Walker } from './logic';
@@ -89,6 +90,7 @@ export const sardinesUi: GameUi<TvView> = {
     const hider = players.find((p) => p.id === view.hider);
     const searching = cast.filter((p) => p.id in view.lights);
     const inside = [view.hider, ...view.found];
+    const board = useFit<HTMLOListElement>(cast.map((p) => `${p.name} ${view.scores[p.id] ?? 0}`).join('\n'));
 
     const frame: Frame = {
       light: houseOf(view.house).light,
@@ -122,7 +124,7 @@ export const sardinesUi: GameUi<TvView> = {
     return (
       <div className="sd" data-phase={view.phase} data-house={view.house ?? 'cottage'}>
         <Vault frame={frame} now={now} className="sd__vault" background="#09051a" />
-        <ol className={`sd__board${cast.length > 6 ? ' sd__board--full' : ''}`}>
+        <ol className="sd__board" ref={board}>
           {cast.map((p) => {
             const role = p.id === view.hider ? 'hider' : view.found.includes(p.id) ? 'squeezed' : 'seeker';
             const at = view.lights[p.id];
